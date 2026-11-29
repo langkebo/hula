@@ -201,11 +201,11 @@ const handleSubmit = async () => {
 }
 
 .btn--primary {
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
 
   &:hover:not(:disabled) {
-    background: var(--tjg-color-primary-600, var(--tjg-color-primary-500));
+    background: var(--tjg-color-primary-700);
   }
 
   &:disabled {

@@ -24,7 +24,12 @@
             </div>
           </n-flex>
 
-          <n-button class="w-full" :color="cssVar('--tjg-color-primary-500')" size="large" @click="handleClose">
+          <n-button
+            :color="cssVar('--tjg-color-primary-700')"
+            :text-color="cssVar('--tjg-text-inverse')"
+            class="w-full"
+            size="large"
+            @click="handleClose">
             {{ t('login.remote_login.confirm') }}
           </n-button>
         </div>
@@ -97,9 +102,5 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   background: transparent;
-}
-
-.remote-login-modal .n-button {
-  color: var(--tjg-text-inverse);
 }
 </style>

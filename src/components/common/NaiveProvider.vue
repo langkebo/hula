@@ -37,7 +37,7 @@ import {
 import { useI18n } from 'vue-i18n'
 import { ThemeEnum } from '@/enums'
 import { useSettingStore } from '@/stores/domains/settings/setting'
-import { naiveColorsFor, type ThemeName, withAlpha } from '@/styles/naiveTokenSource'
+import { naiveColorsFor, type ThemeName } from '@/styles/naiveTokenSource'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { createLogger } from '@/utils/Logger'
 
@@ -134,11 +134,21 @@ onUnmounted(() => {
 /**
  * Naive UI 内部使用 seemely/rgba() 对颜色做运算（hover/pressed 派生），
  * 无法解析 CSS 变量引用，具体色值经 naiveTokenSource 从 design-tokens.css
- * 镜像取得（唯一 token 源，同步由守护测试锁定）；
- * secondary hover/pressed 透明度（0.18/0.24）由品牌色派生。
+ * 镜像取得（唯一 token 源，同步由守护测试锁定）。
  */
 const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
   const c = naiveColorsFor(theme)
+  const isDark = theme === 'dark'
+  /**
+   * 实心主色面：亮色取 primary-600（白字 5.26:1），暗色取 primary-400
+   * （Naive 暗色默认深字，7.83:1）。原 primary-500 白字仅 3.60:1、hover 到
+   * primary-400 更掉到 2.68:1——发送按钮这类 12-13px 文字在亮色下看不清。
+   * colorPrimary 还会被 secondary 变体当作文字色并参与 alpha 运算，必须是具体色值。
+   */
+  const solidPrimary = isDark ? c.primary400 : c.primary600
+  const solidPrimaryHover = isDark ? 'var(--tjg-color-primary-500)' : 'var(--tjg-color-primary-700)'
+  /** 品牌色文字（text/ghost 变体、Tabs、Steps）：亮色 primary-600（白底 5.26:1），暗色 primary-400（面板 4.71:1） */
+  const accentText = isDark ? 'var(--tjg-color-primary-400)' : 'var(--tjg-color-primary-600)'
   const commonTheme: GlobalThemeOverrides = {
     Badge: {
       color: c.danger500
@@ -170,25 +180,39 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
     Button: {
       borderRadiusMedium: '10px',
       borderRadiusSmall: '6px',
-      colorPrimary: c.primary500,
-      colorHoverPrimary: c.primary400,
-      colorPressedPrimary: c.primary600,
-      colorFocusPrimary: c.primary400,
+      colorPrimary: solidPrimary,
+      colorHoverPrimary: solidPrimaryHover,
+      colorPressedPrimary: solidPrimaryHover,
+      colorFocusPrimary: solidPrimaryHover,
+      // 亮色显式写白字（与 Naive baseColor 默认一致，锁定语义）；暗色保留深字默认
+      ...(isDark
+        ? {}
+        : {
+            textColorPrimary: 'var(--tjg-text-inverse)',
+            textColorHoverPrimary: 'var(--tjg-text-inverse)',
+            textColorPressedPrimary: 'var(--tjg-text-inverse)',
+            textColorFocusPrimary: 'var(--tjg-text-inverse)'
+          }),
       colorDisabledPrimary: c.primary200,
-      // 显式提供 secondary 颜色，防止 Naive UI 尝试使用 seemly/rgba 解析 CSS 变量
-      colorSecondaryPrimary: c.primary100,
-      colorSecondaryHoverPrimary: withAlpha(c.primary500, 0.18),
-      colorSecondaryPressedPrimary: withAlpha(c.primary500, 0.24),
-      textColorTextPrimary: c.primary500,
-      textColorGhostPrimary: c.primary500
+      // 禁用态整颗按钮带 opacityDisabled(0.5)，白字叠上去只剩约 1.26:1；
+      // 换成主题深字后回到亮 3.54:1 / 暗 3.85:1，空输入时的发送按钮重新可读。
+      textColorDisabledPrimary: 'var(--tjg-text-primary)',
+      // secondary 底色 = colorPrimary 的 alpha 叠加；0.16 时亮色文字仅 4.21:1，降到 0.1 → 4.58:1
+      colorOpacitySecondary: '0.1',
+      textColorTextPrimary: accentText,
+      textColorTextHoverPrimary: isDark ? 'var(--tjg-color-primary-300)' : 'var(--tjg-color-primary-700)',
+      textColorTextPressedPrimary: isDark ? 'var(--tjg-color-primary-300)' : 'var(--tjg-color-primary-700)',
+      textColorTextFocusPrimary: isDark ? 'var(--tjg-color-primary-300)' : 'var(--tjg-color-primary-700)',
+      textColorGhostPrimary: accentText,
+      textColorGhostHoverPrimary: isDark ? 'var(--tjg-color-primary-300)' : 'var(--tjg-color-primary-700)'
     },
     Tabs: {
       tabTextColorSegment: 'var(--tjg-text-secondary)',
       tabPaddingMediumSegment: '4px',
-      tabTextColorActiveLine: c.primary500,
-      tabTextColorHoverLine: c.primary500,
-      tabTextColorActiveBar: c.primary500,
-      tabTextColorHoverBar: c.primary500,
+      tabTextColorActiveLine: accentText,
+      tabTextColorHoverLine: accentText,
+      tabTextColorActiveBar: accentText,
+      tabTextColorHoverBar: accentText,
       barColor: c.primary500
     },
     Popover: {
@@ -209,7 +233,6 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
     Radio: {
       dotColorActive: c.primary500,
       buttonBorderColorActive: c.primary500,
-      buttonTextColorActive: c.primary500,
       boxShadowFocus: `0 0 0 2px ${c.primary200}`
     },
     Message: {
@@ -230,10 +253,11 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
       borderRadius: '8px'
     },
     Steps: {
-      indicatorBorderColorProcess: c.primary500,
-      indicatorColorProcess: c.primary500,
+      // 指示器用 primary-600 + 白字（5.26:1，亮暗同值）；primary-500 白字只有 3.60:1
+      indicatorBorderColorProcess: 'var(--tjg-color-primary-600)',
+      indicatorColorProcess: 'var(--tjg-color-primary-600)',
       indicatorTextColorProcess: 'var(--tjg-text-inverse)',
-      stepHeaderTextColorProcess: c.primary500,
+      stepHeaderTextColorProcess: accentText,
       indicatorIconColorProcess: 'var(--tjg-text-inverse)'
     },
     LoadingBar: {

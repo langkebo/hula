@@ -274,14 +274,14 @@ watch(
   padding: 0 12px;
   font-size: 12px;
   color: var(--tjg-text-inverse);
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   border: none;
   border-radius: 6px;
   cursor: pointer;
   transition: background var(--tjg-motion-duration-fast);
 
   &:hover:not(:disabled) {
-    background: var(--tjg-color-primary-600, var(--tjg-color-primary-500));
+    background: var(--tjg-color-primary-700);
   }
 
   &:disabled {

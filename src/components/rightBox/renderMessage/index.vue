@@ -88,13 +88,13 @@
             <div
               v-if="senderUid && groupStore.isCurrentLord(senderUid)"
               class="flex px-4px py-3px rounded-4px bg-[--tjg-color-danger-500]30 size-fit select-none">
-              <span class="text-(9px [--tjg-color-danger-500])">{{ t('home.chat_sidebar.roles.owner') }}</span>
+              <span class="text-(9px [--tjg-color-danger-soft-text])">{{ t('home.chat_sidebar.roles.owner') }}</span>
             </div>
             <!-- 管理员 -->
             <div
               v-if="senderUid && groupStore.isAdmin(senderUid)"
               class="flex px-4px py-3px rounded-4px bg-[--tjg-color-primary-100] size-fit select-none">
-              <span class="text-(9px [--tjg-color-primary-500])">{{ t('home.chat_sidebar.roles.admin') }}</span>
+              <span class="text-(9px [--tjg-color-primary-text])">{{ t('home.chat_sidebar.roles.admin') }}</span>
             </div>
           </n-flex>
           <!--  气泡样式  -->

@@ -93,12 +93,7 @@
             {{ t('fileManager.search.clear') }}
           </n-button>
 
-          <n-button
-            v-if="selectedUser"
-            @click="clearUserFilter"
-            ghost
-            :color="cssVar('--tjg-color-primary-500')"
-            size="small">
+          <n-button v-if="selectedUser" @click="clearUserFilter" ghost type="primary" size="small">
             {{ t('fileManager.search.showAllUsers') }}
           </n-button>
         </template>
@@ -114,7 +109,6 @@ import ContextMenu from '@/components/common/ContextMenu.vue'
 import { useDownload } from '@/composables/common/useDownload'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import { saveFileAttachmentAs, saveVideoAttachmentAs } from '@/utils/AttachmentSaver'
-import { cssVar } from '@/utils/CssUtils'
 import { createLogger } from '@/utils/Logger'
 import EmptyState from './FileManagerEmptyState.vue'
 import {

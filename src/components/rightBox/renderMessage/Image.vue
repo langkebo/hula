@@ -74,6 +74,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { useImageViewer } from '@/composables/common/useImageViewer'
 import { mobileOnlyAsyncComponent, useIsMobile } from '@/composables/usePlatform'
 import { MessageStatusEnum, MsgEnum, TauriCommand } from '@/enums'
+import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
 import type { ImageBody, MsgType } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useFileDownloadStore } from '@/stores/domains/widget/fileDownload'
@@ -148,6 +149,12 @@ onUnmounted(() => {
 
 // 处理图片加载错误
 const handleImageError = () => {
+  // 本地缓存文件（asset 协议）加载失败时回退远端地址：缓存文件损坏或协议受限时，
+  // 不应让错误占位遮蔽仍可用的原图。
+  if (localThumbnailSrc.value && remoteThumbnailSrc.value) {
+    localThumbnailSrc.value = null
+    return
+  }
   isError.value = true
 }
 
@@ -277,32 +284,60 @@ const handleOpenImageViewer = async () => {
   }
 
   if (props.body?.url) {
+    // 解析后的 HTTP 地址才能被图片查看器直接加载
+    const viewerUrl = remoteThumbnailSrc.value || props.body.url
     // 如果有自定义点击处理函数，使用它；否则使用默认逻辑
     if (props.onImageClick) {
-      props.onImageClick(props.body.url)
+      props.onImageClick(viewerUrl)
     } else {
-      openImageViewer(props.body.url, [MsgEnum.IMAGE, MsgEnum.EMOJI])
+      openImageViewer(viewerUrl, [MsgEnum.IMAGE, MsgEnum.EMOJI])
     }
+  }
+}
+
+/**
+ * 把消息里的 `mxc://` 媒体地址解析为可直接加载的 HTTP 地址。
+ * 非 mxc 输入原样返回；SDK 未就绪或解析失败时回退原始地址。
+ */
+const resolveMediaUrl = (url?: string): string => {
+  if (!url) return ''
+  if (!url.startsWith('mxc://')) return url
+  try {
+    return matrixMediaService.getMediaUrl(url) || url
+  } catch (error) {
+    logger.warn('Failed to resolve mxc media url:', error)
+    return url
   }
 }
 
 /** 计算图片样式 */
 const remoteThumbnailSrc = computed(() => {
   if (hasEncryptedFile.value) return ''
-  const originalUrl = props.body?.url
-  if (!originalUrl) return ''
-  return originalUrl
+  return resolveMediaUrl(props.body?.url)
 })
 
-const downloadKey = computed(() => remoteThumbnailSrc.value || props.body?.url || '')
+/** 缓存/状态键保持原始地址（mxc 稳定），下载与展示使用解析后的 HTTP 地址 */
+const downloadKey = computed(() => props.body?.url || remoteThumbnailSrc.value)
 
 const displayImageSrc = computed(() => localThumbnailSrc.value || remoteThumbnailSrc.value)
+
+// 错误态归属「某一个 src」：地址切换（远端 -> 本地缓存、缓存失效回退远端）后必须复位，
+// 否则迟到的错误占位会永久遮挡后续成功加载的图片。
+watch(displayImageSrc, () => {
+  isError.value = false
+})
 
 const requestThumbnailDownload = () => {
   if (hasEncryptedFile.value) return
   if (!downloadKey.value || !props.message) return
   void thumbnailStore
-    .enqueueThumbnail({ url: downloadKey.value, msgId: props.message.id, roomId: props.message.roomId, kind: 'image' })
+    .enqueueThumbnail({
+      url: downloadKey.value,
+      sourceUrl: remoteThumbnailSrc.value,
+      msgId: props.message.id,
+      roomId: props.message.roomId,
+      kind: 'image'
+    })
     .then((path) => {
       if (!path) return
       localThumbnailSrc.value = convertFileSrc(path)

@@ -30,7 +30,7 @@ const props = defineProps<{
   isMe?: boolean
 }>()
 
-const { reactions, loading, getReactions, toggleReaction } = useReactionFlow({
+const { reactions, loading, getReactions, hydrateReactions, toggleReaction } = useReactionFlow({
   roomId: () => props.roomId,
   eventId: () => props.eventId
 })
@@ -49,12 +49,15 @@ const handleToggle = (key: string): void => {
   void toggleReaction(key)
 }
 
-// 冷启动 / 新设备登录时，本地时间线里可能残留已被撤回的回应（撤回事件不在本地窗口内），
-// 只靠本地聚合会让 chip 复活。已有本地 chip 时向服务端核验一次（空则不发请求，避免逐条消息打接口），
-// 服务端是全量回应的权威来源，撤回后必须归零。
+// 冷启动 / 新设备登录：本地时间线可能残留已撤回的回应，也可能缺失服务端已有反应。
+// 已有本地 chip 时向服务端核验一次；本地为空时走节流补水，补齐历史反应
+// （服务端是全量回应的权威来源）。两条路径都不会对每条消息无节制打接口。
 onMounted(() => {
-  if (!reactions.value.length) return
-  void getReactions({ forceRefresh: true })
+  if (reactions.value.length) {
+    void getReactions({ forceRefresh: true })
+    return
+  }
+  hydrateReactions()
 })
 
 // 房间内消息反应变更时刷新：仅处理与本条消息相关的反应事件/撤回。

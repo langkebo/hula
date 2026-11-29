@@ -270,7 +270,7 @@ const {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
   font-size: 18px;
   font-weight: 500;

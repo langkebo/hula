@@ -181,7 +181,7 @@ const { navState, visibleNavGroups, showSkeleton, retrying, stateTitle, retryPro
   padding: 8px 16px;
   border: none;
   border-radius: 8px;
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
   font-size: 13px;
   cursor: pointer;

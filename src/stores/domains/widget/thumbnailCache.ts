@@ -14,6 +14,8 @@ type TaskKind = 'image' | 'video' | 'emoji'
 
 type Task = {
   url: string
+  /** 实际下载地址（mxc 消息解析后的 HTTP 地址）；缺省时回退 url */
+  sourceUrl?: string
   msgId: string
   roomId: string
   kind: TaskKind
@@ -301,7 +303,8 @@ export const useThumbnailCacheStore = defineStore(StoresEnum.THUMBNAIL_CACHE, ()
       triggerRef(statusMap)
       const { relativeDir, baseDir } = await ensureCacheDir(task.kind)
       const hash = await md5FromString(task.url)
-      const ext = await decideExt(task.url)
+      const remoteUrl = task.sourceUrl || task.url
+      const ext = await decideExt(remoteUrl)
       const fileName = `${hash}.${ext}`
       const relPath = await join(relativeDir, fileName)
       const existsFlag = await exists(relPath, { baseDir })
@@ -323,7 +326,7 @@ export const useThumbnailCacheStore = defineStore(StoresEnum.THUMBNAIL_CACHE, ()
         await deleteThumbnailFile(relPath)
       }
 
-      const buffer: ArrayBuffer = await downloadWithWorker(task.url)
+      const buffer: ArrayBuffer = await downloadWithWorker(remoteUrl)
 
       const bytes = new Uint8Array(buffer)
       await writeFile(relPath, bytes, { baseDir })
@@ -351,7 +354,13 @@ export const useThumbnailCacheStore = defineStore(StoresEnum.THUMBNAIL_CACHE, ()
     }
   }
 
-  const enqueueThumbnail = async (options: { url: string; msgId: string; roomId: string; kind: TaskKind }) => {
+  const enqueueThumbnail = async (options: {
+    url: string
+    sourceUrl?: string
+    msgId: string
+    roomId: string
+    kind: TaskKind
+  }) => {
     // 用户关闭自动缓存：不做磁盘缓存，调用方回退到远端地址
     if (!autoCacheEnabled.value) return null
 

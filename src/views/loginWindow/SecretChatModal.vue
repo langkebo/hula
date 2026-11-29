@@ -35,7 +35,8 @@
 
           <n-button
             class="w-full"
-            :color="cssVar('--tjg-color-primary-500')"
+            :color="cssVar('--tjg-color-primary-700')"
+            :text-color="cssVar('--tjg-text-inverse')"
             size="large"
             @click="handleConfirm"
             :loading="loading"
@@ -147,10 +148,5 @@ onUnmounted(async () => {
   align-items: center;
   justify-content: center;
   background: transparent;
-}
-
-/* 渐变按钮样式 */
-.secret-chat-modal .n-button {
-  color: var(--tjg-text-inverse);
 }
 </style>

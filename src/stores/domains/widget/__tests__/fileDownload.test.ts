@@ -4,6 +4,7 @@ import { useFileDownloadStore } from '../fileDownload'
 
 const {
   downloadBytesMock,
+  downloadFileBytesMock,
   downloadEncryptedBytesMock,
   downloadSignedBytesMock,
   existsMock,
@@ -11,6 +12,7 @@ const {
   showFeedbackMock
 } = vi.hoisted(() => ({
   downloadBytesMock: vi.fn(),
+  downloadFileBytesMock: vi.fn(),
   downloadEncryptedBytesMock: vi.fn(),
   downloadSignedBytesMock: vi.fn(),
   existsMock: vi.fn(),
@@ -60,6 +62,7 @@ vi.mock('@/utils/PathUtil', () => ({
 
 vi.mock('@/services/matrix/media/MatrixMediaService', () => ({
   matrixMediaService: {
+    downloadFileBytes: downloadFileBytesMock,
     downloadEncryptedFileBytes: downloadEncryptedBytesMock,
     downloadSignedFileBytes: downloadSignedBytesMock
   }
@@ -95,8 +98,8 @@ describe('fileDownload store', () => {
     downloadBytesMock.mockReturnValue(gate.promise)
     const store = useFileDownloadStore()
 
-    const first = store.downloadFile('mxc://server/a.bin', 'a.bin')
-    const second = store.downloadFile('mxc://server/a.bin', 'a.bin')
+    const first = store.downloadFile('https://media.test/a.bin', 'a.bin')
+    const second = store.downloadFile('https://media.test/a.bin', 'a.bin')
 
     gate.resolve(new ArrayBuffer(4))
     const [firstPath, secondPath] = await Promise.all([first, second])
@@ -111,8 +114,8 @@ describe('fileDownload store', () => {
     downloadBytesMock.mockResolvedValue(new ArrayBuffer(4))
     const store = useFileDownloadStore()
 
-    await store.downloadFile('mxc://server/b.bin', 'b.bin')
-    await store.downloadFile('mxc://server/b.bin', 'b.bin')
+    await store.downloadFile('https://media.test/b.bin', 'b.bin')
+    await store.downloadFile('https://media.test/b.bin', 'b.bin')
 
     expect(downloadBytesMock).toHaveBeenCalledTimes(2)
   })
@@ -163,8 +166,8 @@ describe('fileDownload store', () => {
     const store = useFileDownloadStore()
 
     const [firstPath, secondPath] = await Promise.all([
-      store.downloadFile('mxc://server/shared.bin', 'a.bin'),
-      store.downloadFile('mxc://server/shared.bin', 'b.bin')
+      store.downloadFile('https://media.test/shared.bin', 'a.bin'),
+      store.downloadFile('https://media.test/shared.bin', 'b.bin')
     ])
 
     expect(downloadBytesMock).toHaveBeenCalledTimes(2)
@@ -176,12 +179,24 @@ describe('fileDownload store', () => {
     downloadBytesMock.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(new ArrayBuffer(4))
     const store = useFileDownloadStore()
 
-    const failed = await store.downloadFile('mxc://server/c.bin', 'c.bin')
-    const retried = await store.downloadFile('mxc://server/c.bin', 'c.bin')
+    const failed = await store.downloadFile('https://media.test/c.bin', 'c.bin')
+    const retried = await store.downloadFile('https://media.test/c.bin', 'c.bin')
 
     expect(failed).toBeNull()
     expect(retried).toBe('/abs/chat-files/c.bin')
     expect(downloadBytesMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('mxc 非加密附件经媒体服务解析后下载，不再直接 fetch mxc', async () => {
+    downloadFileBytesMock.mockResolvedValue(new Uint8Array([1, 2, 3]))
+    const store = useFileDownloadStore()
+
+    const path = await store.downloadFile('mxc://media.test/m1', 'm1.bin')
+
+    expect(downloadFileBytesMock).toHaveBeenCalledWith('mxc://media.test/m1')
+    expect(downloadBytesMock).not.toHaveBeenCalled()
+    expect(path).toBe('/abs/chat-files/m1.bin')
+    expect(store.getFileStatus('mxc://media.test/m1')).toMatchObject({ status: 'completed', progress: 100 })
   })
 
   it('签名媒体链接走后端 download_signed 通道，并完成进度状态', async () => {

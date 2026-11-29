@@ -194,14 +194,14 @@ void load()
   padding: 0 16px;
   border: 0;
   border-radius: 8px;
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: var(--tjg-color-primary-600);
+    background: var(--tjg-color-primary-700);
   }
 
   &:disabled {

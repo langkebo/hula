@@ -147,9 +147,9 @@ defineExpose({ handleRetry, handleToggleRaw })
 
 .decryption-failure-card__button {
   padding: var(--tjg-space-1) var(--tjg-space-3);
-  border: 1px solid var(--tjg-color-primary-500);
+  border: 1px solid var(--tjg-color-primary-600);
   border-radius: var(--tjg-radius-sm);
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
   font-size: var(--tjg-font-size-sm);
   line-height: 1.4;

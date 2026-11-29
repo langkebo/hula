@@ -292,13 +292,13 @@ const manageTitle = computed(() => {
   }
 
   &--primary {
-    background: var(--tjg-color-primary-500);
-    border-color: var(--tjg-color-primary-500);
+    background: var(--tjg-color-primary-600);
+    border-color: var(--tjg-color-primary-600);
     color: var(--tjg-text-inverse);
 
     &:hover {
-      background: var(--tjg-color-primary-600);
-      border-color: var(--tjg-color-primary-600);
+      background: var(--tjg-color-primary-700);
+      border-color: var(--tjg-color-primary-700);
       color: var(--tjg-text-inverse);
     }
   }

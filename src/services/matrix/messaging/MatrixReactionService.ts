@@ -131,19 +131,24 @@ class MatrixReactionService extends BaseMatrixService {
   }
 
   /**
-   * 本地 timeline 中已撤回事件的 event_id 集合。
+   * 本地已知事件的 event_id 集合（扫描全部已加载时间线）。
    *
    * synapse-rust 的 `/relations` 会把已撤回的回应照旧返回，且不带 `unsigned.redacted_because`
    * ⇒ `MatrixEvent.isRedacted()` 恒为 false。只依赖它会让取消回应后的 chip 残留，
    * 必须用本地下发的 redaction 事件（room v11+ 目标在 `content.redacts`）交叉校验。
+   * 冷启动时撤回事件可能落在历史时间线而非 live timeline，因此全量扫描。
    */
   private collectRedactedEventIds(room: Room): Set<string> {
     const redacted = new Set<string>()
-    const events = room.getUnfilteredTimelineSet().getLiveTimeline().getEvents()
-    for (const event of events) {
-      if (!event.isRedaction()) continue
-      const targetId = event.getRedactionTargetId()
-      if (targetId) redacted.add(targetId)
+    const timelineSet = room.getUnfilteredTimelineSet()
+    const timelines = typeof timelineSet.getTimelines === 'function' ? timelineSet.getTimelines() : []
+    if (!timelines.length) timelines.push(timelineSet.getLiveTimeline())
+    for (const timeline of timelines) {
+      for (const event of timeline.getEvents()) {
+        if (!event.isRedaction()) continue
+        const targetId = event.getRedactionTargetId()
+        if (targetId) redacted.add(targetId)
+      }
     }
     return redacted
   }

@@ -84,8 +84,8 @@
                 autoCapitalize="off"
                 maxlength="6" />
               <n-button
-                :color="cssVar('--tjg-color-primary-500')"
                 ghost
+                type="primary"
                 :disabled="sendBtnDisabled"
                 :loading="sendingEmailCode"
                 @click="sendEmailCode"
@@ -207,7 +207,6 @@ import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
 import { acquireTimerWorker } from '@/services/timerWorkerHost'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { hasTauriRuntime } from '@/utils/AppHarness'
-import { cssVar } from '@/utils/CssUtils'
 import { createLogger } from '@/utils/Logger'
 import { validateAlphaNumeric, validateSpecialChar } from '@/utils/Validate'
 

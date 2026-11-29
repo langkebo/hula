@@ -270,7 +270,10 @@ export const useFileDownloadStore = defineStore(StoresEnum.FILE_DOWNLOAD, () => 
         const signedParams = parseSignedMediaUrl(fileUrl)
         const fileData = signedParams
           ? await matrixMediaService.downloadSignedFileBytes(signedParams)
-          : new Uint8Array(await HttpClient.downloadBytes(fileUrl, { allowDynamicHost: true }))
+          : fileUrl.startsWith('mxc://')
+            ? // mxc 媒体必须经服务层解析为 HTTP 地址后再下载（WebView/fetch 不识别 mxc）
+              await matrixMediaService.downloadFileBytes(fileUrl)
+            : new Uint8Array(await HttpClient.downloadBytes(fileUrl, { allowDynamicHost: true }))
 
         // 写入文件
         const baseDir = getDownloadBaseDir()

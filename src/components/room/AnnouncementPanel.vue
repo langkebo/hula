@@ -81,7 +81,7 @@
               <n-flex align="center" :size="4">
                 <span
                   v-if="item.top"
-                  class="px-4px py-1px bg-[--tjg-color-primary-100] text-(10px [--tjg-color-primary-600]) rounded-3px">
+                  class="px-4px py-1px bg-[--tjg-color-primary-100] text-(10px [--tjg-color-primary-text]) rounded-3px">
                   {{ t('announcement.form.pinned') }}
                 </span>
                 <n-button v-if="isAdmin" size="tiny" quaternary :aria-label="t('common.edit')" @click="startEdit(item)">

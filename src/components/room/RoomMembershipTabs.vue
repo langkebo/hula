@@ -11,7 +11,7 @@
       class="room-membership-tabs__tab inline-flex items-center gap-4px px-10px py-4px rounded-[--tjg-radius-sm] text-[length:var(--tjg-font-size-sm)] transition-colors cursor-pointer border-none outline-none focus-visible:ring-2 focus-visible:ring-[--tjg-color-primary-500] focus-visible:ring-offset-1 focus-visible:ring-offset-[--tjg-surface-panel]"
       :class="
         modelValue === tab.value
-          ? 'bg-[--tjg-surface-raised] color-[--tjg-color-primary-500] font-[--tjg-font-weight-medium] shadow-[--tjg-shadow-card]'
+          ? 'bg-[--tjg-surface-raised] color-[--tjg-color-primary-text] font-[--tjg-font-weight-medium] shadow-[--tjg-shadow-card]'
           : 'bg-transparent color-[--tjg-text-secondary] hover:color-[--tjg-text-primary]'
       "
       data-testid="membership-tab"
@@ -24,7 +24,7 @@
         class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-3px rounded-full text-[length:var(--tjg-font-size-2xs)]"
         :class="
           modelValue === tab.value
-            ? 'bg-[--tjg-color-primary-100] color-[--tjg-color-primary-600]'
+            ? 'bg-[--tjg-color-primary-100] color-[--tjg-color-primary-text]'
             : 'bg-[--tjg-surface-list-hover] color-[--tjg-text-tertiary]'
         "
         data-testid="membership-tab-count">

@@ -131,12 +131,12 @@
             <template #right>
               <div class="flex w-auto flex-wrap h-full">
                 <div
-                  class="h-full text-[length:var(--tjg-font-size-base)] w-80px bg-[--tjg-color-primary-500] text-white flex items-center justify-center"
+                  class="h-full text-[length:var(--tjg-font-size-base)] w-80px bg-[--tjg-color-primary-600] text-white flex items-center justify-center"
                   @click="emit('toggle-top', item)">
                   {{ item.top ? t('mobile_home.chat.unpin') : t('mobile_home.chat.pintop') }}
                 </div>
                 <div
-                  :class="(item?.unreadCount ?? 0) > 0 ? 'bg-[--tjg-text-tertiary]' : 'bg-[--tjg-color-warning-500]'"
+                  :class="(item?.unreadCount ?? 0) > 0 ? 'bg-[--tjg-neutral-solid-bg]' : 'bg-[--tjg-warning-solid-bg]'"
                   class="h-full text-[length:var(--tjg-font-size-base)] w-80px text-white flex items-center justify-center"
                   @click="emit('toggle-read', (item?.unreadCount ?? 0) > 0, item)">
                   {{

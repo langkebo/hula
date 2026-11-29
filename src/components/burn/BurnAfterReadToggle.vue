@@ -136,7 +136,7 @@ function selectDuration(seconds: number) {
 }
 
 .burn-duration-btn--selected {
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   color: white;
 }
 </style>

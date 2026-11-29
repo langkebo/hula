@@ -28,6 +28,34 @@ interface UseReactionFlowOptions {
 }
 
 /**
+ * 冷启动补水的全局节流：按 roomId:eventId 去重，限制并发，避免整屏消息同时打 /relations。
+ * 放在模块级而非 composable 内，虚拟滚动卸载/重挂同一条消息时不会重复请求。
+ */
+const hydratedEvents = new Set<string>()
+const hydrationQueue: Array<() => void> = []
+const MAX_CONCURRENT_HYDRATIONS = 2
+let activeHydrations = 0
+
+const drainHydrationQueue = (): void => {
+  while (activeHydrations < MAX_CONCURRENT_HYDRATIONS && hydrationQueue.length > 0) {
+    const job = hydrationQueue.shift()
+    if (!job) return
+    activeHydrations += 1
+    job()
+  }
+}
+
+const enqueueHydration = (job: () => Promise<void>): void => {
+  hydrationQueue.push(() => {
+    void job().finally(() => {
+      activeHydrations -= 1
+      drainHydrationQueue()
+    })
+  })
+  drainHydrationQueue()
+}
+
+/**
  * 跨端消息反应 composable
  * PC 端 ReactionPicker.vue 与移动端长按菜单共用此逻辑
  */
@@ -63,6 +91,24 @@ export function useReactionFlow(options: UseReactionFlowOptions) {
     } catch (err) {
       logger.warn('getReactions failed', err)
     }
+  }
+
+  /**
+   * 冷启动补水：本地聚合为空时向服务端核验一次。
+   *
+   * 本地关系容器/时间线只覆盖 sync 窗口，服务端已有的历史反应在冷启动后读不到；
+   * 但也不能对每条消息无节制请求，因此按事件去重 + 全局并发 2 节流。
+   */
+  const hydrateReactions = (): void => {
+    const roomId = options.roomId()
+    const eventId = options.eventId()
+    if (!roomId || !eventId) return
+    const key = `${roomId}:${eventId}`
+    if (hydratedEvents.has(key)) return
+    hydratedEvents.add(key)
+    enqueueHydration(async () => {
+      reactions.value = (await matrixReactionService.refreshReactions(roomId, eventId)) ?? []
+    })
   }
 
   const toggleReaction = async (emoji: string): Promise<void> => {
@@ -160,6 +206,7 @@ export function useReactionFlow(options: UseReactionFlowOptions) {
     totalReactions,
     // actions
     getReactions,
+    hydrateReactions,
     toggleReaction,
     addReaction,
     removeReaction,

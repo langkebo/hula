@@ -276,6 +276,26 @@ describe('MatrixReactionService', () => {
       expect(result).toEqual([])
     })
 
+    it('撤回事件位于历史时间线时也能过滤（冷启动残留 chip）', () => {
+      const stale = makeReaction('1', '@user:example.com', '$event_1', '$r1')
+      const liveTimeline = { getEvents: () => [stale] }
+      const historicalTimeline = { getEvents: () => [makeRedaction('$r1')] }
+      mockClient.getRoom = vi.fn(
+        () =>
+          ({
+            getChildEventsForEvent: () => undefined,
+            getUnfilteredTimelineSet: () => ({
+              getTimelines: () => [liveTimeline, historicalTimeline],
+              getLiveTimeline: () => liveTimeline
+            })
+          }) as never
+      )
+
+      const result = matrixReactionService.getReactionsForEvent('!room:example.com', '$event_1')
+
+      expect(result).toEqual([])
+    })
+
     it('refreshReactions 失败时回退本地（不抛错）', async () => {
       const getRelations = vi.fn().mockRejectedValue(new Error('boom'))
       mockClient.getRoom = vi.fn(() => makeRoom({ relations: getRelations, timeline: [makeReaction('😮', '@a:x')] }))

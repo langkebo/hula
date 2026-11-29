@@ -101,15 +101,18 @@ vi.mock('naive-ui', async () => {
       name: 'NImage',
       props: ['src', 'objectFit', 'previewDisabled', 'imgProps'],
       emits: ['click', 'dblclick', 'error'],
-      setup(props, { emit }) {
+      setup(props, { emit, slots }) {
         return () =>
-          h('img', {
-            'data-test': 'NImage',
-            src: props.src as string,
-            onClick: () => emit('click'),
-            onDblclick: () => emit('dblclick'),
-            onError: () => emit('error')
-          })
+          h('div', { 'data-test': 'NImageWrap' }, [
+            h('img', {
+              'data-test': 'NImage',
+              src: props.src as string,
+              onClick: () => emit('click'),
+              onDblclick: () => emit('dblclick'),
+              onError: () => emit('error')
+            }),
+            slots.error?.()
+          ])
       }
     })
   }
@@ -222,6 +225,43 @@ describe('renderMessage/Image', () => {
 
     const img = wrapper.find('img[data-test="NImage"]')
     expect(img.attributes('src')).toBe('asset://localhost//cache/thumb.png')
+  })
+
+  it('本地缩略图加载失败时回退远端地址', async () => {
+    enqueueThumbnailMock.mockResolvedValue('/cache/thumb.png')
+    const remote = 'https://matrix.test/_matrix/media/v3/download/server/img'
+    const wrapper = mountComponent({ url: remote, width: 100, height: 100 })
+    await flushPromises()
+
+    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toBe('asset://localhost//cache/thumb.png')
+
+    await wrapper.find('img[data-test="NImage"]').trigger('error')
+    await flushPromises()
+
+    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toBe(remote)
+    expect(wrapper.find('.w-200px').exists()).toBe(false)
+  })
+
+  it('缩略图就绪后清除此前的错误态', async () => {
+    let resolveDownload: (path: string | null) => void = () => {}
+    enqueueThumbnailMock.mockReturnValue(
+      new Promise<string | null>((resolve) => {
+        resolveDownload = resolve
+      })
+    )
+    const remote = 'https://matrix.test/_matrix/media/v3/download/server/img2'
+    const wrapper = mountComponent({ url: remote, width: 100, height: 100 })
+    await flushPromises()
+
+    await wrapper.find('img[data-test="NImage"]').trigger('error')
+    await flushPromises()
+    expect(wrapper.find('.w-200px').exists()).toBe(true)
+
+    resolveDownload('/cache/thumb2.png')
+    await flushPromises()
+
+    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toBe('asset://localhost//cache/thumb2.png')
+    expect(wrapper.find('.w-200px').exists()).toBe(false)
   })
 
   it('加密图片挂载时走加密下载流程', async () => {

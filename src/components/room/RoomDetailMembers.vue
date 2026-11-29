@@ -80,7 +80,7 @@
               </span>
               <span
                 v-if="member.isCreator"
-                class="inline-flex items-center px-[6px] py-[1px] rounded-[--tjg-radius-xs] bg-[--tjg-color-primary-100] text-[--tjg-color-primary-600] text-[length:var(--tjg-font-size-2xs)] font-[--tjg-font-weight-medium]"
+                class="inline-flex items-center px-[6px] py-[1px] rounded-[--tjg-radius-xs] bg-[--tjg-color-primary-100] text-[--tjg-color-primary-text] text-[length:var(--tjg-font-size-2xs)] font-[--tjg-font-weight-medium]"
                 data-testid="room-detail-member-role-creator">
                 {{ t('room.detail.role_creator') }}
               </span>

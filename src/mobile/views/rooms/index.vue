@@ -434,7 +434,7 @@ fetchRooms()
 
   &--active {
     color: var(--tjg-text-inverse);
-    background: var(--tjg-color-primary-500);
+    background: var(--tjg-color-primary-600);
   }
 }
 

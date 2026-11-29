@@ -182,7 +182,7 @@ const themeLabel = computed(() => {
   padding: var(--tjg-space-1) var(--tjg-space-3);
   border: none;
   border-radius: var(--tjg-radius-sm);
-  background-color: var(--tjg-color-primary-500);
+  background-color: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
   font-size: var(--tjg-font-size-sm);
   cursor: default;

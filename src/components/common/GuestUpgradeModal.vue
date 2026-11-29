@@ -310,14 +310,14 @@ async function submit() {
 }
 
 .guest-upgrade-btn--primary {
-  border: 1px solid var(--tjg-color-primary-500);
-  background: var(--tjg-color-primary-500);
+  border: 1px solid var(--tjg-color-primary-600);
+  background: var(--tjg-color-primary-600);
   color: var(--tjg-text-inverse);
 }
 
 .guest-upgrade-btn--primary:hover:not(:disabled) {
-  background: var(--tjg-color-primary-600);
-  border-color: var(--tjg-color-primary-600);
+  background: var(--tjg-color-primary-700);
+  border-color: var(--tjg-color-primary-700);
 }
 
 .guest-upgrade-fade-enter-active,

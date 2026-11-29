@@ -195,14 +195,14 @@ withDefaults(
   font-size: 13px;
   font-weight: 500;
   color: var(--tjg-text-inverse);
-  background: var(--tjg-color-primary-500);
+  background: var(--tjg-color-primary-600);
   cursor: pointer;
   transition:
     background-color var(--tjg-motion-duration-fast) var(--tjg-motion-ease-standard),
     transform var(--tjg-motion-duration-fast) var(--tjg-motion-ease-standard);
 
   &:hover {
-    background: var(--tjg-color-primary-600);
+    background: var(--tjg-color-primary-700);
   }
 
   &:active {

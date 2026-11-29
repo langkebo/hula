@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const toggleReactionMock = vi.hoisted(() => vi.fn())
 const addReactionMock = vi.hoisted(() => vi.fn())
 const getReactionsForEventMock = vi.hoisted(() => vi.fn((): unknown[] => []))
-const refreshReactionsMock = vi.hoisted(() => vi.fn(async () => []))
+const refreshReactionsMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []))
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key })
@@ -59,6 +59,18 @@ describe('useReactionFlow', () => {
 
     expect(refreshReactionsMock).not.toHaveBeenCalled()
     expect(flow.reactions.value).toHaveLength(1)
+  })
+
+  it('本地无聚合时按事件补水一次（冷启动补齐服务端已有反应）', async () => {
+    refreshReactionsMock.mockResolvedValue([{ key: '👍', count: 1, me: false, users: ['@a:x'] }])
+    const flow = useReactionFlow({ roomId: () => '!r:hydrate', eventId: () => '$e-hydrate' })
+
+    flow.hydrateReactions()
+    flow.hydrateReactions()
+
+    await vi.waitFor(() => expect(refreshReactionsMock).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(flow.reactions.value).toHaveLength(1))
+    expect(refreshReactionsMock).toHaveBeenCalledWith('!r:hydrate', '$e-hydrate')
   })
 
   it('忽略同一 emoji 在提交中的重复点击（toggleReaction）', async () => {

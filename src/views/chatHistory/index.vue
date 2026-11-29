@@ -415,8 +415,8 @@ onMounted(async () => {
 
 /* 全局样式无 scoped 特异性可借，用祖先类抬高特异性压过 naive-ui 按钮的默认/悬停态 */
 .n-date-panel .n-date-panel-actions .n-button {
-  background-color: var(--tjg-color-primary-400);
+  background-color: var(--tjg-color-primary-600);
   border: none;
-  color: var(--tjg-color-primary-500);
+  color: var(--tjg-text-inverse);
 }
 </style>

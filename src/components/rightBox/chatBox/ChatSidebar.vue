@@ -252,12 +252,14 @@
                       <div
                         v-if="item.user.roleId === RoleEnum.LORD"
                         class="flex px-4px bg-[--tjg-color-danger-500]30 py-3px rounded-4px size-fit select-none">
-                        <p class="text-(10px [--tjg-color-danger-500])">{{ t('home.chat_sidebar.roles.owner') }}</p>
+                        <p class="text-(10px [--tjg-color-danger-soft-text])">
+                          {{ t('home.chat_sidebar.roles.owner') }}
+                        </p>
                       </div>
                       <div
                         v-if="item.user.roleId === RoleEnum.ADMIN"
                         class="flex px-4px bg-[--tjg-color-primary-100] py-3px rounded-4px size-fit select-none">
-                        <p class="text-(10px [--tjg-color-primary-500])">{{ t('home.chat_sidebar.roles.admin') }}</p>
+                        <p class="text-(10px [--tjg-color-primary-text])">{{ t('home.chat_sidebar.roles.admin') }}</p>
                       </div>
                     </n-flex>
                   </ContextMenu>

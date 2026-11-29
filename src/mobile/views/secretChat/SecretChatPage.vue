@@ -64,7 +64,7 @@
             </template>
             <template #icon>
               <div
-                class="w-44px h-44px rounded-full overflow-hidden shrink-0 me-12px flex items-center justify-center bg-[--tjg-color-primary-500] text-[--tjg-text-inverse] text-18px font-500">
+                class="w-44px h-44px rounded-full overflow-hidden shrink-0 me-12px flex items-center justify-center bg-[--tjg-color-primary-600] text-[--tjg-text-inverse] text-18px font-500">
                 <img
                   v-if="session.avatar"
                   :src="session.avatar"

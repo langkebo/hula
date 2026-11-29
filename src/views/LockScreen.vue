@@ -380,7 +380,7 @@ onUnmounted(() => {
   background-color: var(--tjg-color-primary-600);
 
   &:hover {
-    background-color: var(--tjg-color-primary-500);
+    background-color: var(--tjg-color-primary-700);
   }
 
   &:focus-visible {
