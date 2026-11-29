@@ -41,6 +41,7 @@ export class SessionLoginService {
         homeserverUrl,
         identityServerUrl,
         deviceName,
+        mfaCode,
         account,
         displayName,
         avatar,
@@ -58,9 +59,17 @@ export class SessionLoginService {
         allowInsecureHttp: homeserverUrl.startsWith('http://')
       })
 
-      const loginResult = await port.matrix.login(username, password, deviceName)
+      const loginResult = await port.matrix.login(username, password, deviceName, mfaCode)
       if (!loginResult.success) {
-        throw new Error(port.matrix.getLastError() || useI18nGlobal().t('matrix_error.auth.login_failed_check_network'))
+        // 保留 errcode/httpStatus：上层据此识别「管理员 MFA 挑战」，而不是误报为密码错误。
+        const error = new Error(
+          loginResult.error ||
+            port.matrix.getLastError() ||
+            useI18nGlobal().t('matrix_error.auth.login_failed_check_network')
+        ) as Error & { errcode?: string; httpStatus?: number }
+        if (loginResult.errcode) error.errcode = loginResult.errcode
+        if (typeof loginResult.httpStatus === 'number') error.httpStatus = loginResult.httpStatus
+        throw error
       }
 
       const uid = port.matrix.getUserId()

@@ -110,7 +110,7 @@ vi.mock('@/common/matrixErrorTranslator', () => ({
 }))
 
 import { makeLoginResult } from '@/services/matrix/auth/__tests__/fixtures/session'
-import { useLoginFlow } from '../useLoginFlow'
+import { isMfaChallengeError, useLoginFlow } from '../useLoginFlow'
 
 /** 填充手动登录表单，避免走「账号缺失」提前返回分支。 */
 function fillManualForm(flow: ReturnType<typeof useLoginFlow>) {
@@ -186,6 +186,88 @@ describe('useLoginFlow — 登录重入锁', () => {
 
     expect(flow.loginStatus.value).toBe('failed')
     expect(flow.lastLoginError.value).toBe('error.matrix.rate_limited')
+  })
+})
+
+describe('useLoginFlow — 管理员 MFA 登录挑战', () => {
+  const mfaChallenge = () =>
+    Object.assign(
+      new Error(
+        'AccountManager.loginRequest failed: Server returned 403 error: ' +
+          '{"errcode":"M_FORBIDDEN","error":"Admin login requires MFA code: pass a 6-digit TOTP code in the mfa_code field"}'
+      ),
+      { errcode: 'M_FORBIDDEN', httpStatus: 403 }
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('isMfaChallengeError 只认 403 + MFA 文案', () => {
+    expect(isMfaChallengeError(mfaChallenge())).toBe(true)
+    expect(isMfaChallengeError({ message: 'Admin login requires MFA code', httpStatus: 401 })).toBe(false)
+    expect(isMfaChallengeError({ message: 'Invalid username or password', httpStatus: 403 })).toBe(false)
+  })
+
+  it('403 MFA 挑战 ⇒ 进入验证码输入，不提示用户名或密码错误', async () => {
+    h.loginWithPassword.mockRejectedValueOnce(mfaChallenge())
+
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.normalLogin('PC', true, false)
+
+    expect(flow.mfaRequired.value).toBe(true)
+    expect(flow.mfaError.value).toBeNull()
+    expect(flow.lastLoginError.value).toBeNull()
+    expect(h.stopClient).toHaveBeenCalledTimes(1)
+  })
+
+  it('提交 6 位验证码 ⇒ 带 mfaCode 重试，成功后清理挑战状态', async () => {
+    h.loginWithPassword
+      .mockRejectedValueOnce(mfaChallenge())
+      .mockResolvedValueOnce(makeLoginResult('@alice:hs', 'token'))
+
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.normalLogin('PC', true, false)
+    await flow.submitMfaCode('123456')
+
+    expect(h.loginWithPassword).toHaveBeenCalledTimes(2)
+    const retryPayload = h.loginWithPassword.mock.calls[1][0] as { mfaCode?: string }
+    expect(retryPayload.mfaCode).toBe('123456')
+    expect(flow.mfaRequired.value).toBe(false)
+    expect(flow.mfaError.value).toBeNull()
+    expect(flow.loginStatus.value).toBe('success')
+  })
+
+  it('验证码错误 ⇒ 保持挑战并提示重新输入', async () => {
+    h.loginWithPassword.mockRejectedValueOnce(mfaChallenge()).mockRejectedValueOnce(
+      Object.assign(new Error('AccountManager.loginRequest failed: {"error":"Invalid admin MFA code"}'), {
+        errcode: 'M_FORBIDDEN',
+        httpStatus: 403
+      })
+    )
+
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.normalLogin('PC', true, false)
+    await flow.submitMfaCode('000000')
+
+    expect(flow.mfaRequired.value).toBe(true)
+    expect(flow.mfaError.value).toBe('login.mfa.invalid_code')
+  })
+
+  it('验证码格式非法 ⇒ 不发起登录请求', async () => {
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.submitMfaCode('12ab')
+
+    expect(h.loginWithPassword).not.toHaveBeenCalled()
+    expect(flow.mfaError.value).toBe('login.mfa.invalid_format')
   })
 })
 

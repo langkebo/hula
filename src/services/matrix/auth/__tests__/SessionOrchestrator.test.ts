@@ -205,6 +205,15 @@ describe('createSessionStorePort', () => {
     expect(chatStoreMock.clearAllMessages).toHaveBeenCalledTimes(1)
   })
 
+  it('matrix.login 透传管理员 MFA 验证码（不能在第 4 个参数处丢失）', () => {
+    const port = createSessionStorePort()
+    matrixStoreMock.login.mockClear()
+
+    void port.matrix.login('tjgsuper', 'pw', 'Tjg Client', '123456')
+
+    expect(matrixStoreMock.login).toHaveBeenCalledWith('tjgsuper', 'pw', 'Tjg Client', '123456')
+  })
+
   it('returns null from getClient when the accessor is not registered', () => {
     getMatrixClientMock.mockReturnValue(null)
 

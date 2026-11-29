@@ -55,6 +55,35 @@
         v-model:show="showServerConfig"
         v-model:homeserver-url="homeserverUrl"
         v-model:identity-server-url="identityServerUrl" />
+
+      <n-modal
+        :show="mfaRequired"
+        preset="card"
+        :title="t('login.mfa.title')"
+        class="w-360px"
+        :mask-closable="false"
+        :close-on-esc="false"
+        :closable="false"
+        role="dialog"
+        aria-modal="true">
+        <div class="flex flex-col gap-3">
+          <p class="text-sm text-[--text-color]">{{ t('login.mfa.description') }}</p>
+          <n-input
+            v-model:value="mfaCodeInput"
+            :placeholder="t('login.mfa.placeholder')"
+            maxlength="6"
+            inputmode="numeric"
+            autofocus
+            @keyup.enter="handleSubmitMfa" />
+          <p v-if="mfaError" class="text-sm text-[--tjg-color-danger-500]">{{ mfaError }}</p>
+          <div class="flex justify-end gap-2">
+            <n-button :disabled="loading" @click="handleCancelMfa">{{ t('login.mfa.cancel') }}</n-button>
+            <n-button type="primary" :loading="loading" :disabled="!canSubmitMfa" @click="handleSubmitMfa">
+              {{ t('login.mfa.submit') }}
+            </n-button>
+          </div>
+        </div>
+      </n-modal>
     </div>
   </n-config-provider>
 </template>
@@ -100,6 +129,10 @@ const {
   loginDisabled,
   loginStatus,
   lastLoginError,
+  mfaRequired,
+  mfaError,
+  submitMfaCode,
+  cancelMfa,
   loginInfo,
   uiState,
   protocol,
@@ -134,6 +167,25 @@ const loginContext: ThirdPartyLoginContext = {
   loading,
   loginDisabled
 }
+
+/** 管理员 MFA 动态验证码输入 */
+const mfaCodeInput = ref('')
+const canSubmitMfa = computed(() => /^\d{6}$/.test(mfaCodeInput.value.trim()))
+
+const handleSubmitMfa = () => {
+  if (!canSubmitMfa.value || loading.value) return
+  void submitMfaCode(mfaCodeInput.value)
+}
+
+const handleCancelMfa = () => {
+  mfaCodeInput.value = ''
+  cancelMfa()
+}
+
+// 每次弹出挑战时清空上一次输入，避免误用旧验证码
+watch(mfaRequired, (required) => {
+  if (required) mfaCodeInput.value = ''
+})
 
 /** 找回密码窗口：允许缩放并内部滚动，小屏/高 DPI 下内容仍可完整触达 */
 const openForgetPasswordWindow = () => {

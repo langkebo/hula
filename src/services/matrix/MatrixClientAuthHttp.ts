@@ -26,20 +26,23 @@ const logger = createLogger('MatrixClient')
  * @param username 用户名
  * @param password 密码
  * @param deviceName 设备显示名（可选）
+ * @param mfaCode 管理员 MFA（TOTP）验证码（可选；服务端开启 ADMIN_MFA_REQUIRED 时必需）
  * @returns LoginResponse 登录响应
  */
 export async function loginByHttpFallback(
   homeserverUrl: string,
   username: string,
   password: string,
-  deviceName?: string
+  deviceName?: string,
+  mfaCode?: string
 ): Promise<LoginResponse> {
   const url = `${homeserverUrl.replace(/\/+$/, '')}${PREFIX_V3}/login`
   const body = JSON.stringify({
     type: 'm.login.password',
     user: username,
     password,
-    initial_device_display_name: deviceName || 'Tjg Client'
+    initial_device_display_name: deviceName || 'Tjg Client',
+    ...(mfaCode ? { mfa_code: mfaCode } : {})
   })
   return loginRequestWithRetry(url, body)
 }
@@ -113,10 +116,31 @@ async function loginRequestWithRetry(url: string, body: string, maxRetries = 2):
     }
 
     const text = await response.text().catch(() => '')
-    throw new Error(
-      text || useI18nGlobal().t('matrix_error.auth.login_failed_with_status', { status: response.status })
-    )
+    const parsed = parseLoginErrorBody(text)
+    // 保留 status/errcode，供上层区分「密码错误」与「管理员 MFA 挑战」。
+    const error = new Error(
+      parsed?.error ||
+        text ||
+        useI18nGlobal().t('matrix_error.auth.login_failed_with_status', { status: response.status })
+    ) as Error & { errcode?: string; httpStatus?: number }
+    error.httpStatus = response.status
+    if (parsed?.errcode) error.errcode = parsed.errcode
+    throw error
   }
 
   throw new Error('登录请求被限流，请稍后重试')
+}
+
+/** 解析登录失败响应体中的 errcode/error，非 JSON 或字段缺失时返回 null。 */
+function parseLoginErrorBody(text: string): { errcode?: string; error?: string } | null {
+  if (!text) return null
+  try {
+    const data = JSON.parse(text) as { errcode?: unknown; error?: unknown }
+    const result: { errcode?: string; error?: string } = {}
+    if (typeof data.errcode === 'string') result.errcode = data.errcode
+    if (typeof data.error === 'string') result.error = data.error
+    return result
+  } catch {
+    return null
+  }
 }

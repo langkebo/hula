@@ -209,11 +209,16 @@ export const useMatrixStore = defineStore(
       }
     }
 
-    async function login(username: string, password: string, deviceName?: string): Promise<LoginResult> {
+    async function login(
+      username: string,
+      password: string,
+      deviceName?: string,
+      mfaCode?: string
+    ): Promise<LoginResult> {
       try {
         lastError.value = null
         connectionState.value = 'CONNECTING'
-        const result = await matrixClientService.login(username, password, deviceName)
+        const result = await matrixClientService.login(username, password, deviceName, mfaCode)
 
         if (result.success) {
           userId.value = result.userId ?? null
@@ -234,7 +239,8 @@ export const useMatrixStore = defineStore(
           } else {
             logger.error('登录失败:', result.error)
           }
-          return { success: false }
+          // 保留 errcode/httpStatus，供上层识别管理员 MFA 挑战。
+          return { success: false, error: result.error, errcode: result.errcode, httpStatus: result.httpStatus }
         }
       } catch (error) {
         connectionState.value = 'ERROR'

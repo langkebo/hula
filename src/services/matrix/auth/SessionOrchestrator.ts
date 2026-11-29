@@ -89,8 +89,9 @@ export function createSessionStorePort(): SessionStorePort {
       initialize(config) {
         return matrixStore().initialize(config)
       },
-      login(username, password, deviceName) {
-        return matrixStore().login(username, password, deviceName)
+      login(username, password, deviceName, mfaCode) {
+        // mfaCode 必须透传：管理员 MFA 挑战的验证码只在登录请求体里生效，丢掉就会被服务端判为「缺码」。
+        return matrixStore().login(username, password, deviceName, mfaCode)
       },
       registerGuest(deviceName) {
         return matrixStore().registerGuest(deviceName)

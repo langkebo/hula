@@ -46,6 +46,17 @@ let loginInFlight = false
  */
 export const isLoginInFlight = () => loginInFlight
 
+/**
+ * 是否命中管理员 MFA 挑战。
+ *
+ * synapse-rust 开启 ADMIN_MFA_REQUIRED 后，缺失/错误验证码统一返回 403，
+ * 服务端文案包含「MFA code」；据此区分「密码错误」与「需要动态验证码」。
+ */
+export const isMfaChallengeError = (err: { message?: string; errcode?: string; httpStatus?: number }): boolean => {
+  if (err.httpStatus !== 403) return false
+  return /mfa/i.test(err.message ?? '')
+}
+
 export const useLoginFlow = () => {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
@@ -79,6 +90,14 @@ export const useLoginFlow = () => {
   const loginStatus = ref<'idle' | 'connecting' | 'success' | 'failed'>('idle')
   /** 最近一次登录错误信息，用于失败时展示重试选项 */
   const lastLoginError = ref<string | null>(null)
+  /** 服务端开启 ADMIN_MFA_REQUIRED 时为 true，登录页据此弹出 TOTP 输入框 */
+  const mfaRequired = ref(false)
+  /** MFA 输入错误提示（验证码错误/格式错误） */
+  const mfaError = ref<string | null>(null)
+  /** 最近一次密码登录的凭据：MFA 二次提交时复用（自动登录失败后 info.password 可能为空） */
+  let lastCredential: { account: string; password: string } | null = null
+  /** 本次尝试携带的 MFA 验证码：非空说明用户已提交过码 */
+  let pendingMfaCode: string | undefined
   /** 登录整体超时句柄，防止 SDK 卡住导致按钮永远显示"登录中" */
   let loginTimeoutHandle: ReturnType<typeof setTimeout> | undefined
   const LOGIN_TIMEOUT_MS = 30_000
@@ -208,6 +227,20 @@ export const useLoginFlow = () => {
     // 不重置会导致后续 checkSession/waitForReady 等误判客户端已就绪
     matrixStore.isInitialized = false
     const matrixErr = err as Error & { errcode?: string; httpStatus?: number; message?: string }
+    // 管理员 MFA 挑战不是凭据错误：弹验证码输入框，不能提示「用户名或密码错误」。
+    if (isMfaChallengeError(matrixErr)) {
+      mfaRequired.value = true
+      // 已提交过验证码仍被拒 ⇒ 验证码错误/过期；首次挑战则只提示输入。
+      mfaError.value = pendingMfaCode ? t('login.mfa.invalid_code') : null
+      pendingMfaCode = undefined
+      lastLoginError.value = null
+      try {
+        await matrixClientService.stopClient()
+      } catch (cleanupErr) {
+        logger.warn('MFA 挑战后清理 client 异常:', cleanupErr)
+      }
+      return
+    }
     const translated = translateMatrixError(matrixErr, { context: 'login' })
     // 429 可能只带 httpStatus（SDK 未透出 errcode），两种形态都要识别为限流。
     const isRateLimited = matrixErr.errcode === 'M_LIMIT_EXCEEDED' || matrixErr.httpStatus === 429
@@ -249,7 +282,8 @@ export const useLoginFlow = () => {
   const performLogin = async (
     _deviceType: 'PC' | 'MOBILE',
     _syncRecentMessages: boolean,
-    auto: boolean = settingStore.autoLoginEnabled
+    auto: boolean = settingStore.autoLoginEnabled,
+    mfaCode?: string
   ) => {
     beginLoginAttempt()
     const loginInfo = auto && userStore.userInfo ? (userStore.userInfo as UserInfoType) : info.value
@@ -280,6 +314,9 @@ export const useLoginFlow = () => {
 
     await ensureAppStateReady()
 
+    // 记录凭据供 MFA 二次提交复用；自动登录失败后 info.password 可能已被清空。
+    if (account && password) lastCredential = { account, password }
+
     try {
       if (auto && uid) {
         const tokens = await sessionOrchestrator.getStoredTokens()
@@ -308,6 +345,7 @@ export const useLoginFlow = () => {
             homeserverUrl: homeserverUrl.value,
             identityServerUrl: identityServerUrl.value,
             deviceName: 'Tjg Client',
+            mfaCode,
             account,
             displayName: loginInfo?.name || account,
             avatar: loginInfo?.avatar,
@@ -323,12 +361,19 @@ export const useLoginFlow = () => {
           homeserverUrl: homeserverUrl.value,
           identityServerUrl: identityServerUrl.value,
           deviceName: 'Tjg Client',
+          mfaCode,
           account,
           displayName: (reuseFilledProfile ? info.value.name : '') || account,
           avatar: reuseFilledProfile ? info.value.avatar : undefined,
           client: isDesktop() ? 'PC' : 'MOBILE'
         })
       }
+
+      // 登录成功：清理 MFA 挑战状态与凭据缓存
+      mfaRequired.value = false
+      mfaError.value = null
+      pendingMfaCode = undefined
+      lastCredential = null
 
       markLoginSuccess()
 
@@ -371,7 +416,8 @@ export const useLoginFlow = () => {
   const normalLogin = async (
     _deviceType: 'PC' | 'MOBILE',
     _syncRecentMessages: boolean,
-    auto: boolean = settingStore.autoLoginEnabled
+    auto: boolean = settingStore.autoLoginEnabled,
+    mfaCode?: string
   ) => {
     if (loginInFlight) {
       logger.info('登录已在进行中，忽略重复触发')
@@ -379,10 +425,38 @@ export const useLoginFlow = () => {
     }
     loginInFlight = true
     try {
-      await performLogin(_deviceType, _syncRecentMessages, auto)
+      await performLogin(_deviceType, _syncRecentMessages, auto, mfaCode)
     } finally {
       loginInFlight = false
     }
+  }
+
+  /**
+   * 提交管理员 MFA 验证码并用同一凭据重试登录。
+   * 仅在服务端开启 ADMIN_MFA_REQUIRED 且上一次登录被 403 挑战时调用。
+   */
+  const submitMfaCode = async (code: string) => {
+    const normalized = code.trim()
+    if (!/^\d{6}$/.test(normalized)) {
+      mfaError.value = t('login.mfa.invalid_format')
+      return
+    }
+    mfaError.value = null
+    pendingMfaCode = normalized
+    // 自动登录失败后表单密码可能为空，用最近一次尝试的凭据补齐
+    if (lastCredential) {
+      if (!info.value.account) info.value.account = lastCredential.account
+      if (!info.value.password) info.value.password = lastCredential.password
+    }
+    await normalLogin('PC', true, false, normalized)
+  }
+
+  /** 取消 MFA 输入（回到普通登录表单） */
+  const cancelMfa = () => {
+    mfaRequired.value = false
+    mfaError.value = null
+    pendingMfaCode = undefined
+    loginStatus.value = 'idle'
   }
 
   /** 重试最近一次失败的登录 */
@@ -481,6 +555,10 @@ export const useLoginFlow = () => {
     loginDisabled,
     loginStatus,
     lastLoginError,
+    mfaRequired,
+    mfaError,
+    submitMfaCode,
+    cancelMfa,
     info,
     uiState,
     init,

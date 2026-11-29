@@ -47,6 +47,10 @@ export interface LoginResult {
   refreshToken?: string | undefined
   /** 错误信息 */
   error?: string | undefined
+  /** Matrix 错误码（如 M_FORBIDDEN），用于上层区分失败类型 */
+  errcode?: string | undefined
+  /** HTTP 状态码（如 403），用于识别管理员 MFA 挑战 */
+  httpStatus?: number | undefined
 }
 
 /** Auth 子服务依赖的主类协作模块集合 */
@@ -85,8 +89,10 @@ export class MatrixClientAuth {
   // ---- Public Auth API --------------------------------------------------------
 
   /** 用户名密码登录
+   *
+   * @param mfaCode 管理员 MFA（TOTP）验证码；服务端开启 ADMIN_MFA_REQUIRED 时必需
    */
-  async login(username: string, password: string, deviceName?: string): Promise<LoginResult> {
+  async login(username: string, password: string, deviceName?: string, mfaCode?: string): Promise<LoginResult> {
     const { connectionManager, tokenManager, lifecycle } = this.deps
     const client = connectionManager.getClient()
     if (!client) {
@@ -107,17 +113,23 @@ export class MatrixClientAuth {
           identifier: { type: 'm.id.user', user: username },
           password,
           initial_device_display_name: deviceName || 'Tjg Client',
-          ...(reusedDeviceId ? { device_id: reusedDeviceId } : {})
+          ...(reusedDeviceId ? { device_id: reusedDeviceId } : {}),
+          ...(mfaCode ? { mfa_code: mfaCode } : {})
         })
       } catch (error) {
         const errInfo = error instanceof Error ? error.message : String(error)
         const httpStatus = (error as { httpStatus?: number })?.httpStatus
         const errcode = (error as { errcode?: string })?.errcode
+        // 401/403 是服务端对凭据的确定性答复（密码错误 / 管理员 MFA 挑战等）。
+        // 再用 HTTP 重放只会得到同样的结果，还会丢掉结构化的 errcode/httpStatus。
+        if (httpStatus === 401 || httpStatus === 403) {
+          throw error
+        }
         logger.warn(`SDK 密码登录失败 (status=${httpStatus}, errcode=${errcode}): ${errInfo}，尝试 HTTP 回退`)
         if (!config?.homeserverUrl) {
           throw new Error(useI18nGlobal().t('matrix_error.auth.client_config_missing'))
         }
-        loginResponse = await loginByHttpFallback(config.homeserverUrl, username, password, deviceName)
+        loginResponse = await loginByHttpFallback(config.homeserverUrl, username, password, deviceName, mfaCode)
       }
 
       await lifecycle.initialize({
@@ -150,7 +162,11 @@ export class MatrixClientAuth {
       }
     } catch (err) {
       connectionManager.updateConnectionState('ERROR')
-      const errorMessage = err instanceof Error ? err.message : '登录失败'
+      const serverError = (err as { error?: unknown })?.error
+      const errorMessage =
+        typeof serverError === 'string' ? serverError : err instanceof Error ? err.message : '登录失败'
+      const errcode = (err as { errcode?: string })?.errcode
+      const httpStatus = (err as { httpStatus?: number })?.httpStatus
       // 401/403 是预期的业务结果（密码错误 / 无权限），降级为 warn，避免正常失败刷 ERROR。
       if (isAuthRejectionError(err)) {
         logger.warn(`登录被拒绝（凭据无效或无权访问）: ${errorMessage}`)
@@ -159,7 +175,9 @@ export class MatrixClientAuth {
       }
       return {
         success: false,
-        error: errorMessage
+        error: errorMessage,
+        errcode,
+        httpStatus
       }
     }
   }

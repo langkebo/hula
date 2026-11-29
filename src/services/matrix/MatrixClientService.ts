@@ -171,8 +171,8 @@ class MatrixClientService {
   // ---- Auth / Login -----------------------------------------------------------
 
   /** 密码登录。返回结果里带 refreshToken —— 它只在登录响应出现一次，调用方需自行持久化。 */
-  async login(username: string, password: string, deviceName?: string): Promise<LoginResult> {
-    return this.auth.login(username, password, deviceName)
+  async login(username: string, password: string, deviceName?: string, mfaCode?: string): Promise<LoginResult> {
+    return this.auth.login(username, password, deviceName, mfaCode)
   }
 
   /** 注册并登录访客账号 */

@@ -68,6 +68,29 @@ describe('MatrixClientAuthHttp', () => {
     expect(body.initial_device_display_name).toBe('Tjg Client')
   })
 
+  it('loginByHttpFallback includes mfa_code when provided', async () => {
+    fetchMock.mockResolvedValue(makeResponse({ ok: true, status: 200, json: { user_id: '@u' } }))
+    await loginByHttpFallback('https://hs.example.com', 'u', 'pw', 'MyDevice', '123456')
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body)
+    expect(body.mfa_code).toBe('123456')
+  })
+
+  it('结构化错误保留 httpStatus 与 errcode，供上层识别 MFA 挑战', async () => {
+    fetchMock.mockResolvedValue(
+      makeResponse({
+        ok: false,
+        status: 403,
+        text: JSON.stringify({ errcode: 'M_FORBIDDEN', error: 'Admin login requires MFA code' })
+      })
+    )
+
+    await expect(loginByHttpFallback('https://hs.example.com', 'u', 'pw')).rejects.toMatchObject({
+      message: 'Admin login requires MFA code',
+      errcode: 'M_FORBIDDEN',
+      httpStatus: 403
+    })
+  })
+
   it('tokenLoginByHttpFallback builds token body', async () => {
     fetchMock.mockResolvedValue(makeResponse({ ok: true, status: 200, json: { user_id: '@u' } }))
     await tokenLoginByHttpFallback('https://hs.example.com', 'sso_token')

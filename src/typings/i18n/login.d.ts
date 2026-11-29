@@ -81,6 +81,15 @@ export type Messages = {
     "timeout": "登录超时，请检查网络后重试",
     "retry": "重试登录"
   },
+  "mfa": {
+    "title": "管理员动态验证码",
+    "description": "该账号已开启管理员两步验证，请输入身份验证器中的 6 位动态验证码。",
+    "placeholder": "6 位动态验证码",
+    "submit": "验证并登录",
+    "cancel": "返回",
+    "invalid_code": "动态验证码错误或已过期，请重新输入",
+    "invalid_format": "请输入 6 位数字验证码"
+  },
   "qr": {
     "overlay": {
       "success": "登录成功",
@@ -332,6 +341,13 @@ export type KeyPaths =
   | "login.status.service_disconnected"
   | "login.status.timeout"
   | "login.status.retry"
+  | "login.mfa.title"
+  | "login.mfa.description"
+  | "login.mfa.placeholder"
+  | "login.mfa.submit"
+  | "login.mfa.cancel"
+  | "login.mfa.invalid_code"
+  | "login.mfa.invalid_format"
   | "login.qr.overlay.success"
   | "login.qr.overlay.error"
   | "login.qr.overlay.auth"

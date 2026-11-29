@@ -76,6 +76,15 @@
     "timeout": "Login timed out, please check your network and retry",
     "retry": "Retry login"
   },
+  "mfa": {
+    "title": "Admin verification code",
+    "description": "Two-factor authentication is enabled for this admin account. Enter the 6-digit code from your authenticator app.",
+    "placeholder": "6-digit code",
+    "submit": "Verify and sign in",
+    "cancel": "Back",
+    "invalid_code": "Invalid or expired verification code. Please try again.",
+    "invalid_format": "Enter the 6-digit verification code"
+  },
   "qr": {
     "overlay": {
       "success": "Login successful",

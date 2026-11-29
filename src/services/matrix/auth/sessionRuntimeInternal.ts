@@ -54,6 +54,8 @@ export interface MatrixPasswordLoginOptions extends MatrixPostLoginBootstrapOpti
   homeserverUrl: string
   identityServerUrl?: string
   deviceName?: string
+  /** 管理员 MFA（TOTP）验证码；服务端开启 ADMIN_MFA_REQUIRED 时必需 */
+  mfaCode?: string | undefined
   persistTokens?: boolean
   persistUserInfo?: boolean
   switchDatabase?: boolean
@@ -91,7 +93,7 @@ export interface SessionStorePort {
      * store 里额外存了一份 ref 副本 —— 而副本在 token 续期（`MatrixTokenManager`）后不会更新，
      * 属「两份真相 + 会陈旧」。改为随返回值传递后，副本与陈旧同时消失。
      */
-    login(username: string, password: string, deviceName?: string): Promise<LoginResult>
+    login(username: string, password: string, deviceName?: string, mfaCode?: string): Promise<LoginResult>
     registerGuest(deviceName?: string): Promise<LoginResult>
     applyGuestUpgrade(userId: string, accessToken: string): void
     completeSSOLogin(loginToken: string): Promise<LoginResult>
