@@ -36,6 +36,53 @@ describe('useAdminAudit', () => {
     expect(adminService.getAuditLog).toHaveBeenCalledWith(25, '100', '@u:s', 'login')
   })
 
+  it('loadLogs maps wire audit entries to view aliases', async () => {
+    vi.mocked(adminService.getAuditLog).mockResolvedValueOnce(
+      makeAuditLogPage([
+        makeAuditLogEntry({
+          event_id: '$e1',
+          actor_id: '@admin:s',
+          action: 'admin.get',
+          resource_type: 'user',
+          resource_id: '@target:s',
+          created_ts: 1764403443000,
+          details: { ip: '10.0.0.1' }
+        })
+      ])
+    )
+    const c = useAdminAudit()
+    await c.loadLogs()
+    const row = c.logs.value[0]
+    expect(row?.id).toBe('$e1')
+    expect(row?.type).toBe('admin.get')
+    expect(row?.user_id).toBe('@admin:s')
+    expect(row?.target).toBe('@target:s')
+    expect(row?.timestamp).toBe(1764403443000)
+    expect(row?.details).toEqual({ ip: '10.0.0.1' })
+  })
+
+  it('loadDetail maps wire audit entry to view aliases', async () => {
+    vi.mocked(adminService.getAuditEvent).mockResolvedValueOnce(
+      makeAuditLogEntry({
+        event_id: '$e2',
+        actor_id: '@op:s',
+        action: 'room.create',
+        resource_type: 'room',
+        resource_id: '!r:s',
+        created_ts: 1764403500000
+      })
+    )
+    const c = useAdminAudit()
+    const r = await c.loadDetail('$e2')
+    expect(r).toMatchObject({
+      id: '$e2',
+      type: 'room.create',
+      user_id: '@op:s',
+      target: '!r:s',
+      timestamp: 1764403500000
+    })
+  })
+
   it('loading flag toggles around loadLogs', async () => {
     const c = useAdminAudit()
     const p = c.loadLogs()
