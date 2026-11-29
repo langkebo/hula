@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({
   markMessageRead: vi.fn().mockResolvedValue(true),
   updateMsg: vi.fn(),
   deleteMsg: vi.fn(),
-  markEventBurned: vi.fn()
+  markEventBurned: vi.fn(),
+  getPendingBurnRead: vi.fn((): number | null => null),
+  clearPendingBurnRead: vi.fn()
 }))
 
 vi.mock('@/composables/useBurnAfterRead', () => ({
@@ -23,6 +25,11 @@ vi.mock('@/stores/domains/user/user', () => ({
 
 vi.mock('@/utils/burnedMessages', () => ({
   markEventBurned: mocks.markEventBurned
+}))
+
+vi.mock('@/utils/pendingBurnReads', () => ({
+  getPendingBurnRead: mocks.getPendingBurnRead,
+  clearPendingBurnRead: mocks.clearPendingBurnRead
 }))
 
 /**
@@ -54,6 +61,7 @@ describe('BurnMessage 焚毁收尾', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    mocks.getPendingBurnRead.mockReturnValue(null)
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
   })
 
@@ -99,6 +107,30 @@ describe('BurnMessage 焚毁收尾', () => {
 
     expect(mocks.markEventBurned).not.toHaveBeenCalled()
     expect(mocks.deleteMsg).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('已读回执先到、消息后加载时按回执时间补算剩余时长', async () => {
+    mocks.getPendingBurnRead.mockReturnValue(Date.now() - 3000)
+    const wrapper = mountBurning({ isBurning: false, burnDuration: 5 })
+
+    // 回执距今 3s，存活 5s：挂载后应只剩 2s，而不是从 5s 重新开始。
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.markEventBurned).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
+    expect(mocks.clearPendingBurnRead).toHaveBeenCalledWith('$e1')
+    wrapper.unmount()
+  })
+
+  it('回执时间已超过存活时长时加载即焚毁', async () => {
+    mocks.getPendingBurnRead.mockReturnValue(Date.now() - 10_000)
+    const wrapper = mountBurning({ isBurning: false, burnDuration: 5 })
+
+    expect(mocks.updateMsg).toHaveBeenCalledWith({ msgId: '$m1', isBurning: true })
+    expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
+    expect(mocks.deleteMsg).toHaveBeenCalledWith('$m1')
     wrapper.unmount()
   })
 })

@@ -24,6 +24,7 @@ import { useGlobalStore } from '@/stores/domains/widget/global'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { markEventBurned } from '@/utils/burnedMessages'
 import { createLogger } from '@/utils/Logger'
+import { recordPendingBurnRead } from '@/utils/pendingBurnReads'
 import { normalizeMatrixUserId, toLocalpart } from '@/utils/userIdentity'
 
 const logger = createLogger('WsEventHandler')
@@ -303,6 +304,9 @@ export function useWsEventHandler() {
     useMitt.on<{ eventId: string; readAt: number }>(MittEnum.BURN_MESSAGE_READ, (payload) => {
       logger.debug('[ManagerEvent] 阅后即焚消息已被对方阅读', payload)
       if (payload?.eventId) {
+        // 回执可能先于消息到达本端 store（该房间从未加载过，updateMsg 找不到目标），
+        // 先按 eventId 落盘回执时间，消息首次渲染时由 BurnMessage 补算倒计时。
+        recordPendingBurnRead(payload.eventId, payload.readAt || Date.now())
         chatStore.updateMsg({ msgId: payload.eventId, isBurning: true })
       }
     })

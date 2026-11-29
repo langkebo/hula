@@ -52,6 +52,16 @@ export const BURNED_MESSAGES_STORAGE_KEY = 'tjg:burned-messages'
 /** 黑名单容量上限；超出时丢弃最早写入的条目（按数组顺序）。 */
 export const BURNED_MESSAGE_LIMIT = 1000
 
+/**
+ * 发送端「已收到对端已读回执」的时间登记（JSON 数组，最多保留 {@link PENDING_BURN_READ_LIMIT} 条）。
+ *
+ * 回执到达时对应消息可能尚未加载（该房间从未打开过），内存里找不到目标就无法启动倒计时。
+ * 把 readAt 落盘，消息首次渲染时按回执时间补算，避免「先收到回执、后加载房间」的消息永不焚毁。
+ */
+export const PENDING_BURN_READS_STORAGE_KEY = 'tjg:burn-pending-reads'
+/** 已读回执登记容量上限；超出时丢弃最早写入的条目（按数组顺序）。 */
+export const PENDING_BURN_READ_LIMIT = 500
+
 /** 搜索索引 IndexedDB 库名（`searchIndexDb` 与 e2e 校验用例共用）。 */
 export const SEARCH_INDEX_DB_NAME = 'tjg-worker-cache'
 
@@ -65,5 +75,6 @@ export const ALL_STORAGE_KEYS: readonly string[] = [
   WEB_SESSION_FALLBACK_STORAGE_KEY,
   OFFLINE_QUEUE_STORAGE_KEY,
   BURNED_MESSAGES_STORAGE_KEY,
+  PENDING_BURN_READS_STORAGE_KEY,
   SEARCH_INDEX_DB_NAME
 ]

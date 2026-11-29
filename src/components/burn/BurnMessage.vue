@@ -31,6 +31,7 @@ import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { markEventBurned } from '@/utils/burnedMessages'
+import { clearPendingBurnRead, getPendingBurnRead } from '@/utils/pendingBurnReads'
 import BurnIndicator from './BurnIndicator.vue'
 
 const { t } = useI18n()
@@ -66,8 +67,11 @@ const rootEl = ref<HTMLElement | null>(null)
 onMounted(() => {
   // 挂载时 isBurning 已为 true（重进会话、或发送端收到对端已读回执后重渲染），
   // watch 只在变化时触发，这里必须主动补启动倒计时，否则会永远停在「燃烧中」。
+  // 回执先到、消息后到（该房间此前未加载）时，以落盘的回执时间为起点补算，
+  // 否则倒计时会从「打开房间」才开始，消息实际存活时间被拉长。
+  const pendingReadAt = readPendingReadBaseline()
   if (internalIsBurning.value && !internalIsBurned.value) {
-    startCountdown()
+    startCountdown(pendingReadAt ?? Date.now())
   }
   if (!rootEl.value || typeof IntersectionObserver === 'undefined') return
   intersectionObserver = new IntersectionObserver(
@@ -100,10 +104,11 @@ async function handleMessageVisible() {
 watch(
   () => props.isBurning,
   (val) => {
-    if (val && !internalIsBurned.value) {
-      internalIsBurning.value = true
-      startCountdown()
-    }
+    // 已在本组件内启动过倒计时时不要重新计时（例如 onMounted 已按回执时间补算后，
+    // 又把 isBurning 写回 store 触发本 watch），否则剩余时长会被重置。
+    if (!val || internalIsBurned.value || internalIsBurning.value) return
+    internalIsBurning.value = true
+    startCountdown(readPendingReadBaseline() ?? Date.now())
   }
 )
 
@@ -127,14 +132,43 @@ watch(
   }
 )
 
-function startCountdown() {
+/**
+ * 读取「已读回执先于消息到达」时落盘的回执时间。
+ *
+ * 倒计时只应发生在发送端，而 `BURN_MESSAGE_READ` 由路由器校验过「事件存在、
+ * 发送者是本人、带 m.burn_after_read」，因此这里的登记天然只属于本人消息。
+ * 返回回执时间用于补算起点；无登记返回 null（走默认「从当前时刻开始」）。
+ */
+function readPendingReadBaseline(): number | null {
+  const eventId = props.eventId || props.msgId
+  if (!eventId) return null
+  if (internalIsBurned.value || props.isBurned) {
+    // 已焚毁的消息不再需要回执登记，顺手清掉陈旧条目。
+    clearPendingBurnRead(eventId)
+    return null
+  }
+  const readAt = getPendingBurnRead(eventId)
+  if (!readAt) return null
+  internalIsBurning.value = true
+  // 写回 store，保证组件重建（虚拟滚动回收）后仍以同一回执时间为起点。
+  chatStore.updateMsg({ msgId: props.msgId, isBurning: true })
+  return readAt
+}
+
+function startCountdown(startAt: number = Date.now()) {
   clearCountdown()
   const duration = props.burnDuration || 60
-  const startTime = Date.now()
+  const elapsed = Math.max(0, Math.floor((Date.now() - startAt) / 1000))
+  if (elapsed >= duration) {
+    // 回执时间距今已超过存活时长（消息晚于回执很久才加载）：立即焚毁。
+    internalRemainingSeconds.value = 0
+    completeBurn()
+    return
+  }
+  internalRemainingSeconds.value = duration - elapsed
 
   countdownTimer = setInterval(() => {
-    const elapsed = Math.floor((Date.now() - startTime) / 1000)
-    const remaining = Math.max(0, duration - elapsed)
+    const remaining = Math.max(0, duration - Math.floor((Date.now() - startAt) / 1000))
     internalRemainingSeconds.value = remaining
 
     if (remaining <= 0) {
@@ -149,6 +183,7 @@ function completeBurn() {
   // 所以本端必须自己落「黑名单 + 移除」；只显示遮罩会导致重载后消息复活。
   // 顺序固定：先写黑名单，再删当前会话内存视图。
   markEventBurned(props.eventId || props.msgId)
+  clearPendingBurnRead(props.eventId || props.msgId)
   internalIsBurning.value = false
   internalIsBurned.value = true
   internalRemainingSeconds.value = 0
