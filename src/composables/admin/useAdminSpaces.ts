@@ -17,14 +17,14 @@ interface SpaceDetail {
   creator?: string
   visibility?: string
   joinRule?: string
-  memberCount?: number
+  memberCount?: number | undefined
   [key: string]: unknown
 }
 
 interface SpaceStats {
-  joinedMembers?: number
-  joinedLocalMembers?: number
-  rooms?: number
+  joinedMembers?: number | undefined
+  joinedLocalMembers?: number | undefined
+  rooms?: number | undefined
   [key: string]: unknown
 }
 
@@ -59,7 +59,7 @@ export function useAdminSpaces(): UseAdminSpacesResult {
     spacesLoading.value = true
     try {
       const result = await adminService.adminGetSpaces()
-      spaces.value = (result.spaces ?? []).map((s) => {
+      const base = (result.spaces ?? []).map((s) => {
         const raw = s as Record<string, unknown>
         return {
           spaceId: (raw.room_id as string) ?? (raw.space_id as string) ?? '',
@@ -71,6 +71,23 @@ export function useAdminSpaces(): UseAdminSpacesResult {
           ...raw
         }
       })
+      // 列表接口只返回 space_id/room_id/name/topic/creator/created_ts，不含成员数与房间数；
+      // 之前的 member_count/room_count 恒为 undefined，表格因此一直显示 `-`。
+      // 这里按空间补拉统计（服务端 getSpaceStats 提供 member_count / child_room_count）。
+      spaces.value = await Promise.all(
+        base.map(async (space) => {
+          if (!space.spaceId) return space
+          const stats = await adminService.getSpaceStats(space.spaceId)
+          const rawStats = stats as Record<string, unknown> | null
+          const memberCount = rawStats?.member_count
+          const roomCount = rawStats?.child_room_count
+          return {
+            ...space,
+            memberCount: typeof memberCount === 'number' ? memberCount : space.memberCount,
+            roomCount: typeof roomCount === 'number' ? roomCount : space.roomCount
+          }
+        })
+      )
     } finally {
       spacesLoading.value = false
     }
@@ -86,10 +103,22 @@ export function useAdminSpaces(): UseAdminSpacesResult {
         adminService.getSpaceRooms(spaceId),
         adminService.getSpaceStats(spaceId)
       ])
-      selectedSpace.value = detail as SpaceDetail | null
+      const rawStats = stats as Record<string, unknown> | null
+      const memberCount = typeof rawStats?.member_count === 'number' ? rawStats.member_count : undefined
+      const detailView = detail as SpaceDetail | null
+      selectedSpace.value = detailView ? { ...detailView, memberCount: detailView.memberCount ?? memberCount } : null
       spaceUsers.value = users
       spaceRooms.value = rooms
-      spaceStats.value = stats as SpaceStats | null
+      // 统计接口字段是 snake_case（member_count / child_room_count）；
+      // joined_local_members 服务端未提供，保持 undefined 让 UI 显示 `-` 而非伪造 0。
+      spaceStats.value = rawStats
+        ? {
+            joinedMembers: memberCount,
+            joinedLocalMembers:
+              typeof rawStats.joined_local_members === 'number' ? rawStats.joined_local_members : undefined,
+            rooms: typeof rawStats.child_room_count === 'number' ? rawStats.child_room_count : undefined
+          }
+        : null
     } finally {
       detailLoading.value = false
     }

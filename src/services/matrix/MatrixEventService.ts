@@ -306,13 +306,24 @@ class MatrixEventService extends BaseMatrixService {
   }
 
   convertEventToMessage(event: MatrixEvent, room: Room): MessageType | null {
-    const content = event.getContent()
-    const sender = event.getSender()
+    const rawContent = event.getContent()
+    // 编辑事件（m.relates_to.rel_type = m.replace）不是独立消息，而是「指向原消息的替换事件」。
+    // 若照常转换，界面会同时出现原消息与编辑版两条气泡。这里把它归并回原消息 id，
+    // 正文改取 m.new_content，交给上层按 id 原地更新（历史加载时也按同一 id 去重）。
+    const rawRelatesTo = rawContent?.['m.relates_to'] as { rel_type?: string; event_id?: string } | undefined
+    const editTargetId =
+      rawRelatesTo?.rel_type === 'm.replace' && typeof rawRelatesTo.event_id === 'string' ? rawRelatesTo.event_id : ''
+    const editTargetEvent = editTargetId ? (room.findEventById?.(editTargetId) ?? undefined) : undefined
+    const content =
+      (editTargetId ? (rawContent?.['m.new_content'] as typeof rawContent | undefined) : undefined) ?? rawContent
+    const sender = editTargetEvent?.getSender?.() ?? event.getSender()
     const member = room.getMember(sender || '')
     // 已被撤回的事件：服务端会清空 content，若按原类型转换会渲染出空正文气泡。
     // 这里直接产出撤回态（body 留空，由 RecallMessage 组件回退到 i18n 撤回文案）。
-    const isRedacted = event.isRedacted()
-    const resolvedMsgType = isRedacted ? MsgEnum.RECALL : matrixMessageAdapter.getMsgTypeFromMatrixEvent(event)
+    const isRedacted = editTargetId ? editTargetEvent?.isRedacted?.() === true : event.isRedacted()
+    const resolvedMsgType = isRedacted
+      ? MsgEnum.RECALL
+      : matrixMessageAdapter.getMsgTypeFromEventLike((editTargetEvent ?? event).getType(), content)
     const msgType = resolvedMsgType === MsgEnum.UNKNOWN ? MsgEnum.TEXT : resolvedMsgType
     // SDK 解密失败时会把 clearEvent 置为 `{ msgtype: 'm.bad.encrypted' }` 占位，
     // 渲染层据此展示「无法解密 + 重试」卡片（不依赖正文内容）。
@@ -344,14 +355,17 @@ class MatrixEventService extends BaseMatrixService {
 
     // 线程内消息：m.relates_to.rel_type === 'm.thread'，event_id 指向线程根。
     // body 是新建对象（LINK_PREVIEW 例外但同样可安全附加），这里直接补字段。
-    const relatesTo = content?.['m.relates_to'] as
+    // 编辑事件的 new_content 通常不带原 relation，线程/引用信息回落到被编辑事件。
+    const relationSource = editTargetId ? (editTargetEvent?.getContent?.() ?? content) : content
+    const relatesTo = relationSource?.['m.relates_to'] as
       | { rel_type?: string; event_id?: string; 'm.in_reply_to'?: { event_id?: string } }
       | undefined
     // 编辑过的线程回复 getContent() 只返回 m.new_content（relation 已丢失），
     // 因此线程根优先取 SDK 的 event.threadRootId，再退回 content 关系。
     const threadId =
-      (typeof event.threadRootId === 'string' ? event.threadRootId : undefined) ??
-      (relatesTo?.rel_type === 'm.thread' ? relatesTo.event_id : undefined)
+      (typeof (editTargetEvent ?? event).threadRootId === 'string'
+        ? (editTargetEvent ?? event).threadRootId
+        : undefined) ?? (relatesTo?.rel_type === 'm.thread' ? relatesTo.event_id : undefined)
     if (threadId) {
       body.threadId = threadId
     }
@@ -380,12 +394,16 @@ class MatrixEventService extends BaseMatrixService {
     // 撤回态没有正文，不参与信任判定，保持 body 为空对象（避免污染既有断言）。
     const finalBody = isEncryptedEvent && !isRedacted ? { ...body, hasEncryption: true } : body
 
+    // 编辑事件归并后沿用原消息的 id / 时间，避免旧消息被顶到列表末尾
+    const messageId = editTargetId || event.getId() || ''
+    const sendTime = editTargetEvent?.getTs?.() || event.getTs?.() || Date.now()
+
     return {
-      clientKey: event.getId() || '',
+      clientKey: messageId,
       message: {
-        id: event.getId() || '',
+        id: messageId,
         roomId: room.roomId,
-        sendTime: event.getTs?.() || Date.now(),
+        sendTime,
         type: msgType,
         body: finalBody,
         status: MessageStatusEnum.SUCCESS,

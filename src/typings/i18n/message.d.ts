@@ -356,6 +356,7 @@ export type Messages = {
     "react": "表情回应",
     "reply": "回复",
     "forward": "转发",
+    "edit": "编辑",
     "recall": "撤回"
   },
   "event_receipts": {
@@ -663,6 +664,7 @@ export type KeyPaths =
   | "message.action.react"
   | "message.action.reply"
   | "message.action.forward"
+  | "message.action.edit"
   | "message.action.recall"
   | "message.event_receipts.title"
   | "message.event_receipts.subtitle"

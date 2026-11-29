@@ -187,10 +187,12 @@
               :is-me="isMe"
               :message-type="message.message.type"
               :is-local="isLocalMessage"
+              :can-edit="canInlineEdit"
               @react="showReactionPickerId = message.message.id"
               @reply="useMitt.emit(MittEnum.REPLY_MEG, message)"
               @forward="handleForwardAction(message)"
               @copy="handleCopyAction(message)"
+              @edit="editingMessageId = message.message.id"
               @recall="openRecallConfirm(message)"
               @delete="handleDeleteLocalAction(message)" />
 
@@ -244,6 +246,23 @@
             </Transition>
           </ContextMenu>
 
+          <!-- 就地编辑：由悬浮操作条的「编辑」入口触发，替换当前消息的文本 -->
+          <MessageEditInline
+            v-if="editingMessageId === message.message.id"
+            :visible="true"
+            :room-id="message.message.roomId"
+            :event-id="message.message.id"
+            :original-content="messageBody.content || ''"
+            class="w-full max-w-[min(100%,var(--bubble-max-width))]"
+            :style="{ '--bubble-max-width': bubbleMaxWidth }"
+            @saved="handleEditSaved"
+            @cancel="editingMessageId = ''"
+            @update:visible="
+              (visible: boolean) => {
+                if (!visible) editingMessageId = ''
+              }
+            " />
+
           <!-- 回复的内容 -->
           <n-flex
             align="center"
@@ -294,6 +313,7 @@
             :status="message.message.status"
             :is-me="isMe"
             :is-last-message="isLastRoomMessage"
+            :edited="isEditedMessage"
             @retry="handleRetry(message)" />
 
           <!--
@@ -326,6 +346,7 @@ import { useI18n } from 'vue-i18n'
 import MessageLockBadge from '@/components/atomic/MessageLockBadge.vue'
 import BurnMessage from '@/components/burn/BurnMessage.vue'
 import MessageTrustGate from '@/components/chat/MessageTrustGate.vue'
+import MessageEditInline from '@/components/rightBox/renderMessage/MessageEditInline.vue'
 import ThreadIndicatorDesktop from '@/components/thread/ThreadIndicator.vue'
 import { deleteLocalMessage, isLocalOrFailedMessage } from '@/composables/chat/contextMessageLocalActions'
 import { chatMainInjectionKey, useChatMain } from '@/composables/chat/useChatMain'
@@ -338,6 +359,7 @@ import { MittEnum, MsgEnum } from '@/enums'
 import ThreadIndicatorMobile from '@/mobile/components/thread/ThreadIndicator.vue'
 import router from '@/router'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import { matrixMessageRelationService } from '@/services/matrix/messaging/MatrixMessageRelationService'
 import { matrixThreadService } from '@/services/matrix/messaging/MatrixThreadService'
 import { isRoomEncrypted } from '@/services/matrix/roomEncryption'
 import type { MessageBody, MessageType } from '@/stores/domains/chat/chat'
@@ -358,7 +380,7 @@ import Text from './Text.vue'
 import TjgMessageMeta from './TjgMessageMeta.vue'
 import { useMessageActions } from './useMessageActions'
 import { useMessageContextMenu } from './useMessageContextMenu'
-import { useMessageUser } from './useMessageUser'
+import { type MessageUserInput, useMessageUser } from './useMessageUser'
 
 const Announcement = defineAsyncComponent(() => import('./Announcement.vue'))
 const AudioCall = defineAsyncComponent(() => import('./AudioCall.vue'))
@@ -429,11 +451,12 @@ const setInfoPopoverRef = (messageId: string, el: unknown) => {
 const injectedChatMain = inject(chatMainInjectionKey, null)
 const chatMainApi = injectedChatMain ?? useChatMain()
 
-const messageUserInput: Parameters<typeof useMessageUser>[0] = {
+// 虚拟列表会复用组件实例：传 getter 读取最新 props，避免 isMe 停留在首次绑定的消息上
+const messageUserInput = (): MessageUserInput => ({
   message: props.message,
   ...(props.fromUser !== undefined ? { fromUser: props.fromUser } : {}),
   isGroup: props.isGroup
-}
+})
 
 const { isMe, getAvatarSrc, senderDisplayName, handleMentionUser, handleAvatarClick } = useMessageUser(
   messageUserInput,
@@ -491,6 +514,15 @@ const isLastRoomMessage = computed(() => {
   const lastMessage = arrayAt(chatStore.chatMessageList, -1)
   return lastMessage?.message.id === props.message.message.id
 })
+
+// 是否已编辑：SDK 的 replacingEvent 不是响应式数据，这里显式读取正文建立依赖——
+// 编辑落地时 store 会更新 body，computed 才会重新求值，否则「已编辑」标记一直不刷新。
+const isEditedMessage = computed(() => {
+  void messageBody.value
+  const room = matrixClientService.getRoom(props.message.message.roomId)
+  const event = room?.findEventById(props.message.message.id)
+  return event ? matrixMessageRelationService.isEdited(event) : false
+})
 const bubbleMaxWidth = computed(() => {
   // 移动端参考微信：气泡留出约三成空白，避免整屏宽的长条
   if (isMobileRef.value) {
@@ -502,6 +534,8 @@ const bubbleMaxWidth = computed(() => {
 const { handleRetry, handleCopyTranslation, handleEmojiSelect } = useMessageActions({ isMe, emojiList })
 
 const showReactionPickerId = ref('')
+/** 正在就地编辑的消息 id；同一时刻只允许一条消息进入编辑态 */
+const editingMessageId = ref('')
 
 const { recordSelectionBeforeContext, handleContextMenuSelection, longPressOption, handleLongPress } =
   useMessageContextMenu({ activeBubble })
@@ -529,6 +563,29 @@ const { showFeedback } = useActionFeedback()
 
 /** 本地/发送失败的消息只能本地删除；已发送消息统一走服务端撤回 */
 const isLocalMessage = computed(() => isLocalOrFailedMessage(props.message))
+
+/**
+ * 仅本人已发送的普通文本消息可编辑：
+ * 历史模式只读；本地/失败消息没有服务端 event_id；焚毁消息与解密失败消息没有可编辑正文。
+ */
+const canInlineEdit = computed(
+  () =>
+    !props.historyMode &&
+    isMe.value &&
+    props.message.message.type === MsgEnum.TEXT &&
+    !isLocalMessage.value &&
+    !props.message.message.burnAfterRead &&
+    !isDecryptionFailure.value
+)
+
+/** 编辑成功后同步本地正文，避免等待下一次同步才刷新气泡 */
+const handleEditSaved = (_newEventId: string, newContent: string) => {
+  const body = props.message?.message?.body
+  if (body && typeof body === 'object') {
+    body.content = newContent
+  }
+  editingMessageId.value = ''
+}
 
 const handleDeleteLocalAction = (item: MessageType) => {
   deleteLocalMessage(item, (msgId) => chatStore.deleteMsg(msgId))

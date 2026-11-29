@@ -83,7 +83,7 @@
                   <n-statistic :label="t('admin.spaces.statsJoinedMembers')" :value="spaceStats.joinedMembers ?? 0" />
                   <n-statistic
                     :label="t('admin.spaces.statsJoinedLocalMembers')"
-                    :value="spaceStats.joinedLocalMembers ?? 0" />
+                    :value="spaceStats.joinedLocalMembers ?? '-'" />
                   <n-statistic :label="t('admin.spaces.statsRooms')" :value="spaceStats.rooms ?? 0" />
                 </n-space>
                 <n-empty v-else :description="t('admin.spaces.noStats')" />

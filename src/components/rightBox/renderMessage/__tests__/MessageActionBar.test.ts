@@ -78,4 +78,23 @@ describe('MessageActionBar 可见性', () => {
     expect(wrapper.emitted('delete')).toHaveLength(1)
     expect(wrapper.emitted('recall')).toBeUndefined()
   })
+
+  it('未标记可编辑时不展示编辑动作', () => {
+    const wrapper = mountComponent()
+
+    expect(labels(wrapper)).not.toContain(resolveMessage('message.action.edit'))
+  })
+
+  it('标记可编辑时展示编辑动作并触发 edit 事件', async () => {
+    const wrapper = mountComponent({ canEdit: true })
+    const editButton = wrapper
+      .findAll('button.action-btn')
+      .find((button) => button.attributes('aria-label') === resolveMessage('message.action.edit'))
+
+    expect(editButton).toBeDefined()
+
+    await editButton?.trigger('click')
+
+    expect(wrapper.emitted('edit')).toHaveLength(1)
+  })
 })

@@ -213,3 +213,24 @@ describe('AdminLayout 导航五态', () => {
     expect(mocks.push).toHaveBeenCalledWith('/message')
   })
 })
+
+describe('AdminLayout 窗口标题', () => {
+  beforeEach(() => {
+    setProbe('available')
+    document.title = '消息 - Tjg'
+  })
+
+  it('进入后台后按当前导航项更新标题', () => {
+    mountLayout()
+
+    expect(document.title).toBe('admin.nav.users - Tjg')
+  })
+
+  it('离开后台时恢复进入前的标题', () => {
+    const wrapper = mountLayout()
+
+    wrapper.unmount()
+
+    expect(document.title).toBe('消息 - Tjg')
+  })
+})

@@ -53,7 +53,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:visible': [visible: boolean]
-  saved: [newEventId: string]
+  saved: [newEventId: string, newContent: string]
   cancel: []
 }>()
 
@@ -110,7 +110,7 @@ const handleSubmit = async () => {
     const newEventId = await matrixMessageRelationService.editMessage(props.roomId, props.eventId, {
       body: trimmed
     })
-    emit('saved', newEventId)
+    emit('saved', newEventId, trimmed)
     emit('update:visible', false)
     showFeedback(t('message.edit_success'), 'success')
   } catch (err) {

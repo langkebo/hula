@@ -38,6 +38,7 @@
       :group-name="roomName"
       :member-list="userList"
       :is-pinned="isPinned"
+      :is-muted="roomMuted"
       :show-delete-friend="shouldShowDeleteFriend"
       :message-options="messageSettingOptions"
       :room-id="currentSessionRoomId"
@@ -106,6 +107,7 @@ import { useWindow } from '@/composables/common/useWindow'
 import { CallTypeEnum, MittEnum, RoomActEnum, RoomTypeEnum } from '@/enums'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import { matrixPushService } from '@/services/matrix/notifications/MatrixPushService'
 import {
   matrixRoomActionFacade,
   matrixRoomMemberFacade,
@@ -114,6 +116,7 @@ import {
 import { matrixWidgetService } from '@/services/matrix/widget/MatrixWidgetService'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useGroupStore } from '@/stores/domains/chat/group'
+import { useRoomStore } from '@/stores/domains/chat/room'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
@@ -128,6 +131,7 @@ const { t } = useI18n()
 const dialog = useDialog()
 const globalStore = useGlobalStore()
 const groupStore = useGroupStore()
+const roomStore = useRoomStore()
 const chatStore = useChatStore()
 const userStore = useUserStore()
 const { reportFailure } = useOperationFeedback()
@@ -161,6 +165,25 @@ let joinedMemberCountRequestId = 0
 const memberCount = computed(() => joinedMemberCount.value ?? groupStore.userList.length)
 const currentUserAvatar = computed(() => activeItem.value?.avatar || '')
 const isPinned = computed(() => activeItem.value?.top || false)
+// 真实静音状态从 push rule 读取；侧栏「群消息设置」下拉据此回显，避免打开面板总是显示默认值
+const roomMuted = ref(false)
+
+watch(
+  () => currentSessionRoomId.value,
+  async (roomId) => {
+    if (!roomId) {
+      roomMuted.value = false
+      return
+    }
+    try {
+      roomMuted.value = await matrixPushService.isRoomMuted(roomId)
+    } catch (error) {
+      roomMuted.value = false
+      logger.warn('Failed to read room mute state:', error)
+    }
+  },
+  { immediate: true }
+)
 
 const isGroupOwner = computed(() => {
   if (!activeItem.value || currentSessionRoomId.value === '1') return false
@@ -246,9 +269,15 @@ const handleDeleteFriend = async () => {
 
 const handlePinRoom = async () => {
   if (!currentSessionRoomId.value) return
+  const roomId = currentSessionRoomId.value
   try {
-    const newPinStatus = !isPinned.value
-    await matrixRoomActionFacade.setPushRule(currentSessionRoomId.value, newPinStatus)
+    // 固定房间 = m.favourite 房间标签（与空间置顶保持同一套语义），
+    // 不能用 setPushRule：那是通知静音开关，误用会导致「固定」实际静音且开关不翻转。
+    if (isPinned.value) {
+      await roomStore.removeRoomTag(roomId, 'm.favourite')
+    } else {
+      await roomStore.addRoomTag(roomId, 'm.favourite')
+    }
   } catch (error) {
     reportFailure(error)
   }
@@ -259,6 +288,7 @@ const handleMuteNotification = async (type: string) => {
   try {
     const shield = type === 'shield'
     await matrixRoomActionFacade.setPushRule(currentSessionRoomId.value, !shield)
+    roomMuted.value = shield
   } catch (error) {
     reportFailure(error)
   }

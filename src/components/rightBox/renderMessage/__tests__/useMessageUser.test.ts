@@ -71,6 +71,24 @@ describe('useMessageUser - 头像点击行为', () => {
     expect(others.isMe.value).toBe(false)
   })
 
+  it('虚拟列表复用组件实例时 isMe 跟随最新消息，而不是首次绑定时的快照', () => {
+    const source = ref({
+      message: { message: { id: 'm1', roomId: 'room-1' }, fromUser: { uid: '@me:hs' } } as unknown as MessageType,
+      fromUser: { uid: '@me:hs' },
+      isGroup: false
+    })
+    const api = useMessageUser(() => source.value, { selectKey: ref('') })
+    expect(api.isMe.value).toBe(true)
+
+    // DynamicScroller 回收该实例去渲染他人消息：props 变化后必须重新判定归属
+    source.value = {
+      message: { message: { id: 'm2', roomId: 'room-1' }, fromUser: { uid: '@other:hs' } } as unknown as MessageType,
+      fromUser: { uid: '@other:hs' },
+      isGroup: false
+    }
+    expect(api.isMe.value).toBe(false)
+  })
+
   it('宿主声明移动端行为时进入个人资料页', () => {
     const { api } = setup(true)
 

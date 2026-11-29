@@ -328,6 +328,22 @@ describe('MatrixEventService', () => {
       expect(msg?.message.body.threadId).toBe('$root')
     })
 
+    it('merges an edit event (m.replace) back into the original message instead of adding a bubble', () => {
+      const msg = matrixEventService.convertEventToMessage(
+        makeEvent('m.room.message', {
+          msgtype: 'm.text',
+          body: '* edited',
+          'm.new_content': { msgtype: 'm.text', body: 'edited' },
+          'm.relates_to': { rel_type: 'm.replace', event_id: '$original' }
+        }),
+        makeRoom()
+      )
+
+      expect(msg?.message.id).toBe('$original')
+      expect(msg?.clientKey).toBe('$original')
+      expect(msg?.message.body).toEqual({ content: 'edited' })
+    })
+
     it('fills body.reply from m.relates_to.m.in_reply_to (receiving side)', () => {
       const targetEvent = {
         getContent: () => ({ msgtype: 'm.text', body: 'original' }),

@@ -351,6 +351,7 @@
     "react": "React",
     "reply": "Reply",
     "forward": "Forward",
+    "edit": "Edit",
     "recall": "Recall"
   },
   "event_receipts": {

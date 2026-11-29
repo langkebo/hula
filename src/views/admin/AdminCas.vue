@@ -11,12 +11,19 @@
 
       <n-space vertical>
         <n-alert
-          v-if="servicesError"
+          v-if="servicesUnsupported"
+          data-testid="admin-cas-services-unsupported"
+          type="warning"
+          :bordered="false">
+          {{ t('admin.cas.endpointUnsupported') }}
+        </n-alert>
+        <n-alert
+          v-else-if="servicesError"
           data-testid="admin-cas-services-error"
           type="error"
           closable
           @close="servicesError = null">
-          {{ servicesError }}
+          {{ t('admin.cas.loadFailed') }}：{{ servicesError }}
         </n-alert>
         <AdminTable
           :columns="serviceColumns"
@@ -70,12 +77,19 @@
         </n-space>
 
         <n-alert
-          v-if="attributesError"
+          v-if="attributesUnsupported"
+          data-testid="admin-cas-attributes-unsupported"
+          type="warning"
+          :bordered="false">
+          {{ t('admin.cas.endpointUnsupported') }}
+        </n-alert>
+        <n-alert
+          v-else-if="attributesError"
           data-testid="admin-cas-attributes-error"
           type="error"
           closable
           @close="attributesError = null">
-          {{ attributesError }}
+          {{ t('admin.cas.attributesLoadFailed') }}：{{ attributesError }}
         </n-alert>
 
         <AdminTable
@@ -136,11 +150,13 @@ const {
   services,
   servicesLoading,
   servicesError,
+  servicesUnsupported,
   creating,
   attributes,
   attributesLoading,
   attributesSaving,
   attributesError,
+  attributesUnsupported,
   loadServices,
   createService,
   deleteService,

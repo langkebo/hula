@@ -111,7 +111,7 @@ describe('MessageEditInline', () => {
     await flushPromises()
     expect(editMessageMock).toHaveBeenCalledWith('!room:example.com', '$event', { body: 'updated content' })
     expect(showFeedbackMock).toHaveBeenCalledWith('message.edit_success', 'success')
-    expect(wrapper.emitted('saved')).toEqual([['$edited']])
+    expect(wrapper.emitted('saved')).toEqual([['$edited', 'updated content']])
     expect(wrapper.emitted('update:visible')![0]).toEqual([false])
   })
 

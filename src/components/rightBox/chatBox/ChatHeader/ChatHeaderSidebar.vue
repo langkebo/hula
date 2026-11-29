@@ -53,13 +53,14 @@
           <div class="info-item">
             <span class="label">{{ t('home.chat_header.group_members') }}</span>
             <div class="member-list">
+              <!-- 头像需经 AvatarUtils 解析 mxc:// 与默认头像，直接绑 mxc 地址会渲染成灰圆点 -->
               <n-avatar
                 v-for="user in memberList"
                 :key="user.uid"
-                :src="user.avatar"
+                :src="resolveAvatarUrl(user.uid)"
                 :size="32"
                 round
-                :title="user.name" />
+                :title="user.name || user.uid" />
             </div>
           </div>
         </div>
@@ -82,7 +83,10 @@
         <div class="settings-section">
           <div v-clickable class="setting-item" @click="handlePinRoom">
             <span class="setting-label">{{ t('home.chat_header.pin_room') }}</span>
-            <n-switch :value="isPinned" size="small" />
+            <!-- 开关自身可点：stop 阻止冒泡到整行，避免一次点击触发两次切换 -->
+            <span @click.stop>
+              <n-switch :value="isPinned" size="small" @update:value="handlePinRoom" />
+            </span>
           </div>
 
           <AntiScreenshotSetting :room-id="roomId ?? null" />
@@ -123,6 +127,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useUserAvatar } from '@/composables/user/useUserAvatar'
 import type { UserItem } from '@/services/types'
 import AntiScreenshotSetting from './AntiScreenshotSetting.vue'
 
@@ -135,6 +140,8 @@ const props = defineProps<{
   localRemark: string
   memberList: UserItem[]
   isPinned: boolean
+  /** 房间当前是否已静音（来自 push rule），用于回显「群消息设置」下拉 */
+  isMuted: boolean
   showDeleteFriend: boolean
   messageOptions: Array<{ label: string; value: string }>
   /** 当前房间；为空时房间级设置（如防截屏）不渲染 */
@@ -155,6 +162,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { resolveAvatarUrl } = useUserAvatar()
 
 const isEditingName = ref(false)
 const editingName = ref('')
@@ -171,6 +179,16 @@ watch(
       editingName.value = props.groupName
       localMyNameDraft.value = props.localMyName
       localRemarkDraft.value = props.localRemark
+      messageSettingValue.value = props.isMuted ? 'shield' : 'notification'
+    }
+  }
+)
+
+watch(
+  () => props.isMuted,
+  (val) => {
+    if (props.visible) {
+      messageSettingValue.value = val ? 'shield' : 'notification'
     }
   }
 )

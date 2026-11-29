@@ -40,6 +40,8 @@ const props = defineProps<{
   canModerate?: boolean
   /** 本地/发送失败的消息只能本地删除，已发送消息走服务端撤回 */
   isLocal?: boolean
+  /** 本人已发送的文本消息才可编辑；由宿主按消息类型与状态判定 */
+  canEdit?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,6 +49,7 @@ const emit = defineEmits<{
   (e: 'reply'): void
   (e: 'forward'): void
   (e: 'copy'): void
+  (e: 'edit'): void
   (e: 'recall'): void
   (e: 'delete'): void
 }>()
@@ -92,6 +95,13 @@ const actions = computed<ActionItem[]>(() => [
     icon: 'copy',
     visible: isInteractable.value && isCopyable(props.messageType),
     handler: () => emit('copy')
+  },
+  {
+    key: 'edit',
+    label: t('message.action.edit'),
+    icon: 'edit',
+    visible: props.canEdit === true,
+    handler: () => emit('edit')
   },
   {
     key: props.isLocal ? 'delete' : 'recall',
@@ -153,6 +163,22 @@ function isCopyable(type: number): boolean {
 .message-action-bar.action-bar--right {
   right: -4px;
   transform: translate(100%, 4px);
+}
+
+/* 操作条常驻 DOM（键盘/读屏可达），仅在父消息行 hover 或内部获得焦点时显形 */
+.msg-row:hover .message-action-bar,
+.msg-row:focus-within .message-action-bar {
+  opacity: 1;
+}
+
+.msg-row:hover .message-action-bar.action-bar--left,
+.msg-row:focus-within .message-action-bar.action-bar--left {
+  transform: translate(-100%, 0);
+}
+
+.msg-row:hover .message-action-bar.action-bar--right,
+.msg-row:focus-within .message-action-bar.action-bar--right {
+  transform: translate(100%, 0);
 }
 
 .message-action-bar.action-bar--left.action-bar-fade-enter-active,

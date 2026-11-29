@@ -7,7 +7,7 @@
         class="reaction-item"
         :class="{ active: hasReacted(emoji.value) }"
         @click="handleReaction(emoji)">
-        <img :src="emoji.url" :alt="emoji.title" class="emoji-img" />
+        <span class="emoji-glyph" :title="emoji.title">{{ emoji.emoji }}</span>
       </div>
     </div>
     <div class="more-reactions">
@@ -111,8 +111,8 @@ const handleEmojiSelect = async (
   }
 }
 
-.emoji-img {
-  @apply w-24px h-24px;
+.emoji-glyph {
+  @apply text-18px leading-none select-none;
 }
 
 .more-reactions {

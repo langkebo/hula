@@ -1416,6 +1416,8 @@
     "hint": "CAS services provide external single sign-on. Service registration and attribute writes take effect immediately.",
     "servicesTitle": "Services",
     "servicesEmpty": "No CAS services",
+    "loadFailed": "Failed to load CAS services",
+    "endpointUnsupported": "The current homeserver does not expose the CAS admin API (HTTP 404/405), so this feature is unavailable.",
     "createTitle": "Register Service",
     "createHint": "Service ID, name and URL pattern are required; the service ID must be unique.",
     "serviceIdPlaceholder": "Service ID",

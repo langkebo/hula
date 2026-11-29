@@ -85,6 +85,8 @@ const props = defineProps<{
   isLastMessage?: boolean
   /** 移动端紧凑模式：隐藏时间、在线状态与已读数，仅保留发送中/失败重试 */
   compact?: boolean
+  /** 是否已编辑：由父组件按消息正文变化重新判定，避免 SDK 事件不是响应式导致标记不刷新 */
+  edited?: boolean
 }>()
 const emit = defineEmits<{ retry: [] }>()
 
@@ -106,6 +108,8 @@ const resolvedMessageId = computed(() => matrixMessageService.resolveEventId(pro
  * 本地未上屏的消息（临时 id）不可能有编辑历史，直接返回 false，避免白跑一次 `/relations`。
  */
 const isEdited = computed(() => {
+  // 父组件传入时以其为准：编辑落地后正文会变化，父级 computed 才能重新求值
+  if (props.edited !== undefined) return props.edited
   if (!props.roomId || !resolvedMessageId.value) return false
   if (matrixMessageService.isLocalEventId(resolvedMessageId.value)) return false
   const event = matrixClientService.getRoom(props.roomId)?.findEventById(resolvedMessageId.value)

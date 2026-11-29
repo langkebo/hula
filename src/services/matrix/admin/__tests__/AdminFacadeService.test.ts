@@ -694,6 +694,20 @@ describe('adminService facade', () => {
       expect(mockAdminManager.getSpaceRooms).toHaveBeenCalledWith('!space:server')
     })
 
+    it('maps string-array space users from synapse response', async () => {
+      // synapse-rust GET /spaces/{id}/users 返回 user_id 字符串数组
+      mockAdminManager.getSpaceUsers.mockResolvedValue({ users: ['@u1:server', '@u2:server'] } as never)
+      const result = await adminService.getSpaceUsers('!space:server')
+      expect(result).toEqual([{ user_id: '@u1:server' }, { user_id: '@u2:server' }])
+    })
+
+    it('maps string-array space rooms from synapse response', async () => {
+      // synapse-rust GET /spaces/{id}/rooms 返回 room_id 字符串数组
+      mockAdminManager.getSpaceRooms.mockResolvedValue({ rooms: ['!r1:server', '!r2:server'] } as never)
+      const result = await adminService.getSpaceRooms('!space:server')
+      expect(result).toEqual([{ room_id: '!r1:server' }, { room_id: '!r2:server' }])
+    })
+
     it('should get space stats via SDK', async () => {
       mockAdminManager.getSpaceStats.mockResolvedValue({
         space_id: '!space:server',

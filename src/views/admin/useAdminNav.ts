@@ -27,6 +27,16 @@ interface AdminNavGroup {
 type AdminStatusTagType = 'default' | 'primary' | 'info' | 'success' | 'warning' | 'error'
 
 /**
+ * 按当前路由解析所属导航项：先精确匹配，再取最长前缀（子路由）。
+ * 避免 `/admin/federation-monitor` 被 `/admin/federation` 抢先匹配。
+ */
+export function findAdminNavItem<T extends { path: string }>(items: T[], path: string): T | undefined {
+  const exact = items.find((item) => item.path === path)
+  if (exact) return exact
+  return items.filter((item) => path.startsWith(`${item.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]
+}
+
+/**
  * 后台导航的派生状态：六态、可选能力过滤、状态文案与状态徽标。
  * 由 `adminApiAvailability.ts` 的纯函数派生，组件只负责渲染。
  */
@@ -315,8 +325,8 @@ export function useAdminNav() {
   })
 
   const currentPageTitle = computed(() => {
-    const item = navGroups.value.flatMap((group) => group.items).find((i) => route.path.startsWith(i.path))
-    return item?.label || t('admin.title')
+    const items = navGroups.value.flatMap((group) => group.items)
+    return findAdminNavItem(items, route.path)?.label || t('admin.title')
   })
 
   const retryProbe = () => {

@@ -65,7 +65,11 @@ export abstract class RoomSpaceMethods {
     try {
       const admin = await this.sdkAdmin()
       const result = await admin.getSpaceUsers(spaceId)
-      return (result?.users ?? []).map((u) => unknownToObject<AdminSpaceUser>(u) ?? {})
+      // 服务端返回的是 user_id 字符串数组，SDK 类型也如此声明；直接 unknownToObject
+      // 会把字符串转成 null 再兜底成 {}，导致成员列表整列空白。
+      return (result?.users ?? []).map((u) =>
+        typeof u === 'string' ? { user_id: u } : (unknownToObject<AdminSpaceUser>(u) ?? {})
+      )
     } catch (err) {
       logger.error(`[Admin] 获取空间用户失败: ${err}`)
       return []
@@ -77,7 +81,10 @@ export abstract class RoomSpaceMethods {
     try {
       const admin = await this.sdkAdmin()
       const result = await admin.getSpaceRooms(spaceId)
-      return (result?.rooms ?? []).map((r) => unknownToObject<AdminSpaceRoom>(r) ?? {})
+      // 同上：rooms 为 room_id 字符串数组。
+      return (result?.rooms ?? []).map((r) =>
+        typeof r === 'string' ? { room_id: r } : (unknownToObject<AdminSpaceRoom>(r) ?? {})
+      )
     } catch (err) {
       logger.error(`[Admin] 获取空间房间失败: ${err}`)
       return []

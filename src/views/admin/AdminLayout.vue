@@ -42,7 +42,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AdminSidebar from './AdminSidebar.vue'
@@ -55,6 +55,17 @@ const { navState, retrying, stateTitle, stateDescription, statusTagType, statusL
   useAdminNav()
 
 const mobileMenuOpen = ref(false)
+
+// 后台子路由均未声明 meta.title，路由守卫不会更新窗口标题，
+// 标题会停留在上一个声明了 meta.title 的页面。进入后台后由当前导航项统一驱动。
+// 离开后台时恢复进入前的标题，避免标题停留在「XX 管理 - Tjg」。
+const previousTitle = document.title
+watchEffect(() => {
+  document.title = `${currentPageTitle.value} - Tjg`
+})
+onBeforeUnmount(() => {
+  document.title = previousTitle
+})
 
 const goHome = () => {
   router.push('/message')

@@ -9,7 +9,7 @@
       :disabled="loading"
       :aria-label="`${reaction.key} ${reaction.count}`"
       @click.stop="handleToggle(reaction.key)">
-      <img v-if="emojiUrl(reaction.key)" :src="emojiUrl(reaction.key)!" alt="" class="chip-emoji" />
+      <span v-if="emojiGlyph(reaction.key)" class="chip-emoji">{{ emojiGlyph(reaction.key) }}</span>
       <span v-else class="chip-text">{{ reaction.key }}</span>
       <span class="chip-count">{{ reaction.count }}</span>
     </button>
@@ -41,9 +41,9 @@ const { reactions, loading, getReactions, hydrateReactions, toggleReaction } = u
 // 只读本地聚合，避免为每条消息发一次 /relations 请求。
 reactions.value = matrixReactionService.getReactionsForEvent(props.roomId, props.eventId)
 
-const emojiMap = new Map(createQuickReactionEmojis((key) => key).map((item) => [item.key, item.url]))
+const emojiMap = new Map(createQuickReactionEmojis((key) => key).map((item) => [item.key, item.emoji]))
 
-const emojiUrl = (key: string): string | undefined => emojiMap.get(key)
+const emojiGlyph = (key: string): string | undefined => emojiMap.get(key)
 
 const handleToggle = (key: string): void => {
   void toggleReaction(key)
@@ -91,7 +91,7 @@ useMitt.on<{ roomId: string; eventId?: string }>(MittEnum.MSG_REACTIONS_CHANGED,
 }
 
 .chip-emoji {
-  @apply w-14px h-14px;
+  @apply text-14px leading-none select-none;
 }
 
 .chip-text {

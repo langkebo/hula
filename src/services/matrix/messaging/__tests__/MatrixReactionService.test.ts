@@ -95,6 +95,14 @@ describe('MatrixReactionService', () => {
       resolveFirst('$reaction_event_1')
       await expect(first).resolves.toBe('$reaction_event_1')
     })
+
+    it('should skip server call for local temp message ids', async () => {
+      // 发送中/发送失败的本地消息 id 形如 T<timestamp>，服务端会返回 400 Invalid event_id format
+      const result = await matrixReactionService.addReaction('!room:example.com', 'T1795943196308', '👍')
+
+      expect(result).toBe('')
+      expect(reactToMessageMock).not.toHaveBeenCalled()
+    })
   })
 
   describe('removeReaction', () => {
@@ -304,6 +312,16 @@ describe('MatrixReactionService', () => {
 
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({ key: '😮', count: 1 })
+    })
+
+    it('临时消息 id 只走本地聚合，不请求 /relations', async () => {
+      const getRelations = vi.fn()
+      mockClient.getRoom = vi.fn(() => makeRoom({ relations: getRelations, timeline: [makeReaction('😮', '@a:x')] }))
+
+      const result = await matrixReactionService.refreshReactions('!room:example.com', 'T1795943196308')
+
+      expect(getRelations).not.toHaveBeenCalled()
+      expect(result).toEqual([])
     })
   })
 })

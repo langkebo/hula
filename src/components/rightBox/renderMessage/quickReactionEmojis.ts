@@ -7,15 +7,15 @@ export interface QuickReactionEmoji {
   key: string
   /** 展示用本地化文案 */
   title: string
-  /** 图标资源路径 */
-  url: string
+  /** 展示用 Unicode 表情字形（直接交给系统 emoji 字体渲染，避免依赖图片资源） */
+  emoji: string
 }
 
 export const createQuickReactionEmojis = (t: (key: string) => string): QuickReactionEmoji[] => [
-  { value: MarkEnum.LIKE, key: '点赞', title: t('chat.reaction.like'), url: '/emojis/like.png' },
-  { value: MarkEnum.HEART, key: '爱心', title: t('chat.reaction.heart'), url: '/emojis/heart.png' },
-  { value: MarkEnum.LOL, key: '笑哭', title: t('chat.reaction.lol'), url: '/emojis/lol.png' },
-  { value: MarkEnum.ANGRY, key: '愤怒', title: t('chat.reaction.angry'), url: '/emojis/angry.png' },
-  { value: MarkEnum.ROCKET, key: '火箭', title: t('chat.reaction.rocket'), url: '/emojis/rocket.png' },
-  { value: MarkEnum.FLOWER, key: '鲜花', title: t('chat.reaction.flower'), url: '/emojis/flower.png' }
+  { value: MarkEnum.LIKE, key: '点赞', title: t('chat.reaction.like'), emoji: '👍' },
+  { value: MarkEnum.HEART, key: '爱心', title: t('chat.reaction.heart'), emoji: '❤️' },
+  { value: MarkEnum.LOL, key: '笑哭', title: t('chat.reaction.lol'), emoji: '😂' },
+  { value: MarkEnum.ANGRY, key: '愤怒', title: t('chat.reaction.angry'), emoji: '😡' },
+  { value: MarkEnum.ROCKET, key: '火箭', title: t('chat.reaction.rocket'), emoji: '🚀' },
+  { value: MarkEnum.FLOWER, key: '鲜花', title: t('chat.reaction.flower'), emoji: '💐' }
 ]

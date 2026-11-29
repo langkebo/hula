@@ -1421,6 +1421,8 @@ export type Messages = {
     "hint": "CAS 服务用于外部单点登录。服务注册与用户属性写入会立即生效。",
     "servicesTitle": "服务列表",
     "servicesEmpty": "暂无 CAS 服务",
+    "loadFailed": "加载 CAS 服务列表失败",
+    "endpointUnsupported": "当前服务端未提供 CAS 管理接口（HTTP 404/405），该功能在当前服务端不可用。",
     "createTitle": "注册服务",
     "createHint": "服务 ID、名称与 URL 匹配模式均为必填；服务 ID 需唯一。",
     "serviceIdPlaceholder": "服务 ID",
@@ -2734,6 +2736,8 @@ export type KeyPaths =
   | "admin.cas.hint"
   | "admin.cas.servicesTitle"
   | "admin.cas.servicesEmpty"
+  | "admin.cas.loadFailed"
+  | "admin.cas.endpointUnsupported"
   | "admin.cas.createTitle"
   | "admin.cas.createHint"
   | "admin.cas.serviceIdPlaceholder"

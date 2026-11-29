@@ -43,6 +43,44 @@ describe('useAdminCas', () => {
 
     expect(state.services.value).toEqual([])
     expect(state.servicesError.value).toBe('HTTP 500')
+    expect(state.servicesUnsupported.value).toBe(false)
+  })
+
+  it('服务端未提供 CAS 接口时标记 unsupported 而非直出原始错误', async () => {
+    const err = Object.assign(new Error('Not Found'), { errcode: 'M_UNRECOGNIZED', httpStatus: 404 })
+    vi.mocked(adminCasService.listServices).mockRejectedValue(err)
+
+    const state = useAdminCas()
+    await state.loadServices()
+
+    expect(state.services.value).toEqual([])
+    expect(state.servicesUnsupported.value).toBe(true)
+    expect(state.servicesError.value).toBe('M_UNRECOGNIZED: Not Found')
+  })
+
+  it('405 同样视为接口未提供', async () => {
+    vi.mocked(adminCasService.listServices).mockRejectedValue(
+      Object.assign(new Error('Method Not Allowed'), { httpStatus: 405 })
+    )
+
+    const state = useAdminCas()
+    await state.loadServices()
+
+    expect(state.servicesUnsupported.value).toBe(true)
+  })
+
+  it('重新加载成功后清除 unsupported 标记', async () => {
+    vi.mocked(adminCasService.listServices)
+      .mockRejectedValueOnce(Object.assign(new Error('Not Found'), { httpStatus: 404 }))
+      .mockResolvedValueOnce({ services: [serviceItem], total: 1 })
+
+    const state = useAdminCas()
+    await state.loadServices()
+    expect(state.servicesUnsupported.value).toBe(true)
+
+    await state.loadServices()
+    expect(state.servicesUnsupported.value).toBe(false)
+    expect(state.services.value).toEqual([serviceItem])
   })
 
   it('注册服务成功后回读列表', async () => {
@@ -108,5 +146,18 @@ describe('useAdminCas', () => {
 
     expect(ok).toBe(false)
     expect(state.attributesError.value).toBe('HTTP 400')
+    expect(state.attributesUnsupported.value).toBe(false)
+  })
+
+  it('读取用户属性 404 时标记 attributesUnsupported', async () => {
+    vi.mocked(adminCasService.getUserAttributes).mockRejectedValue(
+      Object.assign(new Error('Not Found'), { httpStatus: 404 })
+    )
+
+    const state = useAdminCas()
+    const ok = await state.loadUserAttributes('@alice:example.org')
+
+    expect(ok).toBe(false)
+    expect(state.attributesUnsupported.value).toBe(true)
   })
 })

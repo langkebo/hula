@@ -33,7 +33,22 @@ class MatrixReactionService extends BaseMatrixService {
     return `${scope}:${roomId}:${eventId}:${emoji}`
   }
 
+  /**
+   * 是否为服务端下发的 event_id。
+   *
+   * 发送中的本地消息使用 `T<timestamp>` 作为临时 id（见 `useMsgInputSend`），
+   * 发送失败/尚未回填时会以临时 id 留在时间线里。这类 id 无法命中服务端
+   * `/relations`，直接提交只会拿到 `400 Invalid event_id format`，故显式短路。
+   */
+  private isServerEventId(eventId: string): boolean {
+    return eventId.startsWith('$')
+  }
+
   async addReaction(roomId: string, eventId: string, emoji: string): Promise<string> {
+    if (!this.isServerEventId(eventId)) {
+      logger.warn(`[MatrixReaction] 本地临时消息无服务端 event_id，跳过添加反应: ${eventId}`)
+      return ''
+    }
     const pendingKey = this.pendingKey('add', roomId, eventId, emoji)
     if (this.pendingReactions.has(pendingKey)) {
       logger.info(`[MatrixReaction] 反应提交中，忽略重复点击: ${eventId} -> ${emoji}`)
@@ -89,6 +104,10 @@ class MatrixReactionService extends BaseMatrixService {
   }
 
   async toggleReaction(roomId: string, eventId: string, emoji: string): Promise<{ added: boolean; eventId?: string }> {
+    if (!this.isServerEventId(eventId)) {
+      logger.warn(`[MatrixReaction] 本地临时消息无服务端 event_id，跳过切换反应: ${eventId}`)
+      return { added: false }
+    }
     const pendingKey = this.pendingKey('toggle', roomId, eventId, emoji)
     if (this.pendingReactions.has(pendingKey)) {
       logger.info(`[MatrixReaction] 反应切换中，忽略重复点击: ${eventId} -> ${emoji}`)
@@ -257,6 +276,10 @@ class MatrixReactionService extends BaseMatrixService {
 
     const room = client.getRoom(roomId)
     if (!room) return []
+
+    if (!this.isServerEventId(eventId)) {
+      return this.getReactionsForEvent(roomId, eventId)
+    }
 
     try {
       const result = await room.getRelations(eventId, 'm.annotation', 'm.reaction', { limit })
