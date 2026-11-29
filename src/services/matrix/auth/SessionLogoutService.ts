@@ -16,6 +16,7 @@ import { createLogger } from '@/utils/Logger'
 import { removeUserEncryptedMediaCache } from '@/utils/PathUtil'
 import { isDesktop, isMac } from '@/utils/PlatformConstants'
 import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
+import { beginSessionLogout, endSessionLogout } from './sessionLogoutState'
 import type {
   LogoutMatrixRuntimeSessionOptions,
   ResetMatrixRuntimeSessionOptions,
@@ -118,6 +119,17 @@ export class SessionLogoutService {
    * @throws {Error} if resetLocalSessionState or the underlying logout request fails.
    */
   async logoutCurrentSession(options: LogoutMatrixRuntimeSessionOptions = {}): Promise<void> {
+    // 登出窗口期内抑制 SESSION_AUTH_INVALID：旧 client 的在途请求会拿已清除的 token
+    // 换回 401，若不抑制会被误判为异地登录（见 sessionLogoutState 说明）。
+    beginSessionLogout()
+    try {
+      await this.performLogout(options)
+    } finally {
+      endSessionLogout()
+    }
+  }
+
+  private async performLogout(options: LogoutMatrixRuntimeSessionOptions = {}): Promise<void> {
     const port = this.host.port
     const { resetLocalState = true, preserveTokens = false } = options
     const { resizeWindow, createWebviewWindow } = useWindow()

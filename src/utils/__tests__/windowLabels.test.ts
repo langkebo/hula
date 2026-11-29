@@ -47,6 +47,16 @@ describe('windowLabels / isNonMatrixWindow', () => {
     }
   })
 
+  it('登录/注册窗口的模态子窗口属于非 Matrix 窗口', () => {
+    // 回归锁：modal-* 曾漏登记，导致登出后 modal-remoteLogin 启动即跑
+    // recoverColdStartSession，从 SQLite 回填其他账号旧 token 并持续 401。
+    hasTauriRuntimeMock.mockReturnValue(true)
+    for (const label of ['modal-remoteLogin', 'modal-serviceAgreement', 'modal-privacyAgreement']) {
+      getCurrentMock.mockReturnValue({ label })
+      expect(isNonMatrixWindow(), `label=${label}`).toBe(true)
+    }
+  })
+
   it('Matrix 窗口（主窗/聊天/通话/设置）返回 false', () => {
     hasTauriRuntimeMock.mockReturnValue(true)
     for (const label of ['home', 'message', 'call', 'settings', 'friend']) {

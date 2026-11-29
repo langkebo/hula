@@ -14,7 +14,7 @@
 //! - 发现两处「实体/仓储」与「迁移建表」不一致的潜在漂移，相关路径以
 //!   `#[ignore]` 标注为已知失败复现器（详见各测试注释）；相关函数目前在
 //!   Rust 侧无调用方，属潜在缺陷而非活跃故障，故本文件不修改运行时代码。
-use entity::{im_config, im_contact, im_message, im_room, im_room_member};
+use entity::{im_config, im_contact, im_message, im_room, im_room_member, im_user};
 use migration::{Migrator, MigratorTrait};
 use sea_orm::{
     ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend,
@@ -23,7 +23,7 @@ use sea_orm::{
 use tjg_app_lib::pojo::common::{CursorPageParam, CursorPageResp, PageParam};
 use tjg_app_lib::repository::{
     im_config_repository as config_repo, im_contact_repository as contact_repo,
-    im_room_member_repository as room_repo,
+    im_room_member_repository as room_repo, im_user_repository as user_repo,
 };
 
 const UID: &str = "@tester:example.org";
@@ -578,5 +578,91 @@ async fn merge_login_uid_moves_every_account_scoped_table() {
         count_login_uid(&db, "im_config", OTHER).await,
         1,
         "其他账号的配置被误改"
+    );
+}
+
+// =================== im_user 凭证（登出不留旧 token） ===================
+
+async fn seed_user_token(db: &DatabaseConnection, uid: &str, ts: i64) {
+    im_user::Entity::insert(im_user::ActiveModel {
+        id: Set(uid.to_string()),
+        token: Set(Some("cipher-access".to_string())),
+        refresh_token: Set(Some("cipher-refresh".to_string())),
+        last_opt_time: Set(Some(ts)),
+        is_init: Set(false),
+        ..Default::default()
+    })
+    .exec(db)
+    .await
+    .expect("预置用户 token 失败");
+}
+
+/// 登出必须清掉**所有**账号的持久化 token。
+///
+/// 回归锁：旧实现只清当前 uid，`get_last_active_user_tokens` 会按 `last_opt_time`
+/// 把**其他账号**的旧 token 回填给下一个窗口（实测登出 @tjgsuper 后 modal 窗口
+/// 回填 @testuser1 已吊销 token，`/whoami` 持续 401）。
+#[tokio::test]
+async fn test_clear_all_user_tokens_removes_every_account() {
+    let db = setup_db().await;
+    seed_user_token(&db, "@testuser1:example.org", 1000).await;
+    seed_user_token(&db, "@testuser2:example.org", 2000).await;
+
+    // 旧行为：登出 testuser2 后这里仍会回填 testuser1 的旧 token
+    assert!(
+        user_repo::get_last_active_user_tokens(&db)
+            .await
+            .unwrap()
+            .is_some(),
+        "预置应能被回填，作为回归前提"
+    );
+
+    let cleared = user_repo::clear_all_user_tokens(&db).await.unwrap();
+    assert_eq!(cleared.len(), 2, "应清理所有持有 token 的账号");
+
+    assert!(
+        user_repo::get_last_active_user_tokens(&db)
+            .await
+            .unwrap()
+            .is_none(),
+        "登出后不得复活任何账号的旧 token"
+    );
+    let remaining = im_user::Entity::find().all(&db).await.unwrap();
+    assert_eq!(remaining.len(), 2, "用户行应保留，只清除凭证");
+    assert!(
+        remaining
+            .iter()
+            .all(|u| u.token.is_none() && u.refresh_token.is_none()),
+        "所有账号的 token/refresh_token 都应清空"
+    );
+}
+
+#[tokio::test]
+async fn test_clear_all_user_tokens_is_idempotent() {
+    let db = setup_db().await;
+
+    assert!(
+        user_repo::clear_all_user_tokens(&db)
+            .await
+            .unwrap()
+            .is_empty(),
+        "无 token 时应返回空列表"
+    );
+
+    im_user::Entity::insert(im_user::ActiveModel {
+        id: Set("@no-token:example.org".to_string()),
+        is_init: Set(false),
+        ..Default::default()
+    })
+    .exec(&db)
+    .await
+    .expect("预置无 token 用户失败");
+
+    assert!(
+        user_repo::clear_all_user_tokens(&db)
+            .await
+            .unwrap()
+            .is_empty(),
+        "仅有无 token 用户时也应返回空列表"
     );
 }

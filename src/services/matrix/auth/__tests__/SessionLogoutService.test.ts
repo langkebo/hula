@@ -6,6 +6,7 @@ import {
   unlockSecretChatSession
 } from '@/stores/domains/settings/secretChatSession'
 import { SessionLogoutService } from '../SessionLogoutService'
+import { isSessionLogoutInFlight } from '../sessionLogoutState'
 import type { SessionRuntimeHost } from '../sessionRuntimeInternal'
 import { SessionRuntimeState } from '../sessionRuntimeInternal'
 
@@ -555,5 +556,29 @@ describe('SessionLogoutService.logoutCurrentSession', () => {
 
     await expect(service.logoutCurrentSession()).resolves.toBeUndefined()
     expect(mocks.logout).toHaveBeenCalled()
+  })
+
+  it('标记登出进行中，结束后复位（抑制旧 token 的 401 误判异地登录）', async () => {
+    const { host, mocks } = createMockHost()
+    let flagDuringLogout = false
+    mocks.logout.mockImplementation(async () => {
+      flagDuringLogout = isSessionLogoutInFlight()
+    })
+    const service = new SessionLogoutService(host, new SessionRuntimeState())
+
+    expect(isSessionLogoutInFlight()).toBe(false)
+    await service.logoutCurrentSession()
+
+    expect(flagDuringLogout).toBe(true)
+    expect(isSessionLogoutInFlight()).toBe(false)
+  })
+
+  it('即使登出清理抛错，也复位登出进行中标记', async () => {
+    invokeWithErrorHandlerMock.mockRejectedValue(new Error('remove failed'))
+    const { host } = createMockHost()
+    const service = new SessionLogoutService(host, new SessionRuntimeState())
+
+    await expect(service.logoutCurrentSession()).rejects.toThrow('remove failed')
+    expect(isSessionLogoutInFlight()).toBe(false)
   })
 })

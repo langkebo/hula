@@ -191,7 +191,7 @@ describe('MatrixClientAuth.login', () => {
 
     const result = await auth.login('alice', 'pw')
 
-    expect(loginByHttpFallback).toHaveBeenCalledWith('https://hs', 'alice', 'pw', undefined)
+    expect(loginByHttpFallback).toHaveBeenCalledWith('https://hs', 'alice', 'pw', undefined, undefined)
     expect(result.success).toBe(true)
     expect(result.deviceId).toBe('FB-DEV')
   })

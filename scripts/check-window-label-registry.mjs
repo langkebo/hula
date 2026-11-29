@@ -56,6 +56,8 @@ export const PREFIX_PATTERN = /(?:WINDOW_LABEL_PREFIX|LABEL_PREFIX)\s*=\s*[`'"](
 export const TS_CREATE_PATTERNS = [
   /new\s+WebviewWindow\(\s*[`'"]([^`'"$]+)/g,
   /createWebviewWindow\(\s*[^,]+,\s*[`'"]([^`'"$]+)/g,
+  // 模态子窗口：`createModalWindow(title, label, ...)`。此前遗漏导致 modal-* 静默未登记
+  /createModalWindow\(\s*[^,]+,\s*[`'"]([^`'"$]+)/g,
   // tauri.*.conf.json 的静态声明（collectLabels 收到的是规范化后的 `windowLabel:"x"`）
   /windowLabel\s*:\s*["']([^"'$]+)["']/g
 ]

@@ -27,6 +27,11 @@ import { hasTauriRuntime } from '@/utils/AppHarness'
  *
  * 'notify' 由 `windowRtc.ensureNotifyWindow()` 运行时创建，不在 `createWebviewWindow`
  * 静态采集范围内，因此 `check-window-label-registry` 会把它列为“无静态来源”，属预期提示。
+ *
+ * `modal-*`：登录 / 注册窗口弹出的模态子窗口（异地登录提醒、服务协议、隐私协议）。
+ * 它们同样只展示信息，不消费会话。**曾因未归类而静默跑 `recoverColdStartSession`**：
+ * 用户在 home 登出后，`modal-remoteLogin` 启动即从 SQLite 回填出**其他账号**的旧 token
+ * 并建 client，随后 `/whoami` 持续 401，形成「登出后仍在连接」与 401 风暴。
  */
 export const NON_MATRIX_WINDOW_LABELS = new Set([
   'capture',
@@ -37,7 +42,11 @@ export const NON_MATRIX_WINDOW_LABELS = new Set([
   // 登录类窗口：只建立会话，不消费会话（见上方说明）
   'login',
   'register',
-  'forgetPassword'
+  'forgetPassword',
+  // 登录 / 注册窗口的模态子窗口：只展示信息，不消费会话
+  'modal-remoteLogin',
+  'modal-serviceAgreement',
+  'modal-privacyAgreement'
 ])
 
 /**

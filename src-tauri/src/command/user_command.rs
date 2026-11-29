@@ -144,35 +144,32 @@ pub async fn remove_tokens(state: State<'_, AppData>) -> Result<(), String> {
         uid
     };
 
-    // P-11：仅清内存与钥匙串会让 SQLite 里的旧 token 复活。
-    // 下一次 `get_user_tokens`（内存为空）会把最后活跃用户的旧 token 回填给登录窗口，
-    // 新窗口随即拿着已撤销的凭证启动并 401。这里同步清除持久化的 access/refresh token
-    // 与 last-active 标记；内存 uid 为空时按 DB 里最后活跃用户在 DB 侧定位。
+    // 登出语义：本设备不再持有任何账号的持久化凭证。
+    // 仅清当前 uid（P-11）会让 `get_last_active_user_tokens` 复活**其他账号**的旧 token ——
+    // 实测登出 @tjgsuper 后，modal-remoteLogin 启动即回填出 @testuser1 的已吊销 token，
+    // /whoami 持续 401。这里清空所有持久化 token，并回收对应钥匙串条目。
     let conn = state.db_conn.read().await.clone();
-    let target_uid = if uid.is_empty() {
-        crate::repository::im_user_repository::get_last_active_user_tokens(&conn)
-            .await
-            .ok()
-            .flatten()
-            .map(|(persisted_uid, _, _)| persisted_uid)
-    } else {
-        Some(uid.clone())
-    };
-
-    if let Some(target_uid) = target_uid {
-        UserService::delete_secure_token(&target_uid);
-        if let Err(e) =
-            crate::repository::im_user_repository::clear_user_tokens(&conn, &target_uid).await
-        {
-            // 登出不应因清理失败而中断，但必须留下可追踪的告警。
-            warn!(
-                "Failed to clear persisted tokens for uid {}: {}",
-                target_uid, e
+    if !uid.is_empty() {
+        UserService::delete_secure_token(&uid);
+    }
+    match crate::repository::im_user_repository::clear_all_user_tokens(&conn).await {
+        Ok(cleared_uids) => {
+            for cleared_uid in &cleared_uids {
+                UserService::delete_secure_token(cleared_uid);
+            }
+            info!(
+                "Successfully removed user token info for uid: {} (cleared {} persisted token rows)",
+                uid,
+                cleared_uids.len()
             );
+        }
+        Err(e) => {
+            // 登出不应因清理失败而中断，但必须留下可追踪的告警。
+            warn!("Failed to clear persisted tokens: {}", e);
+            info!("Successfully removed user token info for uid: {}", uid);
         }
     }
 
-    info!("Successfully removed user token info for uid: {}", uid);
     Ok(())
 }
 

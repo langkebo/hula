@@ -205,6 +205,32 @@ where
     }
 }
 
+/// 清除**所有**用户持久化的 access/refresh token 与 last-active 标记，返回被清理的 uid。
+///
+/// 登出的语义是「本设备不再持有任何账号的凭证」。只清当前 uid 会让
+/// [`get_last_active_user_tokens`] 复活**其他账号**的旧 token：实测登出 `@tjgsuper`
+/// 后，`modal-remoteLogin` 启动即回填出 `@testuser1` 的已吊销 token，`/whoami`
+/// 持续 401（日志累计 792 次「触发统一登出」）。
+pub async fn clear_all_user_tokens<C>(db: &C) -> Result<Vec<String>, CommonError>
+where
+    C: ConnectionTrait,
+{
+    let users = ImUserEntity::find()
+        .filter(im_user::Column::Token.is_not_null())
+        .all(db)
+        .await
+        .map_err(|e| {
+            error!("Failed to query users with persisted tokens: {:?}", e);
+            CommonError::DatabaseError(e)
+        })?;
+
+    let uids: Vec<String> = users.into_iter().map(|user| user.id).collect();
+    for uid in &uids {
+        clear_user_tokens(db, uid).await?;
+    }
+    Ok(uids)
+}
+
 /// 冷启动回填：取**最近活跃**且已持久化 token 的用户（uid + 解密后的 token/refresh_token）。
 ///
 /// 为什么需要（D2-R）：`get_user_tokens` 命令只读内存里的 `state.user_info`，

@@ -200,7 +200,7 @@ describe('SessionLoginService.loginWithPassword', () => {
       identityServerUrl: 'https://id.test',
       allowInsecureHttp: false
     })
-    expect(mocks.login).toHaveBeenCalledWith('alice', 'secret', 'web')
+    expect(mocks.login).toHaveBeenCalledWith('alice', 'secret', 'web', undefined)
     // AR-07b / B1：快照不再携带 token（token 唯一读入口是 accessor / SDK client）
     expect(patchMatrixSessionSnapshotMock).toHaveBeenCalledWith({
       userId: '@alice:test',

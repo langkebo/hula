@@ -516,6 +516,21 @@ fn setup_mobile() {
 fn common_setup(app_handle: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let setup_started_at = Instant::now();
     APP_STATE_READY.store(false, Ordering::SeqCst);
+
+    // 进程边界标记：日志跨重启追加写入，写满 10MB 后会轮转为 logs_<时间戳>.log。
+    // 记录 pid / 版本 / 日志目录后，排障时才能区分「新进程启动」与「旧文件被轮转」，
+    // 避免把轮转误判为历史日志被截断。
+    let log_dir = app_handle
+        .path()
+        .app_log_dir()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_else(|_| "<unavailable>".to_string());
+    tracing::info!(
+        "[LOG] process start: pid={} version={} log_dir={}",
+        std::process::id(),
+        app_handle.package_info().version,
+        log_dir
+    );
     tracing::info!("Startup stage started: common setup");
 
     let scope = app_handle.fs_scope();

@@ -290,7 +290,7 @@ describe('MatrixRuntimeSessionService', () => {
       identityServerUrl: 'https://identity.example.com',
       allowInsecureHttp: false
     })
-    expect(mockPort.matrix.login).toHaveBeenCalledWith('alice', 'secret', 'Tjg Client')
+    expect(mockPort.matrix.login).toHaveBeenCalledWith('alice', 'secret', 'Tjg Client', undefined)
     expect(mockInvoke).toHaveBeenCalledWith('switch_user_database', { uid: '@alice:example.com' })
     expect(mockInvoke).toHaveBeenCalledWith('update_token', {
       req: {

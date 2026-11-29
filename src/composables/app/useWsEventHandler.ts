@@ -13,6 +13,7 @@ import { isDesktop } from '@/composables/usePlatform'
 import { ChangeTypeEnum, MittEnum, OnlineEnum, WsResponseMessageType } from '@/enums'
 import { getSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import type { LoginSuccessResType, OnStatusChangeType, WsTokenExpire } from '@/services/legacy/wsEventTypes'
+import { isSessionLogoutInFlight } from '@/services/matrix/auth/sessionLogoutState'
 import type { MarkItemType, RevokedMsgType, UserItem } from '@/services/types.ts'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
@@ -193,6 +194,12 @@ export function useWsEventHandler() {
     useMitt.on(MittEnum.SESSION_AUTH_INVALID, async (payload?: { accessToken?: string | null }) => {
       if (sessionAuthInvalidHandling) return
       if (isDesktop() && hasTauriRuntime() && WebviewWindow.getCurrent().label !== 'home') return
+      // 用户主动登出期间（清 token → /logout → stopClient），旧 client 的在途请求必然带回 401。
+      // 这是预期结果，不是「异地登录 / 会话被吊销」；丢弃以免二次 logout 并弹异地登录提醒。
+      if (isSessionLogoutInFlight()) {
+        logger.info('登出进行中，忽略 401 会话失效广播')
+        return
+      }
       sessionAuthInvalidHandling = true
       try {
         const { isLoginInFlight } = await import('@/shared/composables/useLoginFlow')
