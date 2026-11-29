@@ -44,6 +44,9 @@
       "allow": [
         {
           "path": "$APPDATA/**"
+        },
+        {
+          "path": "$APPCACHE/**"
         }
       ]
     },
