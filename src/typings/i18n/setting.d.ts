@@ -161,6 +161,11 @@ export type Messages = {
     "logout_all_action": "登出全部",
     "current_device_fallback": "当前设备",
     "logout_failed": "登出失败",
+    "uia_password_title": "验证身份",
+    "uia_password_desc": "登出其他设备需要验证当前账号密码。",
+    "uia_password_placeholder": "请输入账号密码",
+    "password_empty": "请输入密码",
+    "password_incorrect": "密码错误，请重试",
     "just_now": "刚刚"
   },
   "diagnostics": {
@@ -1446,6 +1451,11 @@ export type KeyPaths =
   | "setting.sessions.logout_all_action"
   | "setting.sessions.current_device_fallback"
   | "setting.sessions.logout_failed"
+  | "setting.sessions.uia_password_title"
+  | "setting.sessions.uia_password_desc"
+  | "setting.sessions.uia_password_placeholder"
+  | "setting.sessions.password_empty"
+  | "setting.sessions.password_incorrect"
   | "setting.sessions.just_now"
   | "setting.diagnostics.title"
   | "setting.diagnostics.reset"

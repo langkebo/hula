@@ -112,8 +112,6 @@ class MatrixSearchService {
   }
 
   private mapWorkerMessageResults(results: SearchMessageHit[]): SearchResult[] {
-    const client = matrixClientService.getClient()
-
     return results.map((result) => ({
       roomId: result.roomId,
       eventId: result.eventId,
@@ -123,8 +121,38 @@ class MatrixSearchService {
         msgtype: 'm.text'
       },
       timestamp: result.timestamp,
-      roomName: client?.getRoom(result.roomId)?.name || result.roomId
+      roomName: this.resolveMessageRoomName(result.roomId)
     }))
+  }
+
+  /**
+   * 消息搜索结果的房间标题：优先房间名，其次单聊对端昵称，最后回退 roomId。
+   * 无名称的 DM 房间直接用 roomId 作为标题会让用户看到裸 Matrix ID。
+   */
+  private resolveMessageRoomName(roomId: string, fallbackName?: string): string {
+    const client = matrixClientService.getClient()
+    const room = client?.getRoom(roomId)
+    const roomName = room?.name?.trim()
+    if (roomName) {
+      return roomName
+    }
+
+    const fallback = fallbackName?.trim()
+    if (fallback && fallback !== roomId) {
+      return fallback
+    }
+
+    try {
+      const me = client?.getUserId()
+      const others = room?.getJoinedMembers?.().filter((member) => member.userId !== me) ?? []
+      if (others.length === 1) {
+        return others[0].name || others[0].rawDisplayName || roomId
+      }
+    } catch {
+      // 房间成员解析失败时保持 roomId 回退，不阻断搜索结果展示
+    }
+
+    return roomId
   }
 
   private async searchMessagesLocal(query: string, options?: SearchMessagesOptions): Promise<SearchResult[]> {
@@ -221,7 +249,7 @@ class MatrixSearchService {
         sender: event.sender,
         content: event.content,
         timestamp: event.origin_server_ts,
-        roomName: context?.profile_info?.[event.room_id]?.displayname,
+        roomName: this.resolveMessageRoomName(event.room_id, context?.profile_info?.[event.room_id]?.displayname),
         context: context
           ? {
               eventsBefore: (context.events_before || []) as SearchEventContext['eventsBefore'],

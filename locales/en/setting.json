@@ -156,6 +156,11 @@
     "logout_all_action": "Logout All",
     "current_device_fallback": "Current Device",
     "logout_failed": "Failed to log out device",
+    "uia_password_title": "Verify Your Identity",
+    "uia_password_desc": "Logging out another device requires your account password.",
+    "uia_password_placeholder": "Enter your account password",
+    "password_empty": "Please enter your password",
+    "password_incorrect": "Incorrect password, please try again",
     "just_now": "Just now"
   },
   "diagnostics": {

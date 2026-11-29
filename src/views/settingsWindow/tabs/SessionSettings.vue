@@ -93,6 +93,28 @@
       </template>
     </n-drawer-content>
   </n-drawer>
+
+  <n-modal
+    v-model:show="passwordDialogVisible"
+    preset="card"
+    class="w-420px"
+    :title="t('setting.sessions.uia_password_title')">
+    <div class="uia-password-desc">{{ t('setting.sessions.uia_password_desc') }}</div>
+    <n-input
+      v-model:value="uiaPassword"
+      type="password"
+      show-password-on="click"
+      :placeholder="t('setting.sessions.uia_password_placeholder')"
+      @keyup.enter="submitUiaPassword" />
+    <template #footer>
+      <div class="flex justify-end gap-12px">
+        <n-button @click="cancelUia">{{ t('setting.common.cancel') }}</n-button>
+        <n-button type="primary" :loading="uiaSubmitting" @click="submitUiaPassword">
+          {{ t('setting.common.confirm') }}
+        </n-button>
+      </div>
+    </template>
+  </n-modal>
 </template>
 
 <script setup lang="ts">
@@ -106,6 +128,7 @@ import {
   NForm,
   NFormItem,
   NInput,
+  NModal,
   NSpin,
   NTag,
   useDialog
@@ -129,7 +152,7 @@ defineOptions({
 const { showFeedback } = useActionFeedback()
 const dialog = useDialog()
 const { t, locale } = useI18n()
-const { getDevices, deleteDevices } = useAccount()
+const { getDevices, deleteDevice, deleteDevices } = useAccount()
 const matrixStore = useMatrixStore()
 const { ensureSessionReady } = useWindowSessionReady()
 
@@ -141,6 +164,34 @@ const devices = ref<DeviceInfo[]>([])
 const renameDialogVisible = ref(false)
 const newDeviceName = ref('')
 const editingDevice = ref<DeviceInfo | null>(null)
+
+// UIA（User-Interactive Authentication）：服务端删除设备要求二次认证，
+// 首次调用会抛 UIAError，这里收集设备与 session 后弹窗让用户输入密码重试。
+const passwordDialogVisible = ref(false)
+const uiaPassword = ref('')
+const uiaSubmitting = ref(false)
+const pendingDeleteIds = ref<string[]>([])
+const pendingUiaSession = ref<string | undefined>(undefined)
+
+interface UiaErrorLike {
+  name?: string
+  data?: { session?: string }
+}
+
+interface PasswordAuthData {
+  type: string
+  identifier: { type: string; user?: string }
+  password: string
+  session?: string
+  [key: string]: unknown
+}
+
+function extractUiaData(error: unknown): { session?: string } | null {
+  if (!error || typeof error !== 'object') return null
+  const candidate = error as UiaErrorLike
+  if (candidate.name !== 'UIAError') return null
+  return candidate.data ?? {}
+}
 
 const currentDeviceId = computed(() => matrixStore.deviceId)
 
@@ -246,13 +297,7 @@ function handleDeleteDevice(device: DeviceInfo) {
     positiveText: t('setting.sessions.logout_confirm'),
     negativeText: t('setting.common.cancel'),
     onPositiveClick: async () => {
-      try {
-        await matrixAccountService.deleteDevice(device.deviceId)
-        showFeedback(t('setting.sessions.device_logged_out'), 'success')
-        await loadDevices()
-      } catch (error) {
-        showFeedback(t('setting.sessions.logout_failed'), 'error')
-      }
+      await requestDeleteDevices([device.deviceId])
     }
   })
 }
@@ -267,15 +312,95 @@ function handleLogoutAllDevices() {
     positiveText: t('setting.sessions.logout_confirm'),
     negativeText: t('setting.common.cancel'),
     onPositiveClick: async () => {
-      try {
-        await deleteDevices(deviceIds)
-        showFeedback(t('setting.sessions.all_other_devices_logged_out'), 'success')
-        await loadDevices()
-      } catch (error) {
-        showFeedback(t('setting.sessions.logout_all_failed'), 'error')
-      }
+      await requestDeleteDevices(deviceIds)
     }
   })
+}
+
+async function requestDeleteDevices(deviceIds: string[]) {
+  try {
+    await executeDelete(deviceIds)
+    reportDeleteSuccess(deviceIds)
+  } catch (error) {
+    const uia = extractUiaData(error)
+    if (uia) {
+      // 需要交互式认证：保留待删除设备与 UIA session，等用户输入密码后重试
+      pendingDeleteIds.value = deviceIds
+      pendingUiaSession.value = uia.session
+      uiaPassword.value = ''
+      passwordDialogVisible.value = true
+      return
+    }
+    showDeleteFailure(deviceIds)
+  }
+}
+
+async function executeDelete(deviceIds: string[], auth?: PasswordAuthData) {
+  if (deviceIds.length === 1) {
+    await deleteDevice(deviceIds[0], auth)
+  } else {
+    await deleteDevices(deviceIds, auth)
+  }
+}
+
+function reportDeleteSuccess(deviceIds: string[]) {
+  showFeedback(
+    deviceIds.length === 1
+      ? t('setting.sessions.device_logged_out')
+      : t('setting.sessions.all_other_devices_logged_out'),
+    'success'
+  )
+  void loadDevices()
+}
+
+function showDeleteFailure(deviceIds: string[]) {
+  showFeedback(
+    deviceIds.length === 1 ? t('setting.sessions.logout_failed') : t('setting.sessions.logout_all_failed'),
+    'error'
+  )
+}
+
+async function submitUiaPassword() {
+  if (!uiaPassword.value) {
+    showFeedback(t('setting.sessions.password_empty'), 'warning')
+    return
+  }
+
+  const deviceIds = pendingDeleteIds.value
+  uiaSubmitting.value = true
+  try {
+    const userId = matrixStore.userId
+    await executeDelete(deviceIds, {
+      type: 'm.login.password',
+      identifier: { type: 'm.id.user', ...(userId ? { user: userId } : {}) },
+      password: uiaPassword.value,
+      ...(pendingUiaSession.value ? { session: pendingUiaSession.value } : {})
+    })
+    passwordDialogVisible.value = false
+    pendingDeleteIds.value = []
+    pendingUiaSession.value = undefined
+    uiaPassword.value = ''
+    reportDeleteSuccess(deviceIds)
+  } catch (error) {
+    const uia = extractUiaData(error)
+    if (uia) {
+      // 密码错误会再次返回 401/UIA，保留最新 session 让用户可以重试
+      pendingUiaSession.value = uia.session ?? pendingUiaSession.value
+      showFeedback(t('setting.sessions.password_incorrect'), 'error')
+      return
+    }
+    passwordDialogVisible.value = false
+    showDeleteFailure(deviceIds)
+  } finally {
+    uiaSubmitting.value = false
+  }
+}
+
+function cancelUia() {
+  passwordDialogVisible.value = false
+  uiaPassword.value = ''
+  pendingDeleteIds.value = []
+  pendingUiaSession.value = undefined
 }
 </script>
 
@@ -374,5 +499,11 @@ function handleLogoutAllDevices() {
   font-size: var(--tjg-font-size-sm);
   color: var(--tjg-text-quaternary);
   margin-top: var(--tjg-space-1);
+}
+
+.uia-password-desc {
+  margin-bottom: var(--tjg-space-3);
+  font-size: var(--tjg-font-size-sm);
+  color: var(--tjg-text-secondary);
 }
 </style>
