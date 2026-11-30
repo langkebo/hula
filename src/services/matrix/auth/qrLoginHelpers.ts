@@ -17,6 +17,27 @@ import type { SdkRendezvousModule } from './qrLoginTypes'
 const logger = createLogger('QrLoginHelpers')
 
 let sdkModulePromise: Promise<SdkRendezvousModule> | null = null
+let cryptoWasmPromise: Promise<void> | null = null
+
+/**
+ * 确保 RustCrypto WASM 已初始化。
+ *
+ * MSC4108 安全通道（generateCode / QrCodeData.fromBytes 等）直接调用 WASM 绑定。
+ * 登录页尚未创建 MatrixClient，`initRustCrypto` 不会执行；若不先 initAsync，
+ * 会抛 "matrix-sdk-crypto-wasm was used before it was initialized"。
+ */
+export function ensureCryptoWasmReady(): Promise<void> {
+  if (!cryptoWasmPromise) {
+    cryptoWasmPromise = import('@matrix-org/matrix-sdk-crypto-wasm')
+      .then((mod) => mod.initAsync())
+      .catch((err) => {
+        // 初始化失败不缓存，允许用户点击「重试」再次加载
+        cryptoWasmPromise = null
+        throw err
+      })
+  }
+  return cryptoWasmPromise
+}
 
 /** 加载 SDK 扫码登录会话模块
  */

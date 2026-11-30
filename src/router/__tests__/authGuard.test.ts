@@ -149,9 +149,27 @@ describe('authGuard', () => {
     const result = await guard(createRoute('/admin/users', true))
 
     expect(mockVerifyAdminAccess).toHaveBeenCalledTimes(1)
-    expect(result).toBe('/')
+    // 桌面端无 '/' 路由，必须落到独立 403 页，否则会被 catch-all 渲染成 404
+    expect(result).toBe('/403')
     // authGuard 不再直接操作 window.$message，而是通过 useActionFeedback
     expect(window.$message.warning).toHaveBeenCalledWith('error.matrix.forbidden')
+  })
+
+  it('redirects non-admin mobile users to mobile home instead of desktop 403', async () => {
+    mockHasAuthenticatedSession.mockResolvedValue(true)
+
+    const guard = createAuthGuard({
+      isMobile: true,
+      hasAuthenticatedSession: mockHasAuthenticatedSession,
+      logger: {
+        warn: mockWarn,
+        error: mockError
+      }
+    })
+
+    const result = await guard(createRoute('/mobile/chatRoom', true))
+
+    expect(result).toBe('/mobile/home')
   })
 
   it('allows authenticated users through protected routes', async () => {
@@ -228,7 +246,7 @@ describe('E2E 旁路与后台权限', () => {
 
     const result = await guard(createRoute('/admin/dashboard', true))
 
-    expect(result).toBe('/')
+    expect(result).toBe('/403')
     // 旁路的意义就是不去问登录态，但**必须**问管理员身份
     expect(mockHasAuthenticatedSession).not.toHaveBeenCalled()
     expect(mockVerifyAdminAccess).toHaveBeenCalledTimes(1)

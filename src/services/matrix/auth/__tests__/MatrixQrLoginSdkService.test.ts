@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getClient: vi.fn(),
   authedRequestWithPath: vi.fn(),
   loadSdkRendezvous: vi.fn(),
+  ensureCryptoWasmReady: vi.fn(),
   getRuntimeAwareFetch: vi.fn(),
   bytesToBase64: vi.fn(),
   base64ToBytes: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('../../paths', () => ({
 vi.mock('../qrLoginHelpers', () => ({
   base64ToBytes: mocks.base64ToBytes,
   bytesToBase64: mocks.bytesToBase64,
+  ensureCryptoWasmReady: mocks.ensureCryptoWasmReady,
   generateDeviceId: mocks.generateDeviceId,
   getRuntimeAwareFetch: mocks.getRuntimeAwareFetch,
   loadSdkRendezvous: mocks.loadSdkRendezvous,
@@ -195,6 +197,14 @@ describe('MatrixQrLoginSdkService', () => {
         rendezvousUrl: 'https://rz.example.com/s'
       })
       expect(svc.getStatus()).toBe('waiting_scan')
+    })
+
+    it('initializes rust-crypto wasm before creating the rendezvous channel', async () => {
+      await svc.generateQrCodeAsNewDevice('https://hs.example.com')
+      expect(mocks.ensureCryptoWasmReady).toHaveBeenCalledTimes(1)
+      expect(mocks.ensureCryptoWasmReady.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.loadSdkRendezvous.mock.invocationCallOrder[0]
+      )
     })
 
     it('sets failed status and throws when code generation fails', async () => {

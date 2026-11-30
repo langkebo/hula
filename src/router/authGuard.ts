@@ -80,7 +80,8 @@ export const createAuthGuard = ({
           logger.warn(`非管理员尝试访问受限路径: ${to.path}`)
           const i18n = useI18nGlobal()
           useActionFeedback().showFeedback(i18n.t('error.matrix.forbidden'), 'warning')
-          return '/'
+          // 桌面端有独立 403 页；移动端已裁剪 admin 与 /403，回移动首页，避免落到 catch-all 404
+          return isMobile ? '/mobile/home' : '/403'
         }
       }
 

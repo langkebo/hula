@@ -19,6 +19,7 @@ import { MATRIX_PATHS } from '../paths'
 import {
   base64ToBytes,
   bytesToBase64,
+  ensureCryptoWasmReady,
   generateDeviceId,
   getRuntimeAwareFetch,
   loadSdkRendezvous,
@@ -95,6 +96,9 @@ export class MatrixQrLoginSdkService {
     this.cleanupSession()
 
     try {
+      // MSC4108 安全通道依赖 RustCrypto WASM；登录页没有 MatrixClient，
+      // initRustCrypto 不会执行，这里必须先显式初始化（幂等）
+      await ensureCryptoWasmReady()
       const { MSC4108RendezvousSession, MSC4108SecureChannel } = await loadSdkRendezvous()
       const onFailure = (reason: unknown) => this.handleFailure(String(reason))
 
@@ -200,6 +204,9 @@ export class MatrixQrLoginSdkService {
     this.cleanupSession()
 
     try {
+      // MSC4108 安全通道依赖 RustCrypto WASM；登录页没有 MatrixClient，
+      // initRustCrypto 不会执行，这里必须先显式初始化（幂等）
+      await ensureCryptoWasmReady()
       const { MSC4108RendezvousSession, MSC4108SecureChannel } = await loadSdkRendezvous()
       const onFailure = (reason: unknown) => this.handleFailure(String(reason))
 
@@ -337,6 +344,9 @@ export class MatrixQrLoginSdkService {
     this.setStatus('generating')
 
     try {
+      // MSC4108 安全通道依赖 RustCrypto WASM；登录页没有 MatrixClient，
+      // initRustCrypto 不会执行，这里必须先显式初始化（幂等）
+      await ensureCryptoWasmReady()
       const { MSC4108RendezvousSession, MSC4108SecureChannel } = await loadSdkRendezvous()
       const onFailure = (reason: unknown) => this.handleFailure(String(reason))
 

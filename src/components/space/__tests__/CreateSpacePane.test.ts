@@ -315,6 +315,8 @@ describe('CreateSpacePane', () => {
     await flushPromises()
 
     expect(createSpaceMock).not.toHaveBeenCalled()
+    // 校验失败只由表单内联提示承担，不应弹出「创建失败」误导性 toast
+    expect(showFeedbackMock).not.toHaveBeenCalled()
   })
 
   // (d) 草稿恢复

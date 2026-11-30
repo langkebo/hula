@@ -105,8 +105,13 @@ const handleAvatarUpload = async (options: UploadCustomRequestOptions) => {
 
 const handleSubmit = async (ignoreDuplicate = false) => {
   try {
-    loading.value = true
     await formRef.value?.validate()
+  } catch {
+    // 表单校验失败由 NForm 内联提示呈现，不进入提交流程
+    return
+  }
+  try {
+    loading.value = true
     // 提交使用 trim 后的值，避免前后空白进入空间元数据
     const name = formData.name.trim()
     const topic = formData.topic.trim()
