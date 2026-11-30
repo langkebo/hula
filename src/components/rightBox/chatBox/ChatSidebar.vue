@@ -1,5 +1,6 @@
 <template>
-  <main
+  <div
+    data-testid="chat-sidebar"
     :style="panelStyle"
     class="flex-shrink-0 flex flex-col transition-[width,transform,opacity,color,background-color,border-color,box-shadow] duration-300 h-full"
     :class="[panelClass, 'relative']">
@@ -296,7 +297,7 @@
         <FavoritesPanel v-if="currentRoomId" :room-id="currentRoomId" />
       </div>
     </div>
-  </main>
+  </div>
 </template>
 <script setup lang="ts">
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'

@@ -276,7 +276,7 @@ describe('ChatSidebar', () => {
   it('collapses the info panel by default for group chats', () => {
     const wrapper = mountComponent()
 
-    const main = wrapper.find('main')
+    const main = wrapper.find('[data-testid="chat-sidebar"]')
     expect(main.classes()).toContain('w-0')
     expect(main.classes()).not.toContain('w-240px')
 
@@ -292,7 +292,7 @@ describe('ChatSidebar', () => {
     await toggle.trigger('click')
     await flushPromises()
 
-    const main = wrapper.find('main')
+    const main = wrapper.find('[data-testid="chat-sidebar"]')
     expect(main.classes()).toContain('w-240px')
     expect(main.classes()).not.toContain('w-0')
     expect(wrapper.find('[role="button"]').attributes('aria-expanded')).toBe('true')
@@ -303,7 +303,7 @@ describe('ChatSidebar', () => {
     const wrapper = mountComponent()
     await flushPromises()
 
-    const main = wrapper.find('main')
+    const main = wrapper.find('[data-testid="chat-sidebar"]')
     expect(main.classes()).toContain('w-0')
 
     const toggle = wrapper.find('[role="button"]')
@@ -316,12 +316,12 @@ describe('ChatSidebar', () => {
     const first = mountComponent()
     await first.find('[role="button"]').trigger('click')
     await flushPromises()
-    expect(first.find('main').classes()).toContain('w-240px')
+    expect(first.find('[data-testid="chat-sidebar"]').classes()).toContain('w-240px')
 
     // 非宽屏断点下仍按持久化记录展开
     const second = mountComponent()
     await flushPromises()
-    expect(second.find('main').classes()).toContain('w-240px')
+    expect(second.find('[data-testid="chat-sidebar"]').classes()).toContain('w-240px')
     expect(second.find('[role="button"]').attributes('aria-expanded')).toBe('true')
   })
 
@@ -334,7 +334,7 @@ describe('ChatSidebar', () => {
     await wrapper.find('[role="button"]').trigger('click')
     await flushPromises()
 
-    const main = wrapper.find('main')
+    const main = wrapper.find('[data-testid="chat-sidebar"]')
     expect(main.classes()).toContain('fixed')
     expect(main.classes()).toContain('w-240px')
 
@@ -345,7 +345,7 @@ describe('ChatSidebar', () => {
     await backdrop.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="chat-sidebar-backdrop"]').exists()).toBe(false)
-    expect(wrapper.find('main').classes()).toContain('w-0')
+    expect(wrapper.find('[data-testid="chat-sidebar"]').classes()).toContain('w-0')
   })
 
   it('renders the resize handle only when the panel is expanded on desktop', async () => {
@@ -355,7 +355,7 @@ describe('ChatSidebar', () => {
     await wrapper.find('[role="button"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="chat-sidebar-resize"]').exists()).toBe(true)
-    expect(wrapper.find('main').attributes('style')).toContain('width: 240px')
+    expect(wrapper.find('[data-testid="chat-sidebar"]').attributes('style')).toContain('width: 240px')
   })
 
   it('hides the resize handle in drawer mode', async () => {
@@ -374,7 +374,7 @@ describe('ChatSidebar', () => {
     await wrapper.find('[role="button"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('main').classes()).toContain('w-0')
+    expect(wrapper.find('[data-testid="chat-sidebar"]').classes()).toContain('w-0')
     expect(wrapper.find('[data-testid="chat-sidebar-resize"]').exists()).toBe(false)
     expect(wrapper.find('[role="button"]').attributes('style')).toContain('display: none')
   })
