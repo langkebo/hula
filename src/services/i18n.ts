@@ -209,6 +209,7 @@ function findLocales(lang: string) {
 }
 
 // 加载语言包并切换语言，确保 lang 被归一化后再加载
+/** 归一化并加载指定语言包后切换语言 */
 export async function loadLanguage(lang: LanguagePreference) {
   const resolvedLang = normalizeLang(lang)
   const globalComposer = getGlobalComposer()
@@ -249,6 +250,7 @@ export async function loadLanguage(lang: LanguagePreference) {
   return setI18nLanguage(resolvedLang)
 }
 
+/** 应用语言偏好，缺省时按 AUTO 处理 */
 export async function applyLanguagePreference(lang?: LanguagePreference) {
   return loadLanguage(lang ?? 'AUTO')
 }

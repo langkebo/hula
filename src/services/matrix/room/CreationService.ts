@@ -35,6 +35,7 @@ export interface CreateGroupRoomOptions {
  * - `joinRoomAndGetInfo`: convenience wrapper combining membership join + conversion
  */
 export class MatrixRoomCreationService {
+  /** 创建房间，离线时入队并返回占位房间对象 */
   async createRoom(options: ICreateRoomOpts): Promise<Room> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('creation', 'pending', { options })
@@ -55,6 +56,7 @@ export class MatrixRoomCreationService {
     }
   }
 
+  /** 按群组选项构造初始状态并创建房间 */
   async createGroupRoom(options: CreateGroupRoomOptions): Promise<Room> {
     const createOpts: ICreateRoomOpts = {
       name: options.name,
@@ -111,6 +113,7 @@ export class MatrixRoomCreationService {
     return this.createRoom(createOpts)
   }
 
+  /** 将 Room 归一化为 RoomInfo */
   convertRoomToRoomInfo(room: Room): RoomInfo {
     const timeline = room.getLiveTimeline().getEvents()
     const lastEvent = timeline[timeline.length - 1]
@@ -191,6 +194,7 @@ export class MatrixRoomCreationService {
     }
   }
 
+  /** 加入房间并返回归一化的 RoomInfo */
   async joinRoomAndGetInfo(roomId: string): Promise<RoomInfo> {
     const room = await matrixRoomMembershipService.joinRoom(roomId)
     return this.convertRoomToRoomInfo(room)

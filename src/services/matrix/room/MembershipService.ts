@@ -128,6 +128,7 @@ export class MatrixRoomMembershipService {
     return client
   }
 
+  /** 加入房间，离线时入队 */
   async joinRoom(roomId: string): Promise<Room> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, type: 'join' })
@@ -144,6 +145,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 离开房间，离线时入队 */
   async leaveRoom(roomId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, type: 'leave' })
@@ -159,6 +161,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 邀请用户加入房间，离线时入队 */
   async inviteUser(roomId: string, userId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, userId, type: 'invite' })
@@ -176,6 +179,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 将用户踢出房间，可附原因 */
   async kickUser(roomId: string, userId: string, reason?: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, userId, reason, type: 'kick' })
@@ -193,6 +197,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 封禁用户，可附原因 */
   async banUser(roomId: string, userId: string, reason?: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, userId, reason, type: 'ban' })
@@ -210,6 +215,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 解除用户封禁 */
   async unbanUser(roomId: string, userId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('membership', roomId, { roomId, userId, type: 'unban' })
@@ -227,6 +233,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 忘记房间 */
   async forgetRoom(roomId: string): Promise<void> {
     const client = this.getClient()
     try {
@@ -238,6 +245,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 敲门申请加入房间 */
   async knockRoom(roomId: string, reason?: string, viaServers?: string[]): Promise<{ room_id: string }> {
     const client = this.getClient()
     try {
@@ -253,6 +261,7 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /** 通过房间 ID 或别名加入房间 */
   async joinRoomByAlias(roomIdOrAlias: string, serverName?: string[]): Promise<{ room_id: string }> {
     const client = this.getClient()
     try {

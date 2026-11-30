@@ -228,6 +228,7 @@ function recordGlobalSuccess(now: number): void {
   }
 }
 
+/** 包装 fetch，加入端点与全局限流熔断及重试 */
 export function createRateLimitedFetch(baseFetch: typeof fetch): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!shouldApplyClientRateLimit(input)) {

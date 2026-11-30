@@ -82,6 +82,7 @@ class ChunkUploadService {
     return fn.call(client) as MediaManagerInstance
   }
 
+  /** 以分片并发方式上传文件并回报进度 */
   async upload(options: ChunkUploadOptions): Promise<UploadResult> {
     const {
       file,
@@ -325,6 +326,7 @@ class ChunkUploadService {
     }
   }
 
+  /** 中止并取消指定的分片上传 */
   abort(uploadId: string): void {
     const context = this.uploads.get(uploadId)
     if (context) {
@@ -342,6 +344,7 @@ class ChunkUploadService {
     }
   }
 
+  /** 暂停指定的分片上传 */
   pause(uploadId: string): void {
     const context = this.uploads.get(uploadId)
     if (context) {
@@ -349,6 +352,7 @@ class ChunkUploadService {
     }
   }
 
+  /** 恢复已暂停的分片上传 */
   resume(uploadId: string): void {
     const context = this.uploads.get(uploadId)
     if (context?.paused) {

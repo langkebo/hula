@@ -51,6 +51,7 @@ class MatrixWidgetService {
     return getWidgetsFromRoomState(roomId)
   }
 
+  /** 获取房间内的 Widget 列表 */
   async getRoomWidgets(roomId: string, throwOnError = true): Promise<Widget[]> {
     return this.getWidgets(roomId, throwOnError)
   }
@@ -102,6 +103,7 @@ class MatrixWidgetService {
     return result !== null
   }
 
+  /** 删除指定的 Widget */
   async deleteWidget(widgetId: string, throwOnError = true): Promise<boolean> {
     const manager = this.getManager()
     if (!manager) {
@@ -124,6 +126,7 @@ class MatrixWidgetService {
     return this.deleteWidget(widgetId, throwOnError)
   }
 
+  /** 按 ID 获取 Widget */
   async getWidgetById(widgetId: string, throwOnError = true): Promise<Widget | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -140,6 +143,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 更新 Widget 的地址、名称或数据 */
   async updateWidget(widgetId: string, updates: Partial<Widget>, throwOnError = true): Promise<Widget | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -160,6 +164,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 获取 Widget 配置 */
   async getWidgetConfig(widgetId: string, throwOnError = true): Promise<WidgetConfigResponse | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -175,6 +180,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 获取房间的 Jitsi 会议配置 */
   async getJitsiConfig(roomId: string, throwOnError = true): Promise<JitsiConfigResponse | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -190,6 +196,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 获取 Widget 的权限配置 */
   async getWidgetPermissions(widgetId: string, throwOnError = true): Promise<WidgetPermissionsResponse | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -228,6 +235,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 删除指定用户的 Widget 权限 */
   async deleteWidgetPermission(widgetId: string, userId: string, throwOnError = true): Promise<boolean> {
     const manager = this.getManager()
     if (!manager) {
@@ -268,6 +276,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 获取 Widget 的会话列表 */
   async getWidgetSessions(widgetId: string, throwOnError = true): Promise<WidgetSessionsOutcome | []> {
     const manager = this.getManager()
     if (!manager) {
@@ -283,6 +292,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 获取指定的 Widget 会话 */
   async getWidgetSession(sessionId: string, throwOnError = true): Promise<SessionApiData | null> {
     const manager = this.getManager()
     if (!manager) {
@@ -298,6 +308,7 @@ class MatrixWidgetService {
     }
   }
 
+  /** 终止指定的 Widget 会话 */
   async terminateWidgetSession(sessionId: string, throwOnError = true): Promise<boolean> {
     const manager = this.getManager()
     if (!manager) {

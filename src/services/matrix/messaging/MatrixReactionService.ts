@@ -44,6 +44,7 @@ class MatrixReactionService extends BaseMatrixService {
     return eventId.startsWith('$')
   }
 
+  /** 为事件添加表情回应，返回回应事件 ID */
   async addReaction(roomId: string, eventId: string, emoji: string): Promise<string> {
     if (!this.isServerEventId(eventId)) {
       logger.warn(`[MatrixReaction] 本地临时消息无服务端 event_id，跳过添加反应: ${eventId}`)
@@ -81,6 +82,7 @@ class MatrixReactionService extends BaseMatrixService {
     }
   }
 
+  /** 撤回指定的表情回应事件 */
   async removeReaction(roomId: string, reactionEventId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('redact', roomId, { roomId, eventId: reactionEventId })
@@ -103,6 +105,7 @@ class MatrixReactionService extends BaseMatrixService {
     }
   }
 
+  /** 切换当前用户对事件的表情回应 */
   async toggleReaction(roomId: string, eventId: string, emoji: string): Promise<{ added: boolean; eventId?: string }> {
     if (!this.isServerEventId(eventId)) {
       logger.warn(`[MatrixReaction] 本地临时消息无服务端 event_id，跳过切换反应: ${eventId}`)
@@ -238,6 +241,7 @@ class MatrixReactionService extends BaseMatrixService {
     return reactions.sort((a, b) => b.count - a.count)
   }
 
+  /** 查找指定用户在事件上的表情回应 */
   findUserReaction(roomId: string, eventId: string, emoji: string, userId: string): MatrixEvent | null {
     const client = matrixClientService.getClient()
     if (!client) return null
@@ -253,6 +257,7 @@ class MatrixReactionService extends BaseMatrixService {
     return found ?? null
   }
 
+  /** 聚合本地已加载的事件表情回应 */
   getReactionsForEvent(roomId: string, eventId: string): ReactionInfo[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -298,6 +303,7 @@ class MatrixReactionService extends BaseMatrixService {
     }
   }
 
+  /** 获取事件的全部表情回应事件 */
   async getReactionEvents(roomId: string, eventId: string): Promise<MatrixEvent[]> {
     const client = matrixClientService.getClient()
     if (!client) return []

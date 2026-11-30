@@ -116,6 +116,7 @@ class MatrixWsBridge {
     useMitt.emit(WsResponseMessageType.ROOM_INFO_CHANGE, payload)
   }
 
+  /** 绑定客户端事件监听并启动桥接 */
   start(): void {
     if (this.started) return
     const client = matrixClientService.getClient()
@@ -133,6 +134,7 @@ class MatrixWsBridge {
     logger.info('MatrixWsBridge 已启动')
   }
 
+  /** 解绑事件监听并重置桥接状态 */
   stop(): void {
     if (!this.started || !this.client) return
     this.client.off(ClientEvent.Sync, this.onSync)

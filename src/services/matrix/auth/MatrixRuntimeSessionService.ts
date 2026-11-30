@@ -112,6 +112,7 @@ class MatrixRuntimeSessionService {
     return this.restoreService.getStoredTokens()
   }
 
+  /** 判断当前是否存在已认证会话 */
   async hasAuthenticatedSession(): Promise<boolean> {
     return this.restoreService.hasAuthenticatedSession()
   }
@@ -164,14 +165,17 @@ class MatrixRuntimeSessionService {
     return this.logoutService.resetLocalSessionState(options)
   }
 
+  /** 应用桌面端登录状态 */
   async applyDesktopLoginState(): Promise<void> {
     return this.desktopTransition.applyDesktopLoginState()
   }
 
+  /** 打开桌面端主窗口 */
   async openDesktopHomeWindow(): Promise<void> {
     return this.desktopTransition.openDesktopHomeWindow()
   }
 
+  /** 完成桌面端登录后的窗口过渡 */
   async completeDesktopLoginTransition(): Promise<void> {
     return this.desktopTransition.completeDesktopLoginTransition()
   }

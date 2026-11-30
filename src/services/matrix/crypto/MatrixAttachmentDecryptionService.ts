@@ -59,6 +59,7 @@ class MatrixAttachmentDecryptionService {
     }
   }
 
+  /** 解析并校验加密附件元数据 */
   parseEncryptedFile(fileLike: MatrixEncryptedAttachmentLike): EncryptedAttachmentFile {
     const source: EncryptedAttachmentLike = fileLike
     const key = unknownToObject(source.key) ?? {}

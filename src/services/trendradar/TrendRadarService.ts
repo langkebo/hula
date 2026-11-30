@@ -80,11 +80,13 @@ class TrendRadarService {
   private mcpEndpoint: string = DEFAULT_MCP_ENDPOINT
   private requestId: number = 0
 
+  /** 设置 MCP 服务端点地址 */
   setEndpoint(endpoint: string): void {
     this.mcpEndpoint = endpoint
     logger.info(`[TrendRadar] MCP endpoint set to: ${endpoint}`)
   }
 
+  /** 返回当前 MCP 服务端点地址 */
   getEndpoint(): string {
     return this.mcpEndpoint
   }
@@ -122,6 +124,7 @@ class TrendRadarService {
     }
   }
 
+  /** 通过 MCP 获取可用工具列表 */
   async listTools(): Promise<TrendRadarTool[]> {
     try {
       const result = await this.callMcp<{ tools: TrendRadarTool[] }>('tools/list')
@@ -133,6 +136,7 @@ class TrendRadarService {
     }
   }
 
+  /** 通过 MCP 调用指定工具并返回结果 */
   async callTool<T = unknown>(toolName: string, args?: Record<string, unknown>): Promise<T> {
     logger.info(`[TrendRadar] Calling tool: ${toolName}`)
     try {
@@ -148,6 +152,7 @@ class TrendRadarService {
     }
   }
 
+  /** 获取指定平台的最新新闻 */
   async getLatestNews(platforms?: string[], limit: number = 10): Promise<TrendRadarSearchResult> {
     try {
       const result = await this.callTool<{ news?: TrendRadarNews[]; total?: number } | TrendRadarNews[]>(
@@ -168,6 +173,7 @@ class TrendRadarService {
     }
   }
 
+  /** 按关键词搜索新闻 */
   async searchNews(keyword: string, limit: number = 10): Promise<TrendRadarSearchResult> {
     try {
       const result = await this.callTool<{ news?: TrendRadarNews[]; total?: number } | TrendRadarNews[]>(
@@ -188,6 +194,7 @@ class TrendRadarService {
     }
   }
 
+  /** 获取当前趋势话题列表 */
   async getTrendingTopics(limit: number = 10): Promise<TrendRadarTopic[]> {
     try {
       const result = await this.callTool<{ topics?: TrendRadarTopic[] } | TrendRadarTopic[]>('get_trending_topics', {
@@ -200,6 +207,7 @@ class TrendRadarService {
     }
   }
 
+  /** 获取 RSS 源的最新文章 */
   async getLatestRss(feeds?: string[], limit: number = 10): Promise<TrendRadarRssArticle[]> {
     try {
       const result = await this.callTool<{ articles?: TrendRadarRssArticle[] } | TrendRadarRssArticle[]>(
@@ -216,6 +224,7 @@ class TrendRadarService {
     }
   }
 
+  /** 分析指定话题的舆情趋势 */
   async analyzeTopicTrend(topic: string): Promise<TrendRadarAnalysisResult> {
     try {
       const result = await this.callTool<TrendRadarAnalysisResult>('analyze_topic_trend', { topic })
@@ -226,6 +235,7 @@ class TrendRadarService {
     }
   }
 
+  /** 检查 MCP 服务可用性 */
   async healthCheck(): Promise<boolean> {
     try {
       await this.listTools()
@@ -260,6 +270,7 @@ async function setupTrendRadar(endpoint?: string): Promise<void> {
   }
 }
 
+/** 返回 TrendRadar 客户端、连接状态与绑定方法 */
 export function useTrendRadar() {
   return {
     isConnected,

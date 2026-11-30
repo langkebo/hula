@@ -14,6 +14,7 @@ export interface GroupSearchResult {
 }
 
 class MatrixRoomQueryService extends BaseMatrixService {
+  /** 按名称或房间 ID 关键字搜索本地群组 */
   async searchGroup(keyword: string): Promise<GroupSearchResult[]> {
     try {
       const normalizedKeyword = keyword.trim()
@@ -47,6 +48,7 @@ class MatrixRoomQueryService extends BaseMatrixService {
     }
   }
 
+  /** 获取客户端缓存的全部房间 */
   async getRooms(): Promise<Room[]> {
     try {
       return this.getClient().getRooms()
@@ -56,6 +58,7 @@ class MatrixRoomQueryService extends BaseMatrixService {
     }
   }
 
+  /** 按房间 ID 获取房间，按参数决定缺失时是否抛错 */
   async getRoom(roomId: string): Promise<Room>
   async getRoom(roomId: string, throwOnError: true): Promise<Room>
   async getRoom(roomId: string, throwOnError: false): Promise<Room | null>
@@ -73,6 +76,7 @@ class MatrixRoomQueryService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间的已加入成员列表 */
   async getMembers(roomId: string): Promise<RoomMember[]> {
     try {
       const room = await this.getRoom(roomId)

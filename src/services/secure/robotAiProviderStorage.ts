@@ -165,6 +165,7 @@ function persistScopedJson(key: string, value: Record<string, unknown>, options?
   window.localStorage.setItem(buildScopedKey(key, options), JSON.stringify(value))
 }
 
+/** 读取已保存的机器人 AI 提供商 */
 export function loadRobotAiProvider(options?: RobotStorageScopeOptions): RobotAiProvider | null {
   if (!canUseWebStorage()) {
     return null
@@ -182,6 +183,7 @@ export function loadRobotAiProvider(options?: RobotStorageScopeOptions): RobotAi
   return null
 }
 
+/** 保存机器人 AI 提供商 */
 export function saveRobotAiProvider(provider: RobotAiProvider, options?: RobotStorageScopeOptions): void {
   if (!canUseWebStorage()) {
     return
@@ -190,6 +192,7 @@ export function saveRobotAiProvider(provider: RobotAiProvider, options?: RobotSt
   window.localStorage.setItem(buildScopedKey(STORAGE_KEYS.AI_PROVIDER, options), provider)
 }
 
+/** 读取 TrendRadar 配置并迁移旧版密钥 */
 export async function loadRobotTrendRadarConfig(
   defaults: StoredTrendRadarConfig,
   options?: RobotStorageScopeOptions
@@ -229,6 +232,7 @@ export async function loadRobotTrendRadarConfig(
   }
 }
 
+/** 保存 TrendRadar 配置 */
 export async function saveRobotTrendRadarConfig(
   config: StoredTrendRadarConfig,
   options?: RobotStorageScopeOptions

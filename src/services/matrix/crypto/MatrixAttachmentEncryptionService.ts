@@ -45,6 +45,7 @@ class MatrixAttachmentEncryptionService {
     return counter
   }
 
+  /** 使用 AES-CTR 加密附件并返回密文与密钥描述符 */
   async encryptAttachment(source: Blob): Promise<EncryptedAttachmentPayload> {
     const cryptoApi = this.ensureCrypto()
     const plaintext = await source.arrayBuffer()

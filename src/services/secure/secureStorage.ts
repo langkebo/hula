@@ -179,6 +179,7 @@ export function resetSecureStorageBackendCache(): void {
   warnedDegradedBackend = null
 }
 
+/** 读取指定键的安全存储密钥 */
 export async function getSecureSecret(key: string): Promise<string | null> {
   if (!(await isSecureStorageAvailable())) {
     return null
@@ -193,6 +194,7 @@ export async function getSecureSecret(key: string): Promise<string | null> {
   }
 }
 
+/** 写入安全存储密钥 */
 export async function setSecureSecret(key: string, value: string): Promise<boolean> {
   if (!(await isSecureStorageAvailable())) {
     return false
@@ -207,6 +209,7 @@ export async function setSecureSecret(key: string, value: string): Promise<boole
   }
 }
 
+/** 删除安全存储密钥 */
 export async function deleteSecureSecret(key: string): Promise<boolean> {
   if (!(await isSecureStorageAvailable())) {
     return false

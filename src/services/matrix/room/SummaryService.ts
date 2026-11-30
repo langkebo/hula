@@ -65,6 +65,7 @@ export class MatrixRoomSummaryAggregateService extends BaseMatrixService {
     return typeof ts === 'number' ? ts : null
   }
 
+  /** 由本地房间状态构建房间摘要 */
   toLocalRoomSummary(room: Room): MatrixRoomSummary {
     const joinedMembers = room.getJoinedMembers()
     const joinRule = this.normalizeJoinRule(room.getJoinRule())
@@ -84,6 +85,7 @@ export class MatrixRoomSummaryAggregateService extends BaseMatrixService {
     }
   }
 
+  /** 由服务端房间摘要构建统一摘要结构 */
   toServerRoomSummary(summary: SynapseRoomSummary, room: Room | null): MatrixRoomSummary {
     const joinRule = this.normalizeJoinRule(summary.join_rule ?? room?.getJoinRule?.())
 
@@ -102,6 +104,7 @@ export class MatrixRoomSummaryAggregateService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间摘要，服务端优先并回退本地状态 */
   async getRoomSummary(roomId: string, throwOnError = true): Promise<MatrixRoomSummary | null> {
     const client = this.getClient()
     try {

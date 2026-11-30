@@ -18,6 +18,7 @@ const userId = ref<string | null>(null)
 const deviceId = ref<string | null>(null)
 const homeserverUrl = ref<string | null>(null)
 
+/** 读取当前运行时会话快照（不含 access token） */
 export function getMatrixSessionSnapshot(): MatrixSessionSnapshot {
   return {
     userId: userId.value,
@@ -26,6 +27,7 @@ export function getMatrixSessionSnapshot(): MatrixSessionSnapshot {
   }
 }
 
+/** 按给定字段更新会话快照并返回最新快照 */
 export function patchMatrixSessionSnapshot(snapshot: Partial<MatrixSessionSnapshot>): MatrixSessionSnapshot {
   if ('userId' in snapshot) {
     userId.value = snapshot.userId ?? null

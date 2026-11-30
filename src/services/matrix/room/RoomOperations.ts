@@ -37,6 +37,7 @@ export interface StickyEventsOutcome {
 export class RoomOperations extends RoomOperationsModerationMethods {
   // --- Pins (was PinsService) ---
 
+  /** 读取房间置顶事件 ID 列表 */
   async getPinnedEvents(roomId: string): Promise<string[]> {
     const client = this.getClient()
     const room = client.getRoom(roomId)
@@ -95,6 +96,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     await client.sendStateEvent(roomId, PRIVATE_MODE_STATE_EVENT_TYPE, { enabled }, '')
   }
 
+  /** 覆盖写入置顶事件列表，离线时入队 */
   async setPinnedEvents(roomId: string, eventIds: string[]): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('pin', roomId, { roomId, type: 'pinned', eventIds })
@@ -104,6 +106,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     await client.sendStateEvent(roomId, 'm.room.pinned_events', { pinned: eventIds }, '')
   }
 
+  /** 将事件加入置顶列表，离线时入队 */
   async pinEvent(roomId: string, eventId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('pin', roomId, { roomId, type: 'pin', eventId })
@@ -115,6 +118,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     }
   }
 
+  /** 将事件移出置顶列表，离线时入队 */
   async unpinEvent(roomId: string, eventId: string): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('pin', roomId, { roomId, type: 'unpin', eventId })
@@ -127,6 +131,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     )
   }
 
+  /** 读取房间粘性事件，失败返回空对象 */
   async getStickyEvents(roomId: string): Promise<StickyEventsOutcome> {
     const client = this.getClient()
     try {
@@ -138,6 +143,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     }
   }
 
+  /** 写入房间粘性事件，离线时入队 */
   async setStickyEvents(roomId: string, events: IContent): Promise<void> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('pin', roomId, { roomId, type: 'sticky', events })
@@ -171,6 +177,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
 
   // --- MemberProfile (was MemberProfileService) ---
 
+  /** 设置当前用户在房间内的显示名 */
   async setMemberDisplayName(roomId: string, displayName: string): Promise<void> {
     const client = this.getClient()
     const room = client.getRoom(roomId)
@@ -191,6 +198,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     )
   }
 
+  /** 读取指定成员的显示名 */
   async getMemberDisplayName(roomId: string, userId: string): Promise<string | null> {
     const client = this.getClient()
     const room = client.getRoom(roomId)
@@ -199,6 +207,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     return member?.rawDisplayName ?? member?.name ?? null
   }
 
+  /** 设置指定成员的权限等级 */
   async setMemberPowerLevel(roomId: string, userId: string, powerLevel: number): Promise<void> {
     const client = this.getClient()
     // SDK 真实签名为 setPowerLevel(roomId, userId, powerLevel)（client.d.ts:1423）。
@@ -206,10 +215,12 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     await client.setPowerLevel(roomId, userId, powerLevel)
   }
 
+  /** 将成员设为管理员（权限 100） */
   async setMemberAsAdmin(roomId: string, userId: string): Promise<void> {
     await this.setMemberPowerLevel(roomId, userId, 100)
   }
 
+  /** 取消成员管理员身份（权限归零） */
   async removeMemberAsAdmin(roomId: string, userId: string): Promise<void> {
     await this.setMemberPowerLevel(roomId, userId, 0)
   }

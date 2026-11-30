@@ -23,6 +23,7 @@ interface MatrixMessageAdapter {
 }
 
 const matrixMessageAdapter: MatrixMessageAdapter = {
+  /** 将 Matrix 事件转换为消息类型结构 */
   convertMatrixEventToMessageType(event: MatrixEvent, roomId: string): MessageType {
     const sender = event.getSender() ?? ''
     const senderMember = event.sender
@@ -50,10 +51,12 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
     }
   },
 
+  /** 从 Matrix 事件推断消息枚举类型 */
   getMsgTypeFromMatrixEvent(event: MatrixEvent): MsgEnum {
     return this.getMsgTypeFromEventLike(event.getType(), event.getContent())
   },
 
+  /** 根据事件类型与内容推断消息枚举类型 */
   getMsgTypeFromEventLike(eventType: string, content: IContent): MsgEnum {
     if (eventType === 'm.room.redaction') {
       return MsgEnum.RECALL
@@ -97,6 +100,7 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
     return MsgEnum.UNKNOWN
   },
 
+  /** 将 Matrix 事件内容转换为对应消息体 */
   convertMatrixContent(content: IContent, msgType: MsgEnum): MessageBody {
     const info = (content.info || {}) as {
       size?: number

@@ -33,14 +33,17 @@ export class CryptoHealthMonitor {
   private checkTimer: ReturnType<typeof setInterval> | null = null
   private running = false
 
+  /** 注册健康状态变更等回调 */
   registerCallbacks(callbacks: CryptoHealthCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks }
   }
 
+  /** 返回当前健康状态的副本 */
   getStatus(): CryptoHealthStatus {
     return { ...this.status }
   }
 
+  /** 启动定时健康检查 */
   start(): void {
     if (this.running) return
     this.running = true
@@ -49,6 +52,7 @@ export class CryptoHealthMonitor {
     logger.info('加密健康监控已启动')
   }
 
+  /** 停止定时健康检查 */
   stop(): void {
     this.running = false
     if (this.checkTimer) {
@@ -58,6 +62,7 @@ export class CryptoHealthMonitor {
     logger.info('加密健康监控已停止')
   }
 
+  /** 执行一次加密健康检查并更新状态 */
   async performCheck(): Promise<CryptoHealthStatus> {
     const client = matrixClientService.getClient()
     if (!client) {
@@ -202,6 +207,7 @@ export class CryptoHealthMonitor {
     }
   }
 
+  /** 停止检查并清空回调 */
   destroy(): void {
     this.stop()
     this.callbacks = {}

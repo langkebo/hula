@@ -166,6 +166,7 @@ class MatrixReceiptService extends BaseMatrixService {
     return isSendReadReceiptsEnabled()
   }
 
+  /** 发送已读回执，按事件去重后返回事件 ID */
   async sendReadReceipt(roomId: string, event: MatrixEvent): Promise<string | undefined> {
     if (!this.shouldSendReadReceipts()) {
       return undefined
@@ -211,6 +212,7 @@ class MatrixReceiptService extends BaseMatrixService {
     }
   }
 
+  /** 按事件 ID 发送已读回执，离线时入队 */
   async sendReadReceiptByEventId(roomId: string, eventId: string): Promise<string | undefined> {
     if (!this.shouldSendReadReceipts()) {
       return undefined

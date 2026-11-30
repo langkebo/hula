@@ -103,6 +103,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     return fn.call(client)
   }
 
+  /** 读取房间 account data 事件内容，失败返回 null */
   async getRoomAccountData(roomId: string, eventType: string): Promise<IContent | null> {
     // getClient() 在 try 之外调用，保持原行为：客户端未初始化时抛错而非返回 null
     const mgr = this.getAccountDataMgr()
@@ -116,6 +117,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  /** 写入房间 account data 事件内容 */
   async setRoomAccountData(roomId: string, eventType: string, content: IContent): Promise<void> {
     const mgr = this.getAccountDataMgr()
     try {
@@ -127,6 +129,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  /** 获取内容扫描器对指定事件的报告信息，失败返回 null */
   async getReportScannerInfo(roomId: string, eventId: string): Promise<ContentScannerInfo | null> {
     const client = this.getClient()
     try {
@@ -167,6 +170,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  /** 设置房间阅后即焚消息的存活时长 */
   async setReadLifetime(roomId: string, lifetimeMs: number): Promise<void> {
     try {
       await matrixBurnAfterReadService.enableBurn(roomId, lifetimeMs, true)
@@ -179,6 +183,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
 
   // ==================== Anti-Screenshot ====================
 
+  /** 读取房间防截屏开关，失败返回关闭 */
   async getAntiScreenshot(roomId: string): Promise<{ enabled: boolean }> {
     const client = this.getClient()
     try {
@@ -189,6 +194,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  /** 设置房间防截屏开关 */
   async setAntiScreenshot(roomId: string, enabled: boolean): Promise<void> {
     const client = this.getClient()
     try {
@@ -202,6 +208,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
 
   // ==================== Burn (阅后即焚) ====================
 
+  /** 获取阅后即焚消息的累计与待处理统计 */
   async getBurnStats(): Promise<{ total: number; active: number }> {
     try {
       const stats = await matrixBurnAfterReadService.getBurnStats()
@@ -214,6 +221,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
 
   // ==================== Room Summary REST API ====================
 
+  /** 获取房间摘要成员列表 */
   async getRoomSummaryMembers(roomId: string): Promise<RoomSummaryMemberEntry[]> {
     const client = this.getClient()
     try {
@@ -224,6 +232,7 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间摘要状态列表 */
   async getRoomSummaryState(roomId: string): Promise<RoomSummaryStateEntry[]> {
     const client = this.getClient()
     try {

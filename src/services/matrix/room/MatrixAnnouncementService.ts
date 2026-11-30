@@ -63,6 +63,7 @@ class MatrixAnnouncementService {
     await client.sendStateEvent(roomId, 'm.room.pinned_events', { pinned: eventIds }, '')
   }
 
+  /** 按 ID 获取公告，支持 topic 与普通事件 */
   async getAnnouncementById(roomId: string, announcementId: string): Promise<Announcement | null> {
     try {
       const room = await this.getRoom(roomId)
@@ -100,6 +101,7 @@ class MatrixAnnouncementService {
     }
   }
 
+  /** 发布公告，置顶写入 topic，否则发消息并加钉 */
   async pushAnnouncement(roomId: string, options: AnnouncementCreateOptions): Promise<string> {
     try {
       if (options.isPinned) {
@@ -126,6 +128,7 @@ class MatrixAnnouncementService {
     }
   }
 
+  /** 编辑公告，置顶更新 topic，否则重发并替换钉住事件 */
   async editAnnouncement(roomId: string, options: AnnouncementUpdateOptions): Promise<string> {
     try {
       if (options.isPinned) {
@@ -153,6 +156,7 @@ class MatrixAnnouncementService {
     }
   }
 
+  /** 删除公告，置顶清空 topic，否则移出钉住列表 */
   async deleteAnnouncement(roomId: string, announcementId: string): Promise<void> {
     try {
       const room = await this.getRoom(roomId)

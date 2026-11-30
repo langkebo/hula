@@ -19,6 +19,7 @@ class MatrixEncryptionContextService {
     return this.getExtendedClient()?.getCrypto?.() ?? null
   }
 
+  /** 获取当前用户、设备与加密启用状态的会话上下文 */
   getCurrentSessionContext(): MatrixEncryptionSessionContext {
     return {
       userId: matrixClientService.getUserId(),
@@ -27,6 +28,7 @@ class MatrixEncryptionContextService {
     }
   }
 
+  /** 获取当前设备的 ed25519 指纹 */
   async getCurrentDeviceFingerprint(): Promise<string | null> {
     try {
       const keys = await this.getCrypto()?.getOwnDeviceKeys?.()
@@ -37,6 +39,7 @@ class MatrixEncryptionContextService {
     }
   }
 
+  /** 获取指定用户与设备的指纹，缺省回退当前会话 */
   async getDeviceFingerprint(userId?: string | null, deviceId?: string | null): Promise<string | null> {
     const sessionContext = this.getCurrentSessionContext()
     const resolvedUserId = userId ?? sessionContext.userId

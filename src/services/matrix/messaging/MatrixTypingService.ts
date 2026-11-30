@@ -37,6 +37,7 @@ class MatrixTypingService extends BaseMatrixService {
     return this.cachedManager!
   }
 
+  /** 向房间发送或停止输入中状态通知 */
   async sendTypingNotification(roomId: string, isTyping: boolean, timeout?: number): Promise<void> {
     // 关闭「发送输入中提示」后不再发 typing=true；但停止信号必须照发，
     // 否则对方界面会一直停在"正在输入"
@@ -61,18 +62,21 @@ class MatrixTypingService extends BaseMatrixService {
     }
   }
 
+  /** 异步发送开始输入通知，失败仅记录警告 */
   startTyping(roomId: string, timeout: number = this.DEFAULT_TIMEOUT): void {
     this.sendTypingNotification(roomId, true, timeout).catch((err) => {
       logger.warn('[MatrixTyping] Start typing notification failed:', err)
     })
   }
 
+  /** 异步发送停止输入通知，失败仅记录警告 */
   stopTyping(roomId: string): void {
     this.sendTypingNotification(roomId, false).catch((err) => {
       logger.warn('Stop typing notification failed:', err)
     })
   }
 
+  /** 读取房间当前正在输入的其他用户列表 */
   getTypingUsers(roomId: string): TypingUser[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -106,6 +110,7 @@ class MatrixTypingService extends BaseMatrixService {
     return typingUsers
   }
 
+  /** 批量读取多房间的输入中用户 */
   getBatchTyping(roomIds: string[]): BatchTypingResult {
     const result: BatchTypingResult = {}
     for (const roomId of roomIds) {
@@ -117,6 +122,7 @@ class MatrixTypingService extends BaseMatrixService {
     return result
   }
 
+  /** 生成房间输入状态的展示文案 */
   getTypingUsersText(roomId: string, maxDisplay: number = 3): string {
     const typingUsers = this.getTypingUsers(roomId)
     if (typingUsers.length === 0) return ''
@@ -135,15 +141,18 @@ class MatrixTypingService extends BaseMatrixService {
     }
   }
 
+  /** 判断指定用户是否正在该房间输入 */
   isUserTyping(roomId: string, userId: string): boolean {
     const typingUsers = this.getTypingUsers(roomId)
     return typingUsers.some((u) => u.userId === userId)
   }
 
+  /** 判断房间内是否有用户正在输入 */
   isRoomTyping(roomId: string): boolean {
     return this.getTypingUsers(roomId).length > 0
   }
 
+  /** 清理定时器并停止所有活跃房间的输入通知 */
   cleanup(): void {
     const manager = this.cachedManager
     const roomIds = [...this.activeTypingRooms]

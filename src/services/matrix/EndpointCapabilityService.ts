@@ -25,6 +25,7 @@ class EndpointCapabilityService {
     this.ttl = ttl
   }
 
+  /** 检查指定方法与端点的可用性，结果带 TTL 缓存 */
   async check(method: HttpMethod, path: string): Promise<boolean> {
     const key = cacheKey(method, path)
     const cached = endpointCache.get(key)
@@ -97,6 +98,7 @@ class EndpointCapabilityService {
     }
   }
 
+  /** 批量检查多个端点并返回可用性映射 */
   async checkBatch(endpoints: Array<{ method: HttpMethod; path: string }>): Promise<Map<string, boolean>> {
     const results = new Map<string, boolean>()
     await Promise.all(
@@ -108,6 +110,7 @@ class EndpointCapabilityService {
     return results
   }
 
+  /** 清除端点缓存，可按路径关键字过滤 */
   clear(path?: string): void {
     if (path) {
       for (const [key] of endpointCache) {
@@ -120,6 +123,7 @@ class EndpointCapabilityService {
     }
   }
 
+  /** 获取当前端点缓存的快照副本 */
   getCacheSnapshot(): Map<string, EndpointCheckResult> {
     return new Map(endpointCache)
   }

@@ -343,6 +343,7 @@ class MatrixHttpClient {
     })
   }
 
+  /** 发送 DELETE 请求并返回是否成功 */
   async delete(path: string, options: MatrixHttpRequestOptions = {}): Promise<boolean> {
     const result = await this.safeRequest<unknown>('DELETE', path, {
       ...options,
@@ -365,6 +366,7 @@ class MatrixHttpClient {
     return getMatrixHomeserverUrl()
   }
 
+  /** 对 Matrix 标识符进行 URL 编码 */
   encodeMatrixId(id: string): string {
     return encodeURIComponent(id)
   }
@@ -380,6 +382,7 @@ class MatrixHttpClient {
     return `${prefix}/rooms/${encodeURIComponent(roomId)}/${suffix}`
   }
 
+  /** 构造用户作用域的请求路径 */
   buildUserPath(userId: string, suffix: string): string {
     return `${PREFIX_V3}/user/${encodeURIComponent(userId)}/${suffix}`
   }

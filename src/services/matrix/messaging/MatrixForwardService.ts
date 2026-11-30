@@ -38,6 +38,7 @@ function hasEncryptedThumbnail(content: EventContent): boolean {
 }
 
 class MatrixForwardService {
+  /** 将事件以引用关系转发到目标房间并返回新事件 ID */
   async forwardEvent(event: MatrixEvent, roomId: string): Promise<string> {
     try {
       const eventType = event.getType()
@@ -73,6 +74,7 @@ class MatrixForwardService {
     }
   }
 
+  /** 将事件并发转发到多个房间并返回逐房间结果 */
   async forwardEventToMultipleRooms(event: MatrixEvent, roomIds: string[]): Promise<ForwardResult[]> {
     const results = await Promise.all(
       roomIds.map(async (roomId): Promise<ForwardResult> => {

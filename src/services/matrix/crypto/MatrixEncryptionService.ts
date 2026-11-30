@@ -68,6 +68,7 @@ export interface VerificationRequest {
  * @remarks 密钥轮换需要管理员权限，普通用户调用将降级处理
  */
 class MatrixEncryptionService extends BaseMatrixService {
+  /** 读取房间加密设置（算法与轮换周期），无设置返回 null */
   async getEncryptionSettings(roomId: string): Promise<EncryptionSettings | null> {
     let client: MatrixClient
     try {
@@ -100,6 +101,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 获取密钥轮换的启用状态与周期 */
   async getKeyRotationStatus(): Promise<KeyRotationStatus> {
     let client: MatrixClient
     try {
@@ -131,6 +133,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 检查当前密钥是否已到轮换时间 */
   async checkNeedsRotation(): Promise<boolean> {
     let client: MatrixClient
     try {
@@ -153,6 +156,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 触发一次密钥轮换并返回结果 */
   async rotateKeys(): Promise<{ success: boolean; keyId: string; rotatedAt: number }> {
     const client = this.getClient()
 
@@ -174,6 +178,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 获取当前设备 ID，客户端不可用时返回 null */
   getCurrentDeviceId(): string | null {
     let client: MatrixClient
     try {
@@ -185,6 +190,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 获取指定设备的密钥轮换历史 */
   async getRotationHistory(deviceId: string): Promise<KeyRotationRecord[]> {
     let client: MatrixClient
     try {
@@ -211,6 +217,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 撤销指定旧密钥并返回撤销数量 */
   async revokeOldKeys(_deviceId: string, keyIds: string[]): Promise<number> {
     const client = this.getClient()
 
@@ -232,6 +239,7 @@ class MatrixEncryptionService extends BaseMatrixService {
     }
   }
 
+  /** 配置密钥轮换的启用状态与周期 */
   async configureKeyRotation(enabled: boolean, intervalDays: number = 30): Promise<void> {
     const client = this.getClient()
 

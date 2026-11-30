@@ -78,6 +78,7 @@ export class MatrixRoomTimelineService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间未读通知与高亮计数 */
   async getRoomUnreadCount(roomId: string): Promise<{
     unread_notifications: number
     unread_highlighted: number

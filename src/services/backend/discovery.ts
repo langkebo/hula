@@ -159,6 +159,7 @@ function parseWellKnownEndpoint(document: WellKnownDocument, serverName: string)
   }
 }
 
+/** 通过 Consul、显式 URL 或 well-known 发现 Matrix 端点 */
 export async function discoverMatrixEndpoints(
   input: string,
   fallbackConfig?: Partial<MatrixEndpointConfig>
@@ -220,6 +221,7 @@ export async function discoverMatrixEndpoints(
   }
 }
 
+/** 发现 Matrix 端点并保存到配置 */
 export async function discoverAndSaveMatrixEndpoints(
   input: string,
   fallbackConfig?: Partial<MatrixEndpointConfig>

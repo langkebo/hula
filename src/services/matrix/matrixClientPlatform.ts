@@ -71,6 +71,7 @@ export function persistWebAccessToken(token: string | null): void {
   }
 }
 
+/** 持久化刷新后的 token：浏览器写 localStorage，Tauri 调 Rust 存储 */
 export async function persistRefreshedToken(uid: string, token: string, refreshToken: string): Promise<void> {
   // 浏览器无 Rust 侧存储：写到 localStorage，保证刷新后的 token 也是最新值
   if (isWebSessionStoreEnabled()) {
@@ -87,6 +88,7 @@ export async function persistRefreshedToken(uid: string, token: string, refreshT
   })
 }
 
+/** 登出当前过期会话并重置本地状态 */
 export async function logoutExpiredSession(): Promise<void> {
   const { sessionOrchestrator } = await import('./auth/SessionOrchestrator')
   await sessionOrchestrator.logoutCurrentSession({ resetLocalState: true, preserveTokens: false })

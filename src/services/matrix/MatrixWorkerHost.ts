@@ -216,6 +216,7 @@ export class MatrixWorkerHost {
     return this.request<void>('search.setKey', { key: key ? toBase64(key) : null })
   }
 
+  /** 重置 worker 内的搜索索引 */
   async resetSearchIndex(): Promise<void> {
     // P-12：登出与 terminate 存在竞态，worker 已不在时重置索引属于无条件成功的 no-op，
     // 不应抛出「worker 未启动」把正常的登出清理变成失败。
@@ -223,18 +224,22 @@ export class MatrixWorkerHost {
     return this.request<void>('search.reset')
   }
 
+  /** 批量初始化搜索房间文档 */
   async bootstrapSearchRooms(rooms: SearchRoomDoc[]): Promise<void> {
     return this.request<void>('search.bootstrapRooms', { rooms })
   }
 
+  /** 增量写入搜索房间文档 */
   async upsertSearchRooms(rooms: SearchRoomDoc[]): Promise<void> {
     return this.request<void>('search.upsertRooms', { rooms })
   }
 
+  /** 批量初始化搜索事件文档 */
   async bootstrapSearchEvents(events: SearchEventDoc[]): Promise<void> {
     return this.request<void>('search.bootstrapEvents', { events })
   }
 
+  /** 增量写入搜索事件文档 */
   async upsertSearchEvents(events: SearchEventDoc[]): Promise<void> {
     // P-12：flush 可能在登出 terminate 之后才落地，此时索引已随 worker 消失，
     // 静默跳过而不是抛错（真正的写入错误仍由 request 正常抛出）。
@@ -242,18 +247,22 @@ export class MatrixWorkerHost {
     return this.request<void>('search.upsertEvents', { events })
   }
 
+  /** 从搜索索引中移除被撤回的事件 */
   async redactSearchEvent(eventId: string): Promise<void> {
     return this.request<void>('search.redactEvent', { eventId })
   }
 
+  /** 从搜索索引中移除房间 */
   async removeSearchRoom(roomId: string): Promise<void> {
     return this.request<void>('search.removeRoom', { roomId })
   }
 
+  /** 查询搜索索引 */
   async querySearchIndex(payload: SearchQueryPayload): Promise<SearchQueryResult> {
     return this.request<SearchQueryResult>('search.query', payload)
   }
 
+  /** 获取搜索索引统计信息 */
   async getSearchIndexStats(): Promise<SearchIndexStats> {
     return this.request<SearchIndexStats>('search.stats')
   }

@@ -44,10 +44,12 @@ class MatrixSlidingSyncService {
   ) => this.onLifecycle(state, resp, err)
   private readonly roomDataListener = (roomId: string, roomData: MSC3575RoomData) => this.onRoomData(roomId, roomData)
 
+  /** 注册滑动同步生命周期与数据回调 */
   registerCallbacks(callbacks: SlidingSyncCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks }
   }
 
+  /** 初始化滑动同步实例并重新挂载监听器 */
   async initialize(): Promise<void> {
     const syncInstance = matrixClientService.getSlidingSync()
     if (!syncInstance) {
@@ -241,6 +243,7 @@ class MatrixSlidingSyncService {
     })
   }
 
+  /** 用滑动同步缓存回填房间未读与高亮计数 */
   applySlidingSyncUnreadCounts(roomInfos: RoomInfo[]): void {
     if (!this.slidingSync) return
 

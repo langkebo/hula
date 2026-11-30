@@ -112,6 +112,7 @@ class MatrixThreadService extends BaseMatrixService {
 
   // === Query methods (timeline-backed) ===
 
+  /** 由本地事件聚合线程概要信息 */
   getThread(roomId: string, threadRootId: string): Thread | null {
     const client = matrixClientService.getClient()
     if (!client) return null
@@ -147,6 +148,7 @@ class MatrixThreadService extends BaseMatrixService {
     }
   }
 
+  /** 获取线程回复事件，优先 SDK Thread 并回退关系容器 */
   getThreadReplies(roomId: string, threadRootId: string): MatrixEvent[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -165,6 +167,7 @@ class MatrixThreadService extends BaseMatrixService {
     return collectChildEvents(room, threadRootId, MatrixRelType.THREAD).sort((a, b) => a.getTs() - b.getTs())
   }
 
+  /** 获取线程根消息与全部回复的按时间排序列表 */
   getThreadMessages(roomId: string, threadRootId: string): ThreadMessage[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -199,6 +202,7 @@ class MatrixThreadService extends BaseMatrixService {
     return messages.sort((a, b) => a.timestamp - b.timestamp)
   }
 
+  /** 组装线程页所需的线程、根消息与回复展示数据 */
   getThreadViewData(roomId: string, threadRootId: string): ThreadViewData {
     const client = matrixClientService.getClient()
     const room = client?.getRoom(roomId)
@@ -282,6 +286,7 @@ class MatrixThreadService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间内的所有线程，优先 SDK Thread 列表 */
   getThreadsInRoom(roomId: string): Thread[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -302,6 +307,7 @@ class MatrixThreadService extends BaseMatrixService {
     return buildThreadsFromTimeline(room, roomId)
   }
 
+  /** 获取房间内有未读通知的线程 */
   async getUnreadThreads(roomId?: string): Promise<Thread[]> {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -323,43 +329,56 @@ class MatrixThreadService extends BaseMatrixService {
     return unreadThreads
   }
 
+  /** 判断事件是否为线程根事件 */
   isThreadRoot(event: MatrixEvent) {
     return this.state.isThreadRoot(event)
   }
+  /** 判断事件是否属于线程 */
   isInThread(event: MatrixEvent) {
     return this.state.isInThread(event)
   }
+  /** 判断消息内容是否处于线程中 */
   isBodyInThread(body: IContent) {
     return this.state.isBodyInThread(body)
   }
+  /** 获取事件所属线程的根事件 ID */
   getThreadRootId(event: MatrixEvent) {
     return this.state.getThreadRootId(event)
   }
+  /** 将线程标记为已读 */
   async markThreadAsRead(roomId: string, threadRootId: string) {
     return this.state.markThreadAsRead(roomId, threadRootId)
   }
+  /** 获取线程未读通知数量 */
   async getThreadNotificationCount(roomId: string, threadRootId: string) {
     return this.state.getThreadNotificationCount(roomId, threadRootId)
   }
 
+  /** 通过 API 冻结话题 */
   async freezeThreadViaApi(roomId: string, threadId: string) {
     return this.api.freezeThreadViaApi(roomId, threadId)
   }
+  /** 通过 API 解冻话题 */
   async unfreezeThreadViaApi(roomId: string, threadId: string) {
     return this.api.unfreezeThreadViaApi(roomId, threadId)
   }
+  /** 通过 API 静音话题 */
   async muteThreadViaApi(roomId: string, threadId: string) {
     return this.api.muteThreadViaApi(roomId, threadId)
   }
+  /** 通过 API 获取话题统计信息 */
   async getThreadStatsViaApi(roomId: string, threadId: string) {
     return this.api.getThreadStatsViaApi(roomId, threadId)
   }
+  /** 通过 API 撤回话题回复 */
   async redactThreadReplyViaApi(roomId: string, eventId: string) {
     return this.api.redactThreadReplyViaApi(roomId, eventId)
   }
+  /** 通过 API 删除房间话题 */
   async deleteRoomThreadViaApi(roomId: string, threadId: string) {
     return this.api.deleteRoomThreadViaApi(roomId, threadId)
   }
+  /** 通过 API 获取话题回复列表 */
   async getThreadRepliesViaApi(roomId: string, threadId: string) {
     return this.api.getThreadRepliesViaApi(roomId, threadId)
   }

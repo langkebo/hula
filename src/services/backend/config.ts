@@ -50,6 +50,7 @@ function getStorage(storage?: StorageLike): StorageLike | undefined {
   return window.localStorage
 }
 
+/** 归一化 URL，补齐协议并把通配地址换成 localhost */
 export function normalizeHttpUrl(value: string): string {
   let trimmed = value.trim()
   if (!trimmed) {
@@ -77,6 +78,7 @@ export function normalizeHttpUrl(value: string): string {
   return `http://${trimmed}`
 }
 
+/** 校验字符串是否为合法 http/https URL */
 export function isValidHttpUrl(value: string): boolean {
   try {
     const url = new URL(value)
@@ -97,6 +99,7 @@ export function isPotentialHomeserverInput(value: string): boolean {
   return isValidHttpUrl(value) || isValidHttpUrl(`http://${value}`) || /^[^/\s]+\.[^/\s]+$/.test(value)
 }
 
+/** 返回默认的 Matrix 端点配置 */
 export function getDefaultMatrixEndpointConfig(): MatrixEndpointConfig {
   return {
     homeserverUrl: DEFAULT_MATRIX_HOMESERVER_URL,
@@ -117,6 +120,7 @@ function shouldMigrateLegacyHomeserverUrl(storedHomeserverUrl: string, defaultHo
   }
 }
 
+/** 从存储读取端点配置，迁移旧版地址后回退默认值 */
 export function resolveMatrixEndpointConfig(storage?: StorageLike): MatrixEndpointConfig {
   const targetStorage = getStorage(storage)
   const defaults = getDefaultMatrixEndpointConfig()
@@ -187,6 +191,7 @@ function shouldRewriteHomeserverToDevProxy(homeserverUrl: string): boolean {
   }
 }
 
+/** 按开发代理规则返回运行时 homeserver 地址 */
 export function resolveMatrixRuntimeHomeserverUrl(homeserverUrl: string): string {
   if (!shouldRewriteHomeserverToDevProxy(homeserverUrl)) {
     return homeserverUrl
@@ -195,6 +200,7 @@ export function resolveMatrixRuntimeHomeserverUrl(homeserverUrl: string): string
   return window.location.origin
 }
 
+/** 解析端点配置并应用运行时 homeserver 改写 */
 export function resolveMatrixRuntimeEndpointConfig(storage?: StorageLike): MatrixEndpointConfig {
   const config = resolveMatrixEndpointConfig(storage)
 
@@ -204,6 +210,7 @@ export function resolveMatrixRuntimeEndpointConfig(storage?: StorageLike): Matri
   }
 }
 
+/** 解析会话级端点配置，缺失时回退运行时配置 */
 export function resolveMatrixSessionEndpointConfig(storage?: StorageLike): MatrixEndpointConfig {
   const targetStorage = getStorage(storage)
   const runtimeConfig = resolveMatrixRuntimeEndpointConfig(storage)
@@ -226,12 +233,14 @@ export function resolveMatrixSessionEndpointConfig(storage?: StorageLike): Matri
   }
 }
 
+/** 归一化并保存 homeserver URL */
 export function saveMatrixHomeserverUrl(url: string, storage?: StorageLike): string {
   const normalizedUrl = normalizeHttpUrl(url)
   getStorage(storage)?.setItem(MATRIX_HOMESERVER_STORAGE_KEY, normalizedUrl)
   return normalizedUrl
 }
 
+/** 归一化并保存 identity server URL，空值则清除 */
 export function saveMatrixIdentityServerUrl(url: string, storage?: StorageLike): string {
   const trimmedUrl = url.trim()
   const targetStorage = getStorage(storage)
@@ -246,6 +255,7 @@ export function saveMatrixIdentityServerUrl(url: string, storage?: StorageLike):
   return normalizedUrl
 }
 
+/** 归一化并保存会话级端点配置 */
 export function saveMatrixSessionEndpointConfig(
   config: MatrixEndpointConfig,
   storage?: StorageLike
@@ -268,6 +278,7 @@ export function saveMatrixSessionEndpointConfig(
   }
 }
 
+/** 清除会话级端点配置 */
 export function clearMatrixSessionEndpointConfig(storage?: StorageLike): void {
   const targetStorage = getStorage(storage)
   targetStorage?.removeItem(MATRIX_SESSION_HOMESERVER_STORAGE_KEY)

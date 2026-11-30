@@ -112,6 +112,7 @@ export class MatrixRoomRealtimeService {
     matrixClientService.on('connectionState', this.connectionStateHandler)
   }
 
+  /** 将 Room 对象转换为会话数据结构 */
   convertRoomToSession(room: Room): RoomSession {
     const name = room.name || 'Unknown Room'
     const avatar = room.getMxcAvatarUrl() || ''
@@ -290,6 +291,7 @@ export class MatrixRoomRealtimeService {
     })
   }
 
+  /** 获取房间名称 */
   getRoomName(roomId: string): string | null {
     const client = matrixClientService.getClient()
     if (!client) return null
@@ -297,6 +299,7 @@ export class MatrixRoomRealtimeService {
     return room?.name ?? null
   }
 
+  /** 获取房间头像地址 */
   getRoomAvatarUrl(roomId: string): string | null {
     const client = matrixClientService.getClient()
     if (!client) return null
@@ -304,6 +307,7 @@ export class MatrixRoomRealtimeService {
     return room?.getMxcAvatarUrl?.() ?? null
   }
 
+  /** 获取可见房间会话并标记特别关注 */
   getVisibleRoomSessions(specialFriends: string[]): VisibleRoomSession[] {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -323,6 +327,7 @@ export class MatrixRoomRealtimeService {
     })
   }
 
+  /** 获取全部房间信息并应用未读计数 */
   getAllRoomInfos(): RoomInfo[] {
     const client = matrixClientService.getClient()
     if (!client) return []
