@@ -6,6 +6,9 @@ import { getCacheBaseDir } from '@/utils/PathUtil'
 
 const logger = createLogger('Download')
 
+// 系统保存对话框返回的绝对路径（macOS/Linux 以 / 开头，Windows 盘符路径）不能叠加 baseDir
+const isAbsolutePath = (path: string) => path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
+
 export const useDownload = () => {
   const process = ref(0)
   const isDownloading = ref(false)
@@ -16,18 +19,22 @@ export const useDownload = () => {
       isDownloading.value = true
       process.value = 0
 
-      // 确保目录存在
-      const dirPath = savePath.substring(0, savePath.lastIndexOf('/'))
-      if (dirPath) {
-        const dirExists = await exists(dirPath, { baseDir })
-        if (!dirExists) {
-          await mkdir(dirPath, { baseDir, recursive: true })
+      const absolutePath = isAbsolutePath(savePath)
+
+      // 确保目录存在（仅相对路径：绝对路径来自保存对话框，目录已存在且不在 baseDir 作用域内）
+      if (!absolutePath) {
+        const dirPath = savePath.substring(0, savePath.lastIndexOf('/'))
+        if (dirPath) {
+          const dirExists = await exists(dirPath, { baseDir })
+          if (!dirExists) {
+            await mkdir(dirPath, { baseDir, recursive: true })
+          }
         }
       }
 
       // 用户/数据驱动的下载 URL（动态 host）
       const buffer = await HttpClient.downloadBytes(url, { allowDynamicHost: true })
-      await writeFile(savePath, new Uint8Array(buffer), { baseDir })
+      await writeFile(savePath, new Uint8Array(buffer), absolutePath ? {} : { baseDir })
       process.value = 100
       trigger('success')
     } catch (error) {

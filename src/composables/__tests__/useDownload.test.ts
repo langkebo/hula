@@ -77,6 +77,26 @@ describe('useDownload', () => {
     await expect(downloadFile('http://test.com/file.txt', 'test/file.txt')).rejects.toThrow()
   })
 
+  it('should write to an absolute save path without applying baseDir scope', async () => {
+    const { exists, mkdir, writeFile } = await import('@tauri-apps/plugin-fs')
+
+    const mockData = new ArrayBuffer(2)
+    new Uint8Array(mockData).set([1, 2])
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      arrayBuffer: vi.fn().mockResolvedValue(mockData)
+    })
+
+    const { downloadFile } = useDownload()
+    await downloadFile('http://test.com/file.txt', '/Users/test/Downloads/file.txt')
+
+    // 绝对路径来自系统保存对话框（运行时已授予该文件作用域），不能再叠加 baseDir
+    expect(exists).not.toHaveBeenCalled()
+    expect(mkdir).not.toHaveBeenCalled()
+    expect(writeFile).toHaveBeenCalledWith('/Users/test/Downloads/file.txt', expect.any(Uint8Array), {})
+  })
+
   it('should update process to 100 on success', async () => {
     const { exists } = await import('@tauri-apps/plugin-fs')
     vi.mocked(exists).mockResolvedValue(true)
