@@ -12,35 +12,9 @@ import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
 import type { MessageType } from '@/stores/domains/chat/chat/types'
 import { createLogger } from '@/utils/Logger'
+import { applyTimelinePreview, BEACON_INFO_EVENT_TYPES, type TimelineEvent } from './roomSyncBeacon'
 
 const logger = createLogger('RoomStore.Sync')
-
-/**
- * 可渲染为独立 BEACON 气泡的 beacon 事件类型（含 MSC3672 不稳定名）。
- * 仅 m.beacon_info 作为独立气泡；m.beacon（位置更新）通过 m.relates_to 关联到
- * beacon_info，不单独成气泡（Blocker 3）。
- */
-const BEACON_INFO_EVENT_TYPES = new Set(['m.beacon_info', 'org.matrix.msc3672.beacon_info'])
-
-/**
- * 房间列表「实时位置共享」预览的事件类型（含 MSC3672 不稳定名）。
- * beacon_info 与 m.beacon 位置更新都应让列表预览显示为「实时位置共享」，
- * 避免位置更新到达时把 lastMessage 清空。
- */
-const BEACON_EVENT_TYPES = new Set([
-  'm.beacon_info',
-  'm.beacon',
-  'org.matrix.msc3672.beacon_info',
-  'org.matrix.msc3672.beacon'
-])
-
-interface TimelineEvent {
-  type?: string
-  content?: Record<string, unknown>
-  origin_server_ts?: number | null
-  sender?: string
-  event_id?: string
-}
 
 type RoomSyncContext = {
   rooms: ShallowRef<Map<string, RoomInfo>>
@@ -98,27 +72,7 @@ export function createRoomSync(ctx: RoomSyncContext) {
     if (roomData.timeline && roomData.timeline.length > 0) {
       const latestEvent = roomData.timeline[roomData.timeline.length - 1]
       if (latestEvent) {
-        const msgtype = latestEvent.content?.msgtype as string | undefined
-        if (msgtype === 'm.text' || msgtype === 'm.notice') {
-          existingRoom.lastMessage = (latestEvent.content?.body as string) ?? null
-        } else if (msgtype === 'm.image') {
-          existingRoom.lastMessage = '[图片]'
-        } else if (msgtype === 'm.video') {
-          existingRoom.lastMessage = '[视频]'
-        } else if (msgtype === 'm.audio' || msgtype === 'm.voice') {
-          existingRoom.lastMessage = '[音频]'
-        } else if (msgtype === 'm.file') {
-          existingRoom.lastMessage = '[文件]'
-        } else if (msgtype === 'm.location') {
-          existingRoom.lastMessage = '[位置]'
-        } else if (BEACON_EVENT_TYPES.has(latestEvent.type ?? '')) {
-          existingRoom.lastMessage = '[实时位置共享]'
-        } else if (latestEvent.type === 'm.room.member') {
-          existingRoom.lastMessage = latestEvent.content?.membership === 'join' ? '加入了房间' : '离开了房间'
-        } else {
-          existingRoom.lastMessage = (latestEvent.content?.body as string) ?? null
-        }
-        existingRoom.lastMessageTime = (latestEvent.origin_server_ts as number | null) ?? null
+        applyTimelinePreview(existingRoom, latestEvent)
       }
 
       const chatStore = useChatStore()

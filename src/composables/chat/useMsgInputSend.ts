@@ -15,7 +15,6 @@ import { useI18nGlobal } from '@/services/i18n'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import type { EncryptedAttachmentFile } from '@/services/matrix/crypto/MatrixAttachmentEncryptionService'
 import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
-import type { SendMessagePayload } from '@/services/matrix/messaging/MatrixMessageService'
 import type { VoiceBody } from '@/services/types.ts'
 import type { MessageStrategy } from '@/strategy/MessageStrategy'
 import { getStrategy } from '@/strategy/MessageStrategy.ts'
@@ -23,8 +22,15 @@ import { createLogger } from '@/utils/Logger'
 import { getCacheBaseDir } from '@/utils/PathUtil'
 import { UploadProviderEnum, useUpload } from '../common/useUpload'
 import { extractAtUserIds } from './mentionParser'
+import {
+  buildBodyWithMentions,
+  buildDelayedPayload,
+  buildDraftSnapshot,
+  buildSendPayload,
+  cleanupBlobUrls
+} from './msgInputSendHelpers'
 import type { StrategyReplyArg, UseMsgInputSendOptions } from './msgInputTypes'
-import { bindUploadProgress, revokeBlobUrl } from './msgInputTypes'
+import { bindUploadProgress } from './msgInputTypes'
 import { useMsgInputDirectSend } from './useMsgInputDirectSend'
 import { useMsgInputFileUpload } from './useMsgInputFileUpload'
 
@@ -68,20 +74,14 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
     const atUidList = extractAtUserIds(msgInput.value, groupStore.userList)
     const tempMsgId = 'T' + Date.now().toString()
 
-    const messageBody = {
-      ...messageStrategy.buildMessageBody(msg, reply.value as StrategyReplyArg),
-      atUidList
-    }
+    const messageBody = buildBodyWithMentions(messageStrategy, msg, reply.value, atUidList)
 
     const tempMsg = await Promise.resolve(
       messageStrategy.buildMessageType(tempMsgId, messageBody, globalStore, userUid)
     )
     // 乐观清空输入框；发送失败时用快照回填，避免断网/超时导致草稿丢失。
     // 媒体消息的本地 blob URL 会在失败路径被回收，回填会产生裂图，故只保留文本类草稿。
-    const draftSnapshot =
-      msg.type === MsgEnum.TEXT || msg.type === MsgEnum.NOTICE
-        ? { html: msgInput.value, reply: { ...reply.value } }
-        : null
+    const draftSnapshot = buildDraftSnapshot(msg, msgInput.value, reply.value)
     resetInput()
 
     tempMsg.message.status = MessageStatusEnum.SENDING
@@ -106,10 +106,15 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
       }
 
       if (!voiceHandledByMatrixService) {
-        await sendWithTracking({
+        const payload = buildSendPayload(
           tempMsgId,
-          payload: buildBurnPayload(tempMsgId, targetRoomId, msg.type as MsgEnum, messageBody)
-        })
+          targetRoomId,
+          msg.type as MsgEnum,
+          messageBody,
+          isBurnAfterRead.value,
+          burnDuration.value
+        )
+        await sendWithTracking({ tempMsgId, payload })
       }
 
       cleanupBlobUrls(msg, messageBody)
@@ -153,15 +158,14 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
 
     const msg = await messageStrategy.getMsg(msgInput.value, reply.value as StrategyReplyArg)
     const atUidList = extractAtUserIds(msgInput.value, groupStore.userList)
-    const messageBody = {
-      ...messageStrategy.buildMessageBody(msg, reply.value as StrategyReplyArg),
-      atUidList
-    }
-    const payload: SendMessagePayload = { roomId: targetRoomId, msgType: contentType, body: messageBody }
-    if (isBurnAfterRead.value) {
-      payload.burnAfterRead = true
-      payload.burnExpiresInMs = burnDuration.value * 1000
-    }
+    const messageBody = buildBodyWithMentions(messageStrategy, msg, reply.value, atUidList)
+    const payload = buildDelayedPayload(
+      targetRoomId,
+      contentType,
+      messageBody,
+      isBurnAfterRead.value,
+      burnDuration.value
+    )
 
     const scheduled = await onScheduleDelayedMessage(payload, delayMs)
     if (scheduled) resetInput()
@@ -335,35 +339,6 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
       return true
     }
     return false
-  }
-
-  function buildBurnPayload(
-    tempMsgId: string,
-    targetRoomId: string,
-    msgType: MsgEnum,
-    messageBody: Record<string, unknown>
-  ): SendMessagePayload {
-    const payload: SendMessagePayload = {
-      id: tempMsgId,
-      roomId: targetRoomId,
-      msgType,
-      body: messageBody,
-      txId: `tx-${tempMsgId}`
-    }
-    if (isBurnAfterRead.value) {
-      payload.burnAfterRead = true
-      payload.burnExpiresInMs = burnDuration.value * 1000
-    }
-    return payload
-  }
-
-  function cleanupBlobUrls(msg: Record<string, unknown>, messageBody: Record<string, unknown>): void {
-    if (msg.type === MsgEnum.IMAGE || msg.type === MsgEnum.EMOJI) {
-      revokeBlobUrl(msg.url)
-    }
-    if (msg.type === MsgEnum.VIDEO) {
-      revokeBlobUrl(messageBody.thumbUrl)
-    }
   }
 
   // ===== 子 composable 组合 =====

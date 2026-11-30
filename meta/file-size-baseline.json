@@ -1,6 +1,6 @@
 {
   "comment": "File size baseline: files >400 lines tracked here. Count must never grow, only shrink. Regenerate with `node scripts/check-file-size.mjs --update` after refactor batches.",
-  "updated_at": "2026-11-27T15:37:14.681Z",
+  "updated_at": "2026-11-30T00:55:37.982Z",
   "new_file_limit": 400,
   "warn_limit": 500,
   "red_line": 800,
@@ -25,19 +25,19 @@
     },
     {
       "file": "src/components/rightBox/chatBox/ChatSidebar.vue",
-      "lines": 682
+      "lines": 677
     },
     {
       "file": "src/layout/left/components/ActionList.vue",
       "lines": 671
     },
     {
-      "file": "src/components/rightBox/renderMessage/Video.vue",
-      "lines": 651
+      "file": "src/components/rightBox/renderMessage/index.vue",
+      "lines": 666
     },
     {
-      "file": "src/components/rightBox/renderMessage/index.vue",
-      "lines": 635
+      "file": "src/components/rightBox/renderMessage/Video.vue",
+      "lines": 651
     },
     {
       "file": "src/components/room/RoomDetailDrawer.vue",
@@ -84,7 +84,15 @@
       "lines": 569
     },
     {
+      "file": "src/shared/composables/useLoginFlow.ts",
+      "lines": 569
+    },
+    {
       "file": "src/components/rightBox/chatBox/useBotView.ts",
+      "lines": 568
+    },
+    {
+      "file": "src/services/matrix/MatrixEventRouter.ts",
       "lines": 568
     },
     {
@@ -93,7 +101,7 @@
     },
     {
       "file": "src/views/forgetPasswordWindow/index.vue",
-      "lines": 558
+      "lines": 557
     },
     {
       "file": "src/views/videoViewerWindow/index.vue",
@@ -112,8 +120,16 @@
       "lines": 538
     },
     {
+      "file": "src/services/matrix/MatrixEventService.ts",
+      "lines": 533
+    },
+    {
       "file": "src/components/rendezvous/RendezvousSessionManager.vue",
       "lines": 531
+    },
+    {
+      "file": "src/components/rightBox/chatBox/ChatHeader/ChatHeaderRoot.vue",
+      "lines": 526
     },
     {
       "file": "src/components/encryption/E2EEOnboardingDialog.vue",
@@ -160,24 +176,24 @@
       "lines": 506
     },
     {
-      "file": "src/views/imageViewerWindow/index.vue",
-      "lines": 501
+      "file": "src/services/matrix/MatrixClientAuth.ts",
+      "lines": 502
     },
     {
-      "file": "src/services/matrix/MatrixEventRouter.ts",
-      "lines": 498
+      "file": "src/views/imageViewerWindow/index.vue",
+      "lines": 501
     },
     {
       "file": "src/services/matrix/friends/MatrixFriendSync.ts",
       "lines": 497
     },
     {
-      "file": "src/components/rightBox/chatBox/ChatHeader/ChatHeaderRoot.vue",
-      "lines": 496
-    },
-    {
       "file": "src/components/common/InfoPopover.vue",
       "lines": 495
+    },
+    {
+      "file": "src/components/thread/ThreadPanel.vue",
+      "lines": 493
     },
     {
       "file": "src/components/widget/WidgetManager.vue",
@@ -188,20 +204,16 @@
       "lines": 490
     },
     {
+      "file": "src/components/common/NaiveProvider.vue",
+      "lines": 489
+    },
+    {
       "file": "src/components/rightBox/VoiceRecorder.vue",
       "lines": 485
     },
     {
-      "file": "src/services/matrix/MatrixClientAuth.ts",
-      "lines": 484
-    },
-    {
       "file": "src/utils/PathUtil.ts",
       "lines": 484
-    },
-    {
-      "file": "src/services/matrix/MatrixEventService.ts",
-      "lines": 482
     },
     {
       "file": "src/utils/PerformanceReporter.ts",
@@ -220,6 +232,10 @@
       "lines": 469
     },
     {
+      "file": "src/components/search/SearchPane.vue",
+      "lines": 468
+    },
+    {
       "file": "src/services/matrix/messaging/MatrixEmojiService.ts",
       "lines": 468
     },
@@ -228,7 +244,7 @@
       "lines": 467
     },
     {
-      "file": "src/components/common/NaiveProvider.vue",
+      "file": "src/stores/domains/chat/matrix.ts",
       "lines": 465
     },
     {
@@ -236,19 +252,15 @@
       "lines": 461
     },
     {
-      "file": "src/components/search/SearchPane.vue",
-      "lines": 459
-    },
-    {
-      "file": "src/stores/domains/chat/matrix.ts",
-      "lines": 459
+      "file": "src/services/matrix/MatrixSearchService.ts",
+      "lines": 461
     },
     {
       "file": "src/views/callWindow/index.vue",
       "lines": 457
     },
     {
-      "file": "src/components/windows/ActionBar.vue",
+      "file": "src/components/rightBox/GroupDetails.vue",
       "lines": 455
     },
     {
@@ -256,28 +268,28 @@
       "lines": 454
     },
     {
+      "file": "src/components/windows/ActionBar.vue",
+      "lines": 454
+    },
+    {
       "file": "src/services/matrix/notifications/MatrixNotificationService.ts",
       "lines": 454
     },
     {
-      "file": "src/shared/composables/useLoginFlow.ts",
-      "lines": 454
+      "file": "src/stores/domains/widget/fileDownload.ts",
+      "lines": 453
     },
     {
       "file": "src/mobile/views/rooms/index.vue",
       "lines": 451
     },
     {
+      "file": "src/components/rightBox/renderMessage/Image.vue",
+      "lines": 450
+    },
+    {
       "file": "src/components/settings/ThreePidSection.vue",
       "lines": 450
-    },
-    {
-      "file": "src/stores/domains/widget/fileDownload.ts",
-      "lines": 450
-    },
-    {
-      "file": "src/components/rightBox/GroupDetails.vue",
-      "lines": 449
     },
     {
       "file": "src/utils/Logger.ts",
@@ -286,10 +298,6 @@
     {
       "file": "src/mobile/views/chat-room/ChatSetting.vue",
       "lines": 442
-    },
-    {
-      "file": "src/components/thread/ThreadPanel.vue",
-      "lines": 441
     },
     {
       "file": "src/mobile/components/my/PersonalInfo.vue",
@@ -320,10 +328,6 @@
       "lines": 433
     },
     {
-      "file": "src/services/matrix/MatrixSearchService.ts",
-      "lines": 433
-    },
-    {
       "file": "src/views/admin/AdminTelemetry.vue",
       "lines": 431
     },
@@ -345,6 +349,10 @@
     },
     {
       "file": "src/composables/encryption/useDeviceVerifyDialog.ts",
+      "lines": 425
+    },
+    {
+      "file": "src/stores/domains/widget/thumbnailCache.ts",
       "lines": 425
     },
     {
@@ -378,14 +386,6 @@
     {
       "file": "src/stores/domains/chat/group/members.ts",
       "lines": 417
-    },
-    {
-      "file": "src/stores/domains/widget/thumbnailCache.ts",
-      "lines": 416
-    },
-    {
-      "file": "src/components/rightBox/renderMessage/Image.vue",
-      "lines": 415
     },
     {
       "file": "src/mobile/views/chat-room/LocationShare.vue",

@@ -10,6 +10,7 @@ import { createLogger } from '@/utils/Logger'
 import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 import { toLocalpart } from '@/utils/userIdentity'
 import { isAuthRejectionError } from './authErrors'
+import { persistLoginSession } from './sessionLoginHelpers'
 import type {
   MatrixGuestLoginOptions,
   MatrixGuestUpgradeOptions,
@@ -78,35 +79,16 @@ export class SessionLoginService {
         throw new Error(useI18nGlobal().t('matrix_error.auth.session_info_incomplete'))
       }
 
-      // refresh token 只在登录响应里出现一次，由登录结果带回（store 不再存副本）
-      const refreshToken = loginResult.refreshToken ?? ''
-      patchMatrixSessionSnapshot({
-        userId: uid,
+      await persistLoginSession({
+        uid,
+        accessToken,
+        refreshToken: loginResult.refreshToken ?? '',
+        homeserverUrl,
         deviceId: this.host.getCurrentClientDeviceId(),
-        homeserverUrl
+        persistTokens,
+        persistUserInfo,
+        switchDatabase
       })
-
-      if (switchDatabase) {
-        await switchUserDatabase(uid)
-      }
-
-      if (persistTokens && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.UPDATE_TOKEN, {
-          req: {
-            uid,
-            token: accessToken,
-            refreshToken
-          }
-        })
-      }
-
-      if (persistUserInfo && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.SAVE_USER_INFO, {
-          userInfo: {
-            uid
-          }
-        })
-      }
 
       await this.host.bootstrapPostLoginState({
         account: account || username,
@@ -179,35 +161,16 @@ export class SessionLoginService {
         throw new Error(useI18nGlobal().t('matrix_error.auth.session_info_incomplete'))
       }
 
-      // refresh token 只在登录响应里出现一次，由登录结果带回（store 不再存副本）
-      const refreshToken = loginResult.refreshToken ?? ''
-      patchMatrixSessionSnapshot({
-        userId: uid,
+      await persistLoginSession({
+        uid,
+        accessToken,
+        refreshToken: loginResult.refreshToken ?? '',
+        homeserverUrl,
         deviceId: this.host.getCurrentClientDeviceId(),
-        homeserverUrl
+        persistTokens,
+        persistUserInfo,
+        switchDatabase
       })
-
-      if (switchDatabase) {
-        await switchUserDatabase(uid)
-      }
-
-      if (persistTokens && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.UPDATE_TOKEN, {
-          req: {
-            uid,
-            token: accessToken,
-            refreshToken
-          }
-        })
-      }
-
-      if (persistUserInfo && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.SAVE_USER_INFO, {
-          userInfo: {
-            uid
-          }
-        })
-      }
 
       await this.host.bootstrapPostLoginState({
         account: account || toLocalpart(uid),
@@ -351,35 +314,16 @@ export class SessionLoginService {
         throw new Error(useI18nGlobal().t('matrix_error.auth.sso_session_incomplete'))
       }
 
-      // refresh token 只在登录响应里出现一次，由登录结果带回（store 不再存副本）
-      const refreshToken = loginResult.refreshToken ?? ''
-      patchMatrixSessionSnapshot({
-        userId: uid,
+      await persistLoginSession({
+        uid,
+        accessToken,
+        refreshToken: loginResult.refreshToken ?? '',
+        homeserverUrl,
         deviceId: this.host.getCurrentClientDeviceId(),
-        homeserverUrl
+        persistTokens,
+        persistUserInfo,
+        switchDatabase
       })
-
-      if (switchDatabase) {
-        await switchUserDatabase(uid)
-      }
-
-      if (persistTokens && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.UPDATE_TOKEN, {
-          req: {
-            uid,
-            token: accessToken,
-            refreshToken
-          }
-        })
-      }
-
-      if (persistUserInfo && hasTauriRuntime()) {
-        await invokeWithErrorHandler(TauriCommand.SAVE_USER_INFO, {
-          userInfo: {
-            uid
-          }
-        })
-      }
 
       await this.host.bootstrapPostLoginState({
         account,

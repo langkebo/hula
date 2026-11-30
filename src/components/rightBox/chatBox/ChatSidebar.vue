@@ -328,6 +328,7 @@ import { AvatarUtils } from '@/utils/AvatarUtils'
 import { createLogger } from '@/utils/Logger'
 import ChatSidebarFiles from './ChatSidebarFiles.vue'
 import FavoritesPanel from './FavoritesPanel.vue'
+import { filterMembersByKeyword } from './memberFilter'
 import RoomExternalIds from './RoomExternalIds.vue'
 import { useListWindow } from './useListWindow'
 
@@ -461,21 +462,12 @@ const onClickMember = async (item: UserItem) => {
   })
 }
 
-const filterByKeyword = (list: UserItem[], keyword: string): UserItem[] => {
-  if (!keyword) return Array.isArray(list) ? [...list] : []
-  return list.filter((member) => {
-    const matchName = member.name?.toLowerCase().includes(keyword)
-    const matchMyName = member.myName?.toLowerCase().includes(keyword)
-    return matchName || matchMyName
-  })
-}
-
 // 监听成员源列表变化：搜索态下同步重算过滤结果，避免成员更新后列表仍是旧快照
 watch(
   () => groupStore.userList,
   (newList) => {
     const list = Array.isArray(newList) ? newList : []
-    displayedUserList.value = filterByKeyword(list, searchRef.value.trim().toLowerCase())
+    displayedUserList.value = filterMembersByKeyword(list, searchRef.value.trim().toLowerCase())
   },
   { immediate: true }
 )
@@ -492,7 +484,7 @@ const handleSearch = useDebounceFn((value: string) => {
   if (keyword === lastSearchKeyword) return
   lastSearchKeyword = keyword
 
-  displayedUserList.value = filterByKeyword(groupStore.userList, keyword)
+  displayedUserList.value = filterMembersByKeyword(groupStore.userList, keyword)
 }, 200)
 
 const handleBlur = () => {

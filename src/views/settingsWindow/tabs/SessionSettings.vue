@@ -1,147 +1,47 @@
 <template>
   <div class="session-settings">
-    <div class="settings-section">
-      <h3 class="section-title">{{ t('setting.sessions.current_device') }}</h3>
-      <div class="current-device">
-        <div class="device-info">
-          <Icon icon="mdi:laptop" :width="32" />
-          <div class="device-details">
-            <div class="device-name">
-              {{ currentDevice?.displayName || t('setting.sessions.current_device_fallback') }}
-            </div>
-            <div class="device-id">{{ currentDevice?.deviceId }}</div>
-          </div>
-        </div>
-        <div class="device-actions">
-          <n-button size="small" @click="showRenameDialog(currentDevice)">{{ t('setting.sessions.rename') }}</n-button>
-          <n-button size="small" :aria-label="t('common.refresh')" @click="loadDevices">
-            <template #icon><Icon icon="mdi:refresh" :width="16" /></template>
-          </n-button>
-        </div>
-      </div>
-    </div>
-
-    <n-divider />
-
-    <div class="settings-section">
-      <h3 class="section-title">{{ t('setting.sessions.other_devices') }}</h3>
-      <n-spin :show="loading">
-        <div v-if="loadFailed" data-test="session-devices-error">
-          <ErrorState compact :title="t('common.load_failed')" :retry-text="t('common.retry')" @retry="loadDevices" />
-        </div>
-        <div v-else-if="otherDevices.length > 0" class="device-list">
-          <div v-for="device in otherDevices" :key="device.deviceId" class="device-item">
-            <div class="device-info">
-              <Icon :icon="getDeviceIcon(device)" :width="24" />
-              <div class="device-details">
-                <div class="device-name">
-                  {{ device.displayName || t('setting.sessions.unnamed_device') }}
-                  <n-tag v-if="device.deviceId === currentDeviceId" size="tiny" type="success" :bordered="false">
-                    {{ t('setting.sessions.current') }}
-                  </n-tag>
-                </div>
-                <div class="device-meta">
-                  <span v-if="device.lastSeenIp">IP: {{ device.lastSeenIp }}</span>
-                  <span v-if="device.lastSeenTs">
-                    {{ t('setting.sessions.last_active') }}: {{ formatRelativeTime(device.lastSeenTs) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="device-actions">
-              <n-button size="tiny" @click="showRenameDialog(device)">{{ t('setting.sessions.rename') }}</n-button>
-              <n-button size="tiny" type="error" @click="handleDeleteDevice(device)">
-                {{ t('setting.sessions.logout') }}
-              </n-button>
-            </div>
-          </div>
-        </div>
-        <n-empty v-else :description="t('setting.sessions.no_other_devices')" />
-      </n-spin>
-    </div>
-
-    <n-divider />
-
-    <div class="settings-section">
-      <h3 class="section-title">{{ t('setting.sessions.security_actions') }}</h3>
-      <div class="setting-item">
-        <div class="setting-info">
-          <span class="setting-label">{{ t('setting.sessions.logout_all_other_devices') }}</span>
-          <span class="setting-desc">{{ t('setting.sessions.logout_all_other_devices_desc') }}</span>
-        </div>
-        <n-button size="small" type="warning" @click="handleLogoutAllDevices" :disabled="otherDevices.length === 0">
-          {{ t('setting.sessions.logout_all_action') }}
-        </n-button>
-      </div>
-    </div>
+    <SessionSettingsDevices
+      :current-device="currentDevice"
+      :other-devices="otherDevices"
+      :current-device-id="currentDeviceId"
+      :loading="loading"
+      :load-failed="loadFailed"
+      :device-icon="getDeviceIcon"
+      :format-time="formatRelativeTime"
+      :logout-all-disabled="otherDevices.length === 0"
+      @retry="loadDevices"
+      @rename="showRenameDialog"
+      @delete="handleDeleteDevice"
+      @logout-all="handleLogoutAllDevices" />
   </div>
 
-  <n-drawer v-model:show="renameDialogVisible" placement="right" :width="380">
-    <n-drawer-content :title="t('setting.sessions.rename_device_title')" closable>
-      <n-form>
-        <n-form-item :label="t('setting.sessions.device_name')">
-          <n-input v-model:value="newDeviceName" :placeholder="t('setting.sessions.device_name_placeholder')" />
-        </n-form-item>
-      </n-form>
-      <template #footer>
-        <div class="flex justify-end gap-12px">
-          <n-button @click="renameDialogVisible = false">{{ t('setting.common.cancel') }}</n-button>
-          <n-button type="primary" @click="handleRenameDevice" :loading="renaming">
-            {{ t('setting.common.confirm') }}
-          </n-button>
-        </div>
-      </template>
-    </n-drawer-content>
-  </n-drawer>
+  <SessionSettingsRenameDrawer
+    v-model:show="renameDialogVisible"
+    v-model:name="newDeviceName"
+    :renaming="renaming"
+    @confirm="handleRenameDevice" />
 
-  <n-modal
+  <SessionSettingsUiaDialog
     v-model:show="passwordDialogVisible"
-    preset="card"
-    class="w-420px"
-    :title="t('setting.sessions.uia_password_title')">
-    <div class="uia-password-desc">{{ t('setting.sessions.uia_password_desc') }}</div>
-    <n-input
-      v-model:value="uiaPassword"
-      type="password"
-      show-password-on="click"
-      :placeholder="t('setting.sessions.uia_password_placeholder')"
-      @keyup.enter="submitUiaPassword" />
-    <template #footer>
-      <div class="flex justify-end gap-12px">
-        <n-button @click="cancelUia">{{ t('setting.common.cancel') }}</n-button>
-        <n-button type="primary" :loading="uiaSubmitting" @click="submitUiaPassword">
-          {{ t('setting.common.confirm') }}
-        </n-button>
-      </div>
-    </template>
-  </n-modal>
+    v-model:password="uiaPassword"
+    :submitting="uiaSubmitting"
+    @submit="submitUiaPassword"
+    @cancel="cancelUia" />
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
-import {
-  NButton,
-  NDivider,
-  NDrawer,
-  NDrawerContent,
-  NEmpty,
-  NForm,
-  NFormItem,
-  NInput,
-  NModal,
-  NSpin,
-  NTag,
-  useDialog
-} from 'naive-ui'
+import { useDialog } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ErrorState from '@/components/common/ErrorState.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
 import { useAccount } from '@/composables/user/useAccount'
 import { type DeviceInfo, matrixAccountService } from '@/services/matrix/user/MatrixAccountService'
 import { useMatrixStore } from '@/stores/domains/chat/matrix'
 import { createLogger } from '@/utils/Logger'
+import SessionSettingsDevices from './SessionSettingsDevices.vue'
+import SessionSettingsRenameDrawer from './SessionSettingsRenameDrawer.vue'
+import SessionSettingsUiaDialog from './SessionSettingsUiaDialog.vue'
 
 const logger = createLogger('SessionSettings')
 
@@ -407,103 +307,5 @@ function cancelUia() {
 <style scoped>
 .session-settings {
   padding: 0 var(--tjg-space-2);
-}
-
-.settings-section {
-  margin-bottom: var(--tjg-space-4);
-}
-
-.section-title {
-  font-size: var(--tjg-font-size-lg);
-  font-weight: var(--tjg-font-weight-medium);
-  margin-bottom: var(--tjg-space-4);
-  color: var(--tjg-text-primary);
-}
-
-.current-device {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--tjg-space-4);
-  background-color: var(--tjg-color-info-100);
-  border-radius: var(--tjg-radius-sm);
-}
-
-.device-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tjg-space-2);
-}
-
-.device-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--tjg-space-3) var(--tjg-space-4);
-  background-color: var(--tjg-settings-card-bg);
-  border-radius: var(--tjg-radius-sm);
-}
-
-.device-info {
-  display: flex;
-  align-items: center;
-  gap: var(--tjg-space-3);
-}
-
-.device-details {
-  display: flex;
-  flex-direction: column;
-}
-
-.device-name {
-  font-size: var(--tjg-font-size-base);
-  font-weight: var(--tjg-font-weight-medium);
-  color: var(--tjg-text-primary);
-}
-
-.device-id,
-.device-meta {
-  font-size: var(--tjg-font-size-sm);
-  color: var(--tjg-text-quaternary);
-}
-
-.device-meta {
-  display: flex;
-  gap: var(--tjg-space-3);
-}
-
-.device-actions {
-  display: flex;
-  gap: var(--tjg-space-2);
-}
-
-.setting-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--tjg-space-3) 0;
-  border-bottom: 1px solid var(--tjg-settings-divider);
-}
-
-.setting-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.setting-label {
-  font-size: var(--tjg-font-size-base);
-  color: var(--tjg-text-primary);
-}
-
-.setting-desc {
-  font-size: var(--tjg-font-size-sm);
-  color: var(--tjg-text-quaternary);
-  margin-top: var(--tjg-space-1);
-}
-
-.uia-password-desc {
-  margin-bottom: var(--tjg-space-3);
-  font-size: var(--tjg-font-size-sm);
-  color: var(--tjg-text-secondary);
 }
 </style>
