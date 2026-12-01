@@ -6,8 +6,14 @@
         :title="t('mobile_storage.server_quota_used')"
         :value="formatBytes(used)"
         data-testid="server-quota-used" />
-      <van-cell :title="t('mobile_storage.server_quota_limit')" :value="formatBytes(limit)" />
-      <van-cell :title="t('mobile_storage.server_quota_remaining')" :value="formatBytes(remaining)" />
+      <van-cell
+        :title="t('mobile_storage.server_quota_limit')"
+        :value="unlimited ? t('mobile_storage.server_quota_unlimited') : formatBytes(limit)"
+        data-testid="server-quota-limit" />
+      <van-cell
+        :title="t('mobile_storage.server_quota_remaining')"
+        :value="unlimited ? t('mobile_storage.server_quota_unlimited') : formatBytes(remaining ?? 0)"
+        data-testid="server-quota-remaining" />
       <van-cell
         v-if="mediaCount === null"
         :title="t('mobile_storage.server_quota_media_count')"
@@ -66,7 +72,8 @@ defineProps<{
   state: ServerQuotaState
   used: number
   limit: number
-  remaining: number
+  remaining: number | null
+  unlimited: boolean
   mediaCount: number | null
   alerts: ServerQuotaAlert[]
   alertsUnavailable: boolean

@@ -24,14 +24,17 @@ export function useServerQuota() {
   const state = ref<ServerQuotaState>('loading')
   const used = ref(0)
   const limit = ref(0)
-  const remaining = ref(0)
+  /** 剩余字节；服务端声明不限时为 null */
+  const remaining = ref<number | null>(0)
+  /** 服务端声明真正不限（`unlimited`）：limit=0 不代表不可用 */
+  const unlimited = ref(false)
   /** null 表示本次拿不到媒体数量（接口不支持或失败），UI 不显示成 0 */
   const mediaCount = ref<number | null>(null)
   const alerts = ref<ServerQuotaAlert[]>([])
   /** 告警读取失败：UI 显示「暂不可用」，不能画成「暂无告警」 */
   const alertsUnavailable = ref(false)
 
-  const exceeded = computed(() => limit.value > 0 && remaining.value <= 0)
+  const exceeded = computed(() => !unlimited.value && limit.value > 0 && (remaining.value ?? 0) <= 0)
 
   /** 告警副行：类型 + 阈值 + 当次用量，避免只显示一条 message 无法判断严重程度 */
   function alertMeta(alert: ServerQuotaAlert): string {
@@ -62,6 +65,7 @@ export function useServerQuota() {
     used.value = usageResult.used
     limit.value = usageResult.limit
     remaining.value = usageResult.remaining
+    unlimited.value = usageResult.unlimited
     mediaCount.value = statsResult.ok ? statsResult.stats.mediaCount : null
     const alertsResult = await matrixMediaService.getQuotaAlerts()
     alertsUnavailable.value = !alertsResult.ok
@@ -69,5 +73,17 @@ export function useServerQuota() {
     state.value = 'available'
   }
 
-  return { state, used, limit, remaining, mediaCount, alerts, alertsUnavailable, exceeded, alertMeta, load }
+  return {
+    state,
+    used,
+    limit,
+    remaining,
+    unlimited,
+    mediaCount,
+    alerts,
+    alertsUnavailable,
+    exceeded,
+    alertMeta,
+    load
+  }
 }

@@ -1180,6 +1180,8 @@
       "serverCount": "服务端媒体总数",
       "myQuota": "我的配额",
       "usage": "已用 {used} / {limit}（{percent}%）",
+      "usageUnlimited": "已用 {used}（不限制）",
+      "unlimited": "不限制",
       "remaining": "剩余 {remaining}",
       "noStatus": "暂无配额信息",
       "serverDefaults": "服务端默认限制",

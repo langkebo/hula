@@ -1180,6 +1180,8 @@
       "serverCount": "Server Media Count",
       "myQuota": "My Quota",
       "usage": "Used {used} / {limit} ({percent}%)",
+      "usageUnlimited": "Used {used} (unlimited)",
+      "unlimited": "Unlimited",
       "remaining": "{remaining} remaining",
       "noStatus": "No quota information",
       "serverDefaults": "Server Default Limits",

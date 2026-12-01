@@ -118,7 +118,8 @@ interface Vm {
   serverQuotaState: 'loading' | 'available' | 'unavailable'
   serverQuotaUsed: number
   serverQuotaLimit: number
-  serverQuotaRemaining: number
+  serverQuotaRemaining: number | null
+  serverQuotaUnlimited: boolean
   serverQuotaMediaCount: number | null
   serverQuotaAlerts: ServerQuotaAlertFixture[]
   serverQuotaAlertsUnavailable: boolean
@@ -158,11 +159,21 @@ describe('MobileStorageSettings', () => {
     mediaServiceMock.checkQuota.mockResolvedValue({
       limit: 4096,
       used: 1024,
-      remaining: 3072
+      remaining: 3072,
+      unlimited: false,
+      limitSource: 'user',
+      maxFileSize: null
     })
     mediaServiceMock.getQuotaStats.mockResolvedValue({
       ok: true,
-      stats: { storageBytes: 1024, mediaCount: 7, limitBytes: 4096 }
+      stats: {
+        storageBytes: 1024,
+        mediaCount: 7,
+        limitBytes: 4096,
+        unlimited: false,
+        limitSource: 'user',
+        maxFileSize: null
+      }
     })
     mediaServiceMock.getQuotaAlerts.mockResolvedValue({ ok: true, alerts: [] })
   })
@@ -357,6 +368,28 @@ describe('MobileStorageSettings', () => {
     expect(vm.serverQuotaMediaCount).toBe(7)
     expect(wrapper.html()).toContain('mobile_storage.server_quota_section')
     expect(wrapper.html()).toContain('mobile_storage.server_quota_no_alerts')
+  })
+
+  it('服务端声明不限（unlimited）时展示「不限制」，且不判为超限', async () => {
+    mediaServiceMock.checkQuota.mockResolvedValue({
+      limit: 0,
+      used: 1024,
+      remaining: null,
+      unlimited: true,
+      limitSource: 'none',
+      maxFileSize: null
+    })
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const vm = vmOf(wrapper)
+    expect(vm.serverQuotaState).toBe('available')
+    expect(vm.serverQuotaUnlimited).toBe(true)
+    expect(vm.serverQuotaRemaining).toBeNull()
+    expect(vm.serverQuotaExceeded).toBe(false)
+    expect(wrapper.find('[data-testid="server-quota-exceeded"]').exists()).toBe(false)
+    expect(wrapper.html()).toContain('mobile_storage.server_quota_unlimited')
   })
 
   it('配额读取失败时整块标记不可用，不用 0 B 冒充用量；重试后恢复', async () => {

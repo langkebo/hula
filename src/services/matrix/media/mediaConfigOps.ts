@@ -61,34 +61,106 @@ export async function fetchQuotaAlerts(getMedia: () => MediaManager): Promise<Me
   }
 }
 
+/** 配额上限来源：用户级配额 / 服务端上限 / 无（均未配置）。 */
+export type MediaQuotaLimitSource = 'user' | 'server' | 'none'
+
+/**
+ * 配额接口的有效结果。
+ *
+ * `unlimited` 为 true 表示真正不限（后端约定 `limit == 0` 且 `unlimited == true`），
+ * 此时 `remaining` 为 null —— 不能把 0 当成「额度为 0 / 不可用」渲染。
+ */
+export interface MediaQuotaUsage {
+  /** 用户与服务端合成后的有效上限；`unlimited` 时为 0 */
+  limit: number
+  used: number
+  /** 剩余字节；`unlimited` 时无意义，固定为 null */
+  remaining: number | null
+  unlimited: boolean
+  limitSource: MediaQuotaLimitSource | null
+  maxFileSize: number | null
+}
+
+/**
+ * synapse-rust 在配额接口上新增了 `unlimited` / `limit_source` / `max_file_size`，
+ * SDK 的 `checkMediaQuota()` 类型尚未声明这些字段，这里按实际契约本地补齐字段形状（全可选），避免改 SDK。
+ */
+interface RawQuotaCheckResponse {
+  limit?: unknown
+  used?: unknown
+  remaining?: unknown
+  unlimited?: unknown
+  limit_source?: unknown
+  max_file_size?: unknown
+}
+
+/** 同上的统计接口原始字段；`limit_bytes` 是用户级额度，真正生效的是 `effective_limit_bytes`。 */
+interface RawQuotaStatsResponse {
+  storage_bytes?: unknown
+  media_count?: unknown
+  limit_bytes?: unknown
+  effective_limit_bytes?: unknown
+  unlimited?: unknown
+  limit_source?: unknown
+  max_file_size?: unknown
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function readLimitSource(value: unknown): MediaQuotaLimitSource | null {
+  return value === 'user' || value === 'server' || value === 'none' ? value : null
+}
+
 /**
  * 检查媒体配额（上限/已用/剩余）；失败返回 null。
  *
- * 服务端未提供 `limit`（或给出 <=0 的无效上限）时同样返回 null：
- * 缺字段不等于「真实额度为 0」，界面应展示「暂不可用」而不是 0。
+ * - `unlimited == true`：真正不限，返回 `limit: 0`、`remaining: null`，不判为不可用；
+ * - 否则上限仍必须 > 0，缺字段或 <=0 视为不可用（缺字段不等于「真实额度为 0」）；
+ * - 后端未给 `remaining` 时按 `max(limit - used, 0)` 兜底。
  */
-export async function fetchQuotaUsage(
-  getMedia: () => MediaManager
-): Promise<{ limit: number; used: number; remaining: number } | null> {
+export async function fetchQuotaUsage(getMedia: () => MediaManager): Promise<MediaQuotaUsage | null> {
   try {
-    const result = await getMedia().checkMediaQuota()
-    const limit = typeof result.limit === 'number' && Number.isFinite(result.limit) ? result.limit : null
-    if (limit === null || limit <= 0) {
+    // 字段补齐靠可选 `unknown` 声明：SDK 返回值可结构化赋给该形状，无需双重断言
+    const result: RawQuotaCheckResponse = await getMedia().checkMediaQuota()
+    const used = toFiniteNumber(result.used) ?? 0
+    const limit = toFiniteNumber(result.limit) ?? 0
+    const remaining = toFiniteNumber(result.remaining)
+    const maxFileSize = toFiniteNumber(result.max_file_size)
+    const limitSource = readLimitSource(result.limit_source)
+
+    if (result.unlimited === true) {
+      return { limit: 0, used, remaining: null, unlimited: true, limitSource, maxFileSize }
+    }
+
+    if (limit <= 0) {
       logger.warn('[MatrixMedia] 配额接口未返回有效上限，按不可用处理')
       return null
     }
-    return { limit, used: result.used ?? 0, remaining: result.remaining ?? 0 }
+    return {
+      limit,
+      used,
+      remaining: remaining ?? Math.max(limit - used, 0),
+      unlimited: false,
+      limitSource,
+      maxFileSize
+    }
   } catch (err) {
     logger.error(`[MatrixMedia] 配额检查失败: ${err}`)
     return null
   }
 }
 
-/** 媒体配额统计字段（存储字节 / 媒体数 / 上限字节）。 */
+/** 媒体配额统计字段（存储字节 / 媒体数 / 生效上限字节 / 是否不限）。 */
 export interface MediaQuotaStats {
   storageBytes: number
   mediaCount: number
+  /** 真正生效的上限（`effective_limit_bytes`，回退用户级 `limit_bytes`）；不限时为 0 */
   limitBytes: number
+  unlimited: boolean
+  limitSource: MediaQuotaLimitSource | null
+  maxFileSize: number | null
 }
 
 /**
@@ -141,13 +213,17 @@ function classifyMediaQuotaError(error: unknown): MediaQuotaUnavailableReason {
 /** 获取媒体配额统计；失败时带原因返回，不折叠成 `null`（无法区分「无配额」与「取不到」）。 */
 export async function fetchQuotaStats(getMedia: () => MediaManager): Promise<MediaQuotaStatsResult> {
   try {
-    const result = await getMedia().getMediaQuotaStats()
+    // 同 checkQuota：可选 `unknown` 形状直接接收 SDK 返回值，避免双重断言
+    const result: RawQuotaStatsResponse = await getMedia().getMediaQuotaStats()
     return {
       ok: true,
       stats: {
-        storageBytes: result.storage_bytes ?? 0,
-        mediaCount: result.media_count ?? 0,
-        limitBytes: result.limit_bytes ?? 0
+        storageBytes: toFiniteNumber(result.storage_bytes) ?? 0,
+        mediaCount: toFiniteNumber(result.media_count) ?? 0,
+        limitBytes: toFiniteNumber(result.effective_limit_bytes) ?? toFiniteNumber(result.limit_bytes) ?? 0,
+        unlimited: result.unlimited === true,
+        limitSource: readLimitSource(result.limit_source),
+        maxFileSize: toFiniteNumber(result.max_file_size)
       }
     }
   } catch (err) {

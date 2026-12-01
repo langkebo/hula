@@ -1185,6 +1185,8 @@ export type Messages = {
       "serverCount": "服务端媒体总数",
       "myQuota": "我的配额",
       "usage": "已用 {used} / {limit}（{percent}%）",
+      "usageUnlimited": "已用 {used}（不限制）",
+      "unlimited": "不限制",
       "remaining": "剩余 {remaining}",
       "noStatus": "暂无配额信息",
       "serverDefaults": "服务端默认限制",
@@ -2545,6 +2547,8 @@ export type KeyPaths =
   | "admin.media.quota.serverCount"
   | "admin.media.quota.myQuota"
   | "admin.media.quota.usage"
+  | "admin.media.quota.usageUnlimited"
+  | "admin.media.quota.unlimited"
   | "admin.media.quota.remaining"
   | "admin.media.quota.noStatus"
   | "admin.media.quota.serverDefaults"

@@ -58,7 +58,8 @@ describe('AdminQuotaService', () => {
       used: 25,
       remaining: 75,
       percentage: 25,
-      exceeded: false
+      exceeded: false,
+      unlimited: false
     })
   })
 
@@ -82,7 +83,8 @@ describe('AdminQuotaService', () => {
     await expect(service.getQuotaStats()).resolves.toEqual({
       storageBytes: 2048,
       mediaCount: 3,
-      limitBytes: 4096
+      limitBytes: 4096,
+      unlimited: false
     })
 
     // 取不到时把原因带进错误，后台能区分「服务端无配额」与「本次失败」

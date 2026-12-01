@@ -41,12 +41,31 @@ export function makeMediaQuotaAlert(overrides: Partial<MediaQuotaAlert> = {}): M
 
 /** `matrixMediaService.checkQuota()` 的用量结果 */
 export function makeMediaQuotaUsage(overrides: Partial<MediaQuotaUsage> = {}): MediaQuotaUsage {
-  return { limit: 1024, used: 256, remaining: 768, ...overrides }
+  return {
+    limit: 1024,
+    used: 256,
+    remaining: 768,
+    unlimited: false,
+    limitSource: 'user',
+    maxFileSize: null,
+    ...overrides
+  }
 }
 
 /** `matrixMediaService.getQuotaStats()` 成功分支 */
 export function makeMediaQuotaStats(stats: Partial<MediaQuotaStats> = {}): MediaQuotaStatsResult {
-  return { ok: true, stats: { storageBytes: 2048, mediaCount: 3, limitBytes: 4096, ...stats } }
+  return {
+    ok: true,
+    stats: {
+      storageBytes: 2048,
+      mediaCount: 3,
+      limitBytes: 4096,
+      unlimited: false,
+      limitSource: 'user',
+      maxFileSize: null,
+      ...stats
+    }
+  }
 }
 
 /** `matrixMediaService.getQuotaStats()` 失败分支 */

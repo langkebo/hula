@@ -63,11 +63,15 @@
           </div>
           <div class="stat-item">
             <span class="stat-label">{{ t('setting.storage.quota_limit') }}</span>
-            <span class="stat-value">{{ formatBytes(quotaLimit) }}</span>
+            <span class="stat-value" data-test="quota-limit-value">
+              {{ quotaUnlimited ? t('setting.storage.unlimited') : formatBytes(quotaLimit) }}
+            </span>
           </div>
           <div class="stat-item">
             <span class="stat-label">{{ t('setting.storage.quota_remaining') }}</span>
-            <span class="stat-value">{{ formatBytes(quotaRemaining) }}</span>
+            <span class="stat-value" data-test="quota-remaining-value">
+              {{ quotaUnlimited ? t('setting.storage.unlimited') : formatBytes(quotaRemaining ?? 0) }}
+            </span>
           </div>
           <div class="stat-item">
             <span class="stat-label">{{ t('setting.storage.quota_media_count') }}</span>
@@ -209,6 +213,7 @@ const {
   quotaUsed,
   quotaLimit,
   quotaRemaining,
+  quotaUnlimited,
   quotaMediaCount,
   quotaAlerts,
   quotaExceeded,

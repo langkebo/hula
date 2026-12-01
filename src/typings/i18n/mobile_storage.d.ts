@@ -31,6 +31,7 @@ export type Messages = {
   "server_quota_used": "已用空间",
   "server_quota_limit": "配额上限",
   "server_quota_remaining": "剩余空间",
+  "server_quota_unlimited": "不限制",
   "server_quota_media_count": "媒体文件数",
   "server_quota_partial": "—",
   "server_quota_partial_desc": "服务端未提供配额统计接口",
@@ -102,6 +103,7 @@ export type KeyPaths =
   | "mobile_storage.server_quota_used"
   | "mobile_storage.server_quota_limit"
   | "mobile_storage.server_quota_remaining"
+  | "mobile_storage.server_quota_unlimited"
   | "mobile_storage.server_quota_media_count"
   | "mobile_storage.server_quota_partial"
   | "mobile_storage.server_quota_partial_desc"

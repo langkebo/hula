@@ -12,7 +12,15 @@ import type {
 } from '@/services/matrix/media/mediaConfigOps'
 
 export function makeQuotaStats(overrides: Partial<MediaQuotaStats> = {}): MediaQuotaStats {
-  return { storageBytes: 0, mediaCount: 0, limitBytes: 0, ...overrides }
+  return {
+    storageBytes: 0,
+    mediaCount: 0,
+    limitBytes: 0,
+    unlimited: false,
+    limitSource: null,
+    maxFileSize: null,
+    ...overrides
+  }
 }
 
 export function makeQuotaStatsOk(stats = makeQuotaStats()): MediaQuotaStatsResult {

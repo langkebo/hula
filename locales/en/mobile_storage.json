@@ -26,6 +26,7 @@
   "server_quota_used": "Used",
   "server_quota_limit": "Quota limit",
   "server_quota_remaining": "Remaining",
+  "server_quota_unlimited": "Unlimited",
   "server_quota_media_count": "Media files",
   "server_quota_partial": "—",
   "server_quota_partial_desc": "This homeserver does not expose quota statistics",

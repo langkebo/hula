@@ -178,6 +178,8 @@ export interface QuotaStatus {
   used: number
   limit: number
   remaining: number
+  /** 服务端声明真正不限（`unlimited`）；为 true 时 limit=0 / remaining 无意义 */
+  unlimited: boolean
   /** 由 used/limit 推导（后端不返回） */
   percentage: number
   /** 由 used/limit 推导（后端不返回） */
@@ -188,7 +190,10 @@ export interface QuotaStatus {
 export interface QuotaStats {
   storageBytes: number
   mediaCount: number
+  /** 真正生效的上限（`effective_limit_bytes`，回退用户级 `limit_bytes`）；不限时为 0 */
   limitBytes: number
+  /** 服务端声明真正不限（`unlimited`） */
+  unlimited: boolean
 }
 
 /** `GET /_matrix/media/v1/quota/alerts` 的条目（SDK `MediaQuotaAlert`，snake_case） */

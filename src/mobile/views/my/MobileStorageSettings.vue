@@ -38,6 +38,7 @@
             :used="serverQuotaUsed"
             :limit="serverQuotaLimit"
             :remaining="serverQuotaRemaining"
+            :unlimited="serverQuotaUnlimited"
             :media-count="serverQuotaMediaCount"
             :alerts="serverQuotaAlerts"
             :alerts-unavailable="serverQuotaAlertsUnavailable"
@@ -234,6 +235,7 @@ const {
   used: serverQuotaUsed,
   limit: serverQuotaLimit,
   remaining: serverQuotaRemaining,
+  unlimited: serverQuotaUnlimited,
   mediaCount: serverQuotaMediaCount,
   alerts: serverQuotaAlerts,
   alertsUnavailable: serverQuotaAlertsUnavailable,

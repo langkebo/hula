@@ -267,7 +267,7 @@ export function useMsgInputFileUpload(
     const quota = await matrixMediaService.checkQuota()
     if (quota && quota.limit > 0) {
       const totalSize = files.reduce((sum, file) => sum + file.size, 0)
-      if (quota.remaining < totalSize) {
+      if (quota.remaining !== null && quota.remaining < totalSize) {
         showFeedback(t('setting.storage.quota_exceeded_upload'), 'warning')
         return
       }

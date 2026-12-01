@@ -49,6 +49,9 @@ const stateLabel = computed(() => t(`admin.media.quota.state.${quotaState.value}
 const usageText = computed(() => {
   const status = quotaStatus.value
   if (!status) return ''
+  if (status.unlimited) {
+    return t('admin.media.quota.usageUnlimited', { used: formatBytes(status.used) })
+  }
   return t('admin.media.quota.usage', {
     used: formatBytes(status.used),
     limit: formatBytes(status.limit),
@@ -59,6 +62,7 @@ const usageText = computed(() => {
 const remainingText = computed(() => {
   const status = quotaStatus.value
   if (!status) return ''
+  if (status.unlimited) return t('admin.media.quota.unlimited')
   return t('admin.media.quota.remaining', { remaining: formatBytes(status.remaining) })
 })
 

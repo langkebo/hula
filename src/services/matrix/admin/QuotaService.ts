@@ -36,9 +36,16 @@ export class AdminQuotaService {
     if (!result) {
       throw new Error('[AdminQuota] 配额检查失败（媒体管理器未就绪）')
     }
-    const { limit, used, remaining } = result
-    const percentage = limit > 0 ? Math.round((used / limit) * 100) : 0
-    return { limit, used, remaining, percentage, exceeded: limit > 0 && used >= limit }
+    const { limit, used, remaining, unlimited } = result
+    const percentage = !unlimited && limit > 0 ? Math.round((used / limit) * 100) : 0
+    return {
+      limit,
+      used,
+      remaining: remaining ?? 0,
+      percentage,
+      exceeded: !unlimited && limit > 0 && used >= limit,
+      unlimited
+    }
   }
 
   async getQuotaStats(): Promise<QuotaStats> {
@@ -50,7 +57,8 @@ export class AdminQuotaService {
     return {
       storageBytes: result.stats.storageBytes,
       mediaCount: result.stats.mediaCount,
-      limitBytes: result.stats.limitBytes
+      limitBytes: result.stats.limitBytes,
+      unlimited: result.stats.unlimited
     }
   }
 

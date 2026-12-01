@@ -9,7 +9,8 @@ import {
   fetchQuotaUsage,
   fetchUrlPreview,
   type MediaQuotaAlertsResult,
-  type MediaQuotaStatsResult
+  type MediaQuotaStatsResult,
+  type MediaQuotaUsage
 } from './mediaConfigOps'
 import { notifyMediaQuotaChanged } from './mediaQuotaEvents'
 import type { MediaUrlPreview } from './mediaTypes'
@@ -65,8 +66,8 @@ export abstract class MatrixMediaConfigMethods extends BaseMatrixService {
     return fetchQuotaAlerts(() => this.getMedia())
   }
 
-  /** 检查媒体配额（上限/已用/剩余）；失败返回 null。 */
-  async checkQuota(): Promise<{ limit: number; used: number; remaining: number } | null> {
+  /** 检查媒体配额（上限/已用/剩余）；失败返回 null。`unlimited` 时 `remaining` 为 null。 */
+  async checkQuota(): Promise<MediaQuotaUsage | null> {
     return fetchQuotaUsage(() => this.getMedia())
   }
 

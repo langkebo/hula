@@ -513,6 +513,55 @@ describe('MatrixMediaService', () => {
       expect(result?.limit).toBe(104857600)
       expect(result?.used).toBe(52428800)
       expect(result?.remaining).toBe(52428800)
+      expect(result?.unlimited).toBe(false)
+    })
+
+    it('should treat unlimited quota (limit=0 && unlimited) as valid, not unavailable', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getMediaManager: () => ({
+          checkMediaQuota: vi.fn().mockResolvedValue({
+            limit: 0,
+            used: 52428800,
+            remaining: null,
+            unlimited: true,
+            limit_source: 'none',
+            max_file_size: 104857600
+          })
+        })
+      } as unknown as MatrixClient)
+
+      const result = await matrixMediaService.checkQuota()
+
+      expect(result).toMatchObject({
+        limit: 0,
+        used: 52428800,
+        remaining: null,
+        unlimited: true,
+        limitSource: 'none',
+        maxFileSize: 104857600
+      })
+    })
+
+    it('should fall back to limit-used when remaining is missing', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getMediaManager: () => ({
+          checkMediaQuota: vi.fn().mockResolvedValue({ limit: 1000, used: 400 })
+        })
+      } as unknown as MatrixClient)
+
+      const result = await matrixMediaService.checkQuota()
+      expect(result?.remaining).toBe(600)
+    })
+
+    it('should return null when limit<=0 without the unlimited flag', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getMediaManager: () => ({
+          checkMediaQuota: vi.fn().mockResolvedValue({ limit: 0, used: 0, remaining: 0 })
+        })
+      } as unknown as MatrixClient)
+
+      const result = await matrixMediaService.checkQuota()
+      expect(result).toBeNull()
     })
 
     it('should return null on error', async () => {
@@ -547,6 +596,53 @@ describe('MatrixMediaService', () => {
       expect(result.ok && result.stats.storageBytes).toBe(52428800)
       expect(result.ok && result.stats.mediaCount).toBe(42)
       expect(result.ok && result.stats.limitBytes).toBe(104857600)
+    })
+
+    it('should prefer effective_limit_bytes and expose unlimited / limit_source', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getMediaManager: () => ({
+          getMediaQuotaStats: vi.fn().mockResolvedValue({
+            user_id: '@test:example.com',
+            storage_bytes: 52428800,
+            media_count: 42,
+            limit_bytes: 0,
+            effective_limit_bytes: 104857600,
+            unlimited: false,
+            limit_source: 'server',
+            max_file_size: 10485760,
+            statistics: {}
+          })
+        })
+      } as unknown as MatrixClient)
+
+      const result = await matrixMediaService.getQuotaStats()
+
+      expect(result.ok).toBe(true)
+      expect(result.ok && result.stats.limitBytes).toBe(104857600)
+      expect(result.ok && result.stats.limitSource).toBe('server')
+      expect(result.ok && result.stats.unlimited).toBe(false)
+      expect(result.ok && result.stats.maxFileSize).toBe(10485760)
+    })
+
+    it('should mark stats as unlimited when the server reports no limit', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getMediaManager: () => ({
+          getMediaQuotaStats: vi.fn().mockResolvedValue({
+            user_id: '@test:example.com',
+            storage_bytes: 1024,
+            media_count: 1,
+            limit_bytes: 0,
+            effective_limit_bytes: 0,
+            unlimited: true,
+            limit_source: 'none',
+            statistics: {}
+          })
+        })
+      } as unknown as MatrixClient)
+
+      const result = await matrixMediaService.getQuotaStats()
+      expect(result.ok && result.stats.unlimited).toBe(true)
+      expect(result.ok && result.stats.limitBytes).toBe(0)
     })
 
     it('should report unavailable (not null) on generic error', async () => {

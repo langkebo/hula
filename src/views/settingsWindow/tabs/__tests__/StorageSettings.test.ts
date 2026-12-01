@@ -57,7 +57,23 @@ const mountTab = () =>
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-const usageOf = (used: number, limit: number) => ({ used, limit, remaining: Math.max(limit - used, 0) })
+const usageOf = (used: number, limit: number) => ({
+  used,
+  limit,
+  remaining: Math.max(limit - used, 0),
+  unlimited: false,
+  limitSource: 'user',
+  maxFileSize: null
+})
+
+const unlimitedUsageOf = (used: number) => ({
+  used,
+  limit: 0,
+  remaining: null,
+  unlimited: true,
+  limitSource: 'none',
+  maxFileSize: null
+})
 
 describe('StorageSettings 媒体配额', () => {
   beforeEach(() => {
@@ -129,6 +145,19 @@ describe('StorageSettings 媒体配额', () => {
 
     expect(wrapper.find('[data-test="quota-unavailable"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="quota-stats"]').exists()).toBe(false)
+  })
+
+  it('服务端声明不限（unlimited）时展示「不限制」且不判为不可用/超限', async () => {
+    checkQuotaMock.mockResolvedValue(unlimitedUsageOf(2048))
+
+    const wrapper = mountTab()
+    await flush()
+
+    expect(wrapper.find('[data-test="quota-stats"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="quota-unavailable"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="quota-limit-value"]').text()).toBe('setting.storage.unlimited')
+    expect(wrapper.find('[data-test="quota-remaining-value"]').text()).toBe('setting.storage.unlimited')
+    expect(wrapper.find('[data-test="quota-exceeded"]').exists()).toBe(false)
   })
 
   it('配额区提供本地缓存清理入口', async () => {

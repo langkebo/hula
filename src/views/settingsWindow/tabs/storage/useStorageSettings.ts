@@ -28,13 +28,18 @@ export function useStorageSettings() {
   const quotaState = ref<QuotaState>('loading')
   const quotaUsed = ref(0)
   const quotaLimit = ref(0)
-  const quotaRemaining = ref(0)
+  /** 剩余字节；服务端声明不限时为 null */
+  const quotaRemaining = ref<number | null>(0)
+  /** 服务端声明真正不限（`unlimited`）：此时 limit=0 不代表不可用 */
+  const quotaUnlimited = ref(false)
   const quotaMediaCount = ref(0)
   const quotaAlerts = ref<
     Extract<Awaited<ReturnType<typeof matrixMediaService.getQuotaAlerts>>, { ok: true }>['alerts']
   >([])
 
-  const quotaExceeded = computed(() => quotaLimit.value > 0 && quotaRemaining.value <= 0)
+  const quotaExceeded = computed(
+    () => !quotaUnlimited.value && quotaLimit.value > 0 && (quotaRemaining.value ?? 0) <= 0
+  )
 
   /** 告警类型标签：避免把原始 snake_case 值直接暴露给用户。 */
   function alertTypeLabel(type: 'quota_warning' | 'quota_exceeded'): string {
@@ -134,15 +139,23 @@ export function useStorageSettings() {
       matrixMediaService.getQuotaAlerts()
     ])
 
-    if (usageResult.status === 'rejected' || !usageResult.value || usageResult.value.limit <= 0) {
-      // 接口失败 / 未返回上限字段都视为不可用：不要把自己的缺失画成用量 0
+    if (usageResult.status === 'rejected' || !usageResult.value) {
+      // 接口失败 / 未返回有效配额都视为不可用：不要把自己的缺失画成用量 0。
       quotaState.value = 'unavailable'
       return
     }
 
-    quotaUsed.value = usageResult.value.used
-    quotaLimit.value = usageResult.value.limit
-    quotaRemaining.value = usageResult.value.remaining
+    const usage = usageResult.value
+    if (!usage.unlimited && usage.limit <= 0) {
+      // 「不限」由 `unlimited` 标记识别；除此之外的无效上限仍按不可用处理
+      quotaState.value = 'unavailable'
+      return
+    }
+
+    quotaUsed.value = usage.used
+    quotaLimit.value = usage.limit
+    quotaRemaining.value = usage.remaining
+    quotaUnlimited.value = usage.unlimited
 
     if (statsResult.status === 'fulfilled' && statsResult.value.ok) {
       quotaMediaCount.value = statsResult.value.stats.mediaCount
@@ -215,6 +228,7 @@ export function useStorageSettings() {
     quotaUsed,
     quotaLimit,
     quotaRemaining,
+    quotaUnlimited,
     quotaMediaCount,
     quotaAlerts,
     quotaExceeded,
