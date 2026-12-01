@@ -124,7 +124,8 @@ export type Messages = {
     "next_image": "下一张图片",
     "first_image": "这是第一张图片",
     "last_image": "已经最后一张图片",
-    "filter_name": "图片"
+    "filter_name": "图片",
+    "load_failed": "图片加载失败"
   },
   "video_viewer": {
     "previous_video": "上一个视频",
@@ -475,6 +476,7 @@ export type KeyPaths =
   | "message.image_viewer.first_image"
   | "message.image_viewer.last_image"
   | "message.image_viewer.filter_name"
+  | "message.image_viewer.load_failed"
   | "message.video_viewer.previous_video"
   | "message.video_viewer.next_video"
   | "message.video_viewer.play"

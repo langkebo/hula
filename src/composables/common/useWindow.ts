@@ -119,16 +119,17 @@ export const useWindow = () => {
    * @param payload - 要发送的 JSON 数据对象，不限制字段内容。
    * @returns 返回一个 Promise，表示调用 Rust 后端命令的完成情况。
    */
-  const sendWindowPayload = async (windowLabel: string, payload: Record<string, unknown>) => {
+  const sendWindowPayload = async <T extends object>(windowLabel: string, payload: T) => {
     // 移动端不支持窗口管理
     if (!isDesktop()) {
       return Promise.resolve()
     }
-    logger.debug('新窗口的载荷:', payload)
+    // 载荷可能包含加密附件密钥等敏感字段，日志只记录字段名，避免明文落盘
+    logger.debug('新窗口的载荷字段:', Object.keys(payload))
     return invokeWithErrorHandler<void>('push_window_payload', {
       label: windowLabel,
       // 这个payload只要是json就能传，不限制字段
-      payload
+      payload: payload as Record<string, unknown>
     })
   }
 

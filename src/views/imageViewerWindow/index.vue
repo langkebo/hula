@@ -13,6 +13,7 @@
         ref="imgContainerRef"
         class="min-h-[calc(var(--tjg-viewport-height, 100vh)/var(--page-scale,1)-124px)] flex-center">
         <img
+          v-if="currentImage"
           ref="imageRef"
           :src="currentImage"
           :style="{
@@ -24,6 +25,15 @@
           @mousedown="startDrag"
           @load="checkScrollbar"
           alt="preview" />
+
+        <!-- 加密图需等待本地解密读取，期间不渲染任何密文远端地址 -->
+        <div
+          v-else-if="imageLoading"
+          class="size-32px rounded-full border-2 border-white/30 border-t-white animate-spin motion-reduce:animate-none"
+          aria-hidden="true"></div>
+        <div v-else-if="imageLoadFailed" class="text-14px color-white/70">
+          {{ t('message.image_viewer.load_failed') }}
+        </div>
 
         <!-- 提示文本 -->
         <transition name="viewer-tip">
@@ -149,30 +159,42 @@
 
 <script setup lang="ts">
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { readFile } from '@tauri-apps/plugin-fs'
 import { NTooltip } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import ActionBar from '@/components/windows/ActionBar.vue'
 import { useDownload } from '@/composables/common/useDownload'
-import { useImageViewer as useImageViewerHook } from '@/composables/common/useImageViewer'
+import type { ImageViewerPayload } from '@/composables/common/useImageViewer'
 import { usePlatformClose } from '@/composables/common/usePlatformClose'
 import { useTauriListener } from '@/composables/common/useTauriListener'
-import { useChatStore } from '@/stores/domains/chat/chat'
-import { useImageViewer as useImageViewerStore } from '@/stores/domains/widget/imageViewer'
+import { useWindow } from '@/composables/common/useWindow'
+import { useFileDownloadStore } from '@/stores/domains/widget/fileDownload'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { saveFileAttachmentAs } from '@/utils/AttachmentSaver'
 import { extractFileName } from '@/utils/Formatting'
+import { createLogger } from '@/utils/Logger'
+
+const IMAGE_VIEWER_WINDOW_LABEL = 'imageViewer'
 
 const { t } = useI18n()
 const { addListener } = useTauriListener()
 const { downloadFile } = useDownload()
-const imageViewerStore = useImageViewerStore()
-const chatStore = useChatStore()
-const { downloadOriginalByIndex } = useImageViewerHook()
+const { getWindowPayload } = useWindow()
+const fileDownloadStore = useFileDownloadStore()
 const { closeCurrentWindow } = usePlatformClose()
 const appWindow = hasTauriRuntime() ? WebviewWindow.getCurrent() : null
+const logger = createLogger('ImageViewerWindow')
 
-// 初始化数据
+// 初始化数据：独立窗口与主窗口不共享 Pinia，数据由窗口载荷注入
 const imageList = ref<string[]>([])
+const originalList = ref<string[]>([])
+const localPaths = ref<string[]>([])
+const mimeTypes = ref<string[]>([])
+const encryptedFiles = ref<(Record<string, unknown> | null)[]>([])
+const fileNames = ref<string[]>([])
+const currentBlobSrc = ref('')
+let currentObjectUrl: string | null = null
+let loadSeq = 0
 
 const currentLabel = hasTauriRuntime() ? WebviewWindow.getCurrent().label : ''
 const currentIndex = ref(0)
@@ -201,13 +223,15 @@ const showArrows = reactive({
 const scaleText = computed(() => {
   return `${Math.round(scale.value * 100)}%`
 })
-// 当前显示的图片URL
-const currentImage = computed(() => {
-  if (imageViewerStore.isSingleMode) {
-    return imageViewerStore.singleImage
-  }
-  return imageList.value[currentIndex.value]
-})
+const imageLoading = ref(false)
+const imageLoadFailed = ref(false)
+const currentEncrypted = computed(() => Boolean(encryptedFiles.value[currentIndex.value]))
+
+// 当前显示的图片URL：优先本地 blob（加密图/本地缓存），否则回退远端地址。
+// 加密图的远端地址是密文，任何情况下都不能作为 img 的 src 渲染。
+const currentImage = computed(
+  () => currentBlobSrc.value || (currentEncrypted.value ? '' : imageList.value[currentIndex.value] || '')
+)
 
 // 添加鼠标移动处理函数
 const handleMouseMove = (e: MouseEvent) => {
@@ -323,22 +347,103 @@ const resetImage = (immediate = false) => {
   }
 }
 
+const releaseCurrentObjectUrl = () => {
+  if (currentObjectUrl) {
+    URL.revokeObjectURL(currentObjectUrl)
+    currentObjectUrl = null
+  }
+  currentBlobSrc.value = ''
+}
+
+// 加密图若无本地副本，按需下载解密（缓存命中时不重复下载）
+const downloadEncryptedImage = async (index: number) => {
+  const encryptedFile = encryptedFiles.value[index]
+  const originalUrl = originalList.value[index] || imageList.value[index]
+  if (!encryptedFile || !originalUrl) {
+    return ''
+  }
+  try {
+    const fileName = fileNames.value[index] || extractFileName(originalUrl) || 'image.png'
+    const absolutePath = await fileDownloadStore.downloadEncryptedFile(originalUrl, fileName, encryptedFile, {
+      cache: true
+    })
+    return absolutePath || ''
+  } catch (error) {
+    logger.error('Failed to download encrypted image:', error)
+    return ''
+  }
+}
+
+// 本地图片统一走 blob 渲染：asset 协议在部分 WebView 下会被拦截，且 blob 无法跨窗口传递
+const loadCurrentImage = async () => {
+  const seq = ++loadSeq
+  releaseCurrentObjectUrl()
+  const index = currentIndex.value
+  const encrypted = Boolean(encryptedFiles.value[index])
+
+  imageLoadFailed.value = false
+  // 加密图必须等本地解密读取完成；未加密图可直接使用远端 HTTP 地址
+  imageLoading.value = encrypted
+
+  let localPath = localPaths.value[index]
+  if (!localPath) {
+    localPath = await downloadEncryptedImage(index)
+    if (seq !== loadSeq) return
+    if (!localPath) {
+      imageLoading.value = false
+      // 加密图没有本地明文且下载失败时展示失败态，绝不回退密文地址
+      imageLoadFailed.value = encrypted
+      return
+    }
+    localPaths.value[index] = localPath
+  }
+
+  try {
+    const bytes = await readFile(localPath)
+    if (seq !== loadSeq) return
+    const objectUrl = URL.createObjectURL(
+      new Blob([new Uint8Array(bytes)], { type: mimeTypes.value[index] || 'image/png' })
+    )
+    if (seq !== loadSeq) {
+      URL.revokeObjectURL(objectUrl)
+      return
+    }
+    currentObjectUrl = objectUrl
+    currentBlobSrc.value = objectUrl
+    imageLoading.value = false
+  } catch (error) {
+    if (seq !== loadSeq) return
+    imageLoading.value = false
+    imageLoadFailed.value = encrypted
+    logger.warn('Failed to read local image:', error)
+  }
+}
+
+const applyPayload = (payload: ImageViewerPayload | null | undefined) => {
+  if (!payload || !Array.isArray(payload.list) || payload.list.length === 0) {
+    return
+  }
+  imageList.value = payload.list.slice()
+  originalList.value = Array.isArray(payload.originalList) ? payload.originalList.slice() : payload.list.slice()
+  localPaths.value = Array.isArray(payload.localPaths) ? payload.localPaths.slice() : []
+  mimeTypes.value = Array.isArray(payload.mimeTypes) ? payload.mimeTypes.slice() : []
+  encryptedFiles.value = Array.isArray(payload.encryptedFiles) ? payload.encryptedFiles.slice() : []
+  fileNames.value = Array.isArray(payload.fileNames) ? payload.fileNames.slice() : []
+  syncCurrentIndex(Number.isInteger(payload.index) ? payload.index : 0)
+}
+
 const saveImage = async () => {
-  const originalUrl = imageViewerStore.originalImageList[currentIndex.value] || currentImage.value
+  const index = currentIndex.value
+  const originalUrl = originalList.value[index] || imageList.value[index]
   if (!originalUrl) return
 
-  const bodyRecord =
-    (Object.values(chatStore.currentMessageMap || {}).find((item) => item.message?.body?.url === originalUrl)?.message
-      ?.body as Record<string, unknown> | undefined) || {}
+  const encryptedFile = encryptedFiles.value[index] || null
 
   await saveFileAttachmentAs({
     url: originalUrl,
     downloadFile,
-    ...(bodyRecord.encryptedFile !== undefined
-      ? { encryptedFile: bodyRecord.encryptedFile as Record<string, unknown> }
-      : {}),
-    defaultFileName:
-      (typeof bodyRecord.fileName === 'string' && bodyRecord.fileName) || extractFileName(originalUrl) || 'image.png',
+    ...(encryptedFile ? { encryptedFile } : {}),
+    defaultFileName: fileNames.value[index] || extractFileName(originalUrl) || 'image.png',
     filters: [
       {
         name: t('message.image_viewer.filter_name'),
@@ -360,8 +465,7 @@ const showTipMessage = (message: string) => {
 // 修改切换图片的函数
 const syncCurrentIndex = (index: number) => {
   currentIndex.value = index
-  imageViewerStore.currentIndex = index
-  downloadOriginalByIndex(index)
+  void loadCurrentImage()
 }
 
 const prevImage = () => {
@@ -432,10 +536,8 @@ onMounted(async () => {
 
   if (appWindow) {
     await addListener(
-      appWindow.listen<{ index: number }>('update-image', (event) => {
-        const { index } = event.payload
-        imageList.value = imageViewerStore.imageList
-        syncCurrentIndex(index)
+      appWindow.listen<ImageViewerPayload>('update-image', (event) => {
+        applyPayload(event.payload)
         // 重置图片状态
         resetImage(true)
       }),
@@ -443,21 +545,17 @@ onMounted(async () => {
     )
   }
 
-  if (imageViewerStore.isSingleMode) {
-    // 单图模式下不需要设置 imageList 和 currentIndex
-    imageList.value = [imageViewerStore.singleImage]
-    syncCurrentIndex(0)
-  } else {
-    // 多图模式保持原有逻辑
-    imageList.value = imageViewerStore.imageList
-    syncCurrentIndex(imageViewerStore.currentIndex)
-  }
+  // 独立窗口不共享 Pinia，从窗口载荷恢复列表与索引
+  const payload = await getWindowPayload<ImageViewerPayload | null>(IMAGE_VIEWER_WINDOW_LABEL, false)
+  applyPayload(payload)
 
   // 监听键盘事件
   document.addEventListener('keydown', handleKeydown)
 })
 
 onUnmounted(() => {
+  loadSeq += 1
+  releaseCurrentObjectUrl()
   document.removeEventListener('keydown', handleKeydown)
   document.removeEventListener('mousemove', handleDrag)
   document.removeEventListener('mouseup', stopDrag)

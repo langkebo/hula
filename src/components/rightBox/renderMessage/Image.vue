@@ -71,6 +71,7 @@
 
 <script setup lang="ts">
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { readFile } from '@tauri-apps/plugin-fs'
 import { useImageViewer } from '@/composables/common/useImageViewer'
 import { mobileOnlyAsyncComponent, useIsMobile } from '@/composables/usePlatform'
 import { MessageStatusEnum, MsgEnum, TauriCommand } from '@/enums'
@@ -145,14 +146,51 @@ onUnmounted(() => {
     observer.disconnect()
     observer = null
   }
+  releaseLocalObjectUrl()
 })
+
+// 本地图片统一走 blob: 渲染：asset 协议在部分 WebView 环境下会被拦截，
+// 而 fs 读取本地文件已在各平台验证可用（见 useAudioFileManager 的音频实现）。
+let localObjectUrl: string | null = null
+let localSrcSeq = 0
+
+const releaseLocalObjectUrl = () => {
+  if (localObjectUrl) {
+    URL.revokeObjectURL(localObjectUrl)
+    localObjectUrl = null
+  }
+}
+
+const clearLocalThumbnail = () => {
+  releaseLocalObjectUrl()
+  localThumbnailSrc.value = null
+}
+
+const setLocalImageSrc = async (absolutePath: string) => {
+  const seq = ++localSrcSeq
+  try {
+    const bytes = await readFile(absolutePath)
+    if (seq !== localSrcSeq) return
+    const objectUrl = URL.createObjectURL(
+      new Blob([new Uint8Array(bytes)], { type: props.body?.mimetype || 'image/png' })
+    )
+    releaseLocalObjectUrl()
+    localObjectUrl = objectUrl
+    localThumbnailSrc.value = objectUrl
+  } catch (error) {
+    if (seq !== localSrcSeq) return
+    logger.warn('Failed to read local image, falling back to asset protocol:', error)
+    localThumbnailSrc.value = convertFileSrc(absolutePath)
+  }
+  isError.value = false
+}
 
 // 处理图片加载错误
 const handleImageError = () => {
-  // 本地缓存文件（asset 协议）加载失败时回退远端地址：缓存文件损坏或协议受限时，
+  // 本地缓存文件加载失败时回退远端地址：缓存文件损坏或协议受限时，
   // 不应让错误占位遮蔽仍可用的原图。
   if (localThumbnailSrc.value && remoteThumbnailSrc.value) {
-    localThumbnailSrc.value = null
+    clearLocalThumbnail()
     return
   }
   isError.value = true
@@ -202,8 +240,7 @@ const persistImageLocalPath = async (absolutePath: string) => {
 }
 
 const applyLocalImagePath = async (absolutePath: string) => {
-  localThumbnailSrc.value = convertFileSrc(absolutePath)
-  isError.value = false
+  await setLocalImageSrc(absolutePath)
   await persistImageLocalPath(absolutePath)
 }
 
@@ -284,8 +321,8 @@ const handleOpenImageViewer = async () => {
   }
 
   if (props.body?.url) {
-    // 解析后的 HTTP 地址才能被图片查看器直接加载
-    const viewerUrl = remoteThumbnailSrc.value || props.body.url
+    // 查看器用原始地址（mxc）做列表定位与加密文件匹配，展示地址由查看器入口统一解析
+    const viewerUrl = props.body.url
     // 如果有自定义点击处理函数，使用它；否则使用默认逻辑
     if (props.onImageClick) {
       props.onImageClick(viewerUrl)
@@ -340,7 +377,7 @@ const requestThumbnailDownload = () => {
     })
     .then((path) => {
       if (!path) return
-      localThumbnailSrc.value = convertFileSrc(path)
+      void setLocalImageSrc(path)
     })
 }
 
@@ -352,19 +389,19 @@ const ensureLocalThumbnail = async () => {
 
   const localPath = props.body?.thumbnailPath
   if (!localPath) {
-    localThumbnailSrc.value = null
+    clearLocalThumbnail()
     return
   }
   try {
     const existsFlag = await safeExistsPath(localPath)
     if (existsFlag) {
-      localThumbnailSrc.value = convertFileSrc(localPath)
+      await setLocalImageSrc(localPath)
       return
     }
   } catch (error) {
     logger.warn('Failed to check thumbnail file:', error)
   }
-  localThumbnailSrc.value = null
+  clearLocalThumbnail()
   thumbnailStore.invalidate(downloadKey.value)
   requestThumbnailDownload()
 }

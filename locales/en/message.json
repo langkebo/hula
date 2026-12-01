@@ -119,7 +119,8 @@
     "next_image": "Next image",
     "first_image": "This is the first image",
     "last_image": "This is already the last image",
-    "filter_name": "Image"
+    "filter_name": "Image",
+    "load_failed": "Failed to load image"
   },
   "video_viewer": {
     "previous_video": "Previous video",

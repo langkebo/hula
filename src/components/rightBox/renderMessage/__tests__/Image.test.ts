@@ -32,6 +32,11 @@ vi.mock('@tauri-apps/api/core', () => ({
   convertFileSrc: (path: string) => `asset://localhost/${path}`
 }))
 
+// 本地图片走 readFile -> Blob -> objectURL 渲染（asset 协议在部分 WebView 会被拦截）
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  readFile: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]))
+}))
+
 vi.mock('@/composables/common/useImageViewer', () => ({
   useImageViewer: () => ({
     openImageViewer: openImageViewerMock
@@ -195,6 +200,8 @@ describe('renderMessage/Image', () => {
     await wrapper.find('img[data-test="NImage"]').trigger('dblclick')
 
     expect(openImageViewerMock).toHaveBeenCalledTimes(1)
+    // 查看器用原始地址定位列表/匹配加密信息，展示地址由查看器入口解析
+    expect(openImageViewerMock.mock.calls[0][0]).toBe('mxc://server/img')
   })
 
   it('存在 onImageClick 回调时优先使用自定义处理', async () => {
@@ -224,7 +231,7 @@ describe('renderMessage/Image', () => {
     await flushPromises()
 
     const img = wrapper.find('img[data-test="NImage"]')
-    expect(img.attributes('src')).toBe('asset://localhost//cache/thumb.png')
+    expect(img.attributes('src')).toMatch(/^blob:/)
   })
 
   it('本地缩略图加载失败时回退远端地址', async () => {
@@ -233,7 +240,7 @@ describe('renderMessage/Image', () => {
     const wrapper = mountComponent({ url: remote, width: 100, height: 100 })
     await flushPromises()
 
-    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toBe('asset://localhost//cache/thumb.png')
+    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toMatch(/^blob:/)
 
     await wrapper.find('img[data-test="NImage"]').trigger('error')
     await flushPromises()
@@ -260,7 +267,7 @@ describe('renderMessage/Image', () => {
     resolveDownload('/cache/thumb2.png')
     await flushPromises()
 
-    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toBe('asset://localhost//cache/thumb2.png')
+    expect(wrapper.find('img[data-test="NImage"]').attributes('src')).toMatch(/^blob:/)
     expect(wrapper.find('.w-200px').exists()).toBe(false)
   })
 

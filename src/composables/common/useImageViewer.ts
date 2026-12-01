@@ -1,8 +1,8 @@
-import { convertFileSrc } from '@tauri-apps/api/core'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { downloadImageWithWorker } from '@/composables/common/imageDownloadWorkerBridge'
+import { readFile } from '@tauri-apps/plugin-fs'
 import { useWindow } from '@/composables/common/useWindow'
 import { MsgEnum } from '@/enums'
+import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
 import type { FilesMeta } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useFileDownloadStore } from '@/stores/domains/widget/fileDownload'
@@ -12,6 +12,39 @@ import { createLogger } from '@/utils/Logger'
 import { getFilesMeta } from '@/utils/PathUtil'
 
 const logger = createLogger('ImageViewer')
+
+const IMAGE_VIEWER_WINDOW_LABEL = 'imageViewer'
+
+/**
+ * 图片查看器独立窗口的载荷。
+ * 独立窗口拥有独立的 JS 上下文，无法读取主窗口的 Pinia 状态，
+ * 因此列表、原始地址与本地文件信息统一通过窗口载荷传递。
+ */
+export interface ImageViewerPayload {
+  /** 展示用地址（与 originalList、localPaths 等按索引对齐） */
+  list: string[]
+  /** 当前图片索引 */
+  index: number
+  /** 原始地址（mxc/http），用于另存为 */
+  originalList: string[]
+  /** 本地绝对路径，空字符串表示无本地副本 */
+  localPaths: string[]
+  /** MIME 类型 */
+  mimeTypes: string[]
+  /** 加密附件描述（未加密为 null） */
+  encryptedFiles: (Record<string, unknown> | null)[]
+  /** 下载/另存为使用的文件名 */
+  fileNames: string[]
+}
+
+interface ResolvedImageItem {
+  url: string
+  displayUrl: string
+  localPath: string
+  mimeType: string
+  encryptedFile: Record<string, unknown> | null
+  fileName: string
+}
 
 const deduplicateList = (list: string[]) => {
   const uniqueList: string[] = []
@@ -30,7 +63,7 @@ const deduplicateList = (list: string[]) => {
  */
 export const useImageViewer = () => {
   const chatStore = useChatStore()
-  const { createWebviewWindow } = useWindow()
+  const { createWebviewWindow, sendWindowPayload } = useWindow()
   const imageViewerStore = useImageViewerStore()
   const fileDownloadStore = useFileDownloadStore()
 
@@ -157,98 +190,130 @@ export const useImageViewer = () => {
     }
   }
 
-  const getDisplayUrl = async (url: string) => {
-    const localPath = await ensureLocalFileExists(url)
-    if (localPath) {
-      try {
-        return convertFileSrc(localPath)
-      } catch (error) {
-        logger.error('转换本地图片路径失败:', error)
-      }
-    }
-    return url
-  }
-
   const getLocalMediaPathFromChat = (url: string, includeTypes: MsgEnum[]) => {
     const body = getMediaMessageFromChat(url, includeTypes)?.body as Record<string, unknown> | undefined
     return typeof body?.localPath === 'string' ? body.localPath : null
   }
 
-  const resolveDisplayUrl = async (url: string, includeTypes: MsgEnum[], forceEncryptedDownload: boolean = false) => {
-    const localPath = getLocalMediaPathFromChat(url, includeTypes)
-    if (localPath) {
-      try {
-        return convertFileSrc(localPath)
-      } catch (error) {
-        logger.error('转换本地媒体路径失败:', error)
-      }
+  const getBodyFromChat = (url: string, includeTypes: MsgEnum[]) => {
+    const body = getMediaMessageFromChat(url, includeTypes)?.body
+    return body && typeof body === 'object' ? (body as Record<string, unknown>) : null
+  }
+
+  const getEncryptedFileRecord = (body: Record<string, unknown> | null) => {
+    const encryptedFile = body?.encryptedFile
+    if (!encryptedFile || typeof encryptedFile !== 'object') {
+      return null
+    }
+    const record = encryptedFile as Record<string, unknown>
+    if (typeof record.url !== 'string' || typeof record.v !== 'string') {
+      return null
+    }
+    return record
+  }
+
+  /**
+   * 解析图片可用的本地绝对路径：优先消息体记录的路径，其次加密媒体缓存，最后下载缓存。
+   */
+  const resolveLocalPath = async (url: string, includeTypes: MsgEnum[], forceEncryptedDownload: boolean) => {
+    // 消息体的 localPath 可能已被清理，必须校验存在性后再交给独立窗口读取
+    const chatLocalPath = await validatePath(getLocalMediaPathFromChat(url, includeTypes))
+    if (chatLocalPath) {
+      return chatLocalPath
     }
     const encryptedLocalPath = await ensureEncryptedMediaLocalPath(url, includeTypes, forceEncryptedDownload)
     if (encryptedLocalPath) {
-      try {
-        return convertFileSrc(encryptedLocalPath)
-      } catch (error) {
-        logger.error('转换加密媒体路径失败:', error)
-      }
+      return encryptedLocalPath
     }
-    return await getDisplayUrl(url)
+    return await ensureLocalFileExists(url)
   }
 
-  const replaceImageWithLocalPath = (originalUrl: string, absolutePath: string) => {
-    const index = imageViewerStore.originalImageList.indexOf(originalUrl)
-    if (index === -1) {
-      return
+  /**
+   * 把 mxc 媒体地址解析为可直接加载的 HTTP 地址。
+   * 非 mxc 输入原样返回；SDK 未就绪时回退原始地址。
+   */
+  const resolveHttpUrl = (url: string) => {
+    if (!url?.startsWith('mxc://')) {
+      return url
     }
     try {
-      const displayUrl = convertFileSrc(absolutePath)
-      imageViewerStore.updateImageAt(index, displayUrl)
-      imageViewerStore.updateSingleImageSource(displayUrl)
+      return matrixMediaService.getMediaUrl(url) || url
     } catch (error) {
-      logger.error('替换本地图片路径失败:', error)
+      logger.warn('解析图片展示地址失败:', error)
+      return url
     }
   }
 
-  const scheduleDownload = (originalUrl: string) => {
-    const encryptedBody = getEncryptedMediaBodyFromChat(originalUrl, [MsgEnum.IMAGE, MsgEnum.EMOJI])
-    if (encryptedBody) {
-      void ensureEncryptedMediaLocalPath(originalUrl, [MsgEnum.IMAGE, MsgEnum.EMOJI], true)
-        .then((absolutePath) => {
-          if (absolutePath) {
-            replaceImageWithLocalPath(originalUrl, absolutePath)
-          }
-        })
-        .catch((error) => {
-          logger.error('加密图片下载失败:', error)
-        })
-      return
+  /**
+   * 解析单张图片的展示信息。
+   * 独立窗口不能使用 blob（跨窗口失效）也无法读取 Pinia，因此仅传本地绝对路径，
+   * 由查看器窗口自行 readFile 成 blob 渲染。
+   */
+  const resolveImageItem = async (
+    url: string,
+    includeTypes: MsgEnum[],
+    forceEncryptedDownload: boolean
+  ): Promise<ResolvedImageItem> => {
+    const body = getBodyFromChat(url, includeTypes)
+    const rawFileName = body?.fileName ?? body?.filename
+    const explicitFileName = typeof rawFileName === 'string' ? rawFileName : ''
+    const localPath = await resolveLocalPath(url, includeTypes, forceEncryptedDownload)
+    const encryptedFile = getEncryptedFileRecord(body)
+    return {
+      url,
+      // 加密图的远端地址指向密文，绝不允许作为展示地址；未加密的 mxc 需解析为可加载的 HTTP 地址
+      displayUrl: encryptedFile ? '' : resolveHttpUrl(url),
+      localPath: localPath || '',
+      mimeType: typeof body?.mimetype === 'string' ? body.mimetype : '',
+      encryptedFile,
+      fileName: explicitFileName || extractFileName(url) || 'image.png'
     }
+  }
 
-    const fileName = extractFileName(originalUrl) || `image-${Date.now()}.png`
-    downloadImageWithWorker(originalUrl, fileName)
-      .then((absolutePath) => {
-        if (absolutePath) {
-          replaceImageWithLocalPath(originalUrl, absolutePath)
-        }
+  /**
+   * 用 blob 探测图片尺寸（asset 协议在部分 WebView 下会被拦截，不能直接用于预加载）。
+   * 探测失败返回 null，由调用方使用默认窗口尺寸，绝不阻断查看器打开。
+   */
+  const measureImage = async (item: ResolvedImageItem | undefined) => {
+    if (!item) {
+      return null
+    }
+    let objectUrl = ''
+    try {
+      let src = item.displayUrl
+      if (item.localPath) {
+        const bytes = await readFile(item.localPath)
+        objectUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: item.mimeType || 'image/png' }))
+        src = objectUrl
+      }
+      if (!src) {
+        return null
+      }
+      return await new Promise<{ width: number; height: number } | null>((resolve) => {
+        const img = new Image()
+        img.onload = () => resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height })
+        img.onerror = () => resolve(null)
+        img.src = src
       })
-      .catch((error) => {
-        logger.error('图片下载失败:', error)
-      })
+    } catch (error) {
+      logger.warn('图片尺寸探测失败，使用默认窗口尺寸:', error)
+      return null
+    } finally {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
   }
 
-  const downloadOriginalByIndex = (index: number) => {
-    if (index < 0) {
-      return
-    }
-    const originalUrl = imageViewerStore.originalImageList[index]
-    if (!originalUrl) {
-      return
-    }
-    const displayUrl = imageViewerStore.imageList[index]
-    if (!displayUrl || displayUrl !== originalUrl) {
-      return
-    }
-    scheduleDownload(originalUrl)
-  }
+  const buildImageViewerPayload = (items: ResolvedImageItem[], index: number): ImageViewerPayload => ({
+    list: items.map((item) => item.displayUrl),
+    index,
+    originalList: items.map((item) => item.url),
+    localPaths: items.map((item) => item.localPath),
+    mimeTypes: items.map((item) => item.mimeType),
+    encryptedFiles: items.map((item) => item.encryptedFile),
+    fileNames: items.map((item) => item.fileName)
+  })
 
   /**
    * 获取当前聊天中的所有图片和表情包URL
@@ -311,33 +376,32 @@ export const useImageViewer = () => {
       }
 
       const dedupedList = deduplicateList(list)
-      const resolvedList = await Promise.all(
-        dedupedList.map((item) => resolveDisplayUrl(item, includeTypes, item === url))
-      )
+      if (!dedupedList.includes(url)) {
+        dedupedList.unshift(url)
+      }
+      const resolvedIndex = dedupedList.indexOf(url)
+      const items = await Promise.all(dedupedList.map((item) => resolveImageItem(item, includeTypes, item === url)))
+      const payload = buildImageViewerPayload(items, resolvedIndex)
 
-      const targetIndex = dedupedList.indexOf(url)
-      const resolvedIndex = targetIndex === -1 ? (index >= 0 ? index : 0) : targetIndex
-
-      imageViewerStore.resetImageList(resolvedList, resolvedIndex, dedupedList)
+      imageViewerStore.resetImageList(payload.list, resolvedIndex, payload.originalList)
 
       // 检查图片查看器窗口是否已存在
-      const existingWindow = await WebviewWindow.getByLabel('imageViewer')
+      const existingWindow = await WebviewWindow.getByLabel(IMAGE_VIEWER_WINDOW_LABEL)
 
       if (existingWindow) {
-        // 如果窗口已存在，更新图片内容并显示窗口
-        await existingWindow.emit('update-image', { list: resolvedList, index: resolvedIndex })
+        // 独立窗口与主窗口不共享 Pinia，先刷新载荷缓存再通知更新
+        await sendWindowPayload(IMAGE_VIEWER_WINDOW_LABEL, payload)
+        await existingWindow.emit('update-image', payload)
         await existingWindow.show()
         await existingWindow.setFocus()
         return
       }
 
-      const img = new Image()
-      img.src = resolvedList[resolvedIndex] || url
+      // 新窗口在 onMounted 时读取载荷，必须先写入缓存再创建窗口
+      await sendWindowPayload(IMAGE_VIEWER_WINDOW_LABEL, payload)
 
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-      })
+      // 尺寸探测失败不阻断窗口打开，使用最小尺寸兜底
+      const measured = await measureImage(items[resolvedIndex])
 
       // 默认窗口尺寸（最小尺寸）
       const MIN_WINDOW_WIDTH = 630
@@ -347,33 +411,35 @@ export const useImageViewer = () => {
       let windowWidth = MIN_WINDOW_WIDTH
       let windowHeight = MIN_WINDOW_HEIGHT
 
-      // 获取屏幕尺寸
-      const { width: screenWidth, height: screenHeight } = window.screen
+      if (measured && measured.width > 0 && measured.height > 0) {
+        // 获取屏幕尺寸
+        const { width: screenWidth, height: screenHeight } = window.screen
 
-      // 计算最大可用尺寸（考虑边距）
-      const maxWidth = screenWidth - MARGIN * 2
-      const maxHeight = screenHeight - MARGIN * 2
+        // 计算最大可用尺寸（考虑边距）
+        const maxWidth = screenWidth - MARGIN * 2
+        const maxHeight = screenHeight - MARGIN * 2
 
-      // 保持图片比例计算窗口尺寸
-      const imageRatio = img.width / img.height
+        // 保持图片比例计算窗口尺寸
+        const imageRatio = measured.width / measured.height
 
-      // 计算实际窗口尺寸
-      if (img.width > MIN_WINDOW_WIDTH || img.height > MIN_WINDOW_HEIGHT) {
-        if (imageRatio > maxWidth / maxHeight) {
-          // 以宽度为基准
-          windowWidth = Math.min(img.width + MARGIN, maxWidth)
-          windowHeight = Math.max(windowWidth / imageRatio + MARGIN, MIN_WINDOW_HEIGHT)
-        } else {
-          // 以高度为基准
-          windowHeight = Math.min(img.height + MARGIN, maxHeight)
-          windowWidth = Math.max(windowHeight * imageRatio + MARGIN, MIN_WINDOW_WIDTH)
+        // 计算实际窗口尺寸
+        if (measured.width > MIN_WINDOW_WIDTH || measured.height > MIN_WINDOW_HEIGHT) {
+          if (imageRatio > maxWidth / maxHeight) {
+            // 以宽度为基准
+            windowWidth = Math.min(measured.width + MARGIN, maxWidth)
+            windowHeight = Math.max(windowWidth / imageRatio + MARGIN, MIN_WINDOW_HEIGHT)
+          } else {
+            // 以高度为基准
+            windowHeight = Math.min(measured.height + MARGIN, maxHeight)
+            windowWidth = Math.max(windowHeight * imageRatio + MARGIN, MIN_WINDOW_WIDTH)
+          }
         }
       }
 
       // 创建窗口，使用计算后的尺寸
       await createWebviewWindow(
         '图片查看',
-        'imageViewer',
+        IMAGE_VIEWER_WINDOW_LABEL,
         Math.round(windowWidth),
         Math.round(windowHeight),
         '',
@@ -388,7 +454,6 @@ export const useImageViewer = () => {
 
   return {
     getAllMediaFromChat,
-    openImageViewer,
-    downloadOriginalByIndex
+    openImageViewer
   }
 }
