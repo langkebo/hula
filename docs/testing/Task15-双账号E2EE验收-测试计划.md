@@ -59,8 +59,28 @@
 | Android SDK | ✅ `~/Library/Android/sdk` | — |
 | AVD | ✅ `Medium_Phone`、`Medium_Phone_B` | 双端模拟器可用 |
 | adb 设备 | ⚠️ 当前无 | 需先起模拟器 |
-| `testuser1` | ⚠️ 本机有历史登录残留 | 存在 `db_@testuser1_matrix.test.sqlite` ⇒ **要验"新设备"必须先清 profile** |
-| `testuser2` | ❓ 未确认 | 不存在则先注册 |
+| `testuser1` | ✅ 已清理（2026-12-02） | 见下方「已执行的清理」 |
+| `testuser2` | ✅ **账号已存在**（prod + dev 均有本地库） | 仅缺密码 |
+
+**已执行的清理（决策 #4，2026-12-02 06:10）**
+
+| 项 | 处理 |
+|---|---|
+| `db_@testuser1_matrix.test.sqlite`（prod） | 已删 |
+| `dev/db_@testuser1_matrix.test.sqlite`（dev 构建用） | 已删 |
+| `userData/@testuser1:matrix.test`（1.8M 媒体缓存） | 已删 |
+| 备份 | `/tmp/t15-profile-backup-20261202-061011/testuser1-profile.tgz`（1.7M / 21 条目） |
+| 其他账号 | `test5` / `testuser2` / `tjgsuper` 均未触碰 |
+
+> ⚠️ **重要更正：清 profile ≠ 新设备。**
+> 账号 sqlite 里只有 `im_user / im_contact / im_room / im_message / im_config`，**没有 crypto 表**；
+> 加密存储（设备密钥 / Olm 会话 / Megolm 状态）在 **WebKit IndexedDB**：
+> `~/Library/WebKit/com.tjg.pc/WebsiteData/Default/<origin-hash>/…/IndexedDB`（两份共 6.3M + 6.5M）。
+> IndexedDB **按 origin 共享、不按账号分** ⇒ 只删 sqlite 的话，testuser1 仍会复用原 `device_id`，
+> **R1（新设备读不了历史）会假通过**。
+> 因此**不再进一步清 macOS 的 IndexedDB**（否则 `test5`/`testuser2`/`tjgsuper` 的加密身份一并丢失，
+> 而 `testuser2` 正是 B 端要用的账号）。**R1 的「新设备」改由 Android 模拟器承担**：
+> `com.tjg.app` 数据独立，`pm clear` 即为全新设备（见 R1 用例）。
 
 **启动顺序**（沿用既有 5 步，仅换成本轮参数）：
 
@@ -190,7 +210,7 @@ node scripts/cdp-eval.mjs "location.href"     # 期望 http://tauri.localhost/..
 
 | ID | 用例 | 端 | 自动 | 判据 |
 |---|---|---|---|---|
-| R1 | **新设备**登录老房 | A | 手动 | 历史消息**不可解**时应明确提示（不是静默空白/永久 loading） |
+| R1 | **新设备**登录老房（**由模拟器承担**） | A | 手动 | `adb shell pm clear com.tjg.app` → 重装/重启 → 登录 testuser1 → 历史消息**不可解**时必须明确提示（不是静默空白/永久 loading）。判据：设备 ID 与 mac 桌面端不同（`/keys/query` 核对） |
 | R2 ⛔ | key backup 恢复后历史可解 | A | 半 | 受 D5 阻塞，现阶段预期失败；记录为"已知缺陷"而非回归 |
 | R3 | 登出 → 重登 | 双方 | 手动 | 本地 crypto 清理后能重新建立；无"半登录"状态 |
 | R4 | 会话页整页 reload 是否仍弹解锁 | A | 手动 | 必须仍弹（TC-09） |
@@ -255,7 +275,7 @@ node scripts/cdp-eval.mjs "location.href"     # 期望 http://tauri.localhost/..
 | 2 | **D5：UTD 兑现侧缺失** | R2 预期失败 | 记为已知缺陷，不等同回归；但它会阻塞"新设备读历史"的产品承诺 |
 | 3 | **D4：`/keys/upload` 不验签** | 安全基线问题 | 不在本矩阵内，但结论里要记一笔 |
 | 4 | **D8：Chromium 下移动聊天页渲染慢** | 第二端断言假失败 | 第二轮若用浏览器当对端，需留足等待或改用第二个模拟器 |
-| 5 | **testuser1 本机有历史登录残留** | "新设备"用例全部失真 | S0 必须先清 profile（需你批准，见 §12） |
+| 5 | **crypto store 按 origin 共享，清 profile 不改设备身份** | 曾误以为清 sqlite 就是新设备 ⇒ R1 会假通过 | 已核查清楚：加密存储在 WebKit IndexedDB（全局）；**R1 改用模拟器 `pm clear`**，macOS 侧不再深清 |
 | 6 | 双端 sync 游标冲突 | 同账号双端会 400/游标回退 | 本轮双账号各一端，风险低；R3 重登须等一端完全退出 |
 | 7 | **我操作不了物理手机** | 真机钥匙串、系统通知、指纹解锁类覆盖不到 | 移动端走模拟器；这类用例标"需你在 Android 真机补" |
 | 8 | 模拟器无麦克风 | A3 语音只能验"发送端自录自播" | 显式标注该用例的覆盖度不足 |
@@ -275,8 +295,10 @@ node scripts/cdp-eval.mjs "location.href"     # 期望 http://tauri.localhost/..
 | # | 决策点 | 选项 | 我的建议 |
 |---|---|---|---|
 | 1 | 后端地址 | `https://matrix.test` / `http://127.0.0.1:8008` | 用 `127.0.0.1:8008`：CDP 端和模拟器都走 `adb reverse`，少一层 TLS/hosts 变量 |
-| 2 | `testuser2` 是否已存在 | 已存在 / 需注册 | 若已存在请给密码；否则我用 REST 注册并告知 |
+| 2 | `testuser2` 是否已存在 | — | ✅ **已确认存在**（prod + dev 均有库）；**只缺密码** |
 | 3 | 桌面端跑哪种 | `pnpm tauri dev` / 打包版 | **dev**：能开 DevTools，证据更好取 |
-| 4 | 是否允许我清 `testuser1` 的本地 profile | 允许 / 不允许 | **建议允许**：否则 R1（新设备）无从验证；代价是丢本地缓存与加密 store（不影响服务端） |
+| 4 | 是否允许清 `testuser1` 的本地 profile | 允许 / 不允许 | ✅ **已执行**（备份在 `/tmp/t15-profile-backup-20261202-061011/`）；但因 crypto store 在全局 IndexedDB，**这次清理不改变设备身份**，R1 改由模拟器承担 |
+
+**仍待你确认**：#1 后端地址（建议 `127.0.0.1:8008`）、#3 桌面端形态（建议 dev）、以及 **testuser2 的密码**。
 
 确认后我按 S0 → S5 执行，每阶段结束给你一份阶段小结，不一次性跑完再汇报。
