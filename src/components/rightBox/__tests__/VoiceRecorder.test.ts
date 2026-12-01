@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import VoiceRecorder from '../VoiceRecorder.vue'
 
 const { loggerDebugMock, loggerErrorMock } = vi.hoisted(() => ({
@@ -45,6 +45,16 @@ describe('VoiceRecorder', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     capturedOptions = null
+    // onStop 会创建预览音频元素；jsdom 没有该 API，测试里给最小桩
+    URL.createObjectURL = vi.fn(() => 'blob:voice')
+    vi.stubGlobal(
+      'Audio',
+      class {
+        addEventListener = vi.fn()
+        play = vi.fn()
+        pause = vi.fn()
+      }
+    )
   })
 
   it('emits permissionDenied when microphone permission is denied', () => {
@@ -62,5 +72,18 @@ describe('VoiceRecorder', () => {
     capturedOptions?.onError('unknown', 'boom')
 
     expect(wrapper.emitted('permissionDenied')).toBeUndefined()
+  })
+
+  it('sends canonical audio/mpeg mime type (backend rejects audio/mp3)', async () => {
+    const wrapper = mount(VoiceRecorder)
+
+    capturedOptions?.onStop(new Blob(['x'], { type: 'audio/mpeg' }), 2, '/tmp/voice.mp3')
+    await nextTick()
+    await wrapper.find('.send-btn').trigger('click')
+
+    const events = wrapper.emitted('send')
+    expect(events).toHaveLength(1)
+    const payload = events?.[0]?.[0] as { type: string } | undefined
+    expect(payload?.type).toBe('audio/mpeg')
   })
 })

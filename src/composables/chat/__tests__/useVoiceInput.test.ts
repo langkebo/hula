@@ -107,6 +107,24 @@ describe('useVoiceInput', () => {
     await expect(uploadVoiceToMatrix('!r:s', '/p', 'v.webm', 'audio/webm')).rejects.toThrow('upload failed')
   })
 
+  it('passes measured duration and mime type to the plaintext upload', async () => {
+    vi.mocked(readFile).mockResolvedValueOnce(new Uint8Array([3]))
+    vi.mocked(cryptoSDKAdapter.getRoomEncryptionState).mockResolvedValueOnce('plaintext')
+    vi.mocked(matrixVoiceService.uploadVoice).mockResolvedValueOnce(makeVoiceUploadResult())
+
+    const { uploadVoiceToMatrix } = useVoiceInput()
+    await uploadVoiceToMatrix('!r:s', '/p', 'voice.m4a', 'audio/mp4')
+
+    // 后端 /voice/upload 要求 duration_ms > 0，缺失会被 400 "Duration must be positive" 拒绝
+    expect(matrixVoiceService.uploadVoice).toHaveBeenCalledWith(
+      '!r:s',
+      expect.any(File),
+      'voice.m4a',
+      1234,
+      'audio/mp4'
+    )
+  })
+
   it('passes through custom filename + mimeType to the constructed File', async () => {
     vi.mocked(readFile).mockResolvedValueOnce(new Uint8Array([9]))
     vi.mocked(cryptoSDKAdapter.getRoomEncryptionState).mockResolvedValueOnce('plaintext')

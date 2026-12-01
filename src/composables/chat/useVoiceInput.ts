@@ -70,8 +70,10 @@ export function useVoiceInput(): VoiceInputHook {
       }
     }
 
-    // 普通房间
-    return await matrixVoiceService.uploadVoice(roomId, file)
+    // 普通房间：后端 /voice/upload 要求 duration_ms 为正数，缺失会返回
+    // 400 "Duration must be positive"，因此与加密通道一致先解析真实时长。
+    const durationMs = await getAudioDuration(file)
+    return await matrixVoiceService.uploadVoice(roomId, file, filename, durationMs, mimeType)
   }
 
   return { uploadVoiceToMatrix }

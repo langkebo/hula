@@ -299,7 +299,8 @@ const handleSend = async () => {
       size: audioBlob.value.size,
       duration: recordingDuration.value,
       filename: `voice_${Date.now()}.mp3`,
-      type: 'audio/mp3'
+      // 后端只接受标准音频类型，audio/mp3 会被 400 拒绝（audio/mpeg 即 MP3）
+      type: 'audio/mpeg'
     }
 
     emit('send', voiceData)

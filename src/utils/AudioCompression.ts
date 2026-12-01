@@ -49,7 +49,8 @@ export async function compressAudioToMp3(audioBuffer: ArrayBuffer, config: Audio
 
     // 创建MP3 Blob - 将 Int8Array 转换为 Uint8Array
     const uint8Arrays = mp3Data
-    const blob = new Blob(uint8Arrays as BlobPart[], { type: 'audio/mp3' })
+    // 用 IANA 标准类型 audio/mpeg（audio/mp3 非标准，synapse-rust /voice/upload 会拒绝）
+    const blob = new Blob(uint8Arrays as BlobPart[], { type: 'audio/mpeg' })
 
     // 清理AudioContext
     await audioContext.close()
