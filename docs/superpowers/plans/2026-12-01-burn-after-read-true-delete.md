@@ -1437,6 +1437,16 @@ git add src/utils/storageKeys.ts src/utils/burnLedger.ts src/utils/__tests__/bur
 git commit -m "feat(burn): add per-user burn ledger with legacy migration"
 ```
 
+**实施状态（2026-12-01，Task 9 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1-2 | 已完成 | `src/utils/__tests__/burnLedger.test.ts`：先失败（模块不存在），4 用例覆盖用户隔离、到期筛选、旧黑名单迁移、purged 幂等 |
+| Step 3 | 已完成 | `src/utils/storageKeys.ts` 新增 `BURN_LEDGER_STORAGE_PREFIX` / `BURN_LEDGER_LIMIT` 并加入 `ALL_STORAGE_KEYS` |
+| Step 4-5 | 已完成 | `src/utils/burnLedger.ts` 实现（含 `ttlMs` 字段）；4 用例全绿；`scripts/settings-wiring-manifest.json` 登记 `tjg:burn-ledger:*`（顺带补登既有 `tjg:burn-pending-reads`） |
+
+验证：`pnpm vitest run src/utils/__tests__/burnLedger.test.ts` 4/4 通过；`pnpm vue-tsc --noEmit` 通过；`pnpm check:settings-wiring` 无未登记 key。
+
 ---
 
 ### Task 10: 统一清理管线 `BurnPurgeService` + 批量 SQLite 删除

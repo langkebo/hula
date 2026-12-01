@@ -62,6 +62,11 @@ export const PENDING_BURN_READS_STORAGE_KEY = 'tjg:burn-pending-reads'
 /** 已读回执登记容量上限；超出时丢弃最早写入的条目（按数组顺序）。 */
 export const PENDING_BURN_READ_LIMIT = 500
 
+/** 阅后即焚到期账本的前缀，实际键为 `${前缀}<userId>`。 */
+export const BURN_LEDGER_STORAGE_PREFIX = 'tjg:burn-ledger:'
+/** 单用户账本条目上限；超出按 `updatedAt` 淘汰最旧。 */
+export const BURN_LEDGER_LIMIT = 2000
+
 /** 搜索索引 IndexedDB 库名（`searchIndexDb` 与 e2e 校验用例共用）。 */
 export const SEARCH_INDEX_DB_NAME = 'tjg-worker-cache'
 
@@ -76,5 +81,6 @@ export const ALL_STORAGE_KEYS: readonly string[] = [
   OFFLINE_QUEUE_STORAGE_KEY,
   BURNED_MESSAGES_STORAGE_KEY,
   PENDING_BURN_READS_STORAGE_KEY,
+  BURN_LEDGER_STORAGE_PREFIX,
   SEARCH_INDEX_DB_NAME
 ]

@@ -593,6 +593,18 @@
       "consumers": ["src/utils/storageKeys.ts", "src/utils/burnedMessages.ts"],
       "kind": "state",
       "note": "阅后即焚已烧毁消息 ID 记忆（上限 1000），重新同步或重进会话后不再回显"
+    },
+    "tjg:burn-ledger:*": {
+      "owner": "src/utils/storageKeys.ts:BURN_LEDGER_STORAGE_PREFIX",
+      "consumers": ["src/utils/storageKeys.ts", "src/utils/burnLedger.ts"],
+      "kind": "state",
+      "note": "按用户隔离的阅后即焚到期账本（动态键族 tjg:burn-ledger:<userId>），旧黑名单首次加载迁移为 purged"
+    },
+    "tjg:burn-pending-reads": {
+      "owner": "src/utils/storageKeys.ts:PENDING_BURN_READS_STORAGE_KEY",
+      "consumers": ["src/utils/storageKeys.ts", "src/utils/pendingBurnReads.ts"],
+      "kind": "state",
+      "note": "发送端已读回执时间登记（上限 500），消息首次渲染时按回执时间补算倒计时"
     }
   }
 }
