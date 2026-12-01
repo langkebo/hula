@@ -3,7 +3,7 @@ import { TauriCommand } from '@/enums'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
-import { type BurnLedgerEntry, markBurnPurged } from '@/utils/burnLedger'
+import { type BurnLedgerEntry, getBurnEntry, markBurnPurged } from '@/utils/burnLedger'
 import { invokeSilently } from '@/utils/TauriInvokeHandler'
 
 export type BurnPurgeReason = 'local-deadline' | 'server-redaction' | 'manual'
@@ -96,3 +96,30 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
 }
 
 export const burnPurgeService = new BurnPurgeService()
+
+/**
+ * 若 eventId 属于本用户的焚毁账本，则执行本地彻底清理并返回 true。
+ *
+ * 调用方（撤回事件处理）据此跳过「已撤回」占位渲染：焚毁语义是消息彻底消失，
+ * 而不是显示撤回占位。账本无记录返回 false，保持普通撤回 UI。
+ * 已 `purged` 的条目仍返回 true 并再次幂等清理，避免 sync 残留的 redaction 触发占位。
+ *
+ * @param userId 当前登录用户
+ * @param eventId 被 redact 的事件 ID
+ * @param roomId 事件所在房间（账本已有 roomId 时以账本为准）
+ * @param reason 清理原因，写入日志用于区分本地到期与服务端 redaction
+ * @param service 清理管线实例，测试可注入
+ */
+export async function purgeIfBurnTarget(
+  userId: string,
+  eventId: string,
+  roomId: string | undefined,
+  reason: BurnPurgeReason,
+  service: BurnPurgeService = burnPurgeService
+): Promise<boolean> {
+  if (!userId || !eventId) return false
+  const entry = getBurnEntry(userId, eventId)
+  if (!entry) return false
+  await service.purge(userId, [{ ...entry, roomId: entry.roomId || roomId || '' }], reason)
+  return true
+}

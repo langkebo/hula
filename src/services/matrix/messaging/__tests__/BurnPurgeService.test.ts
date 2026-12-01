@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BurnLedgerEntry } from '@/utils/burnLedger'
-import { type BurnPurgePorts, BurnPurgeService } from '../BurnPurgeService'
+import { resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
+import { type BurnPurgePorts, BurnPurgeService, purgeIfBurnTarget } from '../BurnPurgeService'
 
 const entry = (eventId: string, roomId = '!r:test', mediaUrls: string[] = []): BurnLedgerEntry => ({
   eventId,
@@ -72,5 +73,41 @@ describe('BurnPurgeService', () => {
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$1'], '!a:test')
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$2'], '!b:test')
     expect(ports.purgeMedia).toHaveBeenCalledWith(['mxc://x/1', 'mxc://x/2'])
+  })
+})
+
+describe('purgeIfBurnTarget', () => {
+  beforeEach(() => {
+    resetBurnLedgerCache()
+    localStorage.clear()
+  })
+
+  it('账本命中时清理并返回 true', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+    upsertBurnEntry('@a:test', entry('$e1', '!r:test'))
+
+    await expect(purgeIfBurnTarget('@a:test', '$e1', '!r:test', 'server-redaction', service)).resolves.toBe(true)
+    expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$e1'], '!r:test')
+    expect(ports.markPurged).toHaveBeenCalledWith('@a:test', '$e1')
+  })
+
+  it('账本无记录时返回 false，不触碰本地数据', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await expect(purgeIfBurnTarget('@a:test', '$unknown', '!r:test', 'server-redaction', service)).resolves.toBe(false)
+    expect(ports.removeFromMemory).not.toHaveBeenCalled()
+    expect(ports.deleteLocalRows).not.toHaveBeenCalled()
+  })
+
+  it('账本 roomId 为空时回落到入参 roomId', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+    upsertBurnEntry('@a:test', entry('$e2', ''))
+
+    await purgeIfBurnTarget('@a:test', '$e2', '!fallback:test', 'server-redaction', service)
+
+    expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$e2'], '!fallback:test')
   })
 })

@@ -2410,6 +2410,15 @@ git add src/services/matrix/messaging/BurnPurgeService.ts \
 git commit -m "feat(burn): silently purge burn targets when server redaction arrives"
 ```
 
+**实施状态（2026-12-01，Task 12 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1 | 已完成 | `purgeIfBurnTarget(userId, eventId, roomId, reason, service = burnPurgeService)`；账本无记录返回 false，`roomId` 缺失时回落入参；单测 +3（命中清理、未命中不触碰、roomId 回落），共 7/7 通过 |
+| Step 2 | 已完成 | `MSG_RECALL` 改为 async：`purgeIfBurnTarget(...,'server-redaction')` 命中则 `burnScheduler.rescan()` 并 return，不渲染「已撤回」 |
+| Step 3 | 已完成 | `BURN_MESSAGE_BURNED` 同样先走账本；未登记的旧消息退回 `markEventBurned + deleteMsg` |
+| Step 4-5 | 已完成 | `vue-tsc` 0 错误；`check:ratchet` / `check:doc-coverage` / `check:sdk-boundary` / `quality:no-raw-fetch` 无回归 |
+
 ---
 
 ### Task 13: 1:1 能力门禁与倒计时基准统一

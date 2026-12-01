@@ -14,6 +14,8 @@ import { ChangeTypeEnum, MittEnum, OnlineEnum, WsResponseMessageType } from '@/e
 import { getSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import type { LoginSuccessResType, OnStatusChangeType, WsTokenExpire } from '@/services/legacy/wsEventTypes'
 import { isSessionLogoutInFlight } from '@/services/matrix/auth/sessionLogoutState'
+import { purgeIfBurnTarget } from '@/services/matrix/messaging/BurnPurgeService'
+import { burnScheduler } from '@/services/matrix/messaging/BurnScheduler'
 import type { MarkItemType, RevokedMsgType, UserItem } from '@/services/types.ts'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
@@ -99,7 +101,14 @@ export function useWsEventHandler() {
       await presenceHandler.refreshActiveGroupMembers()
     })
 
-    useMitt.on(WsResponseMessageType.MSG_RECALL, (data: RevokedMsgType) => {
+    useMitt.on(WsResponseMessageType.MSG_RECALL, async (data: RevokedMsgType) => {
+      // 服务端到期后以原作者身份发真实 redaction（Task 4/5）：若命中焚毁账本，
+      // 必须彻底清理并跳过「已撤回」占位——焚毁语义是消息消失，不是显示撤回。
+      const userId = userStore.userInfo?.uid
+      if (userId && (await purgeIfBurnTarget(userId, data.msgId, data.roomId, 'server-redaction'))) {
+        burnScheduler.rescan()
+        return
+      }
       chatStore.updateRecallMsg(data)
     })
 
@@ -296,14 +305,19 @@ export function useWsEventHandler() {
       await contactStore.getContactList(true)
     })
 
-    useMitt.on<{ eventId: string; burnedAt: number }>(MittEnum.BURN_MESSAGE_BURNED, (payload) => {
+    useMitt.on<{ eventId: string; burnedAt: number }>(MittEnum.BURN_MESSAGE_BURNED, async (payload) => {
       logger.debug('[ManagerEvent] 阅后即焚消息已焚毁', payload)
-      if (payload?.eventId) {
-        // 先落黑名单再删：deleteMsg 只清当前房间的内存视图，
-        // 不记下来重载后仍会复活。
-        markEventBurned(payload.eventId)
-        chatStore.deleteMsg(payload.eventId)
+      if (!payload?.eventId) return
+      const userId = userStore.userInfo?.uid
+      if (userId && (await purgeIfBurnTarget(userId, payload.eventId, undefined, 'server-redaction'))) {
+        burnScheduler.rescan()
+        return
       }
+      // 兼容：老客户端发出、本端账本未登记的消息，退回黑名单 + 内存删除。
+      // 先落黑名单再删：deleteMsg 只清当前房间的内存视图，
+      // 不记下来重载后仍会复活。
+      markEventBurned(payload.eventId)
+      chatStore.deleteMsg(payload.eventId)
     })
 
     // 接收方阅读 burn 消息后补发 m.read 回执，服务端经 Sliding Sync 广播回房间；
