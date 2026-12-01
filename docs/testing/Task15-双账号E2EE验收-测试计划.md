@@ -84,11 +84,16 @@
 
 **启动顺序**（沿用既有 5 步，仅换成本轮参数）：
 
+> **端口事实更正（2026-12-02）**：桌面与移动的 devUrl 本来就是分开的，可以真正并发——
+> 桌面 `src-tauri/tauri.macos.conf.json` → `http://localhost:6130`；
+> 移动 `src-tauri/tauri.android.conf.json` → `http://127.0.0.1:5210`。
+> 2026-11 那份文档写的"桌面也 5210"已过时。
+
 ```bash
 # 1) 后端（若未起）
 docker compose -f docker/deploy/docker-compose.yml up -d
 
-# 2) dev server（移动端 UI）
+# 2) 移动端 dev server（Android 编译，5210）—— 与桌面端的 6130 不冲突
 TAURI_ENV_PLATFORM=android VITE_HOMESERVER_URL=http://127.0.0.1:8008 \
   npx vite --host 127.0.0.1 --port 5210
 
@@ -104,7 +109,7 @@ PID=$(adb shell pidof com.tjg.app) && adb forward tcp:9222 localabstract:webview
 # 4) 校验
 node scripts/cdp-eval.mjs "location.href"     # 期望 http://tauri.localhost/...
 
-# 5) 桌面端：你本机启动（dev 或打包版，见 §12 决策点）
+# 5) 桌面端：你本机 `pnpm tauri dev`（自带 vite，6130）
 ```
 
 ---
