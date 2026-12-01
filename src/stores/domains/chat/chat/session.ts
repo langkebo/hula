@@ -204,8 +204,12 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
     const changed = Object.entries(data).some(([key, value]) => Reflect.get(session, key) !== value)
     if (!changed) return true
     Object.assign(session, data)
-    triggerRef(sessionList)
-    triggerRef(sessionMap)
+    // 不能只 triggerRef：Vue 3.4+ 的 computed 在返回值引用不变时不会向下游传播，
+    // chatStore 的 `computed(() => sessionStore.sessionList)` 中间层会把失效截断，
+    // 依赖 sessionList 过滤 isCheck 的消费方（转发面板）永远读到旧结果。
+    // 因此这里发布新数组 / 新映射，让引用变化沿 computed 链传下去。
+    sessionList.value = sessionList.value.slice()
+    sessionMap.value = { ...sessionMap.value }
     return true
   }
 

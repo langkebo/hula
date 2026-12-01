@@ -296,6 +296,7 @@ describe('ChatMsgMultiChoose', () => {
       sessionList: [createSession()],
       chatMessageList: [createMessage()],
       clearMsgCheck: vi.fn(),
+      updateSession: vi.fn(),
       resetSessionSelection: vi.fn(),
       setMsgMultiChoose: vi.fn(),
       deleteMsg: vi.fn(),
@@ -382,6 +383,27 @@ describe('ChatMsgMultiChoose', () => {
 
     expect(loggerErrorMock).toHaveBeenCalled()
     expect(showFeedbackMock).toHaveBeenCalledWith('message.multi_choose.delete_failed_retry', 'error')
+  })
+
+  it('routes session checkbox changes through updateSession to keep shallowRef sessions reactive', async () => {
+    const wrapper = mountComponent()
+
+    await getToolbarButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+
+    expect(chatStore.updateSession).toHaveBeenCalledWith('!target:example.com', { isCheck: true })
+  })
+
+  it('removes a selected session through updateSession so the selection list refreshes', async () => {
+    chatStore.sessionList[0].isCheck = true
+    const wrapper = mountComponent()
+
+    await getToolbarButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    await wrapper.find('button[aria-label="common.remove"]').trigger('click')
+
+    expect(chatStore.updateSession).toHaveBeenCalledWith('!target:example.com', { isCheck: false })
   })
 
   it('uses action feedback for forward selection warning and success', async () => {

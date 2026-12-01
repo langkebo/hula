@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { computed, nextTick } from 'vue'
 import { useChatStore } from '../message'
 import type { SessionItem } from '../session'
 import { useSessionStore } from '../session'
@@ -105,6 +105,22 @@ describe('chatStore 会话域转发（响应式守卫）', () => {
 
     sessionStore.sessionList = [makeSession('!a'), makeSession('!b'), makeSession('!c')]
     expect(chatStore.sessionList).toHaveLength(3)
+  })
+
+  it('updateSession 刷新 shallowRef，勾选状态可被 computed 立即观察到（P-34 守卫）', () => {
+    const sessionStore = useSessionStore()
+    const chatStore = useChatStore()
+    sessionStore.addSession(makeSession('!r1'))
+
+    // 与转发面板同构：chatStore.sessionList 代理 + 依赖它的 computed
+    const selected = computed(() => chatStore.sessionList.filter((s) => s.isCheck === true))
+    expect(selected.value).toHaveLength(0)
+
+    chatStore.updateSession('!r1', { isCheck: true })
+    expect(selected.value.map((s) => s.roomId)).toEqual(['!r1'])
+
+    chatStore.updateSession('!r1', { isCheck: false })
+    expect(selected.value).toHaveLength(0)
   })
 
   it('sessionOptions 转发保持响应式', () => {

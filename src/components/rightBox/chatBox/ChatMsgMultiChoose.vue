@@ -61,7 +61,10 @@
                   align="center"
                   :size="8"
                   class="text-[length:var(--tjg-font-size-sm)] text-[--tjg-text-primary] py-8px px-4px">
-                  <n-checkbox v-model:checked="session.isCheck" @click.stop />
+                  <n-checkbox
+                    :checked="session.isCheck"
+                    @update:checked="(checked: boolean) => handleSessionCheckChange(session.roomId, checked)"
+                    @click.stop />
                   <n-avatar class="rounded-8px" :size="30" :src="AvatarUtils.getAvatarUrl(session.avatar)" />
                   <p>{{ session.remark ? session.remark : session.name }}</p>
                   <p class="text-(12px --tjg-text-tertiary)" v-if="session.type === RoomTypeEnum.GROUP">
@@ -446,11 +449,14 @@ watch(showModal, (visible, previous) => {
   }
 })
 
+// sessionList 是 shallowRef，直接改 session.isCheck 不会触发 selectedSessions 重算
+// （勾选视觉生效但发送时仍提示「请选择会话」），必须走 store 的 updateSession 触发失效。
+const handleSessionCheckChange = (roomId: string, checked: boolean) => {
+  chatStore.updateSession(roomId, { isCheck: checked })
+}
+
 const handleRemoveSession = (roomId: string) => {
-  const session = chatStore.sessionList.find((item) => item.roomId === roomId)
-  if (session) {
-    session.isCheck = false
-  }
+  chatStore.updateSession(roomId, { isCheck: false })
 }
 
 const handlePreviewCustomImage = () => {
