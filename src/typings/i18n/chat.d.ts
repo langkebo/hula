@@ -44,6 +44,7 @@ export type Messages = {
     "private_mode_confirm_question": "确定要进入私密模式吗？",
     "private_mode_feature_e2ee": "消息由端到端加密保护（仅房间成员可解密）",
     "private_mode_feature_burn": "可为消息设置倒计时，到期仅在本机移除显示",
+    "private_mode_requires_upgrade": "需先升级为服务端私密聊天，升级完成前无法开启阅后即焚",
     "private_mode_active": "私密模式已启用",
     "private_mode_cancel": "取消",
     "private_mode_confirm": "确认切换"
@@ -178,6 +179,7 @@ export type KeyPaths =
   | "chat.header.private_mode_confirm_question"
   | "chat.header.private_mode_feature_e2ee"
   | "chat.header.private_mode_feature_burn"
+  | "chat.header.private_mode_requires_upgrade"
   | "chat.header.private_mode_active"
   | "chat.header.private_mode_cancel"
   | "chat.header.private_mode_confirm"

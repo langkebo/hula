@@ -22,7 +22,8 @@
       @edit-profile="toEditProfile"
       @delete-friend="handleDelete"
       @add-friend="handleAddFriend"
-      @open-chat="toChatRoom" />
+      @open-chat="toChatRoom"
+      @open-private-chat="toPrivateChatRoom" />
   </Transition>
 </template>
 
@@ -38,6 +39,7 @@ import { AvatarUtils } from '@/utils/AvatarUtils'
 import { createLogger } from '@/utils/Logger'
 import 'vant/es/dialog/style'
 import { useI18n } from 'vue-i18n'
+import { useCreateDirectChat } from '@/composables/chat/useCreateDirectChat'
 import { useMessage } from '@/composables/chat/useMessage'
 import { OnlineEnum, UserType } from '@/enums'
 import { matrixSessionService } from '@/services/matrix/auth/MatrixSessionService'
@@ -78,6 +80,7 @@ const globalStore = useGlobalStore()
 const chatStore = useChatStore()
 
 const { preloadChatRoom } = useMessage()
+const { createDirectChat } = useCreateDirectChat()
 const uid = route.params.uid as string
 const isMyFriendState = ref(props.isMyFriend)
 
@@ -98,15 +101,37 @@ const toChatRoom = async () => {
       logger.error('Failed to get session detail')
       return
     }
-    const existingSession = chatStore.getSession(res.roomId)
-    if (!existingSession) {
-      chatStore.updateSessionLastActiveTime(res.roomId)
-      await chatStore.getSessionList(true)
-    }
-    await preloadChatRoom(res.roomId)
-    router.push({ name: 'mobileChatMain', params: { roomId: res.roomId } })
+    await enterRoomChat(res.roomId)
   } catch (error) {
     logger.error('Failed to enter chat room for direct chat:', error)
+  }
+}
+
+/** 打开 DM 会话：会话列表未包含时先刷新，再预热并跳转聊天页。 */
+const enterRoomChat = async (roomId: string) => {
+  const existingSession = chatStore.getSession(roomId)
+  if (!existingSession) {
+    chatStore.updateSessionLastActiveTime(roomId)
+    await chatStore.getSessionList(true)
+  }
+  await preloadChatRoom(roomId)
+  router.push({ name: 'mobileChatMain', params: { roomId } })
+}
+
+/**
+ * 移动端私密聊天入口：与桌面共用同一建聊链路（服务端写 com.hula.privacy）。
+ * 创建失败不允许降级为普通会话，直接由 createDirectChat 提示并返回 null。
+ */
+const toPrivateChatRoom = async () => {
+  loading.value = true
+  try {
+    const roomId = await createDirectChat(uid, { isPrivate: true, isFriend: isMyFriendState.value })
+    if (!roomId) return
+    await enterRoomChat(roomId)
+  } catch (error) {
+    logger.error('Failed to create private chat room:', error)
+  } finally {
+    loading.value = false
   }
 }
 

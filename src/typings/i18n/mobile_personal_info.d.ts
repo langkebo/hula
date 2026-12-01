@@ -10,6 +10,7 @@ export type Messages = {
   "add_friend": "添加好友",
   "open_bot": "打开助手",
   "chat": "聊天",
+  "private_chat": "私密聊天",
   "qr_code": "二维码",
   "delete_user": {
     "success": "删除好友成功",
@@ -40,6 +41,7 @@ export type KeyPaths =
   | "mobile_personal_info.add_friend"
   | "mobile_personal_info.open_bot"
   | "mobile_personal_info.chat"
+  | "mobile_personal_info.private_chat"
   | "mobile_personal_info.qr_code"
   | "mobile_personal_info.delete_user.success"
   | "mobile_personal_info.delete_user.failed"

@@ -86,6 +86,7 @@
     <BurnAfterReadBar
       v-if="privateModeActive"
       :enabled="burnEnabled"
+      :needs-upgrade="burnNeedsUpgrade"
       @update:enabled="handleBurnToggle"
       @select-duration="handleBurnDurationChange" />
   </div>
@@ -142,6 +143,7 @@ import { useMitt } from '@/composables/common/useMitt'
 import { useNetworkStatus } from '@/composables/common/useNetworkStatus'
 import { useWindow } from '@/composables/common/useWindow'
 import { useDeviceVerifyLauncher } from '@/composables/encryption/useDeviceVerifyLauncher'
+import { useRoomPrivacy } from '@/composables/secretChat/useRoomPrivacy'
 import { MittEnum } from '@/enums'
 import type { MessageType } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
@@ -264,6 +266,9 @@ const {
   handleBurnToggle,
   handleBurnDurationChange
 } = useChatPrivateModeControls()
+
+// 历史 registry-only 私密房尚未补写服务端标记：补写完成前禁止开启阅后即焚（P0-5）
+const { needsUpgrade: burnNeedsUpgrade } = useRoomPrivacy(computed(() => globalStore.currentSessionRoomId ?? null))
 
 // ===== 粘性事件横幅 =====
 const {

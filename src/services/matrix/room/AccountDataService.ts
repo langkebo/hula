@@ -206,6 +206,45 @@ export class MatrixRoomAccountDataService extends BaseMatrixService {
     }
   }
 
+  // ==================== Privacy (私密标记) ====================
+
+  /**
+   * 读取 `com.hula.privacy` 状态内容。
+   *
+   * 该 state event 同时承载 `action`（防截屏）与 `is_private`（私密标记），
+   * 任何写入都必须先读出旧内容再合并，否则会抹掉另一个字段。
+   */
+  private readPrivacyStateContent(roomId: string): IContent {
+    const room = this.getClient().getRoom(roomId)
+    const event = room?.currentState.getStateEvents('com.hula.privacy', '')
+    const content = event?.getContent?.()
+    return content && typeof content === 'object' ? content : {}
+  }
+
+  /** 读取房间私密标记（以服务端可见的房间状态为准；房间未加载时返回 null 以便调用方回退） */
+  async getRoomPrivacy(roomId: string): Promise<{ is_private: boolean } | null> {
+    try {
+      if (!this.getClient().getRoom(roomId)) return null
+      return { is_private: this.readPrivacyStateContent(roomId).is_private === true }
+    } catch (err) {
+      logger.error(`[MatrixRoom] 获取私密标记失败: ${err}`)
+      return null
+    }
+  }
+
+  /** 写入房间私密标记（与防截屏共用 state event，合并写） */
+  async setRoomPrivacy(roomId: string, isPrivate: boolean): Promise<void> {
+    const client = this.getClient()
+    try {
+      const content = this.readPrivacyStateContent(roomId)
+      await client.sendStateEvent(roomId, 'com.hula.privacy', { ...content, is_private: isPrivate }, '')
+      logger.info(`[MatrixRoom] 设置私密标记成功: ${roomId} (is_private=${isPrivate})`)
+    } catch (err) {
+      logger.error(`[MatrixRoom] 设置私密标记失败: ${err}`)
+      throw err
+    }
+  }
+
   // ==================== Burn (阅后即焚) ====================
 
   /** 获取阅后即焚消息的累计与待处理统计 */

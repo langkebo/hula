@@ -93,11 +93,11 @@ const makeFriend = (overrides: Partial<MatrixContact> = {}): MatrixContact => ({
   ...overrides
 })
 
-const setupMenu = () => {
+const setupMenu = (options: { onCreateDm?: (friend: MatrixContact) => void } = {}) => {
   const contextMenuRef = ref<{ show: (event: MouseEvent) => void } | undefined>({
     show: contextMenuShowMock
   })
-  const menu = useFriendContextMenu({ contextMenuRef })
+  const menu = useFriendContextMenu({ contextMenuRef, ...options })
   return { menu, contextMenuRef }
 }
 
@@ -119,7 +119,8 @@ describe('useFriendContextMenu', () => {
       expect(labels).toContain('friend.context.send_message')
       expect(labels).toContain('friend.context.voice_call')
       expect(labels).toContain('friend.context.video_call')
-      expect(labels).toContain('friend.context.encrypted_chat')
+      // 「加密聊天」假私密入口已移除：私密是「新建私聊」对话框里的创建前开关
+      expect(labels).not.toContain('friend.context.encrypted_chat')
       expect(labels).toContain('friend.context.secret_chat')
       expect(labels).toContain('friend.context.set_note')
       expect(labels).toContain('friend.context.set_display_name')
@@ -346,30 +347,30 @@ describe('useFriendContextMenu', () => {
       expect(contactStoreMock.setFriendStatus).toHaveBeenCalledWith(friend.userId, 'blocked')
     })
 
-    it('dispatches encrypted_chat to the server-side private DM, falling back to startDirectRoom(encrypted=true)', async () => {
-      const { menu } = setupMenu()
+    it('opens the create-dm dialog instead of creating a room when no joined DM exists', async () => {
+      getFriendDmRoomMock.mockResolvedValue({ room_id: '', exists: false })
+      const onCreateDm = vi.fn()
+      const { menu } = setupMenu({ onCreateDm })
       const friend = makeFriend()
-      menu.selectedFriend.value = friend
 
-      await menu.handleContextMenuSelect({ label: 'friend.context.encrypted_chat' })
+      await menu.performSendMessage(friend)
 
-      // 私密会话必须显式 isPrivate: true（后端据此写 com.hula.privacy + history_visibility=invited）
-      expect(createFriendDmRoomMock).toHaveBeenCalledWith(friend.userId, { isPrivate: true })
-      expect(contactStoreMock.startDirectRoom).toHaveBeenCalledWith(friend.userId, true)
-      expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@new-room:example.com')
+      // 加密与私密统一在「新建私聊」对话框里创建前确认
+      expect(onCreateDm).toHaveBeenCalledWith(friend)
+      expect(createFriendDmRoomMock).not.toHaveBeenCalled()
+      expect(contactStoreMock.startDirectRoom).not.toHaveBeenCalled()
     })
 
-    it('opens the server-side private DM room when available', async () => {
-      createFriendDmRoomMock.mockResolvedValue('@private-dm:example.com')
-      const { menu } = setupMenu()
-      const friend = makeFriend()
-      menu.selectedFriend.value = friend
+    it('still opens an existing joined DM directly even when onCreateDm is provided', async () => {
+      getFriendDmRoomMock.mockResolvedValue({ room_id: '@existing-dm:example.com', exists: true })
+      getRoomMock.mockReturnValue({ getMyMembership: () => 'join' })
+      const onCreateDm = vi.fn()
+      const { menu } = setupMenu({ onCreateDm })
 
-      await menu.handleContextMenuSelect({ label: 'friend.context.encrypted_chat' })
+      await menu.performSendMessage(makeFriend())
 
-      expect(createFriendDmRoomMock).toHaveBeenCalledWith(friend.userId, { isPrivate: true })
-      expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@private-dm:example.com')
-      expect(contactStoreMock.startDirectRoom).not.toHaveBeenCalled()
+      expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@existing-dm:example.com')
+      expect(onCreateDm).not.toHaveBeenCalled()
     })
 
     it('dispatches voice_call to open session then startRtcCall(AUDIO)', async () => {

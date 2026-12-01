@@ -4,13 +4,11 @@ import { openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate
 import { RoomTypeEnum } from '@/enums'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { isPrivateRoom, markRoomPrivate, unmarkRoomPrivate } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import type { SessionItem } from '@/stores/domains/chat/chat'
-import { useChatStore } from '@/stores/domains/chat/chat'
 import { isSecretChatUnlocked } from '@/stores/domains/settings/secretChatSession'
 import { useSettingStore } from '@/stores/domains/settings/setting'
-import { hasTauriRuntime } from '@/utils/AppHarness'
 import { createLogger } from '@/utils/Logger'
-import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 
 const logger = createLogger('PrivateRoomActions')
 
@@ -66,14 +64,14 @@ const waitForEncryptionEffective = async (roomId: string): Promise<boolean> => {
  * 三条约束：
  * 1. **必须先设密码并已解锁**——否则「私密」只是个标签，谁点都能看；
  * 2. **只允许单聊**——群聊成员无法控制，标成私密会产生假承诺；
- * 3. **登记表是唯一事实源**（`privateRoomRegistry`），`session.hide` 只作兼容镜像同步，
- *    同时把本地 SQLite 的 hide 标志一并更新（Rust 侧联系人列表仍读它）。
+ * 3. **服务端房间状态是唯一事实源**：先写 `com.hula.privacy.is_private`（失败即失败，
+ *    不静默降级），再把账号数据登记表 `privateRoomRegistry` 作为跨设备离线投影同步。
+ *    会话 `session.hide` 与本地 SQLite `hide` 不再参与私密语义（P0-3 清理）。
  */
 export const usePrivateRoomActions = () => {
   const { t } = useI18n()
   const { showFeedback } = useActionFeedback()
   const settingStore = useSettingStore()
-  const chatStore = useChatStore()
 
   /** 当前房间是否已标记为私密。 */
   const isRoomPrivate = (roomId: string): boolean => isPrivateRoom(roomId)
@@ -139,18 +137,21 @@ export const usePrivateRoomActions = () => {
         }
       }
 
+      // 服务端状态是唯一事实源：写入失败必须显式报错，不能只在本地标记为私密。
       try {
+        await matrixRoomActionFacade.setRoomPrivacy(roomId, !marked)
+      } catch (e) {
+        logger.error('写入房间私密标记失败:', e)
+        showFeedback(String(e), 'error')
+        return false
+      }
+
+      try {
+        // 账号数据登记表：跨设备离线投影（列表过滤与冷启动兜底读取）。
         if (marked) {
           await unmarkRoomPrivate(roomId)
         } else {
           await markRoomPrivate(roomId)
-        }
-        // 兼容镜像：旧逻辑读 session.hide，保留一个版本避免两处不一致
-        chatStore.updateSession(roomId, { hide: !marked })
-        if (hasTauriRuntime()) {
-          await invokeWithErrorHandler('hide_contact_command', {
-            data: { roomId, hide: !marked }
-          })
         }
         const successKey = marked
           ? 'menu.secret_chat_cancel'
@@ -160,7 +161,7 @@ export const usePrivateRoomActions = () => {
         showFeedback(t(successKey), 'success')
         return true
       } catch (e) {
-        logger.error('切换私密房间标记失败:', e)
+        logger.error('同步私密房间登记表失败（服务端已更新）:', e)
         showFeedback(String(e), 'error')
         return false
       }

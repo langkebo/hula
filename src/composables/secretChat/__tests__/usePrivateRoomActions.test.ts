@@ -11,9 +11,7 @@ const mocks = vi.hoisted(() => ({
   markRoomPrivate: vi.fn(),
   unmarkRoomPrivate: vi.fn(),
   isPrivateRoom: vi.fn(),
-  updateSession: vi.fn(),
-  invoke: vi.fn(),
-  hasTauriRuntime: vi.fn(),
+  setRoomPrivacy: vi.fn(),
   isRoomEncrypted: vi.fn(),
   getRoomEncryptionState: vi.fn(),
   enableEncryption: vi.fn(),
@@ -37,10 +35,9 @@ vi.mock('@/stores/domains/settings/setting', () => ({
 vi.mock('@/stores/domains/settings/secretChatSession', () => ({
   isSecretChatUnlocked: () => mocks.state.unlocked
 }))
-vi.mock('@/stores/domains/chat/chat', () => ({
-  useChatStore: () => ({ updateSession: mocks.updateSession })
+vi.mock('@/services/matrix/room/RoomFacade', () => ({
+  matrixRoomActionFacade: { setRoomPrivacy: mocks.setRoomPrivacy }
 }))
-vi.mock('@/utils/AppHarness', () => ({ hasTauriRuntime: mocks.hasTauriRuntime }))
 vi.mock('@/services/matrix/crypto/MatrixCryptoService', () => ({
   matrixCryptoService: {
     isRoomEncrypted: mocks.isRoomEncrypted,
@@ -48,7 +45,6 @@ vi.mock('@/services/matrix/crypto/MatrixCryptoService', () => ({
     enableEncryption: mocks.enableEncryption
   }
 }))
-vi.mock('@/utils/TauriInvokeHandler', () => ({ invokeWithErrorHandler: mocks.invoke }))
 
 import { RoomTypeEnum } from '@/enums'
 import { resetPrivateRoomEncryptionMemoryForTests, usePrivateRoomActions } from '../usePrivateRoomActions'
@@ -65,10 +61,9 @@ describe('usePrivateRoomActions', () => {
     mocks.state.configured = true
     mocks.state.unlocked = true
     mocks.isPrivateRoom.mockReturnValue(false)
-    mocks.hasTauriRuntime.mockReturnValue(false)
     mocks.markRoomPrivate.mockResolvedValue(undefined)
     mocks.unmarkRoomPrivate.mockResolvedValue(undefined)
-    mocks.invoke.mockResolvedValue(undefined)
+    mocks.setRoomPrivacy.mockResolvedValue(undefined)
     mocks.isRoomEncrypted.mockResolvedValue(true)
     mocks.getRoomEncryptionState.mockResolvedValue('encrypted')
     mocks.enableEncryption.mockResolvedValue(undefined)
@@ -81,7 +76,7 @@ describe('usePrivateRoomActions', () => {
     expect(await togglePrivateRoom(session())).toBe(false)
     expect(mocks.showFeedback).toHaveBeenCalledWith('请先在设置中设置私密聊天密码', 'warning')
     expect(mocks.markRoomPrivate).not.toHaveBeenCalled()
-    expect(mocks.updateSession).not.toHaveBeenCalled()
+    expect(mocks.setRoomPrivacy).not.toHaveBeenCalled()
   })
 
   it('已配置但未解锁时拒绝标记，并唤起解锁框', async () => {
@@ -101,50 +96,42 @@ describe('usePrivateRoomActions', () => {
     expect(mocks.markRoomPrivate).not.toHaveBeenCalled()
   })
 
-  it('标记成功时写登记表，并同步 hide 兼容镜像', async () => {
+  it('标记成功时先写服务端状态，再写登记表投影', async () => {
     const { togglePrivateRoom } = usePrivateRoomActions()
 
     expect(await togglePrivateRoom(session())).toBe(true)
+    expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(SINGLE_ROOM, true)
     expect(mocks.markRoomPrivate).toHaveBeenCalledWith(SINGLE_ROOM)
     expect(mocks.unmarkRoomPrivate).not.toHaveBeenCalled()
-    expect(mocks.updateSession).toHaveBeenCalledWith(SINGLE_ROOM, { hide: true })
     expect(mocks.showFeedback).toHaveBeenCalledWith('已设置为私密聊天', 'success')
   })
 
-  it('已标记时走取消标记，并把 hide 复位', async () => {
+  it('已标记时取消服务端标记并取消登记表投影', async () => {
     mocks.isPrivateRoom.mockReturnValue(true)
     const { togglePrivateRoom } = usePrivateRoomActions()
 
     expect(await togglePrivateRoom(session())).toBe(true)
+    expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(SINGLE_ROOM, false)
     expect(mocks.unmarkRoomPrivate).toHaveBeenCalledWith(SINGLE_ROOM)
     expect(mocks.markRoomPrivate).not.toHaveBeenCalled()
-    expect(mocks.updateSession).toHaveBeenCalledWith(SINGLE_ROOM, { hide: false })
   })
 
-  it('Tauri 环境额外同步本地 SQLite 的 hide 标志', async () => {
-    mocks.hasTauriRuntime.mockReturnValue(true)
+  it('服务端写入失败时报错且不写登记表（不静默降级私密承诺）', async () => {
+    mocks.setRoomPrivacy.mockRejectedValueOnce(new Error('state write denied'))
     const { togglePrivateRoom } = usePrivateRoomActions()
 
-    await togglePrivateRoom(session())
-    expect(mocks.invoke).toHaveBeenCalledWith('hide_contact_command', {
-      data: { roomId: SINGLE_ROOM, hide: true }
-    })
+    expect(await togglePrivateRoom(session())).toBe(false)
+    expect(mocks.markRoomPrivate).not.toHaveBeenCalled()
+    expect(mocks.showFeedback).toHaveBeenCalledWith('Error: state write denied', 'error')
   })
 
-  it('非 Tauri 环境不调用本地命令（移动端无此命令）', async () => {
-    const { togglePrivateRoom } = usePrivateRoomActions()
-
-    await togglePrivateRoom(session())
-    expect(mocks.invoke).not.toHaveBeenCalled()
-  })
-
-  it('登记表写入失败时提示错误且不改本地会话状态', async () => {
+  it('登记表写入失败时提示错误（服务端已更新）', async () => {
     mocks.markRoomPrivate.mockRejectedValueOnce(new Error('account data unavailable'))
     const { togglePrivateRoom } = usePrivateRoomActions()
 
     expect(await togglePrivateRoom(session())).toBe(false)
+    expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(SINGLE_ROOM, true)
     expect(mocks.showFeedback).toHaveBeenCalledWith('Error: account data unavailable', 'error')
-    expect(mocks.updateSession).not.toHaveBeenCalled()
   })
 
   it('未加密的房间在设为私密前会开启加密', async () => {
@@ -216,7 +203,7 @@ describe('usePrivateRoomActions', () => {
       expect(mocks.getRoomEncryptionState).toHaveBeenCalledTimes(5)
       expect(mocks.enableEncryption).toHaveBeenCalledWith(SINGLE_ROOM)
       expect(mocks.markRoomPrivate).not.toHaveBeenCalled()
-      expect(mocks.updateSession).not.toHaveBeenCalled()
+      expect(mocks.setRoomPrivacy).not.toHaveBeenCalled()
       expect(mocks.showFeedback).toHaveBeenCalledWith(
         '端到端加密已提交但尚未生效，请稍后重试；本次未设为私密',
         'warning'
@@ -290,6 +277,7 @@ describe('usePrivateRoomActions', () => {
 
     await togglePrivateRoom({ roomId: PRIVATE_ROOM, type: RoomTypeEnum.SINGLE } as any)
 
+    expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(PRIVATE_ROOM, false)
     expect(mocks.unmarkRoomPrivate).toHaveBeenCalledWith(PRIVATE_ROOM)
     expect(mocks.enableEncryption).not.toHaveBeenCalled()
   })

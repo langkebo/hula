@@ -104,6 +104,8 @@ export interface MatrixRoomActionFacade {
   setRoomAccountData(roomId: string, eventType: string, content: IContent): Promise<void>
   setReadLifetime(roomId: string, lifetimeMs: number): Promise<void>
   setAntiScreenshot(roomId: string, enabled: boolean): Promise<void>
+  /** 写入房间私密标记（`com.hula.privacy.is_private`，与防截屏合并写） */
+  setRoomPrivacy(roomId: string, isPrivate: boolean): Promise<void>
   setVaultData(roomId: string, content: IContent): Promise<void>
 }
 
@@ -161,6 +163,7 @@ export const matrixRoomActionFacade: MatrixRoomActionFacade = {
     matrixRoomAccountDataService.setRoomAccountData(roomId, eventType, content),
   setReadLifetime: (roomId, lifetimeMs) => matrixRoomAccountDataService.setReadLifetime(roomId, lifetimeMs),
   setAntiScreenshot: (roomId, enabled) => matrixRoomAccountDataService.setAntiScreenshot(roomId, enabled),
+  setRoomPrivacy: (roomId, isPrivate) => matrixRoomAccountDataService.setRoomPrivacy(roomId, isPrivate),
   setVaultData: (roomId, content) => matrixRoomAccountDataService.setVaultData(roomId, content)
 }
 
@@ -279,6 +282,8 @@ interface MatrixRoomReadFacade {
   getRoomExternalIds(roomId: string): Promise<RoomExternalId[]>
   getRoomEventPerspective(roomId: string, eventId: string): Promise<RoomEventPerspectiveOutcome>
   getAntiScreenshot(roomId: string): Promise<{ enabled: boolean }>
+  /** 读取房间私密标记；房间未加载时返回 null（调用方可回退到本地登记表） */
+  getRoomPrivacy(roomId: string): Promise<{ is_private: boolean } | null>
   getMessageQueue(roomId: string): Promise<RoomMessageQueueOutcome>
   getEncryptedEvents(roomId: string): Promise<EncryptedEventsOutcome>
   signEvent(roomId: string, eventId: string): Promise<RoomSignOutcome>
@@ -336,6 +341,7 @@ export const matrixRoomReadFacade: MatrixRoomReadFacade = {
   getRoomExternalIds: (roomId) => matrixRoomMetadataService.getRoomExternalIds(roomId),
   getRoomEventPerspective: (roomId, eventId) => matrixRoomTimelineService.getRoomEventPerspective(roomId, eventId),
   getAntiScreenshot: (roomId) => matrixRoomAccountDataService.getAntiScreenshot(roomId),
+  getRoomPrivacy: (roomId) => matrixRoomAccountDataService.getRoomPrivacy(roomId),
   getMessageQueue: (roomId) => matrixRoomAccountDataService.getMessageQueue(roomId),
   getEncryptedEvents: (roomId) => matrixRoomAccountDataService.getEncryptedEvents(roomId),
   signEvent: (roomId, eventId) => matrixRoomAccountDataService.signEvent(roomId, eventId),

@@ -87,7 +87,6 @@ export type Messages = {
   },
   "context": {
     "send_message": "发消息",
-    "encrypted_chat": "加密聊天",
     "secret_chat": "设为私密好友",
     "set_note": "设置备注",
     "set_display_name": "设置显示名",
@@ -113,7 +112,6 @@ export type Messages = {
     "display_name_placeholder": "设置好友显示名称",
     "display_name_saved": "显示名已保存",
     "display_name_error": "保存显示名失败",
-    "encrypted_chat": "加密聊天",
     "remove_friend": "删除好友",
     "chat_error": "创建聊天失败",
     "remove_confirm": {
@@ -285,7 +283,6 @@ export type KeyPaths =
   | "friend.filter.blocked"
   | "friend.filter.hidden"
   | "friend.context.send_message"
-  | "friend.context.encrypted_chat"
   | "friend.context.secret_chat"
   | "friend.context.set_note"
   | "friend.context.set_display_name"
@@ -309,7 +306,6 @@ export type KeyPaths =
   | "friend.detail.display_name_placeholder"
   | "friend.detail.display_name_saved"
   | "friend.detail.display_name_error"
-  | "friend.detail.encrypted_chat"
   | "friend.detail.remove_friend"
   | "friend.detail.chat_error"
   | "friend.detail.remove_confirm.title"

@@ -7,13 +7,6 @@
       <span class="single-details__action-label">{{ t('home.chat_details.actions.message') }}</span>
     </button>
 
-    <button class="single-details__action" type="button" @click="emit('encrypted-chat')">
-      <span class="single-details__action-icon single-details__action-icon--encrypted">
-        <svg aria-hidden="true"><use href="#lock" /></svg>
-      </span>
-      <span class="single-details__action-label">{{ t('friend.detail.encrypted_chat') }}</span>
-    </button>
-
     <button class="single-details__action" type="button" @click="emit('voice-call')">
       <span class="single-details__action-icon">
         <svg aria-hidden="true"><use href="#phone" /></svg>
@@ -35,7 +28,6 @@ import { useI18n } from 'vue-i18n'
 
 const emit = defineEmits<{
   'send-message': []
-  'encrypted-chat': []
   'voice-call': []
   'video-call': []
 }>()
@@ -91,9 +83,5 @@ const { t } = useI18n()
   font-size: 12px;
   line-height: 16px;
   color: var(--tjg-text-secondary);
-}
-
-.single-details__action-icon--encrypted {
-  background: var(--tjg-color-success-500);
 }
 </style>

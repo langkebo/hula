@@ -15,6 +15,8 @@
         @update:session-type-filter="setSessionTypeFilter"
         @update:session-engagement-filter="setSessionEngagementFilter"
         @update:session-sort="setSessionSort"
+        show-create-dm-action
+        @create-dm="handleOpenCreateDm"
         @open-hidden-sessions="handleOpenHiddenSessions" />
     </template>
 
@@ -35,6 +37,8 @@
         :on-retry-network="retrySessions"
         :on-accept-invite="handleAcceptInvite"
         :on-reject-invite="handleRejectInvite" />
+
+      <CreateDmDialog v-model:show="showCreateDm" @created="handleDmCreated" />
     </template>
   </ListWorkbenchShell>
 </template>
@@ -43,6 +47,7 @@ defineOptions({ name: 'message' })
 
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useI18n } from 'vue-i18n'
+import CreateDmDialog from '@/components/dm/CreateDmDialog.vue'
 import ListWorkbenchShell from '@/components/workbench/ListWorkbenchShell.vue'
 import MessageSessionToolbar from '@/components/workbench/MessageSessionToolbar.vue'
 // biome-ignore lint/style/useImportType: SFC is used in <template> at runtime (session list), must stay a runtime import
@@ -58,7 +63,11 @@ import { useSessionListState } from '@/composables/workbench/useSessionListState
 import { useWorkbenchSessionQuerySync } from '@/composables/workbench/useWorkbenchSessionQuerySync'
 import { MittEnum, RoomTypeEnum } from '@/enums' // Removed MsgEnum, UserType
 import { WORKBENCH_SESSION_ENGAGEMENT_FILTERS, WORKBENCH_SESSION_TYPE_FILTERS } from '@/router/spaceNavigation'
-import { loadPrivateRoomRegistry, migrateFromHiddenSessions } from '@/services/matrix/privateChat/privateRoomRegistry'
+import {
+  isPrivateRoom,
+  loadPrivateRoomRegistry,
+  migrateFromHiddenSessions
+} from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -153,9 +162,8 @@ const sessionListRef = ref<InstanceType<typeof RoomSessionList> | null>(null)
 let clearUnreadTimer: number | null = null // Moved this up
 
 // 已隐藏（私密）会话数量：驱动工具栏「已隐藏」入口角标。
-// store 的 sessionList 含 hide 会话（UI 过滤在 filteredSessionList），
-// 因此直接从源头统计，与 SecretChatPage 的数据口径一致。
-const hiddenSessionCount = computed(() => sessionList.value.filter((item) => item.hide).length)
+// 口径与列表过滤统一为私密房间登记表（`isPrivateRoom`），不再读会话 `hide`。
+const hiddenSessionCount = computed(() => sessionList.value.filter((item) => isPrivateRoom(item.roomId)).length)
 
 // 房间分离同步：把历史 hide 会话一次性迁入私密房间登记表，之后普通列表据此排除。
 // 只需跑一次（迁移幂等），避免每次会话变动都打 account data。
@@ -175,6 +183,17 @@ watch(
   },
   { immediate: true }
 )
+
+// 新建私聊：桌面唯一入口，加密与私密在创建前确认
+const showCreateDm = ref(false)
+
+const handleOpenCreateDm = () => {
+  showCreateDm.value = true
+}
+
+const handleDmCreated = async (roomId: string) => {
+  await openMsgSessionByRoomId(roomId)
+}
 
 // 方案B：隐藏会话入口统一收口到消息列表。未配置密码时提示先设置；
 // 已配置但未解锁时先弹解锁框（不跳转），已解锁才进入 /secretChat。

@@ -14,11 +14,26 @@ const safeHtmlDirective = {
   }
 }
 
+// 新建私聊对话框依赖 naive-ui 全量组件，这里用最小 stub 保留 props 断言能力，
+// 避免测试替身只 mock 了列表所需组件而报 NCheckbox 缺失。
+const CreateDmDialogStub = defineComponent({
+  name: 'CreateDmDialog',
+  props: {
+    show: { type: Boolean, default: false },
+    initialContact: { type: Object as () => Record<string, unknown> | null, default: null }
+  },
+  emits: ['created', 'update:show'],
+  setup: () => () => h('div', { 'data-test': 'CreateDmDialog' })
+})
+
 const mountView = () =>
   mount(FriendListView, {
     global: {
       directives: {
         'safe-html': safeHtmlDirective
+      },
+      stubs: {
+        CreateDmDialog: CreateDmDialogStub
       }
     }
   })
@@ -611,7 +626,7 @@ describe('FriendListView', () => {
     expect(showFeedbackMock).toHaveBeenCalledWith('Error: secret friend failed', 'error')
   })
 
-  it('clicking send-message action button starts a direct room with the correct user id', async () => {
+  it('clicking send-message action button opens the create-dm dialog with the friend preselected', async () => {
     const wrapper = mountView()
     await flushPromises()
 
@@ -622,9 +637,12 @@ describe('FriendListView', () => {
     await actionButtons[0]!.trigger('click')
     await flushPromises()
 
+    // 无现成 DM 时不再直接建房，统一进入新建私聊对话框（私密为创建前开关）
     expect(getFriendDmRoomMock).toHaveBeenCalledWith('@alice:example.com')
-    expect(contactStoreMock.startDirectRoom).toHaveBeenCalledWith('@alice:example.com', false)
-    expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@new-room:example.com')
+    expect(contactStoreMock.startDirectRoom).not.toHaveBeenCalled()
+    const dialog = wrapper.findComponent(CreateDmDialogStub)
+    expect(dialog.props('show')).toBe(true)
+    expect(dialog.props('initialContact')).toMatchObject({ userId: '@alice:example.com' })
   })
 
   it('clicking send-message action button opens existing DM room without creating a new one', async () => {
@@ -643,6 +661,7 @@ describe('FriendListView', () => {
     expect(getFriendDmRoomMock).toHaveBeenCalledWith('@alice:example.com')
     expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@existing-dm:example.com')
     expect(contactStoreMock.startDirectRoom).not.toHaveBeenCalled()
+    expect(wrapper.findComponent(CreateDmDialogStub).props('show')).toBe(false)
   })
 
   it('clicking remove action button removes the correct user from contacts', async () => {
@@ -673,9 +692,12 @@ describe('FriendListView', () => {
     await wrapper.get('[data-test="context-menu-send-message"]').trigger('click')
     await flushPromises()
 
+    // 右键菜单与操作按钮共用同一逻辑：无现成 DM 时打开新建私聊对话框
     expect(getFriendDmRoomMock).toHaveBeenCalledWith('@alice:example.com')
-    expect(contactStoreMock.startDirectRoom).toHaveBeenCalledWith('@alice:example.com', false)
-    expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('@new-room:example.com')
+    expect(contactStoreMock.startDirectRoom).not.toHaveBeenCalled()
+    const dialog = wrapper.findComponent(CreateDmDialogStub)
+    expect(dialog.props('show')).toBe(true)
+    expect(dialog.props('initialContact')).toMatchObject({ userId: '@alice:example.com' })
   })
 
   it('context menu remove action reuses the same shared helper as the action button', async () => {

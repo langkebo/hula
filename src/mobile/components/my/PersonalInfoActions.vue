@@ -51,6 +51,17 @@
         class="px-5 py-10px text-center font-bold text-12px min-h-44px">
         {{ isBot ? t('mobile_personal_info.open_bot') : t('mobile_personal_info.chat') }}
       </van-button>
+      <van-button
+        type="primary"
+        plain
+        round
+        size="small"
+        @click="emit('open-private-chat')"
+        :disabled="loading"
+        v-if="!isMyPage && isMyFriendState && !isBot"
+        class="px-5 py-10px text-center font-bold text-12px min-h-44px">
+        {{ t('mobile_personal_info.private_chat') }}
+      </van-button>
     </div>
   </div>
 </template>
@@ -71,6 +82,7 @@ const emit = defineEmits<{
   'delete-friend': []
   'add-friend': []
   'open-chat': []
+  'open-private-chat': []
 }>()
 
 const { t } = useI18n()

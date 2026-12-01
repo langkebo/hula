@@ -280,6 +280,20 @@ vi.mock('@/components/workbench/RoomSessionList.vue', () => ({
   })
 }))
 
+vi.mock('@/components/dm/CreateDmDialog.vue', () => ({
+  default: defineComponent({
+    name: 'CreateDmDialogStub',
+    props: {
+      show: { type: Boolean, default: false },
+      initialContact: { type: Object, default: null }
+    },
+    emits: ['created', 'update:show'],
+    setup() {
+      return () => h('div', { 'data-test': 'create-dm-dialog' })
+    }
+  })
+}))
+
 describe('MessageView', () => {
   beforeEach(() => {
     vi.clearAllMocks()

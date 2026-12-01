@@ -32,7 +32,6 @@
     <SingleDetailsActions
       v-if="!isBotUser"
       @send-message="handleSendMessage"
-      @encrypted-chat="handleEncryptedChat"
       @voice-call="handleVoiceCall"
       @video-call="handleVideoCall" />
 
@@ -182,21 +181,6 @@ const openAvatarImage = () => {
   const url = AvatarUtils.getAvatarUrl(singleAvatar.value)
   if (!url) return
   void openImageViewer(url, [MsgEnum.IMAGE], [url])
-}
-
-const handleEncryptedChat = async () => {
-  if (!singleUid.value) return
-  try {
-    const roomId = await contactStore.startDirectRoom(singleUid.value, true)
-    if (roomId) {
-      const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
-      await openMsgSessionByRoomId(roomId)
-    } else {
-      showFeedback(t('friend.detail.chat_error'), 'error', 'assertive')
-    }
-  } catch {
-    showFeedback(t('friend.detail.chat_error'), 'error', 'assertive')
-  }
 }
 
 const handleOpenRoom = async (roomId: string) => {

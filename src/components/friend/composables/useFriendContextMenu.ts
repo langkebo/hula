@@ -9,13 +9,15 @@ import { matrixSpecialFriendService } from '@/services/matrix/friends/MatrixSpec
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixPresenceService } from '@/services/matrix/user/MatrixPresenceService'
 import { type MatrixContact, useContactStore } from '@/stores/domains/chat/contacts'
-import { createLogger } from '@/utils/Logger'
-
-const logger = createLogger('FriendContextMenu')
 
 interface UseFriendContextMenuOptions {
   /** ContextMenu 组件的模板引用，需暴露 show(event) 方法 */
   contextMenuRef: Ref<{ show: (event: MouseEvent) => void } | undefined>
+  /**
+   * 无现成 DM 时打开「新建私聊」对话框。
+   * 私密是创建前开关（勾选即 isPrivate），不再单独提供第二个菜单入口。
+   */
+  onCreateDm?: (friend: MatrixContact) => void
 }
 
 /**
@@ -37,7 +39,7 @@ function isJoinedRoom(roomId: string): boolean {
  * - FriendListItem 动作按钮入口（handleSendMessage / handleRemoveFriend）
  * - 设置密友 / 备注 / 备注名（handleSetSecretFriend / handleSetNote / handleSetDisplayName）
  */
-export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOptions) {
+export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendContextMenuOptions) {
   const { t } = useI18n()
   const { showFeedback } = useActionFeedback()
   const contactStore = useContactStore()
@@ -49,7 +51,6 @@ export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOpt
       { label: t('friend.context.send_message'), icon: 'message' },
       { label: t('friend.context.voice_call'), icon: 'phone' },
       { label: t('friend.context.video_call'), icon: 'video' },
-      { label: t('friend.context.encrypted_chat'), icon: 'lock' },
       { label: t('friend.context.secret_chat'), icon: 'eye-close' },
       { label: 'divider', icon: '' },
       { label: t('friend.context.set_note'), icon: 'edit' },
@@ -69,16 +70,22 @@ export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOpt
     const dmInfo = await matrixFriendService.getFriendDmRoom(friend.userId)
     // 后端返回的 DM 房间必须「当前用户确为 joined 成员」才可直接打开；
     // 否则（后端残留 stale/非成员房间，如账号被移出后 friends/dm 仍返回 room_id）
-    // 回落到本地 DM 建立，避免切到一个 unread_count/typing/send 全被 403 拒绝的无效房间。
+    // 走新建流程，避免切到一个 unread_count/typing/send 全被 403 拒绝的无效房间。
     if (dmInfo.room_id && isJoinedRoom(dmInfo.room_id)) {
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(dmInfo.room_id)
       return
     }
 
-    // 新建优先走**服务端**端点：只有它会让服务端写 m.room.encryption（B-1）
-    // 与 Megolm 轮换参数（B-6）；客户端 startDirectRoom 用的是 SDK 默认值。
-    // 普通「发消息」不是私密会话，必须显式 isPrivate: false（见 createFriendDmRoom 注释）。
+    // 新建一律经「新建私聊」对话框：加密与私密都在创建前确认，
+    // 私密房间由服务端统一写 com.hula.privacy 与 history_visibility=invited。
+    if (onCreateDm) {
+      onCreateDm(friend)
+      return
+    }
+
+    // 兼容无对话框的调用方：新建优先走**服务端**端点（写 m.room.encryption 与
+    // Megolm 轮换参数）。普通「发消息」不是私密会话，显式 isPrivate: false。
     const serverRoomId = await matrixFriendService.createFriendDmRoom(friend.userId, { isPrivate: false })
     if (serverRoomId) {
       // 服务端可能返回「本端尚未加入」的房间（邀请态），openMsgSessionByRoomId
@@ -88,27 +95,8 @@ export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOpt
       return
     }
 
-    // 服务端端点不可用时的回落：保持原有客户端建 DM 行为。
+    // 服务端端点不可用时的回落：保持原有客户端建 DM 行为（仅普通 DM）。
     const roomId = await contactStore.startDirectRoom(friend.userId, false)
-    if (roomId) {
-      const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
-      await openMsgSessionByRoomId(roomId)
-    }
-  }
-
-  // 共享：发起私密 DM（写 com.hula.privacy 标记 + history_visibility=invited）
-  const performPrivateChat = async (friend: MatrixContact) => {
-    const serverRoomId = await matrixFriendService.createFriendDmRoom(friend.userId, { isPrivate: true })
-    if (serverRoomId) {
-      const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
-      await openMsgSessionByRoomId(serverRoomId)
-      return
-    }
-
-    // 回落：客户端建加密房（至少保证 m.room.encryption 存在），
-    // 但没有 com.hula.privacy 标记 —— F-2 的防截屏提示在这种房间上不会生效。
-    logger.warn('[FriendContextMenu] 私密 DM 走回落路径，本次会话不带 com.hula.privacy 标记')
-    const roomId = await contactStore.startDirectRoom(friend.userId, true)
     if (roomId) {
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(roomId)
@@ -227,9 +215,6 @@ export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOpt
       case t('friend.context.video_call'):
         await performCall(friend, CallTypeEnum.VIDEO)
         break
-      case t('friend.context.encrypted_chat'):
-        await performPrivateChat(friend)
-        break
       case t('friend.context.secret_chat'):
         await handleSetSecretFriend(friend)
         break
@@ -262,7 +247,6 @@ export function useFriendContextMenu({ contextMenuRef }: UseFriendContextMenuOpt
     handleContextMenu,
     handleContextMenuSelect,
     performSendMessage,
-    performPrivateChat,
     performRemoveFriend,
     handleSendMessage,
     handleRemoveFriend,

@@ -148,6 +148,8 @@
     </template>
 
     <ContextMenu ref="contextMenuRef" :menu="contextMenuItems" @select="handleContextMenuSelect" />
+
+    <CreateDmDialog v-model:show="showCreateDm" :initial-contact="createDmPreset" @created="handleDmCreated" />
   </nav>
 </template>
 
@@ -159,6 +161,8 @@ import ContextMenu from '@/components/common/ContextMenu.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import SkeletonFriendList from '@/components/common/SkeletonFriendList.vue'
+import CreateDmDialog from '@/components/dm/CreateDmDialog.vue'
+import { openMsgSessionByRoomId } from '@/composables/chat/openMsgSession'
 import { triggerGlobalSearch } from '@/composables/search/useSearchShortcut'
 import { useServerCapability } from '@/services/matrix/MatrixCapabilityService'
 import { type MatrixContact, useContactStore } from '@/stores/domains/chat/contacts'
@@ -230,8 +234,21 @@ const showEmptyState = computed(
 )
 
 // 右键菜单与好友操作
+// 「发消息」在无现成 DM 时统一打开新建私聊对话框：私密是创建前开关，不是第二个入口。
+const showCreateDm = ref(false)
+const createDmPreset = ref<MatrixContact | null>(null)
+
+const openCreateDm = (friend?: MatrixContact) => {
+  createDmPreset.value = friend ?? null
+  showCreateDm.value = true
+}
+
+const handleDmCreated = async (roomId: string) => {
+  await openMsgSessionByRoomId(roomId)
+}
+
 const { contextMenuItems, handleContextMenu, handleContextMenuSelect, handleSendMessage, handleRemoveFriend } =
-  useFriendContextMenu({ contextMenuRef })
+  useFriendContextMenu({ contextMenuRef, onCreateDm: openCreateDm })
 
 // 好友请求预览与快捷操作
 const { processingRequest, previewIncomingRequests, handleQuickAccept, handleQuickReject } = useFriendRequests()

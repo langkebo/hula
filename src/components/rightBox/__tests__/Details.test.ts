@@ -127,7 +127,7 @@ describe('Details', () => {
     setActivePinia(createPinia())
   })
 
-  it('展示选中好友的头像、昵称、账号和四个操作按钮', async () => {
+  it('展示选中好友的头像、昵称、账号和三个操作按钮', async () => {
     const wrapper = mount(Details, {
       props: {
         content: {
@@ -146,7 +146,7 @@ describe('Details', () => {
     expect(wrapper.text()).toContain('kevins')
     expect(wrapper.text()).toContain('@kevins:matrix.test')
     expect(wrapper.text()).toContain('账号：kevins')
-    expect(wrapper.findAll('.single-details__action')).toHaveLength(4)
+    expect(wrapper.findAll('.single-details__action')).toHaveLength(3)
   })
 
   it('点击发消息按钮会打开会话', async () => {
@@ -168,17 +168,14 @@ describe('Details', () => {
     const actions = wrapper.findAll('.single-details__action')
     // [0] 发消息
     await actions[0].trigger('click')
-    // [1] 加密聊天
+    // [1] 语音通话
     await actions[1].trigger('click')
-    // [2] 语音通话
+    // [2] 视频通话
     await actions[2].trigger('click')
-    // [3] 视频通话
-    await actions[3].trigger('click')
 
     await flushPromises()
 
     expect(openMsgSessionMock).toHaveBeenCalledWith('@kevins:matrix.test', RoomTypeEnum.SINGLE)
-    expect(startDirectRoomMock).toHaveBeenCalledWith('@kevins:matrix.test', true)
     expect(startRtcCallMock).toHaveBeenCalledTimes(2)
   })
 

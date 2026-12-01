@@ -9,6 +9,22 @@
           </span>
         </n-flex>
         <n-flex :size="8">
+          <!-- 新建私聊：桌面唯一入口，加密与私密都在创建前确认 -->
+          <n-button
+            v-if="showCreateDmAction"
+            quaternary
+            circle
+            size="small"
+            :aria-label="t('dm.create.title')"
+            :title="t('dm.create.title')"
+            data-test="create-dm-entry"
+            @click="emit('createDm')">
+            <template #icon>
+              <n-icon>
+                <svg aria-hidden="true"><use href="#message" /></svg>
+              </n-icon>
+            </template>
+          </n-button>
           <!-- 已隐藏会话入口（方案B）：与右键「设为私密聊天」形成闭环，
                隐藏会话统一从消息列表进入，替代原好友页顶部的私密聊天入口 -->
           <n-badge v-if="hiddenCount > 0" :value="hiddenCount" :max="99">
@@ -157,6 +173,8 @@ const props = withDefaults(
     title?: string
     showCreateAction?: boolean
     showJoinAction?: boolean
+    /** 是否显示「发起私聊」入口（桌面消息列表启用） */
+    showCreateDmAction?: boolean
     /** 是否显示「我的房间」入口（全量房间列表弹窗） */
     showMyRoomsAction?: boolean
     createButtonText?: string
@@ -167,6 +185,7 @@ const props = withDefaults(
     title: '',
     showCreateAction: false,
     showJoinAction: false,
+    showCreateDmAction: false,
     showMyRoomsAction: false
   }
 )
@@ -177,6 +196,7 @@ const emit = defineEmits<{
   'update:sessionEngagementFilter': [value: WorkbenchSessionEngagementFilter]
   'update:sessionSort': [value: WorkbenchSessionSort]
   createRoom: []
+  createDm: []
   joinRoom: []
   searchSubmit: []
   openHiddenSessions: []

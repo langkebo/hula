@@ -39,6 +39,7 @@
     "private_mode_confirm_question": "Are you sure you want to enter private mode?",
     "private_mode_feature_e2ee": "Messages are end-to-end encrypted (room members only)",
     "private_mode_feature_burn": "Per-message countdown; expiry only hides it on this device",
+    "private_mode_requires_upgrade": "Upgrade this room to a server-side private chat before enabling burn-after-read",
     "private_mode_active": "Private mode is active",
     "private_mode_cancel": "Cancel",
     "private_mode_confirm": "Confirm"

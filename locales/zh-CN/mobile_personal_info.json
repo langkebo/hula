@@ -5,6 +5,7 @@
   "add_friend": "添加好友",
   "open_bot": "打开助手",
   "chat": "聊天",
+  "private_chat": "私密聊天",
   "qr_code": "二维码",
   "delete_user": {
     "success": "删除好友成功",
