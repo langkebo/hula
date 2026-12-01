@@ -15,9 +15,9 @@ const logger = createLogger('LocalUnlockKey')
  *
  * ## 为什么不复用 `secretChatCrypto`
  *
- * 直觉上应该复用（同一套 PBKDF2 范式），但它的派生产物是 **32 字节切成
- * verifier(16) + dbKey(16)** —— `initRustCrypto({ storageKey })` 要求 **32 字节**，
- * 直接借用会拿到一把 16 字节的密钥，直到运行时才在 SDK 里报错。
+ * 直觉上应该复用（同一套 PBKDF2 范式），但它的派生产物只有 **16 字节 verifier** ——
+ * `initRustCrypto({ storageKey })` 要求 **32 字节**，直接借用会拿到一把过短的密钥，
+ * 直到运行时才在 SDK 里报错。
  *
  * 因此这里独立派生 **64 字节**：前 32B 作 verifier（落盘），后 32B 作 storageKey（仅内存）。
  * 两者来自同一次 PBKDF2 的不同区段，知道 verifier **不能**推出 storageKey。

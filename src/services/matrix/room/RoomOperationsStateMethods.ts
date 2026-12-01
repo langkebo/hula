@@ -212,23 +212,4 @@ export abstract class RoomOperationsStateMethods extends BaseMatrixService {
     }
     return directRooms
   }
-
-  /** 把房间登记到对应用户的单聊列表（写入 `m.direct`），并剔除已离开的房间。 */
-  async setDirectRoom(userId: string, roomId: string): Promise<void> {
-    const client = this.getClient()
-    const directRooms = await this.getDirectRooms()
-    const rooms = directRooms.get(userId) ?? []
-    if (!rooms.includes(roomId)) {
-      rooms.push(roomId)
-      const validRooms = rooms.filter((id) => {
-        const room = client.getRoom(id)
-        if (!room) return true
-        return room.getMyMembership() === 'join'
-      })
-      if (validRooms.length > 0) {
-        directRooms.set(userId, validRooms)
-        await client.setAccountData('m.direct', Object.fromEntries(directRooms))
-      }
-    }
-  }
 }

@@ -300,7 +300,7 @@ describe('SessionLogoutService.resetLocalSessionState', () => {
   })
 
   it('locks the secret chat session so a new account cannot inherit the unlocked state', async () => {
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
     expect(isSecretChatUnlocked()).toBe(true)
 
     const { host } = createMockHost()

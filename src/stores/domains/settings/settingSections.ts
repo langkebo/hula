@@ -215,14 +215,12 @@ export function ensureSecretChatSettings(secretChat: STO.Setting['secretChat'] |
     return {
       enabled: false,
       passwordHash: '',
-      hideSessions: false,
       autoLock: false,
       lockTimeout: 5
     }
   }
   secretChat.enabled = secretChat.enabled ?? false
   secretChat.passwordHash = secretChat.passwordHash || ''
-  secretChat.hideSessions = secretChat.hideSessions ?? false
   secretChat.autoLock = secretChat.autoLock ?? false
   secretChat.lockTimeout = Math.max(1, Math.round(secretChat.lockTimeout ?? 5))
   return secretChat

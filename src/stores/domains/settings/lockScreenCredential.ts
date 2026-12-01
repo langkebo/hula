@@ -3,18 +3,13 @@
  * 复用 secretChat 的 verifier 编解码，并以 `lock-screen:` 前缀隔离命名空间，
  * 避免锁屏凭据被误用为私聊加密口令。
  */
-import {
-  createSecretChatVerifier,
-  verifySecretChatVerifier,
-  zeroize
-} from '@/services/matrix/privateChat/secretChatCrypto'
+import { createSecretChatVerifier, verifySecretChatVerifier } from '@/services/matrix/privateChat/secretChatCrypto'
 
 const LOCK_SCREEN_PREFIX = 'lock-screen:'
 
-/** 生成可直接持久化的锁屏凭据；派生出的 dbKey 当场清零，不参与任何存储。 */
+/** 生成可直接持久化的锁屏凭据。 */
 export async function createLockScreenVerifier(password: string): Promise<string> {
-  const { encodedVerifier, dbKey } = await createSecretChatVerifier(password)
-  zeroize(dbKey)
+  const { encodedVerifier } = await createSecretChatVerifier(password)
   return `${LOCK_SCREEN_PREFIX}${encodedVerifier}`
 }
 
@@ -32,7 +27,6 @@ export async function verifyLockScreenVerifier(password: string, encoded: string
   if (!encoded.startsWith(LOCK_SCREEN_PREFIX)) return false
   const payload = encoded.slice(LOCK_SCREEN_PREFIX.length)
   if (!payload) return false
-  const { valid, dbKey } = await verifySecretChatVerifier(password, payload)
-  zeroize(dbKey)
+  const { valid } = await verifySecretChatVerifier(password, payload)
   return valid
 }

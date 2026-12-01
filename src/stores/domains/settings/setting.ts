@@ -3,7 +3,6 @@ import { CloseBxEnum, ShowModeEnum, StoresEnum, ThemeEnum } from '@/enums'
 import {
   applySecretChatAutoLock,
   applySecretChatEnabled,
-  applySecretChatHideSessions,
   applySecretChatLockTimeout,
   applySecretChatPassword,
   resetSecretChatPassword,
@@ -82,7 +81,6 @@ export const useSettingStore = defineStore(StoresEnum.SETTING, {
     secretChat: {
       enabled: false,
       passwordHash: '',
-      hideSessions: false,
       autoLock: false,
       lockTimeout: 5
     },
@@ -348,16 +346,13 @@ export const useSettingStore = defineStore(StoresEnum.SETTING, {
     ensureSecretChatSettings() {
       this.secretChat = ensureSecretChatDefaults(this.secretChat)
     },
-    /** 设置密码：PBKDF2 派生 verifier 落盘，dbKey 当场清零（解锁时再派生）。 */
+    /** 设置密码：PBKDF2 派生 verifier 落盘。 */
     async setSecretChatPassword(password: string) {
       return applySecretChatPassword(this, password)
     },
     /** 开启/关闭私密聊天；未设密码时抛 `SECRET_CHAT_PASSWORD_REQUIRED`。 */
     setSecretChatEnabled(enabled: boolean) {
       return applySecretChatEnabled(this, enabled)
-    },
-    setSecretChatHideSessions(enabled: boolean) {
-      return applySecretChatHideSessions(this, enabled)
     },
     setSecretChatAutoLock(enabled: boolean) {
       return applySecretChatAutoLock(this, enabled)
@@ -369,7 +364,7 @@ export const useSettingStore = defineStore(StoresEnum.SETTING, {
     async verifySecretChatPassword(password: string): Promise<boolean> {
       return verifySecretChatPasswordOnly(this, password)
     },
-    /** 校验密码并解锁：成功时把 dbKey 写入内存态解锁会话。 */
+    /** 校验密码并解锁：成功后写入内存态解锁标记。 */
     async unlockSecretChat(password: string): Promise<boolean> {
       return unlockSecretChatWithPassword(this, password)
     },

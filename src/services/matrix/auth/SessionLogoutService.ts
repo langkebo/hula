@@ -68,7 +68,7 @@ export class SessionLogoutService {
       // 会在「本地新者胜」规则下，把下一个账号的服务端勿扰窗口永久挡住。
       clearDndMirrorCache()
 
-      // 私密聊天解锁态（含 dbKey）是模块级单例，必须随当前会话一起上锁并停掉巡检：
+      // 私密聊天解锁态是模块级单例，必须随当前会话一起上锁并停掉巡检：
       // 否则同一 webview 换账号后「已解锁」会被继承，新账号可直接读到私密房内容。
       lockSecretChatSession('退出登录')
       stopSecretChatAutoLock()

@@ -1196,8 +1196,6 @@
     "change_password": "Change Password",
     "clear": "Clear Private Chat",
     "clear_desc": "Clear password and reset all private chat settings.",
-    "hide_sessions": "Hide Sessions",
-    "hide_sessions_desc": "When enabled, private sessions will not be shown in the list.",
     "auto_lock": "Auto Lock",
     "auto_lock_desc": "When enabled, private chat will lock after a period of inactivity.",
     "lock_timeout": "Lock Timeout",

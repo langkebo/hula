@@ -229,6 +229,16 @@
 - P2-2 密码门禁取舍：保留则删除未使用的 dbKey 派生与「本地加密」误导文案；删除则同步下线守卫、解锁弹窗、自动锁与相关 i18n。
 - P2-3 删除死代码：`SecretChatModal.vue` + `router/routes/common.ts:81-85` 路由；`secretChat.hideSessions` 及其 getter；`setDirectRoom` 或接线或删除；`CreateDmDialog` 按 P1-2 处理。
 
+**实施状态（2026-12-01，P2 已落地）**
+
+| 任务 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| P2-1 | 无需改动 | `useSecretChatSessions` 已复用会话 store + 过滤器，桌面/移动 `SecretChatPage` 均无重复会话装配 |
+| P2-2 | 已完成（保留门禁，清理误导） | `secretChatCrypto.ts` 只派生 16B verifier，删除未消费的 dbKey；`secretChatSession.ts` 去掉 `dbKey`/`zeroize`，`unlockSecretChatSession()` 无参；`SecretChatUnlockDialog.vue`、`lockScreenCredential.ts`、`SessionLogoutService.ts`、`localUnlockKey.ts` 同步去掉 dbKey 与「本地加密」表述 |
+| P2-3 | 已完成 | 删除 `secretChat.hideSessions`（store/getter/typings/设置项/i18n）；删除 `SecretChatModal.vue` + `/modal-secretChat` 路由 + 3 份 capability 窗口 label；删除无调用方的 `setDirectRoom`（Facade/实现/测试）；`CreateDmDialog` 按 P1-2 已接线 |
+
+验证：`pnpm vue-tsc --noEmit` 通过；定向单测（settings/secretChat/privateChat/SecretChatPage/PrivateChatSection/mobile i18n/ActionFacade/SessionLogoutService/secure）33 文件 416 用例全绿；`pnpm biome check`、`check-i18n`、`check-i18n-refs`、`check-i18n-dead-keys`、`check:ratchet`、`check:sdk-boundary`、`quality:no-raw-fetch`、`check:tauri-window-coverage`、`check:window-registry`、`check-capabilities-sync` 通过。
+
 ### F. 冗余代码清理清单
 
 | # | 对象 | 位置 | 判定 | 动作 | 风险 |

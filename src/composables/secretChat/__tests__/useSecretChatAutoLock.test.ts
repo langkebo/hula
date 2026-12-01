@@ -49,7 +49,7 @@ describe('useSecretChatAutoLock', () => {
   it('开启自动锁：空闲超时后上锁', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     vi.advanceTimersByTime(30_000)
     expect(isSecretChatUnlocked()).toBe(true)
@@ -62,7 +62,7 @@ describe('useSecretChatAutoLock', () => {
   it('关闭自动锁：时间推进后仍保持解锁', () => {
     configure(false, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     vi.advanceTimersByTime(120_000)
     expect(isSecretChatUnlocked()).toBe(true)
@@ -73,7 +73,7 @@ describe('useSecretChatAutoLock', () => {
   it('用户活动会刷新空闲计时', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     vi.advanceTimersByTime(45_000)
     document.dispatchEvent(new Event('pointerdown'))
@@ -86,7 +86,7 @@ describe('useSecretChatAutoLock', () => {
   it('键盘事件同样刷新空闲计时', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     vi.advanceTimersByTime(45_000)
     document.dispatchEvent(new Event('keydown'))
@@ -99,7 +99,7 @@ describe('useSecretChatAutoLock', () => {
   it('页面回到可见时刷新空闲计时', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     vi.advanceTimersByTime(45_000)
     document.dispatchEvent(new Event('visibilitychange'))
@@ -112,7 +112,7 @@ describe('useSecretChatAutoLock', () => {
   it('后台停留超过锁定时长后回前台立即上锁', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     setVisibilityState('hidden')
     document.dispatchEvent(new Event('visibilitychange'))
@@ -129,7 +129,7 @@ describe('useSecretChatAutoLock', () => {
   it('关闭自动锁时后台停留再回前台仍保持解锁', () => {
     configure(false, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     setVisibilityState('hidden')
     document.dispatchEvent(new Event('visibilitychange'))
@@ -145,7 +145,7 @@ describe('useSecretChatAutoLock', () => {
   it('dispose 后巡检不再触发上锁，也不再响应活动事件', () => {
     configure(true, 1)
     const { dispose } = useSecretChatAutoLock()
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
 
     dispose()
     vi.advanceTimersByTime(180_000)

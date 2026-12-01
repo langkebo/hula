@@ -66,7 +66,6 @@ describe('桌面端剩余页面与窗口骨架中文字面量收口', () => {
     'src/views/homeWindow/SecretChatPage.vue',
     'src/views/loginWindow/Login.vue',
     'src/views/loginWindow/QRCode.vue',
-    'src/views/loginWindow/SecretChatModal.vue',
     'src/views/onlineStatusWindow/index.vue',
     'src/views/registerWindow/index.vue',
     'src/views/settingsWindow/SettingsPage.vue'

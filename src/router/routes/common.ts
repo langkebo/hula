@@ -79,11 +79,6 @@ export const getCommonRoutes = (): Array<RouteRecordRaw> => [
     component: () => import('@/views/agreementWindow/Privacy.vue')
   },
   {
-    path: '/modal-secretChat',
-    name: 'modal-secretChat',
-    component: () => import('@/views/loginWindow/SecretChatModal.vue')
-  },
-  {
     path: '/modal-remoteLogin',
     name: 'modal-remoteLogin',
     component: () => import('@/views/loginWindow/RemoteLoginModal.vue')

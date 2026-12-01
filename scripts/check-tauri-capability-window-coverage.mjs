@@ -53,8 +53,7 @@ const MOBILE_PLATFORMS = new Set(['iOS', 'android'])
  * label 为精确字符串，或以 `*` 结尾的 glob（动态族）。
  * 每条都要有**可复现的取证理由（文件:行）**；新增窗口请补登记，否则守卫会判红。
  *
- * 说明：`lockScreen` / `modal-secretChat` 目前**无建窗点**（lockScreen 是 home 内 modal、
- * modal-secretChat 为未接线路由），因此**不在此登记**。
+ * 说明：`lockScreen` 目前**无建窗点**（是 home 内 modal），因此**不在此登记**。
  *
  * ⚠️ `settings` 原先也被归入「无建窗点」（注释称其走 router.push），但 `caed98250`（11-14）
  * 在 `src/composables/common/useWindow.ts:136` 加了真正的建窗点 —— `createWebviewWindow`

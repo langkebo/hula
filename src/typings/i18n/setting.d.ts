@@ -1278,8 +1278,6 @@ export type Messages = {
     "change_password": "修改密码",
     "clear": "清除私密聊天",
     "clear_desc": "清除密码并重置所有私密聊天设置。",
-    "hide_sessions": "隐藏会话",
-    "hide_sessions_desc": "启用后，私密会话将不会在列表中显示。",
     "auto_lock": "自动锁定",
     "auto_lock_desc": "开启后，一段时间未使用将自动锁定私密聊天。",
     "lock_timeout": "锁定超时",
@@ -2358,8 +2356,6 @@ export type KeyPaths =
   | "setting.private_chat.change_password"
   | "setting.private_chat.clear"
   | "setting.private_chat.clear_desc"
-  | "setting.private_chat.hide_sessions"
-  | "setting.private_chat.hide_sessions_desc"
   | "setting.private_chat.auto_lock"
   | "setting.private_chat.auto_lock_desc"
   | "setting.private_chat.lock_timeout"

@@ -59,7 +59,6 @@ export interface MatrixRoomActionFacade {
 
   // --- Delegated to RoomOperations (absorbed) ---
   createDirectRoom(userId: string): Promise<string>
-  setDirectRoom(userId: string, roomId: string): Promise<void>
   setRoomName(roomId: string, name: string): Promise<void>
   setRoomTopic(roomId: string, topic: string): Promise<void>
   setRoomAvatar(roomId: string, avatarUrl: string): Promise<void>
@@ -116,7 +115,6 @@ export const matrixRoomActionFacade: MatrixRoomActionFacade = {
 
   // Absorbed
   createDirectRoom: (userId) => roomOperations.createDirectRoom(userId),
-  setDirectRoom: (userId, roomId) => roomOperations.setDirectRoom(userId, roomId),
   setRoomName: (roomId, name) => roomOperations.setRoomName(roomId, name),
   setRoomTopic: (roomId, topic) => roomOperations.setRoomTopic(roomId, topic),
   setRoomAvatar: (roomId, avatarUrl) => roomOperations.setRoomAvatar(roomId, avatarUrl),

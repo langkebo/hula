@@ -271,10 +271,8 @@ export type Messages = {
   },
   "secret_chat": {
     "title": "私密聊天",
-    "description": "请输入私密聊天密码",
     "password_placeholder": "请输入密码",
     "confirm": "确认",
-    "password_required": "请输入密码",
     "password_incorrect": "密码错误",
     "verify_failed": "验证失败",
     "unlock_description": "私密聊天已加锁。请输入密码解锁；密码仅用于本机派生密钥，不上传服务器。",
@@ -468,10 +466,8 @@ export type KeyPaths =
   | "login.remote_login.ip_label"
   | "login.remote_login.confirm"
   | "login.secret_chat.title"
-  | "login.secret_chat.description"
   | "login.secret_chat.password_placeholder"
   | "login.secret_chat.confirm"
-  | "login.secret_chat.password_required"
   | "login.secret_chat.password_incorrect"
   | "login.secret_chat.verify_failed"
   | "login.secret_chat.unlock_description"

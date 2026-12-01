@@ -266,10 +266,8 @@
   },
   "secret_chat": {
     "title": "Secret Chat",
-    "description": "Enter your secret chat password",
     "password_placeholder": "Enter password",
     "confirm": "Confirm",
-    "password_required": "Please enter your password",
     "password_incorrect": "Incorrect password",
     "verify_failed": "Verification failed",
     "unlock_description": "Secret chat is locked. Enter your password to unlock. It is only used to derive keys on this device and is never uploaded.",

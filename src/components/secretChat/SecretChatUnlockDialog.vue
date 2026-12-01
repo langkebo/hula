@@ -47,14 +47,13 @@ import {
   recordSecretChatUnlockFailure,
   useSecretChatGate
 } from '@/composables/secretChat/useSecretChatGate'
-import { getSecretChatDbKey } from '@/stores/domains/settings/secretChatSession'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { createLogger } from '@/utils/Logger'
 
 /**
  * 私密聊天解锁对话框（应用内，非独立窗口）。
  *
- * 解锁成功：写入内存态 dbKey（`secretChatSession`），随后回跳到守卫记录的 `pendingPath`。
+ * 解锁成功：进入内存态解锁（`secretChatSession`），随后回跳到守卫记录的 `pendingPath`。
  * 失败：清空输入并累加失败计数；不泄露「密码是否存在」以外的任何信息。
  */
 defineOptions({ name: 'SecretChatUnlockDialog' })
@@ -81,12 +80,6 @@ const handleUnlock = async () => {
       errorMsg.value =
         attempts >= 3 ? t('login.secret_chat.password_incorrect_retry') : t('login.secret_chat.password_incorrect')
       password.value = ''
-      return
-    }
-    if (!getSecretChatDbKey()) {
-      // 理论上不可达：解锁成功必须带出 dbKey，否则后续本地加密无密钥可用
-      logger.error('unlocked but dbKey is missing; treating as failure')
-      errorMsg.value = t('login.secret_chat.verify_failed')
       return
     }
     const target = consumeSecretChatPendingPath()

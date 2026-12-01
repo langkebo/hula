@@ -1,12 +1,11 @@
 /**
- * 私密聊天的密钥派生与校验。
+ * 私密聊天的口令校验串派生与校验。
  *
- * 设计要点（对应方案 P0-0-b）：
- * - **密码即密钥**：PBKDF2-SHA256 拉伸后输出 32 字节，切两半——
- *   前 16 字节作 `verifier`（落盘，仅用于校验），后 16 字节作 `dbKey`（**绝不落盘**，
- *   用于加密本地私密消息索引）。
- * - **不使用单次 SHA-256**：原 `hashPasswordWithSHA256` 无盐、无拉伸，只能校验、
- *   无法派生密钥，且易被彩虹表命中。此模块是新格式的唯一实现。
+ * 设计要点（对应方案 P2-2「保留门禁、清理误导」）：
+ * - **只做校验，不宣称本地加密**：PBKDF2-SHA256 拉伸后取前 16 字节作 `verifier` 落盘；
+ *   当前实现并**不派生**本地数据库密钥，因此界面上不得出现「本地加密」类承诺。
+ * - **不使用单次 SHA-256**：原 `hashPasswordWithSHA256` 无盐、无拉伸，且易被彩虹表命中。
+ *   此模块是新格式的唯一实现。
  * - 旧格式（`sha256:` 与 DJB2）仍可校验，由调用方（setting store）在验证通过后升级。
  *
  * 编码格式：`pbkdf2-sha256$<iterations>$<saltBase64>$<verifierBase64>`
@@ -16,33 +15,27 @@
 const PBKDF2_ITERATIONS = 600_000
 /** 盐长度（字节）。 */
 const SALT_BYTES = 16
-/** 派生总长度：verifier 16B + dbKey 16B。 */
-const DERIVED_BYTES = 32
-/** verifier 长度（字节）。 */
+/** verifier 长度（字节）。与历史 32 字节派生的前缀一致，兼容已落盘的值。 */
 const VERIFIER_BYTES = 16
 /** 编码前缀。 */
 export const SECRET_CHAT_KDF_PREFIX = 'pbkdf2-sha256'
 
-/** 派生结果：编码后的 verifier（可落盘）与 dbKey（仅内存）。 */
+/** 派生结果：可直接持久化的校验串。 */
 interface SecretChatKeyMaterial {
   /** 可直接持久化的校验串。 */
   encodedVerifier: string
-  /** 本地加密密钥，**不得落盘**；用后须 `zeroize`。 */
-  dbKey: Uint8Array
 }
 
 /** 校验结果。 */
 interface SecretChatVerifyResult {
   /** 密码是否正确。 */
   valid: boolean
-  /** 正确时返回派生出的 dbKey（仅新格式可派生）。 */
-  dbKey: Uint8Array | null
 }
 
 function getSubtle(): SubtleCrypto {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) {
-    throw new Error('WebCrypto 不可用，无法派生私密聊天密钥')
+    throw new Error('WebCrypto 不可用，无法校验私密聊天密码')
   }
   return subtle
 }
@@ -87,7 +80,7 @@ async function deriveRaw(password: string, salt: Uint8Array<ArrayBuffer>, iterat
   const bits = await subtle.deriveBits(
     { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
     baseKey,
-    DERIVED_BYTES * 8
+    VERIFIER_BYTES * 8
   )
   return new Uint8Array(bits)
 }
@@ -98,9 +91,9 @@ export function isSecretChatKdfVerifier(encoded: string): boolean {
 }
 
 /**
- * 由密码派生 verifier 与 dbKey。
+ * 由密码派生可落盘的 verifier。
  *
- * 用于「设置密码」：只需保留 `encodedVerifier`，`dbKey` 当场 `zeroize`。
+ * 用于「设置密码」：只保留 `encodedVerifier`，派生出的原始字节当场 `zeroize`。
  */
 export async function createSecretChatVerifier(
   password: string,
@@ -108,15 +101,16 @@ export async function createSecretChatVerifier(
 ): Promise<SecretChatKeyMaterial> {
   const derived = await deriveRaw(password, salt, PBKDF2_ITERATIONS)
   const verifier = derived.slice(0, VERIFIER_BYTES)
-  const dbKey = derived.slice(VERIFIER_BYTES)
   const encodedVerifier = `${SECRET_CHAT_KDF_PREFIX}$${PBKDF2_ITERATIONS}$${toBase64(salt)}$${toBase64(verifier)}`
-  return { encodedVerifier, dbKey }
+  zeroize(derived)
+  zeroize(verifier)
+  return { encodedVerifier }
 }
 
 /**
- * 校验密码并派生 dbKey（新格式）。
+ * 校验密码（新格式）。
  *
- * 非本格式（旧 `sha256:` / DJB2）返回 `{ valid: false, dbKey: null }`，
+ * 非本格式（旧 `sha256:` / DJB2）返回 `{ valid: false }`，
  * 由调用方走旧校验路径并在成功后升级。
  */
 export async function verifySecretChatVerifier(
@@ -124,28 +118,24 @@ export async function verifySecretChatVerifier(
   encodedVerifier: string
 ): Promise<SecretChatVerifyResult> {
   if (!isSecretChatKdfVerifier(encodedVerifier)) {
-    return { valid: false, dbKey: null }
+    return { valid: false }
   }
   const parts = encodedVerifier.split('$')
   if (parts.length !== 4) {
-    return { valid: false, dbKey: null }
+    return { valid: false }
   }
   const iterations = Number(parts[1])
   if (!Number.isFinite(iterations) || iterations <= 0) {
-    return { valid: false, dbKey: null }
+    return { valid: false }
   }
   const salt = fromBase64(parts[2])
   const expected = fromBase64(parts[3])
   const derived = await deriveRaw(password, salt, iterations)
   const verifier = derived.slice(0, expected.length)
   const valid = timingSafeEqual(verifier, expected)
-  if (!valid) {
-    zeroize(derived)
-    return { valid: false, dbKey: null }
-  }
-  const dbKey = derived.slice(VERIFIER_BYTES)
+  zeroize(derived)
   zeroize(verifier)
-  return { valid: true, dbKey }
+  return { valid }
 }
 
 /** 就地清零敏感字节；对 `null`/`undefined` 安全。 */

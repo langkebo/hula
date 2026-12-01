@@ -23,7 +23,6 @@ const { creationServiceMock, membershipServiceMock, accountDataServiceMock, room
   },
   roomOperationsMock: {
     createDirectRoom: vi.fn(),
-    setDirectRoom: vi.fn(),
     setRoomName: vi.fn(),
     setRoomTopic: vi.fn(),
     setRoomAvatar: vi.fn(),
@@ -98,12 +97,6 @@ describe('matrixRoomActionFacade', () => {
       const result = await matrixRoomActionFacade.createDirectRoom('@u:e')
       expect(roomOperationsMock.createDirectRoom).toHaveBeenCalledWith('@u:e')
       expect(result).toBe('!dm:e')
-    })
-
-    it('setDirectRoom 委托', async () => {
-      roomOperationsMock.setDirectRoom.mockResolvedValue(undefined)
-      await matrixRoomActionFacade.setDirectRoom('@u:e', '!r:e')
-      expect(roomOperationsMock.setDirectRoom).toHaveBeenCalledWith('@u:e', '!r:e')
     })
 
     it('setRoomName 委托', async () => {

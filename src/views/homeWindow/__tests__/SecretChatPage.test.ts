@@ -107,7 +107,7 @@ describe('SecretChatPage', () => {
   })
 
   it('解锁后只展示私密会话，普通会话不出现', async () => {
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
     const wrapper = mountPage()
     await nextTick()
 
@@ -117,7 +117,7 @@ describe('SecretChatPage', () => {
   })
 
   it('页面停留期间被上锁（自动锁）→ 立刻切锁定态，会话名从 DOM 消失', async () => {
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
     const wrapper = mountPage()
     await nextTick()
     expect(wrapper.text()).toContain('Alice')
@@ -130,7 +130,7 @@ describe('SecretChatPage', () => {
   })
 
   it('关闭页面即上锁（默认策略）', async () => {
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
     const wrapper = mountPage()
     await nextTick()
 
@@ -142,7 +142,7 @@ describe('SecretChatPage', () => {
   })
 
   it('离开本页即上锁，但进入私密会话本身不上锁', async () => {
-    unlockSecretChatSession(new Uint8Array(32))
+    unlockSecretChatSession()
     mountPage()
     await nextTick()
 

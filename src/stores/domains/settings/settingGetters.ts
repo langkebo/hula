@@ -29,7 +29,6 @@ export const createSettingGetters = () => ({
   autoLoginEnabled: (state: STO.Setting) => state.login?.autoLogin ?? false,
   autoStartupEnabled: (state: STO.Setting) => state.login?.autoStartup ?? false,
   secretChatEnabled: (state: STO.Setting) => state.secretChat?.enabled ?? false,
-  secretChatHideSessions: (state: STO.Setting) => state.secretChat?.hideSessions ?? false,
   secretChatAutoLock: (state: STO.Setting) => state.secretChat?.autoLock ?? false,
   secretChatLockTimeout: (state: STO.Setting) => state.secretChat?.lockTimeout ?? 5,
   sendMessageShortcut: (state: STO.Setting) => state.chat?.sendKey ?? 'Enter',

@@ -26,13 +26,6 @@
     </div>
     <div class="setting-item">
       <div class="setting-info">
-        <span class="setting-label">{{ t('setting.private_chat.hide_sessions') }}</span>
-        <span class="setting-desc">{{ t('setting.private_chat.hide_sessions_desc') }}</span>
-      </div>
-      <n-switch v-model:value="secretChatHideSessions" :disabled="!secretChatEnabled" />
-    </div>
-    <div class="setting-item">
-      <div class="setting-info">
         <span class="setting-label">{{ t('setting.private_chat.auto_lock') }}</span>
         <span class="setting-desc">{{ t('setting.private_chat.auto_lock_desc') }}</span>
       </div>
@@ -121,10 +114,6 @@ const secretChatEnabled = computed({
     }
     settingStore.setSecretChatEnabled(value)
   }
-})
-const secretChatHideSessions = computed({
-  get: () => settingStore.secretChatHideSessions,
-  set: (value: boolean) => settingStore.setSecretChatHideSessions(value)
 })
 const secretChatAutoLock = computed({
   get: () => settingStore.secretChatAutoLock,

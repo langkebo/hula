@@ -86,7 +86,6 @@ describe('SettingStore', () => {
     it('has secretChat disabled by default', () => {
       const store = useSettingStore()
       expect(store.secretChatEnabled).toBe(false)
-      expect(store.secretChatHideSessions).toBe(false)
       expect(store.secretChatAutoLock).toBe(false)
       expect(store.secretChatLockTimeout).toBe(5)
       expect(store.isSecretChatConfigured()).toBe(false)
@@ -593,12 +592,10 @@ describe('SettingStore', () => {
     it('clearSecretChatPassword resets state', async () => {
       const store = useSettingStore()
       await store.setSecretChatPassword('secret')
-      store.setSecretChatHideSessions(true)
       store.setSecretChatAutoLock(true)
       store.setSecretChatLockTimeout(15)
       store.clearSecretChatPassword()
       expect(store.secretChatEnabled).toBe(false)
-      expect(store.secretChatHideSessions).toBe(false)
       expect(store.secretChatAutoLock).toBe(false)
       expect(store.secretChatLockTimeout).toBe(5)
       expect(store.isSecretChatConfigured()).toBe(false)
@@ -621,23 +618,19 @@ describe('SettingStore', () => {
       const store = useSettingStore()
       await store.setSecretChatPassword('pass')
       store.setSecretChatEnabled(true)
-      store.setSecretChatHideSessions(true)
       store.setSecretChatAutoLock(true)
       store.setSecretChatLockTimeout(30)
       expect(store.secretChatEnabled).toBe(true)
-      expect(store.secretChatHideSessions).toBe(true)
       expect(store.secretChatAutoLock).toBe(true)
       expect(store.secretChatLockTimeout).toBe(30)
     })
 
-    it('disabling secret chat clears lock and hide flags', async () => {
+    it('disabling secret chat clears lock flags', async () => {
       const store = useSettingStore()
       await store.setSecretChatPassword('pass')
-      store.setSecretChatHideSessions(true)
       store.setSecretChatAutoLock(true)
       store.setSecretChatEnabled(false)
       expect(store.secretChatEnabled).toBe(false)
-      expect(store.secretChatHideSessions).toBe(false)
       expect(store.secretChatAutoLock).toBe(false)
     })
 
@@ -646,7 +639,6 @@ describe('SettingStore', () => {
       store.secretChat = undefined as never
       store.ensureSecretChatSettings()
       expect(store.secretChatEnabled).toBe(false)
-      expect(store.secretChatHideSessions).toBe(false)
       expect(store.secretChatAutoLock).toBe(false)
       expect(store.secretChatLockTimeout).toBe(5)
     })

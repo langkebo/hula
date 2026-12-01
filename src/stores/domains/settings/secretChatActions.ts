@@ -1,8 +1,7 @@
 import {
   createSecretChatVerifier,
   isSecretChatKdfVerifier,
-  verifySecretChatVerifier,
-  zeroize
+  verifySecretChatVerifier
 } from '@/services/matrix/privateChat/secretChatCrypto'
 import { lockSecretChatSession, unlockSecretChatSession } from './secretChatSession'
 import { verifyPasswordHash } from './settings-helpers'
@@ -19,7 +18,6 @@ interface SecretChatStoreLike {
   secretChat: {
     enabled: boolean
     passwordHash: string
-    hideSessions: boolean
     autoLock: boolean
     lockTimeout: number
   }
@@ -31,43 +29,39 @@ interface SecretChatStoreLike {
 async function verifyCredential(
   password: string,
   stored: string
-): Promise<{ valid: boolean; dbKey: Uint8Array | null; upgradedVerifier: string | null }> {
+): Promise<{ valid: boolean; upgradedVerifier: string | null }> {
   if (isSecretChatKdfVerifier(stored)) {
     const result = await verifySecretChatVerifier(password, stored)
-    return { valid: result.valid, dbKey: result.dbKey, upgradedVerifier: null }
+    return { valid: result.valid, upgradedVerifier: null }
   }
   const legacy = await verifyPasswordHash(password, stored)
   if (!legacy.valid) {
-    return { valid: false, dbKey: null, upgradedVerifier: null }
+    return { valid: false, upgradedVerifier: null }
   }
-  const { encodedVerifier, dbKey } = await createSecretChatVerifier(password)
-  return { valid: true, dbKey, upgradedVerifier: encodedVerifier }
+  const { encodedVerifier } = await createSecretChatVerifier(password)
+  return { valid: true, upgradedVerifier: encodedVerifier }
 }
 
 /** 内部：校验并顺带升级旧 verifier。 */
-async function verifyAndUpgrade(
-  store: SecretChatStoreLike,
-  password: string
-): Promise<{ valid: boolean; dbKey: Uint8Array | null }> {
+async function verifyAndUpgrade(store: SecretChatStoreLike, password: string): Promise<boolean> {
   store.ensureSecretChatSettings()
   if (!store.secretChat.enabled) {
-    return { valid: false, dbKey: null }
+    return false
   }
   const result = await verifyCredential(password, store.secretChat.passwordHash)
   if (result.upgradedVerifier) {
     store.secretChat.passwordHash = result.upgradedVerifier
   }
-  return { valid: result.valid, dbKey: result.dbKey }
+  return result.valid
 }
 
 /**
- * 设置密码：PBKDF2 派生 verifier（落盘）与 dbKey（**当场清零**，解锁时再派生）。
+ * 设置密码：PBKDF2 派生 verifier 落盘。
  * 设置完成即「已配置但未解锁」，用户需输一次密码才能进入。
  */
 export async function applySecretChatPassword(store: SecretChatStoreLike, password: string): Promise<void> {
   store.ensureSecretChatSettings()
-  const { encodedVerifier, dbKey } = await createSecretChatVerifier(password)
-  zeroize(dbKey)
+  const { encodedVerifier } = await createSecretChatVerifier(password)
   store.secretChat.passwordHash = encodedVerifier
   store.secretChat.enabled = true
   lockSecretChatSession('密码已更新')
@@ -81,7 +75,6 @@ export function applySecretChatEnabled(store: SecretChatStoreLike, enabled: bool
   }
   store.secretChat.enabled = enabled
   if (!enabled) {
-    store.secretChat.hideSessions = false
     store.secretChat.autoLock = false
     lockSecretChatSession('功能已关闭')
   }
@@ -89,19 +82,14 @@ export function applySecretChatEnabled(store: SecretChatStoreLike, enabled: bool
 
 /** 仅校验密码（不改解锁态），用于「修改密码前验证旧密码」。 */
 export async function verifySecretChatPasswordOnly(store: SecretChatStoreLike, password: string): Promise<boolean> {
-  const result = await verifyAndUpgrade(store, password)
-  zeroize(result.dbKey)
-  return result.valid
+  return verifyAndUpgrade(store, password)
 }
 
-/** 校验密码并解锁：成功时把 dbKey 写入内存态解锁会话。 */
+/** 校验密码并解锁：解锁态只表示本次进程内已通过口令校验。 */
 export async function unlockSecretChatWithPassword(store: SecretChatStoreLike, password: string): Promise<boolean> {
-  const result = await verifyAndUpgrade(store, password)
-  if (!result.valid || !result.dbKey) {
-    zeroize(result.dbKey)
-    return false
-  }
-  unlockSecretChatSession(result.dbKey)
+  const valid = await verifyAndUpgrade(store, password)
+  if (!valid) return false
+  unlockSecretChatSession()
   return true
 }
 
@@ -110,16 +98,9 @@ export function resetSecretChatPassword(store: SecretChatStoreLike): void {
   store.ensureSecretChatSettings()
   store.secretChat.enabled = false
   store.secretChat.passwordHash = ''
-  store.secretChat.hideSessions = false
   store.secretChat.autoLock = false
   store.secretChat.lockTimeout = 5
   lockSecretChatSession('密码已清除')
-}
-
-/** 设置「隐藏会话」开关。 */
-export function applySecretChatHideSessions(store: SecretChatStoreLike, enabled: boolean): void {
-  store.ensureSecretChatSettings()
-  store.secretChat.hideSessions = enabled
 }
 
 /** 设置「自动锁」开关；关闭时把超时复位为默认 5 分钟。 */
