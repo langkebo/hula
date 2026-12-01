@@ -581,6 +581,23 @@ pub async fn delete_message_by_id(
     Ok(result.rows_affected)
 }
 
+pub async fn delete_messages_by_ids(
+    db: &DatabaseConnection,
+    message_ids: &[String],
+    login_uid: &str,
+) -> Result<u64, CommonError> {
+    if message_ids.is_empty() {
+        return Ok(0);
+    }
+    let result = im_message::Entity::delete_many()
+        .filter(im_message::Column::Id.is_in(message_ids.iter().cloned()))
+        .filter(im_message::Column::LoginUid.eq(login_uid))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected)
+}
+
 pub async fn delete_messages_by_room(
     db: &DatabaseConnection,
     room_id: &str,

@@ -473,6 +473,50 @@ pub async fn delete_message(
 }
 
 #[tauri::command]
+pub async fn delete_messages(
+    message_ids: Vec<String>,
+    room_id: String,
+    state: State<'_, AppData>,
+) -> Result<(), String> {
+    if message_ids.is_empty() {
+        return Ok(());
+    }
+    let login_uid = state.user_info.lock().await.uid.clone();
+    let db = state.db_conn.read().await.clone();
+
+    im_message_repository::delete_messages_by_ids(&db, &message_ids, &login_uid)
+        .await
+        .map_err(|e| {
+            error!(
+                "Failed to batch delete {} messages: {}",
+                message_ids.len(),
+                e
+            );
+            e.to_string()
+        })?;
+
+    for message_id in &message_ids {
+        im_message_repository::record_deleted_message(&db, message_id, &room_id, &login_uid)
+            .await
+            .map_err(|e| {
+                error!(
+                    "Failed to record deletion for message {}: {}",
+                    message_id, e
+                );
+                e.to_string()
+            })?;
+    }
+
+    info!(
+        "Batch deleted {} messages for user {} in room {}",
+        message_ids.len(),
+        login_uid,
+        room_id
+    );
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn delete_room_messages(
     room_id: String,
     state: State<'_, AppData>,

@@ -1766,6 +1766,16 @@ git add src/services/matrix/messaging/BurnPurgeService.ts \
 git commit -m "feat(burn): add unified purge pipeline with batch local deletion"
 ```
 
+**实施状态（2026-12-01，Task 10 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1-2 | 已完成 | `src/services/matrix/messaging/__tests__/BurnPurgeService.test.ts` 4 用例，先失败 |
+| Step 3 | 已完成 | `BurnPurgeService`（端口注入 + 固定顺序 + 单步失败不阻断 + 账本标记），日志走 `@tauri-apps/plugin-log` |
+| Step 4 | 已完成 | `delete_messages_by_ids`（repo）、`delete_messages` 命令、`TauriCommand.DELETE_MESSAGES`、`lib.rs` 注册；`cargo check` 通过 |
+| Step 5 | 已完成 | `thumbnailCache.purgeMediaUrls`（按 URL 删文件 + 元数据 + 状态，`janitor.forget`） |
+| Step 6-7 | 已完成 | 4/4 单测通过；`vue-tsc` / `check:ratchet` / `check:doc-coverage` / `check:sdk-boundary` / `quality:no-raw-fetch` 通过 |
+
 ---
 
 ### Task 11: 定时调度器 `BurnScheduler` + 收发两侧账本写入

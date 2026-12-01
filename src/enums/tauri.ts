@@ -14,6 +14,8 @@ export enum TauriCommand {
   /** 保存消息标记 */
   /** 删除单条聊天消息 */
   DELETE_MESSAGE = 'delete_message',
+  /** 批量删除聊天消息 */
+  DELETE_MESSAGES = 'delete_messages',
   /** 删除房间内的所有聊天记录 */
   DELETE_ROOM_MESSAGES = 'delete_room_messages',
   /** 更新消息撤回状态 */

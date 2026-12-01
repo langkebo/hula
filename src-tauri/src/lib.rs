@@ -132,6 +132,7 @@ use crate::command::file_manager_command::debug_message_stats;
 use crate::command::file_manager_command::get_navigation_items;
 use crate::command::file_manager_command::query_files;
 use crate::command::message_command::delete_message;
+use crate::command::message_command::delete_messages;
 use crate::command::message_command::delete_room_messages;
 use crate::command::message_command::page_msg;
 use crate::command::message_command::save_msg;
@@ -722,6 +723,7 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         send_msg,
         save_msg,
         delete_message,
+        delete_messages,
         delete_room_messages,
         update_message_recall_status,
         save_message_mark,

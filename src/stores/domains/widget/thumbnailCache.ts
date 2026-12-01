@@ -412,6 +412,33 @@ export const useThumbnailCacheStore = defineStore(StoresEnum.THUMBNAIL_CACHE, ()
 
   const getStatus = (url: string) => statusMap.value[url]
 
+  /**
+   * 按 URL 删除缩略图缓存与元数据。
+   *
+   * 焚毁消息后必须把已落盘的缩略图一并删掉，否则本地磁盘仍有可读副本。
+   * 只处理缓存目录内的文件：绝对路径不在缓存根下时直接删除，不做递归。
+   */
+  const purgeMediaUrls = async (urls: string[]) => {
+    if (urls.length === 0) return
+    const baseAbs = await getDownloadBaseDirPath()
+    for (const url of new Set(urls)) {
+      const task = statusMap.value[url]
+      if (!task?.path) {
+        delete statusMap.value[url]
+        continue
+      }
+      const relPath = task.path.startsWith(baseAbs) ? task.path.slice(baseAbs.length).replace(/^[\\/]/, '') : null
+      if (relPath) {
+        janitor.forget(relPath)
+        await deleteThumbnailFile(relPath)
+      } else {
+        await remove(task.path).catch(() => undefined)
+      }
+      delete statusMap.value[url]
+    }
+    triggerRef(statusMap)
+  }
+
   return {
     autoCacheEnabled,
     setAutoCacheEnabled,
@@ -419,6 +446,7 @@ export const useThumbnailCacheStore = defineStore(StoresEnum.THUMBNAIL_CACHE, ()
     clearMediaCache,
     enqueueThumbnail,
     getStatus,
-    invalidate
+    invalidate,
+    purgeMediaUrls
   }
 })
