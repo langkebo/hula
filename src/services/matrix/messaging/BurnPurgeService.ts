@@ -1,5 +1,6 @@
 import { warn as logWarn } from '@tauri-apps/plugin-log'
-import { TauriCommand } from '@/enums'
+import { useMitt } from '@/composables/common/useMitt'
+import { MittEnum, TauriCommand } from '@/enums'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
@@ -70,6 +71,12 @@ export class BurnPurgeService {
 
     // 6. 账本落 purged，避免重启后重新调度。
     for (const e of unique) this.ports.markPurged(userId, e.eventId)
+
+    // 7. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
+    useMitt.emit(MittEnum.BURN_PURGED, {
+      eventIds,
+      roomId: unique[0]?.roomId ?? ''
+    })
   }
 }
 

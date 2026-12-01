@@ -2659,6 +2659,22 @@ git add src/enums/chat.ts src/enums/__tests__/enums.test.ts \
 git commit -m "feat(burn): propagate purge to mobile notifications and drop legacy offline burn messages"
 ```
 
+**实施状态（2026-12-01，Task 14 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1 | 已完成 | `src/enums/chat.ts` 的 `MittEnum` 紧跟 `BURN_MESSAGE_BURNED` 新增 `BURN_PURGED = 'burnPurged'`；`src/enums/__tests__/enums.test.ts` 增加 `expect(MittEnum.BURN_PURGED).toBe('burnPurged')` |
+| Step 2 | 已完成 | `BurnPurgeService.purge` 在 `markPurged` 循环后 `useMitt.emit(MittEnum.BURN_PURGED, { eventIds, roomId: unique[0]?.roomId ?? '' })`；用去重后的 `unique` 取房间，避免重复条目 |
+| Step 3 | 已完成 | `usePushReceiver` 订阅 `BURN_PURGED`，按 `item.data?.eventId` 与 `item.id` 双匹配过滤；用 `useMitt.on` 返回的 cleanup + `getCurrentScope()` 守卫的 `onScopeDispose` 释放，测试环境（无 scope）不注册以便复用 |
+| Step 4 | 已完成 | `OfflineQueueService.restoreQueue` 在 `map` 前过滤 `payload.burnAfterRead`，丢弃条数写 `logger.warn`；新增单测覆盖「恢复时丢弃、其余操作保留」 |
+| Step 5 | 已核对无需代码改动 | 三点边界已在本计划「语义与边界」/Task 14 声明：`FLAG_SECURE`/截屏检测属防截屏正交能力、系统通知历史与已下载文件不可撤回、root/越狱/改包客户端可绕过本地清理；未新建文档 |
+| Step 6 | 已完成 | `pnpm vitest run src/enums/__tests__/enums.test.ts src/services/offline/__tests__ src/composables/mobile/__tests__/usePushReceiver.test.ts` 92/92 通过；`pnpm vue-tsc --noEmit` 0 错误 |
+| Step 7 | 已完成 | 以 `feat(chat)` scope 提交（`feat(burn)` 不在白名单）；`pnpm check` / `check:ratchet` / `check:doc-coverage` / `check:sdk-boundary` / `quality:no-raw-fetch` 全部无回归 |
+
+补充说明：
+- `src/views/Notify.vue` 经核对无需改动：桌面通知面板按会话聚合，消息 purge 后由 chat store 与 session store 同步刷新预览/未读数。
+- 系统通知中心已发布的通知无法撤回属平台限制，不列入验收，仅在本文档声明。
+
 ---
 
 ### Task 15: 双账号 E2EE 端到端验收

@@ -364,10 +364,16 @@ export class OfflineQueueService {
       const stored = localStorage.getItem(STORAGE_KEY)
       if (stored) {
         const parsed = JSON.parse(stored) as QueuedOperation[]
+        // 阅后即焚不支持离线发送：历史遗留的焚毁消息一旦恢复就会被当作普通消息重放，
+        // 从而绕过 TTL 承诺，必须在恢复阶段直接剔除。
+        const raw = parsed.filter((op) => !(op.payload as { burnAfterRead?: boolean } | undefined)?.burnAfterRead)
+        if (raw.length !== parsed.length) {
+          logger.warn(`已丢弃 ${parsed.length - raw.length} 条历史焚毁消息（离线不支持）`)
+        }
         // H-8：failed 不再丢弃——静默消失会让用户误以为消息已发出。
         // 保留在队列里，由 UI 通过 getFailedCount()/retryFailed()/clearFailed() 处理。
         // 因脱敏而无法 replay 的记录额外打上 payloadRedacted，避免重发时把占位符当正文。
-        this.queue = parsed.map((op) => {
+        this.queue = raw.map((op) => {
           const sensitiveFields = SENSITIVE_PAYLOAD_FIELDS[op.type]
           if (sensitiveFields?.length && hasRedactedField(op.payload, sensitiveFields)) {
             logger.warn(`操作 ${op.id} (type=${op.type}) payload 已脱敏，无法 replay，标记为失败`)

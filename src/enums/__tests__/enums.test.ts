@@ -121,6 +121,7 @@ describe('enums/index.ts', () => {
       expect(MittEnum.WIDGET_DELETED).toBe('widgetDeleted')
       expect(MittEnum.BURN_MESSAGE_READ).toBe('burnMessageRead')
       expect(MittEnum.BURN_MESSAGE_BURNED).toBe('burnMessageBurned')
+      expect(MittEnum.BURN_PURGED).toBe('burnPurged')
     })
 
     it('字符串值唯一', () => {

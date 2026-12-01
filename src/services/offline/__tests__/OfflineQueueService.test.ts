@@ -92,6 +92,16 @@ describe('OfflineQueueService', () => {
     expect(restored.retryFailed()).toBe(0)
   })
 
+  it('恢复队列时丢弃历史焚毁消息（离线不支持）', () => {
+    service.enqueue('message', '!room:test', { burnAfterRead: true, msgtype: 'm.text' })
+    service.enqueue('receipt', '!room:test', { eventId: '$event:1' })
+
+    const restored = new OfflineQueueService()
+    // 焚毁消息不能被当作普通消息重放，必须在恢复阶段剔除
+    expect(restored.getQueue()).toHaveLength(1)
+    expect(restored.getQueue()[0].type).toBe('receipt')
+  })
+
   it('marks redacted message operations as failed on restore (F-13)', () => {
     service.enqueue('message', '!room:test', { text: 'hello' })
     const restored = new OfflineQueueService()

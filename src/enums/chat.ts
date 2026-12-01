@@ -103,6 +103,8 @@ export enum MittEnum {
   BURN_MESSAGE_READ = 'burnMessageRead',
   /** 阅后即焚消息已焚毁 */
   BURN_MESSAGE_BURNED = 'burnMessageBurned',
+  /** 阅后即焚消息已完成本地彻底清理（内存/DB/搜索/媒体/通知） */
+  BURN_PURGED = 'burnPurged',
   /** 私密模式状态变更 */
   PRIVATE_MODE_CHANGED = 'privateModeChanged',
   /** 移动端请求切换私密模式（HeaderBar → ChatMain） */
