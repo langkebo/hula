@@ -7,7 +7,7 @@ import {
   MATRIX_SESSION_HOMESERVER_STORAGE_KEY,
   MATRIX_SESSION_IDENTITY_SERVER_STORAGE_KEY
 } from '../../src/utils/storageKeys'
-import { dismissLocalUnlockDialog, unlockLocalGateWithPassword } from './localUnlockGate'
+import { autoDismissLocalUnlockGate, dismissLocalUnlockDialog, unlockLocalGateWithPassword } from './localUnlockGate'
 
 const E2E_STORAGE_KEY = E2E_STORAGE_KEYS.enabled
 const PLATFORM_STORAGE_KEY = E2E_STORAGE_KEYS.platform
@@ -429,6 +429,14 @@ export const bootstrapMatrixLivePage = async (page: Page, env: MatrixLiveEnv): P
     }
   )
 
+  // 「设置本地解锁密码」门禁（F-10）在 App 启动与 crypto 初始化阶段都可能弹出。
+  // 未配置解锁密码时安装常驻自动放行，覆盖多次弹出；单次 dismiss 只能放行第一次，
+  // 第二次弹出会把启动卡死在 splash（见 12.4 matrix-live 门禁）。
+  const autoSkipUnlockGate = !env.localUnlockPassword
+  if (autoSkipUnlockGate) {
+    await autoDismissLocalUnlockGate(page)
+  }
+
   await page.goto(env.appUrl)
   await page.waitForSelector('#app', { state: 'visible' })
   // 「设置本地解锁密码」门禁（F-10）：纯浏览器没有 Tauri 密钥库时
@@ -439,8 +447,10 @@ export const bootstrapMatrixLivePage = async (page: Page, env: MatrixLiveEnv): P
   // - 默认：点「稍后」放行，本次会话 crypto fail-closed，E2EE 用例不可用；
   // - `MATRIX_LIVE_LOCAL_UNLOCK_PASSWORD`：设置解锁密码后放行，rust crypto 可正常
   //   初始化（加密房间 / 密钥请求用例必须走这条）。
-  // 弹窗不出现时最多等 3s 即继续（不改变原有语义）。
-  await settleLocalUnlockGate(page, env)
+  // 未配置密码时已由 autoDismissLocalUnlockGate 持续放行，此处只处理设置密码的分支。
+  if (!autoSkipUnlockGate) {
+    await settleLocalUnlockGate(page, env)
+  }
   await waitForTjgAppReady(page)
   await waitForPinia(page)
   await page.evaluate(async () => {

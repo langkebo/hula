@@ -95,23 +95,20 @@ export const unlockLocalGateWithPassword = async (
  * 触发 `ensureReady()`，弹窗会二次出现（实测残留时 `input[type=password]` 会命中 2 个，
  * 把登录页用例判成 strict mode violation）。这里按「出现即点、消失后重新武装」处理。
  *
- * 每 400ms 检查一次，连续 30 次（约 12s）没再出现就停止，避免长期占着定时器。
+ * 轮询持续到页面关闭：UI 登录 + crypto 初始化可能远晚于启动 12s，提前停止会漏掉后续弹窗。
+ * 测试页面的生命周期很短，常驻 400ms 定时器开销可忽略。
  */
 export const autoDismissLocalUnlockGate = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
     const SKIP_SELECTOR = '[data-test="local-unlock-skip"]'
     let armed = true
-    let idleTicks = 0
 
-    const timer = setInterval(() => {
+    setInterval(() => {
       const target = document.querySelector(SKIP_SELECTOR)
       if (!target) {
         armed = true
-        idleTicks += 1
-        if (idleTicks >= 30) clearInterval(timer)
         return
       }
-      idleTicks = 0
       if (!armed || !(target instanceof HTMLElement)) return
       armed = false
       // 与 dismissLocalUnlockDialog 同理：naive-ui 的 teleport 容器命中判定不过，
