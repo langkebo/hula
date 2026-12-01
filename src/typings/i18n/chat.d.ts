@@ -53,7 +53,16 @@ export type Messages = {
     "message_destroyed": "此消息已在本机移除",
     "destroyed": "本机已移除",
     "waiting_read": "等待阅读",
-    "toggle_title": "阅后即焚"
+    "toggle_title": "阅后即焚",
+    "eligibility": {
+      "checking": "正在检查会话是否支持阅后即焚…",
+      "not_1v1": "阅后即焚仅支持好友 1:1 私密聊天",
+      "not_friend": "需先添加对方为好友才能使用阅后即焚",
+      "not_private": "需先开启私密模式才能使用阅后即焚",
+      "needs_upgrade": "需先升级为服务端私密聊天",
+      "not_encrypted": "需端到端加密会话才能使用阅后即焚",
+      "blocked": "当前会话不满足阅后即焚条件（仅支持好友 1:1 私密加密聊天）"
+    }
   },
   "location": {
     "title": "位置",
@@ -187,6 +196,13 @@ export type KeyPaths =
   | "chat.burn.destroyed"
   | "chat.burn.waiting_read"
   | "chat.burn.toggle_title"
+  | "chat.burn.eligibility.checking"
+  | "chat.burn.eligibility.not_1v1"
+  | "chat.burn.eligibility.not_friend"
+  | "chat.burn.eligibility.not_private"
+  | "chat.burn.eligibility.needs_upgrade"
+  | "chat.burn.eligibility.not_encrypted"
+  | "chat.burn.eligibility.blocked"
   | "chat.location.title"
   | "chat.location.cannot_display"
   | "chat.location.map_load_failed"

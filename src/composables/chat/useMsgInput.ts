@@ -26,9 +26,13 @@ const logger = createLogger('MsgInput')
 
 /**
  * @param options.refocusAfterSend 发送后重新聚焦输入框（移动端宿主声明，桌面端保持失焦）
+ * @param options.isBurnEligible 阅后即焚能力门禁（默认允许）：不满足时发送不附加焚毁标记
  */
-export const useMsgInput = (messageInputDom: Ref, options: { refocusAfterSend?: boolean } = {}) => {
-  const { refocusAfterSend = false } = options
+export const useMsgInput = (
+  messageInputDom: Ref,
+  options: { refocusAfterSend?: boolean; isBurnEligible?: () => boolean } = {}
+) => {
+  const { refocusAfterSend = false, isBurnEligible = () => true } = options
   const groupStore = useGroupStore()
   const chatStore = useChatStore()
   const globalStore = useGlobalStore()
@@ -214,8 +218,8 @@ export const useMsgInput = (messageInputDom: Ref, options: { refocusAfterSend?: 
    * 设置页那个「默认开启阅后即焚」的开关只写不读（用户打开后行为毫无变化）。
    * 判定抽到 `burnPolicy` 的纯函数里，便于单测锁住「两个来源都要看」。
    */
-  const isBurnAfterRead = computed(() =>
-    resolveBurnAfterRead(burnAfterRead.isRoomBurnEnabled(), settingStore.burnDefaultEnabled)
+  const isBurnAfterRead = computed(
+    () => isBurnEligible() && resolveBurnAfterRead(burnAfterRead.isRoomBurnEnabled(), settingStore.burnDefaultEnabled)
   )
   const burnDuration = computed(() => burnAfterRead.getRoomBurnDuration())
   const { uploadVoiceToMatrix } = useVoiceInput()

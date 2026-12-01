@@ -160,8 +160,8 @@
       {{ t('chat.header.group_qr_code') }}
     </n-tooltip>
 
-    <!-- 私密模式（阅后即焚）入口依赖服务端能力 -->
-    <PermissionGuard :require="'burn-after-read'">
+    <!-- 私密模式（阅后即焚）入口依赖服务端能力，且仅好友 1:1 私密加密房间可用 -->
+    <PermissionGuard v-if="canShowPrivateMode" :require="'burn-after-read'">
       <n-tooltip trigger="hover" :delay="500">
         <template #trigger>
           <n-button
@@ -251,6 +251,8 @@ const props = defineProps<{
   roomType: RoomTypeEnum | undefined
   meetingLoading?: boolean
   privateModeActive?: boolean
+  /** 阅后即焚能力门禁：不满足条件时隐藏入口；已激活时保留入口以便退出 */
+  burnEligible?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -268,6 +270,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const isGroup = computed(() => props.roomType === RoomTypeEnum.GROUP)
+// 默认允许（未接入门禁的宿主）；已激活时保留入口，避免隐私降级后无法退出私密模式
+const canShowPrivateMode = computed(() => props.burnEligible !== false || props.privateModeActive === true)
 
 const handleVideoCall = () => emit('video-call')
 const handleVoiceCall = () => emit('voice-call')

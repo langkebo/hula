@@ -4,7 +4,9 @@
 
     <div class="w-full min-h-20px flex flex-col z-2 footer-bar">
       <div class="flex-1 min-h-0">
-        <chat-footer :detail-id="globalStore.currentSession?.detailId"></chat-footer>
+        <chat-footer
+          :detail-id="globalStore.currentSession?.detailId"
+          :burn-eligible="props.burnEligible"></chat-footer>
       </div>
       <div class="footer-toolbar flex items-center justify-center">
         <button
@@ -28,6 +30,8 @@ import { isIOS } from '@/utils/PlatformConstants'
 import { invokeSilently } from '@/utils/TauriInvokeHandler'
 
 const { t } = useI18n()
+/** 阅后即焚能力门禁：由移动端会话宿主单点计算后下发 */
+const props = withDefaults(defineProps<{ burnEligible?: boolean }>(), { burnEligible: true })
 const globalStore = useGlobalStore()
 const emit = defineEmits(['location'])
 

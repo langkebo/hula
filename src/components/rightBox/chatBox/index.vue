@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col flex-1 min-h-0">
     <!-- 头部 -->
-    <ChatHeader />
+    <ChatHeader :burn-eligible="burnEligible" />
 
     <div class="flex-1 flex min-h-0">
       <div class="flex-1 min-h-0">
@@ -18,12 +18,12 @@
           :max="0.74"
           :default-size="0.74">
           <template #1>
-            <ChatMain />
+            <ChatMain :burn-eligible="burnEligible" />
           </template>
           <template #2>
             <!-- 输入框和操作列表 -->
             <RoomEncryptionBanner :warnings="roomEncryptionWarnings" />
-            <ChatFooter :detail-id="currentSession?.detailId" />
+            <ChatFooter :detail-id="currentSession?.detailId" :burn-eligible="burnEligible" />
           </template>
         </n-split>
       </div>
@@ -36,6 +36,7 @@
 import { storeToRefs } from 'pinia'
 import RoomEncryptionBanner from '@/components/encryption/RoomEncryptionBanner.vue'
 import { useRoomEncryptionStatus } from '@/composables/encryption/useRoomEncryptionStatus'
+import { useBurnEligibility } from '@/composables/useBurnEligibility'
 import { UserType } from '@/enums'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 import { useGlobalStore } from '@/stores/domains/widget/global'
@@ -50,6 +51,8 @@ const isBotUser = computed(() => currentSession.value?.account === UserType.BOT)
 // 当前房间的加密风险提示（密钥备份关闭 / 安全密钥仅本机 / 加密初始化失败）
 const currentSessionRoomId = computed(() => globalStore.currentSessionRoomId ?? '')
 const { warnings: roomEncryptionWarnings } = useRoomEncryptionStatus(currentSessionRoomId)
+// 阅后即焚能力门禁单点计算：头部 / 消息区 / 底部输入区共用同一结论，避免重复拉取房间隐私
+const { eligible: burnEligible } = useBurnEligibility(currentSessionRoomId)
 
 onMounted(() => {
   // 登录后检查 crypto 初始化状态（startClient 中 ensureCrypto 已完成）

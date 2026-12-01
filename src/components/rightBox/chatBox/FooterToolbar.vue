@@ -149,7 +149,7 @@
         <span>{{ t('editor.location') }}</span>
       </n-popover>
 
-      <n-popover trigger="hover" :show-arrow="false" placement="bottom">
+      <n-popover v-if="burnEligible" trigger="hover" :show-arrow="false" placement="bottom">
         <template #trigger>
           <div
             :class="{ 'text-[--tjg-color-primary-500]': burnAfterReadEnabled }"
@@ -199,6 +199,8 @@ const props = defineProps<{
   recentlyTip: boolean
   recentEmojis: string[]
   burnAfterReadEnabled: boolean
+  /** 阅后即焚能力门禁：非好友 1:1 私密加密房间不展示入口 */
+  burnEligible: boolean
   linkPreviewEnabled: boolean
   isConceal: boolean
   screenshotShortcut: string

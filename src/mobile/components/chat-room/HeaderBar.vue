@@ -44,7 +44,7 @@
     </div>
     <div v-if="!props.hiddenRight" class="header-bar__actions flex items-center justify-end gap-8px shrink-0 pe-16px">
       <button
-        v-if="!props.isGroup && canUseBurnAfterRead"
+        v-if="((!props.isGroup && props.burnEligible) || props.privateModeActive) && canUseBurnAfterRead"
         type="button"
         class="private-toggle-btn-mobile"
         :class="{ 'private-toggle-btn-mobile--active': props.privateModeActive }"
@@ -88,6 +88,8 @@ interface HeaderBarProps {
   roomName?: string | false | undefined
   border?: boolean | undefined
   privateModeActive?: boolean | undefined
+  /** 阅后即焚能力门禁：非好友 1:1 私密加密房间不展示入口；已激活时保留入口以便退出 */
+  burnEligible?: boolean | undefined
   /** 联邦服务器域名（非空即显示联邦图标徽章） */
   federationServer?: string | undefined
   /** 当前房间的 homeserver 域名（非空即常显域名 chip，与是否联邦无关） */
@@ -103,6 +105,7 @@ const props = withDefaults(defineProps<HeaderBarProps>(), {
   roomName: false,
   border: false,
   privateModeActive: false,
+  burnEligible: true,
   federationServer: '',
   roomServer: ''
 })

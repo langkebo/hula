@@ -82,9 +82,9 @@
     <!-- 文件上传进度条 -->
     <FileUploadProgress />
 
-    <!-- 阅后即焚切换（私密模式激活且服务端支持该能力时） -->
+    <!-- 阅后即焚切换（私密模式激活且服务端支持该能力时；不满足门禁时保留已启用的入口以便关闭） -->
     <BurnAfterReadBar
-      v-if="privateModeActive"
+      v-if="privateModeActive && (burnEligible || burnEnabled)"
       :enabled="burnEnabled"
       :needs-upgrade="burnNeedsUpgrade"
       @update:enabled="handleBurnToggle"
@@ -172,8 +172,10 @@ const props = withDefaults(
   defineProps<{
     /** 移动端交互：不触发气泡高亮、点头像进资料页（由移动宿主声明） */
     mobileInteraction?: boolean
+    /** 阅后即焚能力门禁：由父组件单点计算后下发 */
+    burnEligible?: boolean
   }>(),
-  { mobileInteraction: false }
+  { mobileInteraction: false, burnEligible: true }
 )
 const { t } = useI18n()
 
@@ -265,7 +267,7 @@ const {
   cancelPrivateMode,
   handleBurnToggle,
   handleBurnDurationChange
-} = useChatPrivateModeControls()
+} = useChatPrivateModeControls({ canEnableBurn: () => props.burnEligible })
 
 // 历史 registry-only 私密房尚未补写服务端标记：补写完成前禁止开启阅后即焚（P0-5）
 const { needsUpgrade: burnNeedsUpgrade } = useRoomPrivacy(computed(() => globalStore.currentSessionRoomId ?? null))

@@ -159,20 +159,27 @@ function readPendingReadBaseline(): number | null {
 function startCountdown(startAt: number = Date.now()) {
   clearCountdown()
   const duration = props.burnDuration || 60
-  const elapsed = Math.max(0, Math.floor((Date.now() - startAt) / 1000))
-  if (elapsed >= duration) {
+  // 服务端下发的剩余秒数是权威基准（consume 响应 / 落盘状态），优先于本地回执时间推算，
+  // 避免设备时钟偏差或消息延迟加载导致倒计时被拉长；没有该值时才按回执时间兜底。
+  const serverRemaining = props.remainingSeconds
+  const remaining =
+    typeof serverRemaining === 'number' && Number.isFinite(serverRemaining)
+      ? Math.max(0, Math.min(duration, Math.floor(serverRemaining)))
+      : Math.max(0, duration - Math.floor((Date.now() - startAt) / 1000))
+  if (remaining <= 0) {
     // 回执时间距今已超过存活时长（消息晚于回执很久才加载）：立即焚毁。
     internalRemainingSeconds.value = 0
     completeBurn()
     return
   }
-  internalRemainingSeconds.value = duration - elapsed
+  internalRemainingSeconds.value = remaining
 
+  const deadline = Date.now() + remaining * 1000
   countdownTimer = setInterval(() => {
-    const remaining = Math.max(0, duration - Math.floor((Date.now() - startAt) / 1000))
-    internalRemainingSeconds.value = remaining
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    internalRemainingSeconds.value = left
 
-    if (remaining <= 0) {
+    if (left <= 0) {
       clearCountdown()
       completeBurn()
     }

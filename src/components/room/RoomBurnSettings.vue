@@ -7,12 +7,21 @@
       <span class="room-burn-settings__title">{{ t('room.burn.title') }}</span>
     </div>
 
+    <p v-if="!eligible" data-testid="room-burn-eligibility-hint" class="room-burn-settings__tip">
+      {{ burnHint }}
+    </p>
+
     <div class="room-burn-settings__row">
       <div class="room-burn-settings__info">
         <span class="room-burn-settings__label">{{ t('room.burn.enable_label') }}</span>
         <span class="room-burn-settings__desc">{{ t('room.burn.enable_desc') }}</span>
       </div>
-      <n-switch data-testid="room-burn-toggle" :value="enabled" :loading="toggling" @update:value="handleToggle" />
+      <n-switch
+        data-testid="room-burn-toggle"
+        :value="enabled"
+        :loading="toggling"
+        :disabled="!eligible && !enabled"
+        @update:value="handleToggle" />
     </div>
 
     <div class="room-burn-settings__row">
@@ -42,17 +51,21 @@
 
 <script setup lang="ts">
 import { NSelect, NSwitch } from 'naive-ui'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useBurnDurationOptions } from '@/composables/settings/settingsOptions'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
+import { useBurnEligibility } from '@/composables/useBurnEligibility'
 import PendingBurnMessages from './PendingBurnMessages.vue'
 
 const props = defineProps<{ roomId: string }>()
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
 const burn = useBurnAfterRead()
+// 与聊天页同一能力门禁：非好友 1:1 私密加密房间不允许开启；已开启的仍允许关闭
+const { eligible, hintKey } = useBurnEligibility(computed(() => props.roomId))
+const burnHint = computed(() => (hintKey.value ? t(hintKey.value) : t('chat.burn.eligibility.blocked')))
 
 const enabled = ref(false)
 const durationSeconds = ref(60)
@@ -73,6 +86,10 @@ async function loadState() {
 }
 
 async function handleToggle(val: boolean) {
+  if (val && !eligible.value) {
+    showFeedback(burnHint.value, 'warning')
+    return
+  }
   toggling.value = true
   try {
     const ok = val

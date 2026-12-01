@@ -2542,6 +2542,24 @@ git add src/composables/useBurnAfterRead.ts src/composables/chat/usePrivateMode.
 git commit -m "feat(burn): restrict burn-after-read to 1:1 rooms and align countdown baseline"
 ```
 
+**实施状态（2026-12-01，Task 13 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1 | 已完成（v2 替换） | 未采用 `isBurnSupportedRoom`，按「事实基线」§3 新建 `src/composables/useBurnEligibility.ts`，消费 `useRoomPrivacy` 的 `loading/peer/memberCount/isFriendDm/isPrivate/needsUpgrade/encrypted`，输出 `eligible/reason/hintKey`；单测 8/8（ok、checking、not-1v1、member-count、not-friend、not-private、needs-upgrade、not-encrypted） |
+| Step 2 | 已完成（同步兜底） | `usePrivateMode.setRoomId` 恢复前调用同步版 `canRestorePrivateMode`：成员 > 2 拒绝、≤ 1 放行、2 人要求 `isDirectMessageRoom`，房间未加载时放行；不做异步完整性校验，完整门禁由入口 `useBurnEligibility` 承担 |
+| Step 3 | 已完成 | 桌面：`ChatHeader/ChatHeaderToolbar.vue` 入口 `v-if="burnEligible || privateModeActive"`（退出豁免）、`ChatMain.vue` 焚烧条 `burnEligible || burnEnabled`、`ChatFooter.vue`/`MsgInput.vue`/`FooterToolbar.vue` 贯通 `burnEligible`；移动：`HeaderBar.vue`、`FooterBar.vue`、`MobileChatMain.vue`。判定单点：桌面 `chatBox/index.vue`、移动 `MobileChatMain.vue`，通过 props 下发 |
+| Step 4 | 已完成 | `locales/zh-CN/chat.json`、`locales/en/chat.json` 根级 `burn.eligibility.*`（checking / not_1v1 / not_friend / not_private / needs_upgrade / not_encrypted / blocked），并运行 `pnpm gen:i18n` 生成 `src/typings/i18n/chat.d.ts` |
+| Step 5 | 已核对无需改动 | `src/utils/MessageSelect.ts` 的 `MULTI_SELECT_BLOCKED_TYPES` 与消息多选枚举均无 burn 选项，焚毁消息不进入多选流；不新增可选参数以免制造无用分支 |
+| Step 6 | 已完成（改用服务端权威剩余秒） | `BurnMessage.vue` 的 `startCountdown` 优先取 `props.remainingSeconds`（服务端剩余秒，`Math.max(0, Math.min(duration, floor(serverRemaining)))`），缺省才按回执时间兜底；随后以 `deadline` 每秒 `ceil` 递减，归零即 `completeBurn()` |
+| Step 7 | 已完成 | `pnpm vue-tsc --noEmit` 0 错误；`pnpm vitest run src/composables/__tests__/useBurnEligibility.test.ts src/services/matrix/messaging/__tests__/BurnPurgeService.test.ts src/components/burn/__tests__` 全部通过；`pnpm check`（gen:i18n + biome + i18n/token/aria/capabilities）通过 |
+| Step 8 | 已完成 | 以 `feat(chat)` scope 提交（`feat(burn)` 不在项目提交 scope 白名单）；附加验证 `check:ratchet` / `check:doc-coverage` / `check:sdk-boundary` / `quality:no-raw-fetch` 无回归 |
+
+补充说明：
+- 发送链路门禁复用 `useMsgInput` 的 `isBurnEligible` 选项（`MsgInput.vue` 传入 `props.burnEligible`），`useMsgInputDirectSend` 共享同一 `isBurnAfterRead` computed，因此自动覆盖，无需单独改动。
+- 退出路径全部豁免：已启用的焚烧/私密模式在隐私降级后仍可关闭，符合「删除承诺一旦生效必须完成」。
+- `markMessageRead` 不拦截：服务端已有准入校验，客户端拦截会导致隐私降级后已存在的焚毁任务无法完成。
+
 ---
 
 ### Task 14: 通知清理、离线队列清理与平台安全边界

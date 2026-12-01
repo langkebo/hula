@@ -19,6 +19,7 @@
       :room-type="roomType"
       :meeting-loading="meetingLoading"
       :private-mode-active="privateModeActive"
+      :burn-eligible="burnEligible"
       @video-call="handleStartVideoCall"
       @voice-call="handleStartVoiceCall"
       @start-meeting="handleStartMeeting"
@@ -128,6 +129,13 @@ import RoomQRCodeModal from './RoomQRCodeModal.vue'
 
 const logger = createLogger('ChatHeader')
 const { t } = useI18n()
+// 阅后即焚能力门禁由 chatBox/index.vue 单点计算后下发
+const props = withDefaults(
+  defineProps<{
+    burnEligible?: boolean
+  }>(),
+  { burnEligible: true }
+)
 const dialog = useDialog()
 const globalStore = useGlobalStore()
 const groupStore = useGroupStore()

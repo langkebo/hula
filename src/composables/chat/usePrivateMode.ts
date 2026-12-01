@@ -2,7 +2,9 @@ import { computed, ref } from 'vue'
 import { useMitt } from '@/composables/common/useMitt'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { MittEnum } from '@/enums'
+import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { PRIVATE_MODE_STATE_EVENT_TYPE, roomOperations } from '@/services/matrix/room/RoomOperations'
+import { isDirectMessageRoom } from '@/services/matrix/room/roomTypeUtils'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('usePrivateMode')
@@ -92,6 +94,31 @@ async function disableBurnOnExit(roomId: string) {
   }
 }
 
+/**
+ * 恢复私密模式前的形态兜底：历史群聊可能残留 `com.hula.private_mode` 状态事件。
+ *
+ * 只做「明显不是 1:1」的确定性拒绝（成员数 > 2，或 2 人但非 DM），
+ * 房间尚未加载时放行，交给完整的 `useBurnEligibility` 门禁在入口处判定。
+ */
+function canRestorePrivateMode(roomId: string): boolean {
+  const client = matrixClientService.getClient()
+  const room = client?.getRoom(roomId)
+  if (!client || !room) return true
+  let memberCount = 0
+  try {
+    memberCount =
+      typeof room.getJoinedMemberCount === 'function'
+        ? room.getJoinedMemberCount()
+        : (room.getJoinedMembers()?.length ?? 0)
+  } catch {
+    memberCount = 0
+  }
+  if (memberCount > 2) return false
+  // 仅自己尚未同步到对方的极早期状态，不阻断恢复
+  if (memberCount <= 1) return true
+  return isDirectMessageRoom(client, roomId)
+}
+
 export function usePrivateMode() {
   /**
    * 同步当前房间号，并按房间状态事件恢复私密模式。
@@ -114,6 +141,10 @@ export function usePrivateMode() {
       const enabled = await roomOperations.getPrivateMode(roomId)
       if (version !== stateVersion) return
       if (!enabled) return
+      if (!canRestorePrivateMode(roomId)) {
+        logger.warn('非 1:1 房间忽略残留的私密模式状态', roomId)
+        return
+      }
       privateModeActive.value = true
       useMitt.emit(MittEnum.PRIVATE_MODE_CHANGED, true)
       await hydrateBurnState(roomId, version)

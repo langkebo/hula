@@ -164,11 +164,14 @@ const FileUploadModal = defineAsyncComponent(() => import('./FileUploadModal.vue
 interface Props {
   isAIMode?: boolean
   isAIStreaming?: boolean
+  /** 阅后即焚能力门禁：不满足时发送不附加焚毁标记 */
+  burnEligible?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   isAIMode: false,
-  isAIStreaming: false
+  isAIStreaming: false,
+  burnEligible: true
 })
 
 interface ClickState {
@@ -227,7 +230,10 @@ const {
   reply,
   scheduleDelayedMessage,
   delayedMessages
-} = useMsgInput(messageInputDom, { refocusAfterSend: isMobilePlatform.value })
+} = useMsgInput(messageInputDom, {
+  refocusAfterSend: isMobilePlatform.value,
+  isBurnEligible: () => props.burnEligible
+})
 
 // ===== 会话草稿本地持久化（按账号 + 房间）=====
 const userStore = useUserStore()

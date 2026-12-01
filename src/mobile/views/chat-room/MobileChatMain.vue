@@ -8,6 +8,7 @@
         :is-official="globalStore.currentSessionRoomId === '1'"
         :is-group="isGroupSession"
         :private-mode-active="privateModeActive"
+        :burn-eligible="burnEligible"
         :federation-server="isFederated ? federationServer : ''"
         :room-server="federationServer"
         @room-name-click="handleRoomNameClick"
@@ -18,14 +19,14 @@
       <div class="flex flex-col h-full">
         <MobileOutboxBar />
         <div v-clickable class="flex-1 min-h-0 overflow-hidden">
-          <ChatMain mobile-interaction @scroll="handleScroll" />
+          <ChatMain mobile-interaction :burn-eligible="burnEligible" @scroll="handleScroll" />
         </div>
       </div>
     </template>
     <template #footer>
       <RoomEncryptionBanner :warnings="roomEncryptionWarnings" />
       <MobileBatchToolbar v-if="chatStore.isMsgMultiChoose" @forward="handleBatchForward" @exit="handleBatchExit" />
-      <FooterBar v-else @location="handleLocationClick" />
+      <FooterBar v-else :burn-eligible="burnEligible" @location="handleLocationClick" />
     </template>
 
     <!-- 移动端快捷表情回应面板 -->
@@ -68,6 +69,7 @@ import RoomEncryptionBanner from '@/components/encryption/RoomEncryptionBanner.v
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { useRoomEncryptionStatus } from '@/composables/encryption/useRoomEncryptionStatus'
+import { useBurnEligibility } from '@/composables/useBurnEligibility'
 import { MittEnum, RoomTypeEnum } from '@/enums'
 import router from '@/router'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
@@ -100,6 +102,8 @@ const roomUnreadCount = computed(() => currentSession.value?.unreadCount ?? 0)
 // 联邦判定（与 ChatHeaderRoot 单一事实源一致）
 const currentSessionRoomId = computed(() => globalStore.currentSessionRoomId)
 const { warnings: roomEncryptionWarnings } = useRoomEncryptionStatus(currentSessionRoomId)
+// 阅后即焚能力门禁单点计算：顶栏 / 消息区 / 底部输入区共用同一结论
+const { eligible: burnEligible } = useBurnEligibility(currentSessionRoomId)
 const federationServer = computed(() => extractServerName(currentSessionRoomId.value))
 const isFederated = computed(() => {
   const roomServer = federationServer.value

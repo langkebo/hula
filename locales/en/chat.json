@@ -48,7 +48,16 @@
     "message_destroyed": "Removed from this device",
     "destroyed": "Removed here",
     "waiting_read": "Waiting to be read",
-    "toggle_title": "Burn After Reading"
+    "toggle_title": "Burn After Reading",
+    "eligibility": {
+      "checking": "Checking whether this chat supports burn after reading…",
+      "not_1v1": "Burn after reading is only available in 1:1 private chats with friends",
+      "not_friend": "Add this user as a friend to use burn after reading",
+      "not_private": "Turn on private mode to use burn after reading",
+      "needs_upgrade": "Upgrade this room to a server-side private chat first",
+      "not_encrypted": "Burn after reading requires an end-to-end encrypted chat",
+      "blocked": "This chat does not meet the burn after reading requirements (friend 1:1 private encrypted chat only)"
+    }
   },
   "location": {
     "title": "Location",

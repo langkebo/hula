@@ -26,6 +26,7 @@
         v-model:is-conceal="isConceal"
         :recent-emojis="recentEmojis"
         :burn-after-read-enabled="burnAfterReadEnabled"
+        :burn-eligible="burnEligible"
         :link-preview-enabled="settingStore.linkPreviewEnabled"
         :screenshot-shortcut="settingStore.screenshotShortcut"
         :disabled="chatStore.isMsgMultiChoose"
@@ -45,6 +46,7 @@
       <div :class="[isMobileRef ? '' : 'pl-20px ']" class="flex flex-1 min-h-0">
         <MsgInput
           ref="MsgInputRef"
+          :burn-eligible="burnEligible"
           @clickMore="handleMoreClick"
           @clickEmoji="handleEmojiClick"
           @clickVoice="handleVoiceClick"
@@ -119,9 +121,12 @@ const { showFeedback } = useActionFeedback()
 const props = withDefaults(
   defineProps<{
     detailId?: SessionItem['detailId'] | undefined
+    /** 阅后即焚能力门禁：由父组件单点计算后下发，默认允许（移动端独立宿主需自行计算） */
+    burnEligible?: boolean
   }>(),
   {
-    detailId: ''
+    detailId: '',
+    burnEligible: true
   }
 )
 const detailId = computed(() => props.detailId || '')
@@ -152,6 +157,8 @@ const showLocationModal = ref(false)
 const showLinkPreviewPane = ref(false)
 const burnAfterRead = useBurnAfterRead()
 const burnAfterReadEnabled = computed(() => burnAfterRead.isRoomBurnEnabled())
+// 入口门禁：非好友 1:1 私密加密房间不展示阅后即焚按钮（服务端另有同等校验）
+const burnEligible = computed(() => props.burnEligible)
 
 const isConceal = computed({
   get: () => settingStore.screenshotConcealEnabled,
@@ -293,6 +300,8 @@ const handleLinkPreviewSubmit = async (payload: MediaUrlPreview) => {
 }
 
 const toggleBurnAfterRead = async () => {
+  // 关闭不受门禁限制（已启用房间可能因隐私降级不再满足条件，仍必须允许关闭）
+  if (!burnEligible.value && !burnAfterReadEnabled.value) return
   try {
     await burnAfterRead.toggleRoomBurn()
     if (burnAfterReadEnabled.value) {
