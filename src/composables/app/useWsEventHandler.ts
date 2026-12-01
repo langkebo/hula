@@ -24,6 +24,7 @@ import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { markEventBurned } from '@/utils/burnedMessages'
+import { getBurnEntry, upsertBurnEntry } from '@/utils/burnLedger'
 import { createLogger } from '@/utils/Logger'
 import { recordPendingBurnRead } from '@/utils/pendingBurnReads'
 import { normalizeMatrixUserId, toLocalpart } from '@/utils/userIdentity'
@@ -315,6 +316,26 @@ export function useWsEventHandler() {
         // 先按 eventId 落盘回执时间，消息首次渲染时由 BurnMessage 补算倒计时。
         recordPendingBurnRead(payload.eventId, payload.readAt || Date.now())
         chatStore.updateMsg({ msgId: payload.eventId, isBurning: true })
+
+        const userId = userStore.userInfo?.uid
+        if (userId) {
+          const existing = getBurnEntry(userId, payload.eventId)
+          const msg = chatStore.getMessage(payload.eventId)
+          const readAt = payload.readAt || Date.now()
+          const ttlMs = existing?.ttlMs || (msg?.message.burnRemainingSeconds ?? 0) * 1000
+          if (ttlMs > 0) {
+            upsertBurnEntry(userId, {
+              eventId: payload.eventId,
+              roomId: existing?.roomId || msg?.message.roomId || '',
+              senderId: existing?.senderId || userId,
+              ttlMs,
+              deleteAt: readAt + ttlMs,
+              state: 'pending',
+              mediaUrls: existing?.mediaUrls ?? [],
+              updatedAt: Date.now()
+            })
+          }
+        }
       }
     })
 

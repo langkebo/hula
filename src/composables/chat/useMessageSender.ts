@@ -39,6 +39,12 @@ export const useMessageSender = () => {
     const canSend = navigator.onLine && SENDABLE_STATES.has(matrixState)
 
     if (!canSend) {
+      // 阅后即焚必须在线发送：离线入队无法完成服务端 TTL 登记，会变成「永不焚毁」。
+      if (payload.burnAfterRead) {
+        chatStore.updateMsg({ msgId: tempMsgId, status: MessageStatusEnum.FAILED })
+        onError?.(tempMsgId)
+        return
+      }
       offlineQueueService.enqueue('message', payload.roomId, {
         tempMsgId,
         payload,

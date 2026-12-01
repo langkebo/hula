@@ -63,6 +63,7 @@ import { useVoIPIncomingCall } from '@/composables/useVoIPIncomingCall'
 import { MittEnum, ThemeEnum } from '@/enums'
 import { getPlatformBoot } from '@/platform/platformBoot'
 import { applyMediaUploadPreferences } from '@/services/matrix/media/mediaUploadPreferences'
+import { burnScheduler } from '@/services/matrix/messaging/BurnScheduler'
 import { createContactStateResolver } from '@/services/matrix/user/contactStateResolver'
 import { loadInvitePolicy } from '@/services/matrix/user/invitePolicy'
 import { createInvitePolicyEnforcer } from '@/services/matrix/user/invitePolicyEnforcer'
@@ -463,6 +464,9 @@ async function recoverColdStartSession(): Promise<void> {
 /** 私密聊天自动锁定的清理句柄（`onMounted` 中接入，`onUnmounted` 中释放）。 */
 let disposeSecretChatAutoLock: (() => void) | null = null
 
+/** 系统唤醒/窗口重新聚焦时重算焚毁 deadline（休眠会暂停 setTimeout）。 */
+const rescanBurns = () => burnScheduler.rescan()
+
 /**
  * 首帧后执行的 Matrix 运行时初始化：窗口裁剪（`skipMatrixInit`）仍在前置判断，
  * 非 Matrix 窗口不注册任何监听、不启动离线队列。
@@ -478,6 +482,9 @@ async function initMatrixRuntimeAfterFirstPaint(): Promise<void> {
     // 两个平台都要跑（桌面 home 的整页 reload 同样无人恢复）；无会话时立即返回。
     void recoverColdStartSession()
     wsEventHandler.registerHandlers()
+    burnScheduler.start()
+    window.addEventListener('focus', rescanBurns)
+    document.addEventListener('visibilitychange', rescanBurns)
     invitePolicyEnforcement.start()
     await invitePolicyEnforcement.syncContacts()
     // 用同一份好友列表预热联系人状态缓存，省掉逐个查询
@@ -531,6 +538,9 @@ onMounted(async () => {
 onUnmounted(async () => {
   disposeSecretChatAutoLock?.()
   disposeSecretChatAutoLock = null
+  window.removeEventListener('focus', rescanBurns)
+  document.removeEventListener('visibilitychange', rescanBurns)
+  burnScheduler.stop()
   wsEventHandler.cleanup()
   invitePolicyEnforcement.stop()
   contactStateResolver.clear()

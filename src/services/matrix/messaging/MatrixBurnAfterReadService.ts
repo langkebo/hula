@@ -36,6 +36,30 @@ export interface BurnMessageResponse {
   expiresAt: number
 }
 
+/** `markBurnRead` 的结果：是否登记成功 + 服务端给出的绝对焚毁时间。 */
+export interface BurnReadResult {
+  success: boolean
+  /** 服务端计算的绝对焚毁时间（ms）；0 表示服务端未给出。 */
+  deleteAt: number
+}
+
+/** Task 8 约定的 SDK `track` 入参。 */
+export interface TrackBurnMessageInput {
+  eventId: string
+  ttlMs: number
+  media?: Array<{ url: string; thumbnailUrl?: string }>
+}
+
+/** Task 8 约定的 SDK `trackBurnMessage` 签名（vendored SDK 可能尚未导出）。 */
+type TrackBurnMessageFn = (
+  roomId: string,
+  body: {
+    event_id: string
+    ttl_ms: number
+    media?: Array<{ url: string; thumbnail_url?: string }>
+  }
+) => Promise<{ tracked?: boolean } | undefined>
+
 class MatrixBurnAfterReadService {
   private getManager() {
     const client = matrixClientService.getClient()
@@ -153,18 +177,54 @@ class MatrixBurnAfterReadService {
   }
 
   /**
-   * 把消息标记为已读，触发倒计时（到期后由焚毁流程处理）。
+   * 把消息标记为已读，触发倒计时，并返回服务端给出的绝对焚毁时间。
    */
-  async markBurnRead(roomId: string, eventId: string, throwOnError = false): Promise<boolean> {
+  async markBurnRead(roomId: string, eventId: string, throwOnError = false): Promise<BurnReadResult> {
     try {
       const manager = this.getManager()
-      if (!manager) return false
+      if (!manager) return { success: false, deleteAt: 0 }
       const result = await manager.markBurnRead(roomId, eventId)
       logger.info(`消息已标记已读，触发焚毁: eventId=${eventId}`)
-      return result.success
+      return { success: result.success, deleteAt: result.will_delete_at ?? 0 }
     } catch (error) {
       logger.error(`标记已读失败: ${error}`)
       if (throwOnError) throw error
+      return { success: false, deleteAt: 0 }
+    }
+  }
+
+  /**
+   * 发送成功后向服务端登记「该消息在何时焚毁」。
+   *
+   * 依赖 SDK Task 8 的 `trackBurnMessage` 扩展（当前 vendored SDK 可能尚未导出）：
+   * 方法缺失时只记录日志并返回 false，不阻断发送、也不伪造登记成功。
+   */
+  async trackBurn(roomId: string, input: TrackBurnMessageInput): Promise<boolean> {
+    try {
+      const manager = this.getManager()
+      if (!manager) return false
+      // 运行时探测：SDK 未提供该方法时只告警，不阻断发送、也不伪造登记成功。
+      const track = Reflect.get(manager, 'trackBurnMessage') as TrackBurnMessageFn | undefined
+      if (typeof track !== 'function') {
+        logger.warn('[BurnAfterRead] SDK 尚未提供 trackBurnMessage，跳过服务端登记（仅本地焚毁）')
+        return false
+      }
+      const result = await track.call(manager, roomId, {
+        event_id: input.eventId,
+        ttl_ms: input.ttlMs,
+        ...(input.media && input.media.length > 0
+          ? {
+              media: input.media.map((m) =>
+                m.thumbnailUrl ? { url: m.url, thumbnail_url: m.thumbnailUrl } : { url: m.url }
+              )
+            }
+          : {})
+      })
+      const tracked = Boolean(result?.tracked)
+      logger.info(`焚毁登记已提交: eventId=${input.eventId}, ttlMs=${input.ttlMs}, tracked=${tracked}`)
+      return tracked
+    } catch (error) {
+      logger.warn(`登记焚毁消息失败（不阻断发送）: ${error}`)
       return false
     }
   }

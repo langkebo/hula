@@ -31,6 +31,7 @@ import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { markEventBurned } from '@/utils/burnedMessages'
+import { markBurnPurged } from '@/utils/burnLedger'
 import { clearPendingBurnRead, getPendingBurnRead } from '@/utils/pendingBurnReads'
 import BurnIndicator from './BurnIndicator.vue'
 
@@ -182,8 +183,11 @@ function completeBurn() {
   // 服务端不会 redact 共享事件，也不会推送焚毁事件（sweep 只标记 processed），
   // 所以本端必须自己落「黑名单 + 移除」；只显示遮罩会导致重载后消息复活。
   // 顺序固定：先写黑名单，再删当前会话内存视图。
-  markEventBurned(props.eventId || props.msgId)
-  clearPendingBurnRead(props.eventId || props.msgId)
+  const eventId = props.eventId || props.msgId
+  markEventBurned(eventId)
+  clearPendingBurnRead(eventId)
+  const userId = useUserStore().userInfo?.uid
+  if (userId) markBurnPurged(userId, eventId)
   internalIsBurning.value = false
   internalIsBurned.value = true
   internalRemainingSeconds.value = 0

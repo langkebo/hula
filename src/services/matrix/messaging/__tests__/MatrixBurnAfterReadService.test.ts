@@ -130,7 +130,8 @@ describe('MatrixBurnAfterReadService', () => {
     it('should call SDK markBurnRead', async () => {
       const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
       expect(mockManager.markBurnRead).toHaveBeenCalledWith('!room:test', '$event1')
-      expect(result).toBe(true)
+      expect(result.success).toBe(true)
+      expect(result.deleteAt).toBeGreaterThan(0)
     })
   })
 

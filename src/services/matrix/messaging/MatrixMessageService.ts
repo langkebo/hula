@@ -2,9 +2,13 @@ import type { ISendEventResponse, MatrixEvent } from 'matrix-js-sdk'
 import { MatrixEventType, MatrixFormat, MatrixMsgType } from '@/common/matrixConstants'
 import type { MsgEnum } from '@/enums'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
+import { useUserStore } from '@/stores/domains/user/user'
+import { upsertBurnEntry } from '@/utils/burnLedger'
+import { collectMediaUrls } from '@/utils/burnMedia'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixEventService } from '../MatrixEventService'
+import { matrixBurnAfterReadService } from './MatrixBurnAfterReadService'
 import { matrixMessageRelationService } from './MatrixMessageRelationService'
 import { matrixReactionService } from './MatrixReactionService'
 import { matrixReceiptService } from './MatrixReceiptService'
@@ -124,6 +128,12 @@ class MatrixMessageService extends BaseMatrixService {
     const txId = payload.txId ?? (payload.id ? `tx-${payload.id}` : undefined)
 
     // H-9：与普通消息保持一致，离线时统一走离线队列，而不是直接抛网络错误。
+    // 阅后即焚例外：TTL 登记必须发生在发送成功后，离线入队无法保证服务端按时 redact，
+    // 会导致「承诺焚毁却永远不焚毁」，因此直接拒绝而不是静默降级。
+    if (payload.burnAfterRead && !navigator.onLine) {
+      throw new Error('阅后即焚消息需要在线发送')
+    }
+
     if (!navigator.onLine) {
       const id = offlineQueueService.enqueue('message', payload.roomId, {
         roomId: payload.roomId,
@@ -141,6 +151,28 @@ class MatrixMessageService extends BaseMatrixService {
         : await matrixEventService.sendEvent(payload.roomId, MatrixEventType.ROOM_MESSAGE, content)
       if (payload.id && this.isLocalEventId(payload.id)) {
         this.registerSentMessage(payload.id, eventId)
+      }
+      if (payload.burnAfterRead && payload.burnExpiresInMs && payload.burnExpiresInMs > 0) {
+        const ttlMs = payload.burnExpiresInMs
+        const userId = useUserStore().userInfo?.uid
+        if (userId) {
+          upsertBurnEntry(userId, {
+            eventId,
+            roomId: payload.roomId,
+            senderId: userId,
+            ttlMs,
+            deleteAt: 0,
+            state: 'pending',
+            mediaUrls: collectMediaUrls(content),
+            updatedAt: Date.now()
+          })
+        }
+        // 服务端登记失败只降级为「本地焚毁」，由 SDK Task 8 提供 track 接口。
+        void matrixBurnAfterReadService.trackBurn(payload.roomId, {
+          eventId,
+          ttlMs,
+          media: collectMediaUrls(content).map((url) => ({ url }))
+        })
       }
       logger.info(`[MatrixMessage] Structured message sent to ${payload.roomId}: ${eventId}`)
       return { event_id: eventId } as ISendEventResponse

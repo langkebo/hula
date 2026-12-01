@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { burnScheduler } from '@/services/matrix/messaging/BurnScheduler'
 import {
   type BurnPendingEvent,
   type BurnStats,
@@ -6,9 +7,13 @@ import {
 } from '@/services/matrix/messaging/MatrixBurnAfterReadService'
 import { matrixReceiptService } from '@/services/matrix/messaging/MatrixReceiptService'
 import { isSendReadReceiptsEnabled } from '@/services/matrix/privacyPreferences'
+import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { normalizeBurnDefaultDuration } from '@/stores/domains/settings/settings-helpers'
+import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+import { upsertBurnEntry } from '@/utils/burnLedger'
+import { collectMediaUrls } from '@/utils/burnMedia'
 
 // Fix 1: 模块级单例缓存，确保所有 useBurnAfterRead() 调用者共享同一份状态。
 // 原实现将缓存放在函数体内，每次调用创建新实例，导致开关状态无法跨组件传递。
@@ -127,19 +132,35 @@ export function useBurnAfterRead() {
     if (!burnSettingsCache.value[targetRoomId]) return false
 
     try {
-      const marked = await matrixBurnAfterReadService.markBurnRead(targetRoomId, msgId)
-      if (marked) {
-        // 服务端没有阅读/焚毁推送通道（sweep 只标记 processed，不广播事件）。
-        // 回执开启：补发 m.read，服务端经 Sliding Sync 广播给发送端；
-        // 回执关闭：m.read 会被隐私开关拦下，改发只投递给发送者的 to-device 信号，
-        // 既不向房间其他成员泄露阅读状态，也不让发送端丢掉跨端阅读信号。
-        if (isSendReadReceiptsEnabled()) {
-          matrixReceiptService.sendReadReceiptByEventId(targetRoomId, msgId).catch(() => undefined)
-        } else {
-          matrixBurnAfterReadService.notifyBurnReadToSender(targetRoomId, msgId).catch(() => undefined)
-        }
+      const result = await matrixBurnAfterReadService.markBurnRead(targetRoomId, msgId)
+      if (!result.success) return false
+
+      const userId = useUserStore().userInfo?.uid
+      if (userId && result.deleteAt > 0) {
+        const body = useChatStore().getMessage(msgId)?.message.body
+        upsertBurnEntry(userId, {
+          eventId: msgId,
+          roomId: targetRoomId,
+          senderId: '',
+          ttlMs: Math.max(0, result.deleteAt - Date.now()),
+          deleteAt: result.deleteAt,
+          state: 'pending',
+          mediaUrls: collectMediaUrls(body),
+          updatedAt: Date.now()
+        })
+        burnScheduler.rescan()
       }
-      return marked
+
+      // 服务端没有阅读/焚毁推送通道（sweep 只标记 processed，不广播事件）。
+      // 回执开启：补发 m.read，服务端经 Sliding Sync 广播给发送端；
+      // 回执关闭：m.read 会被隐私开关拦下，改发只投递给发送者的 to-device 信号，
+      // 既不向房间其他成员泄露阅读状态，也不让发送端丢掉跨端阅读信号。
+      if (isSendReadReceiptsEnabled()) {
+        matrixReceiptService.sendReadReceiptByEventId(targetRoomId, msgId).catch(() => undefined)
+      } else {
+        matrixBurnAfterReadService.notifyBurnReadToSender(targetRoomId, msgId).catch(() => undefined)
+      }
+      return true
     } catch {
       return false
     }

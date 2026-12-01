@@ -2278,6 +2278,22 @@ git add src/services/matrix/messaging/BurnScheduler.ts \
 git commit -m "feat(burn): schedule local purge from ledger deadlines"
 ```
 
+**实施状态（2026-12-01，Task 11 已落地）**
+
+| 步骤 | 状态 | 落点 |
+| :--- | :--- | :--- |
+| Step 1-2 | 已完成 | `src/utils/burnMedia.ts` + 2 用例（字段白名单、mxc/http 过滤、去重） |
+| Step 3-5 | 已完成 | `BurnScheduler`（单次 `setTimeout` 只等最近 deadline、超上限分段、过期退避 1s、`handled` 防重入）+ 3 用例；`start/stop/rescan` 均有 JSDoc |
+| Step 6 | 已完成 | `markBurnRead` 返回 `{ success, deleteAt }`；单测断言改为读 `deleteAt` |
+| Step 7 | 已完成 | `trackBurn` 以运行时能力探测调用 SDK `trackBurnMessage`（vendored SDK 暂无该方法时 `warn` + 返回 false，不阻断发送、不伪造登记成功） |
+| Step 8 | 已完成 | 收件侧：`useBurnAfterRead` 成功后按 `deleteAt` 写账本并 `rescan()`；`useWsEventHandler` 的 `BURN_MESSAGE_READ` 写 deadline |
+| Step 9 | 已完成 | 发送侧：`MatrixMessageService` 首次发送成功写账本（`deleteAt: 0` 待已读）+ `trackBurn`；离线发送直接抛错 |
+| Step 10 | 已完成 | `useMessageSender` 离线且 `burnAfterRead` 时置 FAILED、不入离线队列；`BurnMessage.completeBurn` 标记账本 `purged` |
+| Step 11 | 已完成 | `App.vue` 启动 `burnScheduler.start()`，`focus` / `visibilitychange` 触发 `rescan()`，卸载时 `stop()` |
+| Step 12-13 | 已完成 | 6 个 burn 测试文件 41/41 通过；`vue-tsc`、`check`、`check:ratchet`、`check:doc-coverage`、`check:sdk-boundary`、`quality:no-raw-fetch`、`check:settings-wiring` 全部通过 |
+
+补充：新增 `src/services/matrix/messaging/__tests__/burnIntegration.test.ts`（3 个静态接线断言：`manager.markBurnRead(` 只在服务层、发送端含账本/登记/离线拒绝、`App.vue` 含 start/rescan/stop）。
+
 ---
 
 ### Task 12: 服务端 redaction 到达 → 静默清理（不显示「已撤回」）
