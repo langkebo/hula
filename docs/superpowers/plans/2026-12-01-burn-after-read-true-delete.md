@@ -220,6 +220,8 @@
 
 验证：`pnpm vue-tsc --noEmit`、`pnpm check`、`pnpm check:sdk-boundary`、`pnpm quality:no-raw-fetch` 通过；相关单测（好友右键、FriendListView、CreateDmDialog、ChatMain、移动端 FriendInfo）通过；后端 `cargo test -p synapse-web -p synapse-services` 迁移契约用例通过。
 
+落地提交：前端 `4947cd259`（feat(chat): 统一私聊入口并收敛私密聊天事实源）；后端 `330357a2`（feat(rooms): 房间私密状态与防截屏合并写入并新增 private 路由）。
+
 
 **P2：视图与历史包袱收敛**
 
