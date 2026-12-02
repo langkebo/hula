@@ -23,6 +23,16 @@ vi.mock('@/stores/domains/settings/setting', () => ({
   useSettingStore: () => settingStoreMock
 }))
 
+// markMessageRead 成功后会用当前用户写本地焚毁账本；测试环境没有 Pinia，
+// 这里提供最小实现，避免 useUserStore() 抛错被 catch 成 false。
+vi.mock('@/stores/domains/user/user', () => ({
+  useUserStore: () => ({ userInfo: undefined })
+}))
+
+vi.mock('@/stores/domains/chat/chat', () => ({
+  useChatStore: () => ({ getMessage: () => undefined })
+}))
+
 const getBurnSettingsMock = vi.fn()
 const enableBurnMock = vi.fn()
 const disableBurnMock = vi.fn()
@@ -358,7 +368,7 @@ describe('useBurnAfterRead', () => {
 
     it('房间已启用时调用 markBurnRead 服务并返回 true', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       const { markMessageRead } = useBurnAfterRead()
       const result = await markMessageRead('msg-1', 'room-1')
       expect(markBurnReadMock).toHaveBeenCalledWith('room-1', 'msg-1')
@@ -375,7 +385,7 @@ describe('useBurnAfterRead', () => {
 
     it('服务返回 false 时返回 false', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(false)
+      markBurnReadMock.mockResolvedValue({ success: false, deleteAt: 0 })
       const { markMessageRead } = useBurnAfterRead()
       const result = await markMessageRead('msg-1', 'room-1')
       expect(result).toBe(false)
@@ -384,7 +394,7 @@ describe('useBurnAfterRead', () => {
     it('使用 currentSessionRoomId 作为默认 roomId', async () => {
       globalStoreMock.currentSessionRoomId = 'session-room'
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       const { markMessageRead } = useBurnAfterRead()
       await markMessageRead('msg-1')
       expect(markBurnReadMock).toHaveBeenCalledWith('session-room', 'msg-1')
@@ -400,7 +410,7 @@ describe('useBurnAfterRead', () => {
 
     it('markBurnRead 成功后补发 m.read 回执，把阅读信号带给发送端', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       const { markMessageRead } = useBurnAfterRead()
 
       const result = await markMessageRead('msg-1', 'room-1')
@@ -411,7 +421,7 @@ describe('useBurnAfterRead', () => {
 
     it('markBurnRead 返回 false 时不补发已读回执', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(false)
+      markBurnReadMock.mockResolvedValue({ success: false, deleteAt: 0 })
       const { markMessageRead } = useBurnAfterRead()
 
       await markMessageRead('msg-1', 'room-1')
@@ -421,7 +431,7 @@ describe('useBurnAfterRead', () => {
 
     it('补发回执失败不影响 markMessageRead 的返回值', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       sendReadReceiptByEventIdMock.mockRejectedValue(new Error('receipt failed'))
       const { markMessageRead } = useBurnAfterRead()
 
@@ -430,7 +440,7 @@ describe('useBurnAfterRead', () => {
 
     it('已读回执开启时不发 to-device 定向信号（避免双通道重复）', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       isSendReadReceiptsEnabledMock.mockReturnValue(true)
       const { markMessageRead } = useBurnAfterRead()
 
@@ -442,7 +452,7 @@ describe('useBurnAfterRead', () => {
 
     it('已读回执关闭时改发 to-device 定向信号，不泄露房间级 m.read', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       isSendReadReceiptsEnabledMock.mockReturnValue(false)
       const { markMessageRead } = useBurnAfterRead()
 
@@ -455,7 +465,7 @@ describe('useBurnAfterRead', () => {
 
     it('已读回执关闭且 to-device 信号发送失败不影响返回值', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(true)
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
       isSendReadReceiptsEnabledMock.mockReturnValue(false)
       notifyBurnReadToSenderMock.mockRejectedValue(new Error('to-device failed'))
       const { markMessageRead } = useBurnAfterRead()
@@ -465,7 +475,7 @@ describe('useBurnAfterRead', () => {
 
     it('markBurnRead 返回 false 时不发 to-device 定向信号', async () => {
       getBurnSettingsMock.mockResolvedValue({ enabled: true, burnAfterMs: 60000 })
-      markBurnReadMock.mockResolvedValue(false)
+      markBurnReadMock.mockResolvedValue({ success: false, deleteAt: 0 })
       isSendReadReceiptsEnabledMock.mockReturnValue(false)
       const { markMessageRead } = useBurnAfterRead()
 

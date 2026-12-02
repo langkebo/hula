@@ -21,6 +21,18 @@ vi.mock('@/composables/useBurnAfterRead', () => ({
 
 const showFeedbackMock = vi.fn()
 
+// 房间能力门禁单独测试，这里统一放行为「符合开启条件」，
+// 否则 NSwitch 触发 toggle 时会先被门禁拦截，走不到 enableBurn。
+vi.mock('@/composables/useBurnEligibility', async () => {
+  const { ref } = await import('vue')
+  return {
+    useBurnEligibility: () => ({
+      eligible: ref(true),
+      hintKey: ref(null)
+    })
+  }
+})
+
 vi.mock('@/composables/common/useActionFeedback', () => ({
   useActionFeedback: () => ({ showFeedback: showFeedbackMock })
 }))
