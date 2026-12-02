@@ -247,13 +247,18 @@ import PermissionGuard from '@/components/common/PermissionGuard.vue'
 import { RoomTypeEnum } from '@/enums'
 import { isMobile } from '@/utils/PlatformConstants'
 
-const props = defineProps<{
-  roomType: RoomTypeEnum | undefined
-  meetingLoading?: boolean
-  privateModeActive?: boolean
-  /** 阅后即焚能力门禁：不满足条件时隐藏入口；已激活时保留入口以便退出 */
-  burnEligible?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    roomType: RoomTypeEnum | undefined
+    meetingLoading?: boolean
+    privateModeActive?: boolean
+    /** 阅后即焚能力门禁：不满足条件时隐藏入口；已激活时保留入口以便退出 */
+    burnEligible?: boolean
+  }>(),
+  // Vue 会把未传的 Boolean prop 归一为 false；显式默认 true 才能表达「宿主未接入门禁时放行」，
+  // 与下方 canShowPrivateMode 的语义一致。
+  { burnEligible: true }
+)
 
 const emit = defineEmits<{
   (e: 'video-call'): void

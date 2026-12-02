@@ -30,7 +30,14 @@ describe('useMediaQuotaStats', () => {
     await flushPromises()
 
     expect(quota.state.value).toBe('ready')
-    expect(quota.stats.value).toEqual({ storageBytes: 1, mediaCount: 2, limitBytes: 3 })
+    expect(quota.stats.value).toEqual({
+      storageBytes: 1,
+      mediaCount: 2,
+      limitBytes: 3,
+      unlimited: false,
+      limitSource: null,
+      maxFileSize: null
+    })
   })
 
   it('服务端不支持时进入 unsupported，用量清空', async () => {
