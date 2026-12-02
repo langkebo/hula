@@ -17,9 +17,8 @@ const mockManager = {
   cancelBurn: vi.fn(),
   setBurnConfig: vi.fn(),
   getBurnStats: vi.fn(),
-  sendMessage: vi.fn(),
-  burnMessage: vi.fn(),
-  extendBurnTime: vi.fn()
+  trackBurnMessage: vi.fn(),
+  burnMessage: vi.fn()
 }
 
 import { matrixClientService } from '../../MatrixClientService'
@@ -37,17 +36,20 @@ describe('MatrixBurnAfterReadService', () => {
     mockManager.getBurnSettings.mockResolvedValue({ enabled: true, burn_after_ms: 60000, scope: 'room' })
     mockManager.isBurnEnabled.mockResolvedValue(true)
     mockManager.getPendingBurns.mockResolvedValue([])
-    mockManager.markBurnRead.mockResolvedValue({ success: true, will_delete_at: Date.now() + 60000 })
+    mockManager.markBurnRead.mockResolvedValue({
+      success: true,
+      delete_ts: Date.now() + 60000,
+      will_delete_at: Date.now() + 60000
+    })
     mockManager.cancelBurn.mockResolvedValue({ success: true })
     mockManager.setBurnConfig.mockResolvedValue({ default_burn_ms: 60000 })
     mockManager.getBurnStats.mockResolvedValue({ total_burned: 0, total_pending: 0, rooms_with_burn_enabled: 0 })
-    mockManager.sendMessage.mockResolvedValue({
+    mockManager.trackBurnMessage.mockResolvedValue({
       event_id: '$test_event',
-      expires_in: 60000,
-      expires_at: Date.now() + 60000
+      ttl_ms: 60000,
+      tracked: true
     })
     mockManager.burnMessage.mockResolvedValue(undefined)
-    mockManager.extendBurnTime.mockResolvedValue(undefined)
   })
 
   describe('enableBurn', () => {
@@ -127,11 +129,52 @@ describe('MatrixBurnAfterReadService', () => {
   })
 
   describe('markBurnRead', () => {
-    it('should call SDK markBurnRead', async () => {
+    it('should call SDK markBurnRead and use delete_ts', async () => {
       const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
       expect(mockManager.markBurnRead).toHaveBeenCalledWith('!room:test', '$event1')
       expect(result.success).toBe(true)
       expect(result.deleteAt).toBeGreaterThan(0)
+    })
+
+    it('delete_ts 是权威字段：与 will_delete_at 不同值时取 delete_ts', async () => {
+      mockManager.markBurnRead.mockResolvedValueOnce({
+        success: true,
+        delete_ts: 111,
+        will_delete_at: 999
+      })
+      const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
+      expect(result.deleteAt).toBe(111)
+    })
+  })
+
+  describe('trackBurn', () => {
+    it('直接调用 SDK trackBurnMessage，并把媒体字段映射成 snake_case', async () => {
+      const result = await matrixBurnAfterReadService.trackBurn('!room:test', {
+        eventId: '$event1',
+        ttlMs: 60000,
+        media: [{ url: 'mxc://hs/a', thumbnailUrl: 'mxc://hs/a_thumb' }]
+      })
+
+      expect(mockManager.trackBurnMessage).toHaveBeenCalledWith('!room:test', {
+        event_id: '$event1',
+        ttl_ms: 60000,
+        media: [{ url: 'mxc://hs/a', thumbnail_url: 'mxc://hs/a_thumb' }]
+      })
+      expect(result).toBe(true)
+    })
+
+    it('无媒体时省略 media 字段', async () => {
+      await matrixBurnAfterReadService.trackBurn('!room:test', { eventId: '$event1', ttlMs: 60000 })
+      expect(mockManager.trackBurnMessage).toHaveBeenCalledWith('!room:test', {
+        event_id: '$event1',
+        ttl_ms: 60000
+      })
+    })
+
+    it('登记失败返回 false 且不抛出（不阻断发送）', async () => {
+      mockManager.trackBurnMessage.mockRejectedValueOnce(new Error('network'))
+      const result = await matrixBurnAfterReadService.trackBurn('!room:test', { eventId: '$event1', ttlMs: 60000 })
+      expect(result).toBe(false)
     })
   })
 

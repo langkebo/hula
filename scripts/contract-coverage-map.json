@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-11-27T15:35:47.458Z",
-  "scanned": 326,
-  "callerFiles": 64,
-  "totalCalls": 166,
+  "generatedAt": "2026-12-02T01:43:46.326Z",
+  "scanned": 332,
+  "callerFiles": 65,
+  "totalCalls": 167,
   "totalUrls": 0,
   "ledger": {
     "source": "../matrix-js-sdk/docs/api-contract/generated/route-manifest.default.json",
     "schemaVersion": "4",
-    "synapseRustCommit": "b7dde2130ef7544259829475a652448a5463750a",
-    "entryCount": 951,
+    "synapseRustCommit": "bef540bec49e9206bdb0af1697f2e06b2edfdc2f",
+    "entryCount": 954,
     "matchedPathCount": 0,
-    "uncoveredPathCount": 752
+    "uncoveredPathCount": 754
   },
   "unmatchedUrls": [],
   "uncoveredLedger": [
@@ -393,6 +393,7 @@
     "/_matrix/vendor/v1/rooms/{room_id}/anti_screenshot",
     "/_matrix/vendor/v1/rooms/{room_id}/burn",
     "/_matrix/vendor/v1/rooms/{room_id}/burn/pending",
+    "/_matrix/vendor/v1/rooms/{room_id}/burn/track",
     "/_matrix/vendor/v1/rooms/{room_id}/burn/{event_id}",
     "/_matrix/vendor/v1/rooms/{room_id}/capabilities",
     "/_matrix/vendor/v1/rooms/{room_id}/convert/{event_id}",
@@ -421,6 +422,7 @@
     "/_matrix/vendor/v1/rooms/{room_id}/permissions",
     "/_matrix/vendor/v1/rooms/{room_id}/pinned_events",
     "/_matrix/vendor/v1/rooms/{room_id}/pinned_events/{event_id}",
+    "/_matrix/vendor/v1/rooms/{room_id}/private",
     "/_matrix/vendor/v1/rooms/{room_id}/receipts/{receipt_type}/{event_id}",
     "/_matrix/vendor/v1/rooms/{room_id}/reduced_events",
     "/_matrix/vendor/v1/rooms/{room_id}/relations/{event_id}/{rel_type}/{txn_id}",
@@ -1073,8 +1075,16 @@
       "unmatchedUrls": []
     },
     {
-      "file": "src/services/matrix/messaging/MatrixBurnAfterReadService.ts",
+      "file": "src/services/matrix/messaging/BurnScheduler.ts",
       "callCount": 1,
+      "kinds": ["sdk"],
+      "urlCount": 0,
+      "ledgerRoutes": [],
+      "unmatchedUrls": []
+    },
+    {
+      "file": "src/services/matrix/messaging/MatrixBurnAfterReadService.ts",
+      "callCount": 2,
       "kinds": ["sdk"],
       "urlCount": 0,
       "ledgerRoutes": [],
@@ -1146,7 +1156,7 @@
     },
     {
       "file": "src/services/matrix/privateChat/privateRoomRegistry.ts",
-      "callCount": 3,
+      "callCount": 2,
       "kinds": ["sdk"],
       "urlCount": 0,
       "ledgerRoutes": [],
