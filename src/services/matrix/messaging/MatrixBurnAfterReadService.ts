@@ -326,35 +326,6 @@ class MatrixBurnAfterReadService {
     }
   }
 
-  async sendMessage(
-    roomId: string,
-    content: IContent,
-    expiresIn?: number,
-    encrypt?: boolean,
-    throwOnError = false
-  ): Promise<BurnMessageResponse | null> {
-    try {
-      const manager = this.getManager()
-      if (!manager) return null
-      const result = await manager.sendMessage({
-        room_id: roomId,
-        content,
-        ...(expiresIn !== undefined ? { expires_in: expiresIn } : {}),
-        ...(encrypt !== undefined ? { encrypt } : {})
-      })
-      logger.info(`阅后即焚消息已发送: eventId=${result.event_id}, expiresIn=${result.expires_in}ms`)
-      return {
-        eventId: result.event_id,
-        expiresIn: result.expires_in,
-        expiresAt: result.expires_at
-      }
-    } catch (error) {
-      logger.error(`发送阅后即焚消息失败: ${error}`)
-      if (throwOnError) throw error
-      return null
-    }
-  }
-
   /**
    * 立即焚毁该消息。
    * 后端只登记 per-user 销毁时间、**不做 redact**，所以这里的「焚毁」在本地是遮罩语义，不是物理删除。
@@ -368,23 +339,6 @@ class MatrixBurnAfterReadService {
       return true
     } catch (error) {
       logger.error(`焚毁消息失败: ${error}`)
-      if (throwOnError) throw error
-      return false
-    }
-  }
-
-  /**
-   * 延长某条消息的焚毁时间（毫秒）。
-   */
-  async extendBurnTime(eventId: string, additionalTime: number, throwOnError = false): Promise<boolean> {
-    try {
-      const manager = this.getManager()
-      if (!manager) return false
-      await manager.extendBurnTime(eventId, additionalTime)
-      logger.info(`焚毁时间已延长: eventId=${eventId}, +${additionalTime}ms`)
-      return true
-    } catch (error) {
-      logger.error(`延长焚毁时间失败: ${error}`)
       if (throwOnError) throw error
       return false
     }

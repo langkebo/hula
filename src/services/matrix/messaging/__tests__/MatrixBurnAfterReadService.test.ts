@@ -151,33 +151,10 @@ describe('MatrixBurnAfterReadService', () => {
     })
   })
 
-  describe('sendMessage', () => {
-    it('should call SDK sendMessage with correct params', async () => {
-      const content = { body: 'secret', msgtype: 'm.text' }
-      const result = await matrixBurnAfterReadService.sendMessage('!room:test', content, 30000, true)
-      expect(mockManager.sendMessage).toHaveBeenCalledWith({
-        room_id: '!room:test',
-        content,
-        expires_in: 30000,
-        encrypt: true
-      })
-      expect(result?.eventId).toBe('$test_event')
-      expect(result?.expiresIn).toBe(60000)
-    })
-  })
-
   describe('burnMessage', () => {
     it('should call SDK burnMessage', async () => {
       const result = await matrixBurnAfterReadService.burnMessage('$event1')
       expect(mockManager.burnMessage).toHaveBeenCalledWith('$event1')
-      expect(result).toBe(true)
-    })
-  })
-
-  describe('extendBurnTime', () => {
-    it('should call SDK extendBurnTime', async () => {
-      const result = await matrixBurnAfterReadService.extendBurnTime('$event1', 10000)
-      expect(mockManager.extendBurnTime).toHaveBeenCalledWith('$event1', 10000)
       expect(result).toBe(true)
     })
   })
