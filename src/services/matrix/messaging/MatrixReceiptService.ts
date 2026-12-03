@@ -166,6 +166,36 @@ class MatrixReceiptService extends BaseMatrixService {
     return isSendReadReceiptsEnabled()
   }
 
+  /**
+   * 去重并实际发出回执（不做过强拦，是否可发由调用方决定）。
+   *
+   * 抢占占位必须在 await 之前【同步】完成，否则并发路径（房间已读 + 单条
+   * 已读 + 焚毁强制回执）会同时通过去重检查、各自 await 后重复发送。
+   */
+  private async dispatchReadReceipt(roomId: string, eventId: string): Promise<string | undefined> {
+    if (this.lastSentReceiptEventId.get(roomId) === eventId) {
+      logger.info(`[MatrixReceipt] 阅读回执已发送过，跳过重复发送: ${roomId}/${eventId}`)
+      return eventId
+    }
+    // 同步占位：吞噬并发的重复发送（原子去重）
+    this.lastSentReceiptEventId.set(roomId, eventId)
+
+    // SDK ReadReceiptsManager.sendReadReceiptByEventId 接受 (roomId, eventId)
+    // 不要使用 sendReadReceipt(event)，因为它需要 MatrixEvent 实例
+    const manager = this.getReadReceiptsManager()
+    try {
+      await manager.sendReadReceiptByEventId(roomId, eventId)
+    } catch (sendErr) {
+      // 发送失败：清除占位，允许后续重试（延迟补发任务会再次尝试）
+      if (this.lastSentReceiptEventId.get(roomId) === eventId) {
+        this.lastSentReceiptEventId.delete(roomId)
+      }
+      throw sendErr
+    }
+    logger.info(`[MatrixReceipt] 发送阅读回执成功: ${roomId}/${eventId}`)
+    return eventId
+  }
+
   /** 发送已读回执，按事件去重后返回事件 ID */
   async sendReadReceipt(roomId: string, event: MatrixEvent): Promise<string | undefined> {
     if (!this.shouldSendReadReceipts()) {
@@ -182,30 +212,7 @@ class MatrixReceiptService extends BaseMatrixService {
         throw new Error(this.t('matrix_error.messaging.receipt_event_id_missing'))
       }
 
-      // 去重：同一事件已标记/已发送过则跳过，避免重复回执。
-      // 关键：标记必须在 await 之前【同步】完成。否则 changeRoom 末尾的 markSessionRead
-      // 与单条已读并发触发同一 eventId 时，两次都会通过下方检查、各自 await 后双发回执。
-      if (this.lastSentReceiptEventId.get(roomId) === eventId) {
-        logger.info(`[MatrixReceipt] 阅读回执已发送过，跳过重复发送: ${roomId}/${eventId}`)
-        return eventId
-      }
-      // 同步占位：吞噬并发的重复发送（原子去重）
-      this.lastSentReceiptEventId.set(roomId, eventId)
-
-      // SDK ReadReceiptsManager.sendReadReceiptByEventId 接受 (roomId, eventId)
-      // 不要使用 sendReadReceipt(event)，因为它需要 MatrixEvent 实例
-      const manager = this.getReadReceiptsManager()
-      try {
-        await manager.sendReadReceiptByEventId(roomId, eventId)
-      } catch (sendErr) {
-        // 发送失败：清除占位，允许后续重试（延迟补发任务会再次尝试）
-        if (this.lastSentReceiptEventId.get(roomId) === eventId) {
-          this.lastSentReceiptEventId.delete(roomId)
-        }
-        throw sendErr
-      }
-      logger.info(`[MatrixReceipt] 发送阅读回执成功: ${roomId}/${eventId}`)
-      return eventId
+      return await this.dispatchReadReceipt(roomId, eventId)
     } catch (err) {
       logger.error(`[MatrixReceipt] 发送阅读回执失败: ${err}`)
       throw err
@@ -241,6 +248,33 @@ class MatrixReceiptService extends BaseMatrixService {
       return this.sendReadReceipt(roomId, event)
     } catch (err) {
       logger.error(`[MatrixReceipt] 通过事件ID发送阅读回执失败: ${err}`)
+      throw err
+    }
+  }
+
+  /**
+   * 焚毁消息专用：绕过「发送已读回执」隐私开关，强制补发 m.read。
+   *
+   * 焚毁消息的删除由消息作者在收到回执后执行（联邦场景下作者可能在另一台
+   * 服务器上），所以收件人本地的隐私偏好不能阻断这条回执，否则作者永远
+   * 等不到阅读信号。去重键与失败回滚和普通回执共用，避免重复发送。
+   *
+   * 离线时不丢弃：入队并打上 `force`，重连重放时仍走本方法，避免「离线
+   * 阅读后永远不触发焚毁」。
+   */
+  async sendBurnReadReceipt(roomId: string, eventId: string): Promise<string | undefined> {
+    if (!navigator.onLine) {
+      offlineQueueService.enqueue('receipt', roomId, { roomId, eventId, force: true })
+      logger.info(`[MatrixReceipt] 离线状态，已将焚毁阅读回执入队: ${roomId}/${eventId}`)
+      return eventId
+    }
+
+    try {
+      // 焚毁回执不依赖事件仍在本地 timeline（可能来自会话切页/搜索），
+      // SDK 只需 roomId + eventId 即可上报。
+      return await this.dispatchReadReceipt(roomId, eventId)
+    } catch (err) {
+      logger.error(`[MatrixReceipt] 发送焚毁阅读回执失败: ${err}`)
       throw err
     }
   }

@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   deleteMsg: vi.fn(),
   markEventBurned: vi.fn(),
   getPendingBurnRead: vi.fn((): number | null => null),
-  clearPendingBurnRead: vi.fn()
+  clearPendingBurnRead: vi.fn(),
+  purgeLocalDeadline: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('@/composables/useBurnAfterRead', () => ({
@@ -30,6 +31,10 @@ vi.mock('@/utils/burnedMessages', () => ({
 vi.mock('@/utils/pendingBurnReads', () => ({
   getPendingBurnRead: mocks.getPendingBurnRead,
   clearPendingBurnRead: mocks.clearPendingBurnRead
+}))
+
+vi.mock('@/services/matrix/messaging/BurnPurgeService', () => ({
+  purgeLocalDeadline: mocks.purgeLocalDeadline
 }))
 
 /**
@@ -79,14 +84,14 @@ describe('BurnMessage 焚毁收尾', () => {
     wrapper.unmount()
   })
 
-  it('倒计时结束后写黑名单并从当前会话移除消息（重载不复活）', async () => {
+  it('倒计时结束后写黑名单并走统一清理管线（SQLite/搜索/媒体/账本）', async () => {
     const wrapper = mountBurning()
 
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(mocks.markEventBurned).toHaveBeenCalledTimes(1)
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
-    expect(mocks.deleteMsg).toHaveBeenCalledWith('$m1')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs')
     wrapper.unmount()
   })
 
@@ -96,7 +101,7 @@ describe('BurnMessage 焚毁收尾', () => {
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$m1')
-    expect(mocks.deleteMsg).toHaveBeenCalledWith('$m1')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$m1', '!room:hs')
     wrapper.unmount()
   })
 
@@ -130,7 +135,7 @@ describe('BurnMessage 焚毁收尾', () => {
 
     expect(mocks.updateMsg).toHaveBeenCalledWith({ msgId: '$m1', isBurning: true })
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
-    expect(mocks.deleteMsg).toHaveBeenCalledWith('$m1')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs')
     wrapper.unmount()
   })
 })

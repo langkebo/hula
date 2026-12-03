@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMitt } from '@/composables/common/useMitt'
+import { MittEnum } from '@/enums'
 import type { BurnLedgerEntry } from '@/utils/burnLedger'
 import { resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
-import { type BurnPurgePorts, BurnPurgeService, purgeIfBurnTarget } from '../BurnPurgeService'
+import { type BurnPurgePorts, BurnPurgeService, purgeIfBurnTarget, purgeLocalDeadline } from '../BurnPurgeService'
+
+vi.mock('@/composables/common/useMitt', () => ({
+  useMitt: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }
+}))
 
 const entry = (eventId: string, roomId = '!r:test', mediaUrls: string[] = []): BurnLedgerEntry => ({
   eventId,
@@ -21,7 +27,6 @@ function makePorts(overrides: Partial<BurnPurgePorts> = {}) {
     deleteLocalRows: vi.fn(async () => void order.push('db')),
     redactSearch: vi.fn(async () => void order.push('search')),
     purgeMedia: vi.fn(async () => void order.push('media')),
-    removeNotifications: vi.fn(() => void order.push('notify')),
     markPurged: vi.fn(() => void order.push('mark')),
     ...overrides
   }
@@ -35,7 +40,7 @@ describe('BurnPurgeService', () => {
 
     await service.purge('@me:test', [entry('$1'), entry('$2')], 'local-deadline')
 
-    expect(order).toEqual(['memory', 'db', 'search', 'media', 'notify', 'mark', 'mark'])
+    expect(order).toEqual(['memory', 'db', 'search', 'media', 'mark', 'mark'])
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$1', '$2'], '!r:test')
     expect(ports.markPurged).toHaveBeenCalledWith('@me:test', '$1')
   })
@@ -48,7 +53,27 @@ describe('BurnPurgeService', () => {
     expect(ports.removeFromMemory).not.toHaveBeenCalled()
 
     await service.purge('@me:test', [entry('$1'), entry('$1')], 'manual')
-    expect(ports.removeFromMemory).toHaveBeenCalledWith(['$1'])
+    expect(ports.removeFromMemory).toHaveBeenCalledWith([entry('$1')])
+  })
+
+  it('跨房间删除内存消息时携带各自 roomId', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await service.purge('@me:test', [entry('$1', '!a:test'), entry('$2', '!b:test')], 'local-deadline')
+
+    expect(ports.removeFromMemory).toHaveBeenCalledWith([entry('$1', '!a:test'), entry('$2', '!b:test')])
+  })
+
+  it('清理后逐房间通知刷新会话预览', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await service.purge('@me:test', [entry('$1', '!a:test'), entry('$2', '!b:test')], 'local-deadline')
+
+    // 焚毁的若是末条消息，预览必须回退到上一条，否则会话列表仍展示已焚毁内容。
+    expect(useMitt.emit).toHaveBeenCalledWith(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId: '!a:test' })
+    expect(useMitt.emit).toHaveBeenCalledWith(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId: '!b:test' })
   })
 
   it('SQLite 删除失败不阻断后续清理与账本标记', async () => {
@@ -109,5 +134,44 @@ describe('purgeIfBurnTarget', () => {
     await purgeIfBurnTarget('@a:test', '$e2', '!fallback:test', 'server-redaction', service)
 
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$e2'], '!fallback:test')
+  })
+})
+
+describe('purgeLocalDeadline', () => {
+  beforeEach(() => {
+    resetBurnLedgerCache()
+    localStorage.clear()
+  })
+
+  it('账本缺失时仍按消息元数据清理持久层，不留 SQLite/搜索残留', async () => {
+    const { ports, order } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await purgeLocalDeadline('@a:test', '$e9', '!r:test', service)
+
+    expect(order).toEqual(['memory', 'db', 'search', 'media', 'mark'])
+    expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$e9'], '!r:test')
+    expect(ports.redactSearch).toHaveBeenCalledWith(['$e9'])
+    expect(ports.markPurged).toHaveBeenCalledWith('@a:test', '$e9')
+  })
+
+  it('账本命中时沿用账本媒体 URL，避免媒体缓存残留', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+    upsertBurnEntry('@a:test', entry('$e3', '!r:test', ['mxc://x/1']))
+
+    await purgeLocalDeadline('@a:test', '$e3', '!r:test', service)
+
+    expect(ports.purgeMedia).toHaveBeenCalledWith(['mxc://x/1'])
+  })
+
+  it('缺少 userId 或 roomId 时不触碰本地数据', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await purgeLocalDeadline('', '$e9', '!r:test', service)
+    await purgeLocalDeadline('@a:test', '$e9', '', service)
+
+    expect(ports.removeFromMemory).not.toHaveBeenCalled()
   })
 })

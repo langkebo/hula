@@ -27,6 +27,8 @@ interface MessageServiceDeps {
 
 interface ReceiptServiceDeps {
   sendReadReceiptByEventId(roomId: string, eventId: string): Promise<string | undefined>
+  /** 焚毁消息强制回执（绕过隐私开关），离线重放时使用 */
+  sendBurnReadReceipt?(roomId: string, eventId: string): Promise<string | undefined>
 }
 
 interface ReactionServiceDeps {
@@ -153,8 +155,17 @@ export function useOfflineQueueReplay(deps: {
           break
         }
         case 'receipt': {
-          const { roomId, eventId } = op.payload as { roomId: string; eventId: string }
-          await receiptService.sendReadReceiptByEventId(roomId, eventId)
+          const { roomId, eventId, force } = op.payload as {
+            roomId: string
+            eventId: string
+            force?: boolean
+          }
+          // 焚毁消息的强制回执必须重放为强制路径，否则会在隐私开关处被再次丢弃。
+          if (force && receiptService.sendBurnReadReceipt) {
+            await receiptService.sendBurnReadReceipt(roomId, eventId)
+          } else {
+            await receiptService.sendReadReceiptByEventId(roomId, eventId)
+          }
           break
         }
         case 'reaction': {

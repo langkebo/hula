@@ -28,10 +28,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
+import { purgeLocalDeadline } from '@/services/matrix/messaging/BurnPurgeService'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { markEventBurned } from '@/utils/burnedMessages'
-import { markBurnPurged } from '@/utils/burnLedger'
 import { clearPendingBurnRead, getPendingBurnRead } from '@/utils/pendingBurnReads'
 import BurnIndicator from './BurnIndicator.vue'
 
@@ -187,14 +187,11 @@ function startCountdown(startAt: number = Date.now()) {
 }
 
 function completeBurn() {
-  // 服务端不会 redact 共享事件，也不会推送焚毁事件（sweep 只标记 processed），
-  // 所以本端必须自己落「黑名单 + 移除」；只显示遮罩会导致重载后消息复活。
-  // 顺序固定：先写黑名单，再删当前会话内存视图。
+  // 倒计时到点与服务端 redaction 都走统一清理管线：内存、SQLite、搜索索引、
+  // 媒体缓存、通知与账本一次收口。只删内存会留下可检索的持久层残留。
   const eventId = props.eventId || props.msgId
   markEventBurned(eventId)
   clearPendingBurnRead(eventId)
-  const userId = useUserStore().userInfo?.uid
-  if (userId) markBurnPurged(userId, eventId)
   internalIsBurning.value = false
   internalIsBurned.value = true
   internalRemainingSeconds.value = 0
@@ -205,7 +202,14 @@ function completeBurn() {
     isBurned: true,
     burnRemainingSeconds: 0
   })
-  chatStore.deleteMsg(props.msgId)
+  const userId = userStore.userInfo?.uid
+  const roomId = props.roomId || ''
+  if (userId && roomId) {
+    void purgeLocalDeadline(userId, eventId, roomId)
+  } else {
+    // 缺少用户或房间上下文时无法定位持久层数据，退化为仅移除内存视图。
+    chatStore.deleteMsg(props.msgId)
+  }
 }
 
 function clearCountdown() {

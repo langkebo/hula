@@ -381,6 +381,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     isGroup,
     currentSessionInfo,
     getMessage,
+    findMsgRoomId: findRoomIdByMsgId,
     getRecalledMessage,
     recalledMessages,
     clearAllExpirationTimers,

@@ -11,11 +11,10 @@ export type BurnPurgeReason = 'local-deadline' | 'server-redaction' | 'manual'
 
 /** 清理动作的依赖端口，测试可整体替换；默认实现见 {@link createDefaultBurnPurgePorts}。 */
 export interface BurnPurgePorts {
-  removeFromMemory: (eventIds: string[]) => void
+  removeFromMemory: (entries: BurnLedgerEntry[]) => void
   deleteLocalRows: (eventIds: string[], roomId: string) => Promise<void>
   redactSearch: (eventIds: string[]) => Promise<void>
   purgeMedia: (urls: string[]) => Promise<void>
-  removeNotifications: (eventIds: string[]) => void
   markPurged: (userId: string, eventId: string) => void
 }
 
@@ -31,7 +30,7 @@ async function settle(label: string, run: () => Promise<void>): Promise<void> {
 /**
  * 阅后即焚的统一清理管线。
  *
- * 顺序固定：内存 → SQLite → 搜索索引 → 媒体缓存 → 通知 → 账本标记。
+ * 顺序固定：内存 → SQLite → 搜索索引 → 媒体缓存 → 账本标记。
  * 每一步失败只记录，不打断后续步骤；账本最后落 `purged`，避免重启后重复调度。
  */
 export class BurnPurgeService {
@@ -50,7 +49,8 @@ export class BurnPurgeService {
     const urls = [...new Set(unique.flatMap((e) => e.mediaUrls))]
 
     // 1. 先断内存，保证 UI 立刻不渲染；后续步骤都是持久化清理。
-    this.ports.removeFromMemory(eventIds)
+    // 跨房间消息必须带各自 roomId，否则只在当前会话里删不到。
+    this.ports.removeFromMemory(unique)
 
     // 2. 按房间批量删 SQLite 并写 tombstone（防止下次 sync 复活）。
     const byRoom = new Map<string, string[]>()
@@ -64,15 +64,20 @@ export class BurnPurgeService {
       await settle(`deleteLocalRows:${roomId}`, () => this.ports.deleteLocalRows(ids, roomId))
     }
 
-    // 3. 搜索索引、4. 媒体缓存、5. 通知。
+    // 3. 搜索索引、4. 媒体缓存。
     await settle('redactSearch', () => this.ports.redactSearch(eventIds))
     await settle('purgeMedia', () => this.ports.purgeMedia(urls))
-    this.ports.removeNotifications(eventIds)
 
-    // 6. 账本落 purged，避免重启后重新调度。
+    // 5. 账本落 purged，避免重启后重新调度。
     for (const e of unique) this.ports.markPurged(userId, e.eventId)
 
+    // 6. 通知各房间刷新会话预览：焚毁的若是末条，预览要回退到上一条。
+    for (const roomId of byRoom.keys()) {
+      if (roomId) useMitt.emit(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId })
+    }
+
     // 7. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
+    // 通知清理走广播而非端口：桌面系统通知没有移除 API，移动端应用内通知由订阅方自行剔除。
     useMitt.emit(MittEnum.BURN_PURGED, {
       eventIds,
       roomId: unique[0]?.roomId ?? ''
@@ -82,9 +87,9 @@ export class BurnPurgeService {
 
 function createDefaultBurnPurgePorts(): BurnPurgePorts {
   return {
-    removeFromMemory: (eventIds) => {
+    removeFromMemory: (entries) => {
       const chatStore = useChatStore()
-      for (const id of eventIds) chatStore.deleteMsg(id)
+      for (const e of entries) chatStore.deleteMsg(e.eventId, e.roomId)
     },
     deleteLocalRows: async (eventIds, roomId) => {
       await invokeSilently(TauriCommand.DELETE_MESSAGES, { messageIds: eventIds, roomId })
@@ -94,9 +99,6 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
     },
     purgeMedia: async (urls) => {
       await useThumbnailCacheStore().purgeMediaUrls(urls)
-    },
-    removeNotifications: () => {
-      // 平台通知清理在 Task 14 接入；此处保留空实现，避免服务层依赖 UI 层。
     },
     markPurged: (userId, eventId) => markBurnPurged(userId, eventId)
   }
@@ -129,4 +131,43 @@ export async function purgeIfBurnTarget(
   if (!entry) return false
   await service.purge(userId, [{ ...entry, roomId: entry.roomId || roomId || '' }], reason)
   return true
+}
+
+/**
+ * 倒计时到点后的统一清理入口。
+ *
+ * 与 {@link purgeIfBurnTarget} 的区别：账本缺失（历史消息、账本被清理）时仍用当前
+ * 消息元数据合成条目，保证 SQLite、搜索索引与通知不因账本缺失而残留。
+ *
+ * @param userId 当前登录用户
+ * @param eventId 到期事件 ID
+ * @param roomId 事件所在房间（SQLite 删除必须按房间执行）
+ * @param service 清理管线实例，测试可注入
+ */
+export async function purgeLocalDeadline(
+  userId: string,
+  eventId: string,
+  roomId: string,
+  service: BurnPurgeService = burnPurgeService
+): Promise<void> {
+  if (!userId || !eventId || !roomId) return
+  const entry = getBurnEntry(userId, eventId)
+  await service.purge(
+    userId,
+    [
+      entry
+        ? { ...entry, roomId: entry.roomId || roomId }
+        : {
+            eventId,
+            roomId,
+            senderId: '',
+            ttlMs: 0,
+            deleteAt: 0,
+            state: 'pending',
+            mediaUrls: [],
+            updatedAt: Date.now()
+          }
+    ],
+    'local-deadline'
+  )
 }

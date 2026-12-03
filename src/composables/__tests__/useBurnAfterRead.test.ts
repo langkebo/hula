@@ -29,8 +29,15 @@ vi.mock('@/stores/domains/user/user', () => ({
   useUserStore: () => ({ userInfo: undefined })
 }))
 
+const { chatMessages } = vi.hoisted(() => ({
+  chatMessages: {} as Record<
+    string,
+    { message?: { burnAfterRead?: boolean; burnRemainingSeconds?: number; body?: string } }
+  >
+}))
+
 vi.mock('@/stores/domains/chat/chat', () => ({
-  useChatStore: () => ({ getMessage: () => undefined })
+  useChatStore: () => ({ getMessage: (id: string) => chatMessages[id] })
 }))
 
 const getBurnSettingsMock = vi.fn()
@@ -43,6 +50,7 @@ const getPendingBurnsMock = vi.fn()
 const setBurnConfigMock = vi.fn()
 const notifyBurnReadToSenderMock = vi.fn()
 const sendReadReceiptByEventIdMock = vi.fn()
+const sendBurnReadReceiptMock = vi.fn()
 const isSendReadReceiptsEnabledMock = vi.fn(() => true)
 
 vi.mock('@/services/matrix/messaging/MatrixBurnAfterReadService', () => ({
@@ -68,7 +76,8 @@ vi.mock('@/services/matrix/privacyPreferences', () => ({
 // 这是发送端得知「对方已读」并启动倒计时的唯一来源。
 vi.mock('@/services/matrix/messaging/MatrixReceiptService', () => ({
   matrixReceiptService: {
-    sendReadReceiptByEventId: (...args: unknown[]) => sendReadReceiptByEventIdMock(...args)
+    sendReadReceiptByEventId: (...args: unknown[]) => sendReadReceiptByEventIdMock(...args),
+    sendBurnReadReceipt: (...args: unknown[]) => sendBurnReadReceiptMock(...args)
   }
 }))
 
@@ -92,6 +101,9 @@ describe('useBurnAfterRead', () => {
     notifyBurnReadToSenderMock.mockResolvedValue(true)
     sendReadReceiptByEventIdMock.mockReset()
     sendReadReceiptByEventIdMock.mockResolvedValue(undefined)
+    sendBurnReadReceiptMock.mockReset()
+    sendBurnReadReceiptMock.mockResolvedValue(undefined)
+    for (const key of Object.keys(chatMessages)) delete chatMessages[key]
     isSendReadReceiptsEnabledMock.mockReset()
     isSendReadReceiptsEnabledMock.mockReturnValue(true)
   })
@@ -482,6 +494,44 @@ describe('useBurnAfterRead', () => {
       await markMessageRead('msg-1', 'room-1')
 
       expect(notifyBurnReadToSenderMock).not.toHaveBeenCalled()
+    })
+
+    it('焚毁消息在房间开关缓存为空且登记失败时仍强制发回执并返回 true（F13-1）', async () => {
+      chatMessages['msg-burn'] = { message: { burnAfterRead: true, burnRemainingSeconds: 60, body: 'secret' } }
+      // 房间开关缓存为空：普通路径会先查询设置再决定，焚毁路径不得被此门禁拦下。
+      getBurnSettingsMock.mockResolvedValue({ enabled: false, burnAfterMs: 0 })
+      markBurnReadMock.mockRejectedValue(new Error('Burn not enabled for this room'))
+
+      const { markMessageRead } = useBurnAfterRead()
+      const result = await markMessageRead('msg-burn', 'room-fed')
+
+      expect(result).toBe(true)
+      expect(sendBurnReadReceiptMock).toHaveBeenCalledTimes(1)
+      expect(sendBurnReadReceiptMock).toHaveBeenCalledWith('room-fed', 'msg-burn')
+      // 焚毁路径不再依赖房间开关缓存决定是否发回执
+      expect(getBurnSettingsMock).not.toHaveBeenCalled()
+    })
+
+    it('焚毁消息登记时忽略本地隐私开关（回执是发送端删除的唯一信号）', async () => {
+      chatMessages['msg-burn-2'] = { message: { burnAfterRead: true, burnRemainingSeconds: 30, body: 'secret' } }
+      markBurnReadMock.mockResolvedValue({ success: false, deleteAt: 0 })
+      isSendReadReceiptsEnabledMock.mockReturnValue(false)
+
+      const { markMessageRead } = useBurnAfterRead()
+      await markMessageRead('msg-burn-2', 'room-fed')
+
+      expect(sendBurnReadReceiptMock).toHaveBeenCalledWith('room-fed', 'msg-burn-2')
+      expect(sendReadReceiptByEventIdMock).not.toHaveBeenCalled()
+    })
+
+    it('焚毁强制回执发送失败不影响 markMessageRead 返回值', async () => {
+      chatMessages['msg-burn-3'] = { message: { burnAfterRead: true, burnRemainingSeconds: 30, body: 'secret' } }
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
+      sendBurnReadReceiptMock.mockRejectedValue(new Error('offline'))
+
+      const { markMessageRead } = useBurnAfterRead()
+
+      await expect(markMessageRead('msg-burn-3', 'room-fed')).resolves.toBe(true)
     })
   })
 

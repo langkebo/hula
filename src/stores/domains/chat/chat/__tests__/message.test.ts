@@ -291,6 +291,19 @@ describe('ChatMessageStore', () => {
     expect(store.getMsgIndex('30')).toBe(1)
   })
 
+  it('should delete a message from another room without switching current room', async () => {
+    const store = useChatStore()
+
+    await store.pushMsg(createMessage('10'))
+    await store.pushMsg(createMessage('99', 'room-2'), { isActiveChatView: false, activeRoomId: 'room-1' })
+
+    store.deleteMsg('99', 'room-2')
+
+    expect(store.chatMessageListByRoomId('room-2')).toEqual([])
+    expect(store.chatMessageListByRoomId('room-1').map((item) => item.message.id)).toEqual(['10'])
+    expect(store.findMsgRoomId('99')).toBe('')
+  })
+
   it('should rebuild cached indexes after message id replacement', async () => {
     const store = useChatStore()
 

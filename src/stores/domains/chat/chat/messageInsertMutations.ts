@@ -332,18 +332,36 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
     }
   }
 
-  const deleteMsg = (msgId: string) => {
+  const deleteMsg = (msgId: string, roomId?: string) => {
+    const currentRoomId = globalStore.currentSessionRoomId
     if (currentMessageMap.value && msgId in currentMessageMap.value) {
-      const roomId = globalStore.currentSessionRoomId
       delete currentMessageMap.value[msgId]
       deleteMessageRoomIndex(msgId)
-      removeReplyReferences(roomId, msgId)
-      if (sortedMessageKeys[roomId]) {
+      removeReplyReferences(currentRoomId, msgId)
+      if (sortedMessageKeys[currentRoomId]) {
         setSortedMessageKeys(
-          roomId,
-          sortedMessageKeys[roomId].filter((id) => id !== msgId)
+          currentRoomId,
+          sortedMessageKeys[currentRoomId].filter((id) => id !== msgId)
         )
       }
+      return
+    }
+
+    // 跨房间删除：焚毁消息可能在用户当前未打开的会话里到期，
+    // 只清 currentMessageMap 会让其他房间的副本残留到下次重载。
+    const targetRoomId = (roomId && messageMap[roomId]?.[msgId] ? roomId : undefined) ?? findRoomIdByMsgId(msgId)
+    if (!targetRoomId || !messageMap[targetRoomId]?.[msgId]) return
+
+    const roomMessages = { ...messageMap[targetRoomId] }
+    delete roomMessages[msgId]
+    messageMap[targetRoomId] = roomMessages
+    deleteMessageRoomIndex(msgId)
+    removeReplyReferences(targetRoomId, msgId)
+    if (sortedMessageKeys[targetRoomId]) {
+      setSortedMessageKeys(
+        targetRoomId,
+        sortedMessageKeys[targetRoomId].filter((id) => id !== msgId)
+      )
     }
   }
 

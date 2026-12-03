@@ -20,10 +20,15 @@ import { collectMediaUrls } from '@/utils/burnMedia'
 const burnSettingsCache = ref<Record<string, boolean>>({})
 const burnDurationCache = ref<Record<string, number>>({})
 
+// Fix 4: 同一焚毁消息只处理一次。虚拟滚动重建组件会让可见性再次触发，
+// 这里做幂等短路，避免重复登记/重复回执。
+const submittedBurnReads = new Set<string>()
+
 /** 仅供测试使用：重置模块级缓存 */
 export function _resetBurnCacheForTesting() {
   burnSettingsCache.value = {}
   burnDurationCache.value = {}
+  submittedBurnReads.clear()
 }
 
 export function useBurnAfterRead() {
@@ -123,6 +128,52 @@ export function useBurnAfterRead() {
     const targetRoomId = roomId || currentRoomId.value
     if (!targetRoomId) return false
 
+    const chatStore = useChatStore()
+    const message = chatStore.getMessage(msgId)?.message
+
+    // 焚毁消息：发送端依赖 m.read 回执执行删除（联邦场景下作者可能在另一台
+    // 服务器上），因此这条回执不能被本地房间开关缓存或隐私开关拦下。
+    // 顺序：先强制发回执，再做 best-effort 登记；登记失败不回滚已发回执。
+    if (message?.burnAfterRead === true) {
+      const readKey = `${targetRoomId}:${msgId}`
+      if (submittedBurnReads.has(readKey)) return true
+      submittedBurnReads.add(readKey)
+
+      await matrixReceiptService.sendBurnReadReceipt(targetRoomId, msgId).catch(() => undefined)
+
+      try {
+        const result = await matrixBurnAfterReadService.markBurnRead(targetRoomId, msgId)
+        const userId = useUserStore().userInfo?.uid
+        if (userId) {
+          // 联邦场景 markBurnRead 常返回 deleteAt = 0，此时用解密后的
+          // expires_in 估算，避免本地账本缺失导致气泡不消失。
+          const estimatedTtlMs = Math.max(0, (message.burnRemainingSeconds ?? 0) * 1000)
+          const deleteAt =
+            result.success && result.deleteAt > 0
+              ? result.deleteAt
+              : estimatedTtlMs > 0
+                ? Date.now() + estimatedTtlMs
+                : 0
+          if (deleteAt > 0) {
+            upsertBurnEntry(userId, {
+              eventId: msgId,
+              roomId: targetRoomId,
+              senderId: '',
+              ttlMs: Math.max(0, deleteAt - Date.now()),
+              deleteAt,
+              state: 'pending',
+              mediaUrls: collectMediaUrls(message.body),
+              updatedAt: Date.now()
+            })
+            burnScheduler.rescan()
+          }
+        }
+      } catch {
+        // 登记失败不影响已发出的回执：对端仍会按时删除。
+      }
+      return true
+    }
+
     // 房间未启用阅后即焚时服务端返回 400（Burn not enabled for this room），
     // 历史消息可能仍带 burnAfterRead 标记，因此调用前必须先过房间开关门禁。
     // 缓存未知时刷新一次再判定，避免每次渲染都重复请求。
@@ -137,7 +188,7 @@ export function useBurnAfterRead() {
 
       const userId = useUserStore().userInfo?.uid
       if (userId && result.deleteAt > 0) {
-        const body = useChatStore().getMessage(msgId)?.message.body
+        const body = chatStore.getMessage(msgId)?.message.body
         upsertBurnEntry(userId, {
           eventId: msgId,
           roomId: targetRoomId,

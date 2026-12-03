@@ -92,4 +92,29 @@ describe('MatrixReceiptService 尊重「发送已读回执」偏好', () => {
     expect(enqueueMock).toHaveBeenCalledWith('receipt', '!r:on-offline', { roomId: '!r:on-offline', eventId: '$e1' })
     onLineSpy.mockRestore()
   })
+
+  it('焚毁消息强制回执无视「发送已读回执」偏好（F13-2）', async () => {
+    sendReadReceiptsEnabled = false
+    await matrixReceiptService.sendBurnReadReceipt('!r:burn', '$burn1')
+    expect(sendReceiptByEventIdMock).toHaveBeenCalledWith('!r:burn', '$burn1')
+  })
+
+  it('焚毁强制回执离线时以 force 入队，重放时仍走强制路径', async () => {
+    sendReadReceiptsEnabled = false
+    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await matrixReceiptService.sendBurnReadReceipt('!r:burn-offline', '$burn2')
+    expect(enqueueMock).toHaveBeenCalledWith('receipt', '!r:burn-offline', {
+      roomId: '!r:burn-offline',
+      eventId: '$burn2',
+      force: true
+    })
+    onLineSpy.mockRestore()
+  })
+
+  it('焚毁强制回执重复调用时按事件去重，只发送一次', async () => {
+    sendReadReceiptsEnabled = true
+    await matrixReceiptService.sendBurnReadReceipt('!r:burn-dup', '$burn3')
+    await matrixReceiptService.sendBurnReadReceipt('!r:burn-dup', '$burn3')
+    expect(sendReceiptByEventIdMock).toHaveBeenCalledTimes(1)
+  })
 })

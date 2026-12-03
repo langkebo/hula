@@ -99,6 +99,11 @@ export function loadBurnLedger(userId: string, storage: StorageLike = localStora
 
 export function upsertBurnEntry(userId: string, entry: BurnLedgerEntry, storage: StorageLike = localStorage): void {
   const ledger = loadBurnLedger(userId, storage)
+  const existing = ledger.get(entry.eventId)
+  // 已清理的条目不因后续 pending 写入而复活（本地估算晚于 redaction 到达时常见）。
+  if (existing?.state === 'purged') return
+  // 服务端下发的正数 deleteAt 是权威值，禁止被缺失/为 0 的本地估算覆盖。
+  if (existing && existing.deleteAt > 0 && entry.deleteAt <= 0) return
   ledger.set(entry.eventId, { ...entry, updatedAt: Date.now() })
   persist(userId, storage, ledger)
 }

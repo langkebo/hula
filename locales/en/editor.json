@@ -24,6 +24,8 @@
   "burn_after_read": "Burn After Read",
   "burn_after_read_enabled": "Burn after read enabled",
   "burn_after_read_disabled": "Burn after read disabled",
+  "burn_receipt_disclosure": "The timer starts when you read. Even if you turn off read receipts, this room still sends a read signal visible only to the author.",
+  "burn_cross_server_notice": "This room spans servers. Deletion is performed by the server hosting the message author.",
   "preparing_session": "Preparing session...",
   "room_readonly": "This room is read-only. You cannot send messages.",
   "recently_used": "Recently Used"

@@ -14,7 +14,7 @@ import { ChangeTypeEnum, MittEnum, OnlineEnum, WsResponseMessageType } from '@/e
 import { getSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import type { LoginSuccessResType, OnStatusChangeType, WsTokenExpire } from '@/services/legacy/wsEventTypes'
 import { isSessionLogoutInFlight } from '@/services/matrix/auth/sessionLogoutState'
-import { purgeIfBurnTarget } from '@/services/matrix/messaging/BurnPurgeService'
+import { purgeIfBurnTarget, purgeLocalDeadline } from '@/services/matrix/messaging/BurnPurgeService'
 import { burnScheduler } from '@/services/matrix/messaging/BurnScheduler'
 import type { MarkItemType, RevokedMsgType, UserItem } from '@/services/types.ts'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -313,9 +313,18 @@ export function useWsEventHandler() {
         burnScheduler.rescan()
         return
       }
-      // 兼容：老客户端发出、本端账本未登记的消息，退回黑名单 + 内存删除。
-      // 先落黑名单再删：deleteMsg 只清当前房间的内存视图，
-      // 不记下来重载后仍会复活。
+      // 账本缺失（老客户端发出 / 账本被清理）时仍要清持久层：
+      // 只删内存会让 SQLite、搜索索引残留，重载后消息复活。
+      const roomId =
+        chatStore.findMsgRoomId(payload.eventId) || chatStore.getMessage(payload.eventId)?.message.roomId || ''
+      if (userId && roomId) {
+        // 先落黑名单再清理：同一 sync 帧重投时不会再渲染出来。
+        markEventBurned(payload.eventId)
+        await purgeLocalDeadline(userId, payload.eventId, roomId)
+        burnScheduler.rescan()
+        return
+      }
+      // 房间也解析不到（消息从未加载）：只能落黑名单兜底，防止后续 sync 复活。
       markEventBurned(payload.eventId)
       chatStore.deleteMsg(payload.eventId)
     })
@@ -348,6 +357,8 @@ export function useWsEventHandler() {
               mediaUrls: existing?.mediaUrls ?? [],
               updatedAt: Date.now()
             })
+            // 账本写入只是登记 deleteAt，必须立刻重算，否则要等下一次 focus 才 arm。
+            burnScheduler.rescan()
           }
         }
       }

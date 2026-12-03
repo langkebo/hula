@@ -480,7 +480,9 @@ async function initMatrixRuntimeAfterFirstPaint(): Promise<void> {
     await initOfflineQueue()
     // D12：冷启动（整页 reload / WebView 进程重建）不经过任何登录或窗口级恢复入口。
     // 两个平台都要跑（桌面 home 的整页 reload 同样无人恢复）；无会话时立即返回。
-    void recoverColdStartSession()
+    // 恢复完成后重算：start() 执行时 userId 可能尚未就绪，账本会被整体跳过，
+    // 不 rescan 就要等到下一次 focus/visibility 才 arm 定时器。
+    void recoverColdStartSession().finally(() => burnScheduler.rescan())
     wsEventHandler.registerHandlers()
     burnScheduler.start()
     window.addEventListener('focus', rescanBurns)

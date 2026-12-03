@@ -17,6 +17,12 @@
       <span class="text-[var(--text-sm)] text-[--tjg-text-tertiary]">
         {{ enabled ? t('editor.burn_after_read_enabled') : t('editor.burn_after_read_disabled') }}
       </span>
+      <span
+        v-if="enabled"
+        data-test="burn-receipt-disclosure"
+        class="text-[var(--text-xs)] text-[--tjg-text-quaternary]">
+        {{ t('editor.burn_receipt_disclosure') }}
+      </span>
     </div>
   </PermissionGuard>
 </template>

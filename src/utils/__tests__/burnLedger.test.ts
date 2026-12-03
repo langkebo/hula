@@ -52,6 +52,33 @@ describe('burnLedger', () => {
     expect(ledger.get('$old2')?.state).toBe('purged')
   })
 
+  it('已有正数 deleteAt 时不被 0 覆盖（保留服务端权威值）', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', baseEntry('$e', 500), storage)
+    upsertBurnEntry('@u:test', baseEntry('$e', 0), storage)
+
+    expect(loadBurnLedger('@u:test', storage).get('$e')?.deleteAt).toBe(500)
+  })
+
+  it('已有正数 deleteAt 时可被新的正数更新', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', baseEntry('$e', 500), storage)
+    upsertBurnEntry('@u:test', baseEntry('$e', 800), storage)
+
+    expect(loadBurnLedger('@u:test', storage).get('$e')?.deleteAt).toBe(800)
+  })
+
+  it('purged 条目不会被新的 pending 写入复活', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', baseEntry('$e', 100), storage)
+    markBurnPurged('@u:test', '$e', storage)
+    upsertBurnEntry('@u:test', baseEntry('$e', 900), storage)
+
+    const entry = loadBurnLedger('@u:test', storage).get('$e')
+    expect(entry?.state).toBe('purged')
+    expect(entry?.deleteAt).toBe(100)
+  })
+
   it('markBurnPurged 幂等且保留原始 deleteAt', () => {
     const storage = memoryStorage()
     upsertBurnEntry('@u:test', baseEntry('$e', 100), storage)

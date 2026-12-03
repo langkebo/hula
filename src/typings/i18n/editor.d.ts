@@ -29,6 +29,8 @@ export type Messages = {
   "burn_after_read": "阅后即焚",
   "burn_after_read_enabled": "阅后即焚已开启",
   "burn_after_read_disabled": "阅后即焚已关闭",
+  "burn_receipt_disclosure": "阅读即开始计时；即使你关闭已读回执，本房间也会向对方发送已读信号（仅作者可见）",
+  "burn_cross_server_notice": "本房间跨服务器，删除操作由消息作者所在服务器执行",
   "preparing_session": "正在准备会话...",
   "room_readonly": "当前房间为只读，无法发送消息",
   "recently_used": "最近使用"
@@ -65,6 +67,8 @@ export type KeyPaths =
   | "editor.burn_after_read"
   | "editor.burn_after_read_enabled"
   | "editor.burn_after_read_disabled"
+  | "editor.burn_receipt_disclosure"
+  | "editor.burn_cross_server_notice"
   | "editor.preparing_session"
   | "editor.room_readonly"
   | "editor.recently_used"
