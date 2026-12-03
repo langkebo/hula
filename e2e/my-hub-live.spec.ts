@@ -161,7 +161,8 @@ test.describe('我的页信息架构（S1）', () => {
       .poll(
         () =>
           page.evaluate(async () => {
-            const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+            const matrixIndexPath = '/src/services/matrix/index.ts'
+            const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
               matrixClientService: { getClient: () => { getUserId?: () => string | null } | null }
             }
             return Boolean(matrixClientService.getClient()?.getUserId?.())

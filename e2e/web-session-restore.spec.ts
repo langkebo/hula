@@ -116,7 +116,8 @@ const expectClientRestored = async (
     .poll(
       () =>
         page.evaluate(async () => {
-          const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+          const matrixIndexPath = '/src/services/matrix/index.ts'
+          const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
             matrixClientService: {
               getClient: () => { getUserId?: () => string | null; getSyncState?: () => string | null } | null
             }
@@ -132,7 +133,8 @@ const expectClientRestored = async (
     .poll(
       () =>
         page.evaluate(async () => {
-          const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+          const matrixIndexPath = '/src/services/matrix/index.ts'
+          const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
             matrixClientService: { getClient: () => { getSyncState?: () => string | null } | null }
           }
           return matrixClientService.getClient()?.getSyncState?.() ?? null

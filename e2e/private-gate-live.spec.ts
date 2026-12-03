@@ -168,10 +168,13 @@ const mobileUnlockVisible = (page: Page): Promise<boolean> =>
 const configurePrivateRoom = async (page: Page, roomId: string) =>
   page.evaluate(
     async ({ id, pw }) => {
+      const settingPath = '/src/stores/domains/settings/setting.ts'
+      const registryPath = '/src/services/matrix/privateChat/privateRoomRegistry.ts'
+      const secretChatSessionPath = '/src/stores/domains/settings/secretChatSession.ts'
       const [{ useSettingStore }, registry, session] = await Promise.all([
-        import(/* @vite-ignore */ '/src/stores/domains/settings/setting.ts'),
-        import(/* @vite-ignore */ '/src/services/matrix/privateChat/privateRoomRegistry.ts'),
-        import(/* @vite-ignore */ '/src/stores/domains/settings/secretChatSession.ts')
+        import(/* @vite-ignore */ settingPath),
+        import(/* @vite-ignore */ registryPath),
+        import(/* @vite-ignore */ secretChatSessionPath)
       ])
       const runtimeWindow = window as Window & { pinia?: unknown }
       const store = useSettingStore(runtimeWindow.pinia)
@@ -216,7 +219,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
     // 等房间同步到客户端（登记表 / 标记都依赖 client 已就绪）
     const hasRoom = (id: string) =>
       page.evaluate(async (target) => {
-        const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+        const matrixIndexPath = '/src/services/matrix/index.ts'
+        const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
           matrixClientService: { getClient: () => { getRoom?: (r: string) => unknown } | null }
         }
         return Boolean(matrixClientService.getClient()?.getRoom?.(target))
@@ -238,7 +242,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
     // 此时进 `chatMain` 会被页面自身弹回列表（与门禁无关），负对照会假红。
     const sessionCount = () =>
       page.evaluate(async () => {
-        const { useChatStore } = (await import(/* @vite-ignore */ '/src/stores/domains/chat/chat/index.ts')) as {
+        const chatStorePath = '/src/stores/domains/chat/chat/index.ts'
+        const { useChatStore } = (await import(/* @vite-ignore */ chatStorePath)) as {
           useChatStore: (pinia?: unknown) => { sessionList: Array<{ roomId?: string }> }
         }
         return useChatStore((window as Window & { pinia?: unknown }).pinia).sessionList.length
@@ -266,7 +271,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
 
     // 隐私判据：被拦后客户端不得把该房间「激活」成当前会话
     const activated = await page.evaluate(async () => {
-      const { useGlobalStore } = await import(/* @vite-ignore */ '/src/stores/domains/widget/global.ts')
+      const globalStorePath = '/src/stores/domains/widget/global.ts'
+      const { useGlobalStore } = await import(/* @vite-ignore */ globalStorePath)
       return (useGlobalStore((window as Window & { pinia?: unknown }).pinia) as { currentSessionRoomId: string })
         .currentSessionRoomId
     })
@@ -274,7 +280,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
 
     // 隐私判据（列表侧）：私密房不得出现在普通会话列表里（否则「标记私密」等于没标）
     const stillListed = await page.evaluate(async (target) => {
-      const { useChatStore } = (await import(/* @vite-ignore */ '/src/stores/domains/chat/chat/index.ts')) as {
+      const chatStorePath = '/src/stores/domains/chat/chat/index.ts'
+      const { useChatStore } = (await import(/* @vite-ignore */ chatStorePath)) as {
         useChatStore: (pinia?: unknown) => { sessionList: Array<{ roomId?: string }> }
       }
       return useChatStore((window as Window & { pinia?: unknown }).pinia).sessionList.some((x) => x.roomId === target)
@@ -286,7 +293,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
     // 而 `useMessageSessionFilters` 会把私密房从普通列表剔除 ⇒ `switchSession` 找不到会话，
     // 页面自己弹回列表（见报告 §4.6 的 D19）。所以这里的判据是「不再弹解锁框」。
     await page.evaluate(async (pw) => {
-      const { useSettingStore } = await import(/* @vite-ignore */ '/src/stores/domains/settings/setting.ts')
+      const settingPath = '/src/stores/domains/settings/setting.ts'
+      const { useSettingStore } = await import(/* @vite-ignore */ settingPath)
       return useSettingStore((window as Window & { pinia?: unknown }).pinia).unlockSecretChat(pw)
     }, SECRET_PW)
     await pushRoute(page, { name: 'mobileChatMain', params: { roomId } })
@@ -298,7 +306,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
 
     // 上锁：桌面三条要在「锁定态」下验证（解锁态只存内存，这里显式上锁以免污染）
     const relocked = await page.evaluate(async () => {
-      const mod = await import(/* @vite-ignore */ '/src/stores/domains/settings/secretChatSession.ts')
+      const secretChatSessionPath = '/src/stores/domains/settings/secretChatSession.ts'
+      const mod = await import(/* @vite-ignore */ secretChatSessionPath)
       mod.lockSecretChatSession('probe-relock')
       return !mod.isSecretChatUnlocked()
     })
@@ -337,7 +346,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
     await expect.poll(() => readRoute(page).then((r) => r.name), { timeout: 60_000 }).not.toBe('mobileLogin')
     // 重载后必须仍是锁定态（解锁态只在内存，重载即锁 —— 顺手就是「冷启动」场景）
     const lockedAfterReload = await page.evaluate(async () => {
-      const mod = await import(/* @vite-ignore */ '/src/stores/domains/settings/secretChatSession.ts')
+      const secretChatSessionPath = '/src/stores/domains/settings/secretChatSession.ts'
+      const mod = await import(/* @vite-ignore */ secretChatSessionPath)
       return !mod.isSecretChatUnlocked()
     })
     expect(lockedAfterReload, '重载后仍是解锁态：解锁态不该被持久化').toBe(true)
@@ -362,7 +372,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
 
     // 正对照（桌面）：解锁后深链必须放行
     const unlocked = await page.evaluate(async (pw) => {
-      const { useSettingStore } = await import(/* @vite-ignore */ '/src/stores/domains/settings/setting.ts')
+      const settingPath = '/src/stores/domains/settings/setting.ts'
+      const { useSettingStore } = await import(/* @vite-ignore */ settingPath)
       return useSettingStore((window as Window & { pinia?: unknown }).pinia).unlockSecretChat(pw)
     }, SECRET_PW)
     expect(unlocked, '解锁失败（密码与设置时不一致？）').toBe(true)
@@ -375,7 +386,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
       .poll(
         () =>
           page.evaluate(async (target) => {
-            const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+            const matrixIndexPath = '/src/services/matrix/index.ts'
+            const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
               matrixClientService: { getClient: () => { getRoom?: (r: string) => unknown } | null }
             }
             return Boolean(matrixClientService.getClient()?.getRoom?.(target))
@@ -418,7 +430,8 @@ test.describe('私密聊天门禁（四条入口）', () => {
       .poll(
         () =>
           page.evaluate(async (target) => {
-            const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+            const matrixIndexPath = '/src/services/matrix/index.ts'
+            const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
               matrixClientService: { getClient: () => { getRoom?: (r: string) => unknown } | null }
             }
             return Boolean(matrixClientService.getClient()?.getRoom?.(target))

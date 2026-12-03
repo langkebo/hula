@@ -140,7 +140,8 @@ test.describe('移动端消息列表与会话进入', () => {
     await page.evaluate(
       async ({ targetRoomId }) => {
         const runtimeWindow = window as Window & { pinia?: unknown }
-        const { useGlobalStore } = (await import(/* @vite-ignore */ '/src/stores/domains/widget/global.ts')) as {
+        const globalStorePath = '/src/stores/domains/widget/global.ts'
+        const { useGlobalStore } = (await import(/* @vite-ignore */ globalStorePath)) as {
           useGlobalStore: (pinia?: unknown) => { updateCurrentSessionRoomId: (id: string) => void }
         }
         useGlobalStore(runtimeWindow.pinia).updateCurrentSessionRoomId('')

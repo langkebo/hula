@@ -135,9 +135,8 @@ test.describe('空间树 UI：建空间 → 建子房间 → 树形渲染 → �
     // 服务端事实：这台后端的空间结构存在**注册表**（vendor `/spaces`），
     // 不是 room state 里的 `m.space.child`（见报告 §4.7 的 D18）。
     const spaceId = await page.evaluate(async (name) => {
-      const { matrixSpaceService } = (await import(
-        /* @vite-ignore */ '/src/services/matrix/room/MatrixSpaceService.ts'
-      )) as {
+      const spaceServicePath = '/src/services/matrix/room/MatrixSpaceService.ts'
+      const { matrixSpaceService } = (await import(/* @vite-ignore */ spaceServicePath)) as {
         matrixSpaceService: { getSpaces: () => Promise<Array<{ spaceId: string; name: string }>> }
       }
       const spaces = await matrixSpaceService.getSpaces()

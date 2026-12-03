@@ -1190,7 +1190,8 @@ const selectRoomById = async (page: Page, targetRoomId: string): Promise<void> =
     // onMsgClick when newVal.roomId === globalStore.currentSessionRoomId, which is
     // always true when we set the room ID programmatically. So we must navigate
     // the route ourselves, just like onMsgClick does.
-    const routerModule = (await import(/* @vite-ignore */ '/src/router/index.ts')) as {
+    const routerPath = '/src/router/index.ts'
+    const routerModule = (await import(/* @vite-ignore */ routerPath)) as {
       default: { push: (to: { name: string; params: { roomId: string } }) => Promise<unknown> }
     }
     try {

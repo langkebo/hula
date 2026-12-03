@@ -322,7 +322,8 @@ async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
       async () =>
         page.evaluate(async () => {
           const runtimeWindow = window as Window & { pinia?: unknown }
-          const { useSessionStore } = (await import(/* @vite-ignore */ '/src/stores/domains/chat/chat/session.ts')) as {
+          const sessionStorePath = '/src/stores/domains/chat/chat/session.ts'
+          const { useSessionStore } = (await import(/* @vite-ignore */ sessionStorePath)) as {
             useSessionStore: (pinia?: unknown) => {
               sessionList: Array<{ type?: number; roomId: string }>
             }
@@ -339,7 +340,8 @@ async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
   // 导致 RoomList 被卸载、房间卡片消失。
   await page.evaluate(async () => {
     const runtimeWindow = window as Window & { pinia?: unknown }
-    const { useGlobalStore } = (await import(/* @vite-ignore */ '/src/stores/domains/widget/global.ts')) as {
+    const globalStorePath = '/src/stores/domains/widget/global.ts'
+    const { useGlobalStore } = (await import(/* @vite-ignore */ globalStorePath)) as {
       useGlobalStore: (pinia?: unknown) => { updateCurrentSessionRoomId: (id: string) => void }
     }
     useGlobalStore(runtimeWindow.pinia).updateCurrentSessionRoomId('')
@@ -348,7 +350,8 @@ async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
   // 导航到房间列表视图（带重试，防止 router.push 被异步导航取消或被 keep-alive Message watch 覆盖）
   for (let attempt = 0; attempt < 5; attempt++) {
     await page.evaluate(async () => {
-      const routerModule = (await import(/* @vite-ignore */ '/src/router/index.ts')) as {
+      const routerPath = '/src/router/index.ts'
+      const routerModule = (await import(/* @vite-ignore */ routerPath)) as {
         default: { push: (path: string) => Promise<unknown> }
       }
       try {
@@ -443,7 +446,8 @@ async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
   // 再次清除 currentSessionRoomId，防止抽屉打开后被 keep-alive Message watch 导航走
   await page.evaluate(async () => {
     const runtimeWindow = window as Window & { pinia?: unknown }
-    const { useGlobalStore } = (await import(/* @vite-ignore */ '/src/stores/domains/widget/global.ts')) as {
+    const globalStorePath = '/src/stores/domains/widget/global.ts'
+    const { useGlobalStore } = (await import(/* @vite-ignore */ globalStorePath)) as {
       useGlobalStore: (pinia?: unknown) => { updateCurrentSessionRoomId: (id: string) => void }
     }
     useGlobalStore(runtimeWindow.pinia).updateCurrentSessionRoomId('')

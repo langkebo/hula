@@ -66,7 +66,8 @@ test.describe('「我的」页体验门禁', () => {
         .poll(
           () =>
             page.evaluate(async () => {
-              const { matrixClientService } = (await import(/* @vite-ignore */ '/src/services/matrix/index.ts')) as {
+              const matrixIndexPath = '/src/services/matrix/index.ts'
+              const { matrixClientService } = (await import(/* @vite-ignore */ matrixIndexPath)) as {
                 matrixClientService: { getClient: () => unknown | null }
               }
               return Boolean(matrixClientService.getClient())
