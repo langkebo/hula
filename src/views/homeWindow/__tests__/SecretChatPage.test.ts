@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   openUnlock: vi.fn(),
   isPrivateRoom: vi.fn(),
   loadRegistry: vi.fn(async () => {}),
-  migrate: vi.fn(async () => 0),
   unmark: vi.fn(async () => {}),
   // 运行期会被替换成真正的 ref（见 beforeEach），这里只占位
   sessionList: null as unknown,
@@ -51,7 +50,6 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
 vi.mock('@/services/matrix/privateChat/privateRoomRegistry', () => ({
   isPrivateRoom: mocks.isPrivateRoom,
   loadPrivateRoomRegistry: mocks.loadRegistry,
-  migrateFromHiddenSessions: mocks.migrate,
   unmarkRoomPrivate: mocks.unmark
 }))
 
@@ -66,7 +64,7 @@ const PRIVATE_ROOM = '!private:server'
 const NORMAL_ROOM = '!normal:server'
 
 const makeSession = (roomId: string, name: string, unreadCount = 0) =>
-  ({ roomId, name, avatar: '', text: 'hi', unreadCount, hide: false }) as never
+  ({ roomId, name, avatar: '', text: 'hi', unreadCount }) as never
 
 const mountPage = () =>
   mount(SecretChatPage, {

@@ -63,11 +63,7 @@ import { useSessionListState } from '@/composables/workbench/useSessionListState
 import { useWorkbenchSessionQuerySync } from '@/composables/workbench/useWorkbenchSessionQuerySync'
 import { MittEnum, RoomTypeEnum } from '@/enums' // Removed MsgEnum, UserType
 import { WORKBENCH_SESSION_ENGAGEMENT_FILTERS, WORKBENCH_SESSION_TYPE_FILTERS } from '@/router/spaceNavigation'
-import {
-  isPrivateRoom,
-  loadPrivateRoomRegistry,
-  migrateFromHiddenSessions
-} from '@/services/matrix/privateChat/privateRoomRegistry'
+import { isPrivateRoom, loadPrivateRoomRegistry } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -162,11 +158,11 @@ const sessionListRef = ref<InstanceType<typeof RoomSessionList> | null>(null)
 let clearUnreadTimer: number | null = null // Moved this up
 
 // 已隐藏（私密）会话数量：驱动工具栏「已隐藏」入口角标。
-// 口径与列表过滤统一为私密房间登记表（`isPrivateRoom`），不再读会话 `hide`。
+// 口径与列表过滤统一为私密房间投影（`isPrivateRoom`）。
 const hiddenSessionCount = computed(() => sessionList.value.filter((item) => isPrivateRoom(item.roomId)).length)
 
-// 房间分离同步：把历史 hide 会话一次性迁入私密房间登记表，之后普通列表据此排除。
-// 只需跑一次（迁移幂等），避免每次会话变动都打 account data。
+// 房间分离同步：按服务端房间状态重建私密房间投影，之后普通列表据此排除。
+// 只需跑一次，避免每次会话变动都重读房间状态。
 let privateRoomsSynced = false
 watch(
   () => sessionList.value.length,
@@ -175,7 +171,6 @@ watch(
     privateRoomsSynced = true
     try {
       await loadPrivateRoomRegistry()
-      await migrateFromHiddenSessions(sessionList.value.filter((item) => item.hide).map((item) => item.roomId))
     } catch (err) {
       privateRoomsSynced = false
       logger.warn('sync private room registry failed (will retry on next session change):', err)

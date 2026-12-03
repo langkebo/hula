@@ -147,14 +147,17 @@ vi.mock('@/services/matrix/MatrixClientService', () => {
   const getClient = () => ({
     getDomain: () => 'matrix.test',
     getHomeserverUrl: () => 'https://matrix.test',
-    getAccountData: () => undefined
+    getAccountData: () => undefined,
+    // useRoomPrivacy 会先取房间对象计算对端与成员数；缺这个方法会抛未捕获异常
+    getRoom: () => null
   })
   const getServerDomain = () => 'matrix.test'
+  const getUserId = () => '@self:matrix.test'
   return {
-    default: { getClient, getServerDomain },
+    default: { getClient, getServerDomain, getUserId },
     // ContactAliasSection 经 contactAliasRegistry 使用具名导出；
     // 只 mock default 会让 client() 抛 "No matrixClientService export" 未捕获异常。
-    matrixClientService: { getClient, getServerDomain }
+    matrixClientService: { getClient, getServerDomain, getUserId }
   }
 })
 

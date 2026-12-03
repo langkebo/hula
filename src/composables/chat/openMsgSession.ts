@@ -2,7 +2,7 @@
  * Open / focus a 1:1 or group session by uid.
  *
  * Extracted from `useCommon` so that the hundred-line side-effect chain
- * (route push → fetch session detail → unhide → maybe refetch list →
+ * (route push → fetch session detail → maybe refetch list →
  * focus + locate + signal toolbar) lives in its own module and can be
  * imported directly from any caller without dragging the rest of
  * `useCommon` along.
@@ -19,7 +19,6 @@ import { useChatStore } from '@/stores/domains/chat/chat'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { createLogger } from '@/utils/Logger'
-import { invokeWithErrorHandler } from '../../utils/TauriInvokeHandler'
 
 const logger = createLogger('openMsgSession')
 
@@ -135,17 +134,6 @@ export const openMsgSession = async (uid: string, type: number = 2) => {
   if (!sessionDetail) {
     showFeedback(t('hooks.session.detail_failed'), 'error')
     return
-  }
-
-  // 仅在 Tauri 环境下调用 hide_contact_command（本地数据库操作）
-  // 非 Tauri 环境下跳过此步骤，不影响后续会话打开流程
-  if (hasTauriRuntime()) {
-    try {
-      await invokeWithErrorHandler('hide_contact_command', { data: { roomId: sessionDetail.roomId, hide: false } })
-    } catch {
-      // hide_contact_command 失败不阻止会话打开，降级为 warn
-      logger.warn(`hide_contact_command 失败，但不影响会话打开: ${sessionDetail.roomId}`)
-    }
   }
 
   const chatStore = useChatStore()

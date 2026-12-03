@@ -5,29 +5,19 @@ import { createLogger } from '@/utils/Logger'
 const logger = createLogger('PrivateRoomRegistry')
 
 /**
- * 私密房间登记表（方案 P0-0-a）。
+ * 私密房间本地投影缓存（方案 P0-0-a / P0-3）。
  *
- * 为什么不用 `session.hide`：`hide` 是**会话展示态**，点击私密会话还会被改回 false，
- * 撑不起「两类房间」的语义；而且它只存在本地 session 里，换设备即丢。
+ * 唯一事实源是服务端可见的房间状态 `com.hula.privacy.is_private`；
+ * 本模块只提供**同步判定**用的本地投影：
+ * - `loadPrivateRoomRegistry()` 从本地已同步的房间状态重建投影并写入 localStorage；
+ * - `syncPrivateRoomProjection()` 供 `useRoomPrivacy` 在读到权威状态后回填。
  *
- * 存储策略：
- * - **权威副本**：账号级 account data `com.hula.private_rooms`（跨设备同步）；
- * - **本地缓存**：localStorage（按 userId 隔离），用于**同步判定**——
- *   `isPrivateRoom()` 会在 computed 里被高频调用，不能等异步 account data 拉取，
- *   否则私密房间会先闪进普通列表再消失（信息泄漏）。
+ * 不再读写账号数据 `com.hula.private_rooms`：那是跨设备第二事实源，
+ * 会与服务端状态分叉，已在 P0-3 中降级删除。
  *
- * ⚠️ 隐私边界：account data 内容对服务端可见，即服务端能知道「哪些房间被标记为私密」。
- * 这是 Matrix 模型下的固有限制，已写入方案 §9「不做承诺」。
+ * localStorage（按 userId 隔离）仅做冷启动兜底：`isPrivateRoom()` 会在 computed 里
+ * 被高频调用，不能等异步拉取，否则私密房间会先闪进普通列表再消失（信息泄漏）。
  */
-
-/** account data 事件类型。 */
-const PRIVATE_ROOMS_ACCOUNT_DATA = 'com.hula.private_rooms'
-
-/** account data 结构。 */
-interface PrivateRoomsContent {
-  version: 1
-  roomIds: string[]
-}
 
 /** localStorage key 前缀（按 userId 隔离，避免换账号串味）。 */
 const STORAGE_PREFIX = 'tjg:privateRooms:'
@@ -37,7 +27,7 @@ let cachedRoomIds = new Set<string>()
 let loaded = false
 /**
  * 响应式版本号：Set 本身不是响应式的，而 `isPrivateRoom()` 会在 computed 里被调用。
- * 每次登记表变更后递增，令依赖它的 computed 失效重算（否则迁移/标记后列表不刷新）。
+ * 每次投影变更后递增，令依赖它的 computed 失效重算。
  */
 const registryVersion = ref(0)
 
@@ -88,114 +78,81 @@ function ensureLoaded(): void {
 /** 同步判定某房间是否为私密房间（供 computed / 模板使用）。 */
 export function isPrivateRoom(roomId: string | undefined | null): boolean {
   if (!roomId) return false
-  // 读取版本号建立响应式依赖，登记表变更后 computed 才会重算
+  // 读取版本号建立响应式依赖，投影变更后 computed 才会重算
   registryVersion.value
   ensureLoaded()
   return cachedRoomIds.has(roomId)
 }
 
-async function persist(userId: string | null, roomIds: Set<string>): Promise<void> {
-  const client = matrixClientService.getClient()
-  if (!client) {
-    throw new Error('客户端未就绪，无法保存私密房间标记')
-  }
-  const content = { version: 1, roomIds: [...roomIds] }
-  await client.setAccountData(PRIVATE_ROOMS_ACCOUNT_DATA, content)
-  writeCache(userId, roomIds)
-}
-
 /**
- * 串行化登记表写入：mark/unmark 都是「读快照 → await 网络 → 写回」，
- * 并发执行时后完成的调用会用陈旧快照覆盖先完成的结果（丢失一次标记）。
- * 用一条 Promise 链把变更排队，保证每次读到的都是上一次写入后的状态。
- */
-let mutationChain: Promise<void> = Promise.resolve()
-
-function enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
-  const result = mutationChain.then(task, task)
-  mutationChain = result.then(
-    () => undefined,
-    () => undefined
-  )
-  return result
-}
-
-/** 标记房间为私密；已标记则幂等返回。 */
-export async function markRoomPrivate(roomId: string): Promise<void> {
-  return enqueueMutation(async () => {
-    ensureLoaded()
-    const userId = cachedUserId
-    if (cachedRoomIds.has(roomId)) return
-    const next = new Set(cachedRoomIds).add(roomId)
-    await persist(userId, next)
-    // await 期间可能已切换账号/重载登记表：只在账号未变时写回内存态，
-    // 否则会用旧账号快照覆盖新账号的缓存。
-    if (cachedUserId !== userId) {
-      logger.warn(`账号已切换，丢弃过期的私密标记结果: ${roomId}`)
-      return
-    }
-    cachedRoomIds = next
-    bumpVersion()
-    logger.info(`房间已标记为私密: ${roomId}`)
-  })
-}
-
-/** 取消私密标记；未标记则幂等返回。 */
-export async function unmarkRoomPrivate(roomId: string): Promise<void> {
-  return enqueueMutation(async () => {
-    ensureLoaded()
-    const userId = cachedUserId
-    if (!cachedRoomIds.has(roomId)) return
-    const next = new Set(cachedRoomIds)
-    next.delete(roomId)
-    await persist(userId, next)
-    if (cachedUserId !== userId) {
-      logger.warn(`账号已切换，丢弃过期的私密标记结果: ${roomId}`)
-      return
-    }
-    cachedRoomIds = next
-    bumpVersion()
-    logger.info(`房间已取消私密标记: ${roomId}`)
-  })
-}
-
-/**
- * 从服务端拉取登记表并刷新本地缓存（登录后 / 收到 account data 变更时调用）。
+ * 用权威状态回填本地投影（`useRoomPrivacy` 读到 `com.hula.privacy` 后调用）。
  *
- * 服务端内容为空时**不清空本地**：可能是首次同步尚未完成，清空会让私密房漏进普通列表。
+ * 其它端修改私密标记时，本端不一定立刻重跑 `loadPrivateRoomRegistry()`；
+ * 打开房间读到服务端状态后同步纠正投影，保证列表过滤与门禁口径一致。
+ */
+export function syncPrivateRoomProjection(roomId: string, isPrivate: boolean): void {
+  ensureLoaded()
+  if (cachedRoomIds.has(roomId) === isPrivate) return
+  const next = new Set(cachedRoomIds)
+  if (isPrivate) next.add(roomId)
+  else next.delete(roomId)
+  cachedRoomIds = next
+  writeCache(cachedUserId, next)
+  bumpVersion()
+  logger.info(`${isPrivate ? '标记' : '取消'}私密房间投影: ${roomId}`)
+}
+
+/** 本地投影标记为私密（服务端状态写入成功后调用）；幂等。 */
+export function markRoomPrivate(roomId: string): void {
+  syncPrivateRoomProjection(roomId, true)
+}
+
+/** 本地投影取消私密（服务端状态写入成功后调用）；幂等。 */
+export function unmarkRoomPrivate(roomId: string): void {
+  syncPrivateRoomProjection(roomId, false)
+}
+
+/**
+ * 从本地已同步的房间状态重建私密房间投影（登录后 / 解锁私密页 / 列表首次渲染时调用）。
+ *
+ * 房间已有 `com.hula.privacy` 状态事件时以其 `is_private` 为准；
+ * 尚未同步到该状态事件的房间**保留旧投影**，避免同步未完成时私密房漏进普通列表。
  */
 export async function loadPrivateRoomRegistry(): Promise<void> {
-  const userId = currentUserId()
   const client = matrixClientService.getClient()
   if (!client) return
-  try {
-    const event = client.getAccountData(PRIVATE_ROOMS_ACCOUNT_DATA)
-    const raw = event?.getContent() as Partial<PrivateRoomsContent> | undefined
-    if (!raw || !Array.isArray(raw.roomIds)) {
-      cachedUserId = userId
-      cachedRoomIds = readCache(userId)
-      loaded = true
-      return
-    }
-    const roomIds = new Set(raw.roomIds.filter((id): id is string => typeof id === 'string'))
-    cachedUserId = userId
-    cachedRoomIds = roomIds
-    loaded = true
-    writeCache(userId, roomIds)
+  ensureLoaded()
+  const userId = cachedUserId
+
+  const next = new Set(cachedRoomIds)
+  for (const room of client.getRooms()) {
+    const event = room.currentState?.getStateEvents('com.hula.privacy', '')
+    if (!event) continue
+    const content = event.getContent?.() as { is_private?: unknown } | undefined
+    if (content?.is_private === true) next.add(room.roomId)
+    else next.delete(room.roomId)
+  }
+
+  // 重建期间账号已切换：丢弃本次结果，避免用旧账号投影覆盖新账号缓存。
+  if (cachedUserId !== userId) return
+
+  const changed = next.size !== cachedRoomIds.size || [...next].some((id) => !cachedRoomIds.has(id))
+  cachedRoomIds = next
+  loaded = true
+  if (changed) {
+    writeCache(userId, next)
     bumpVersion()
-    logger.info(`私密房间登记表已加载: ${roomIds.size} 个`)
-  } catch (err) {
-    logger.warn('加载私密房间登记表失败，沿用本地缓存:', err)
+    logger.info(`私密房间投影已重建: ${next.size} 个`)
   }
 }
 
 let readyPromise: Promise<void> | null = null
 
 /**
- * 确保登记表已按**当前账号**加载完毕（幂等，路由守卫冷启动深链时使用）。
+ * 确保投影已按**当前账号**从房间状态重建完毕（幂等，路由守卫冷启动深链时使用）。
  *
  * 冷启动时 `localStorage` 里的缓存可能还是上一个账号或空的，若此时直接判定私密房，
- * 会把私密房当普通房放行。因此这里等客户端就绪后再拉一次 account data。
+ * 会把私密房当普通房放行。因此这里等客户端就绪后重建一次。
  * 失败时**清空 promise**，让后续导航可以重试（一次性失败不该永久失去门禁）。
  */
 export function ensurePrivateRoomRegistryReady(): Promise<void> {
@@ -209,30 +166,11 @@ export function ensurePrivateRoomRegistryReady(): Promise<void> {
       await loadPrivateRoomRegistry()
       settled = matrixClientService.getUserId() !== null
     } catch (err) {
-      logger.warn('确保私密房间登记表就绪失败，沿用本地缓存:', err)
+      logger.warn('确保私密房间投影就绪失败，沿用本地缓存:', err)
     }
     if (!settled) {
       readyPromise = null
     }
   })()
   return readyPromise
-}
-
-/**
- * 一次性迁移：把历史上被 `session.hide` 标记的会话写入登记表。
- *
- * @param hiddenRoomIds 当前 `hide === true` 的房间 ID
- * @returns 实际迁移的数量
- */
-export async function migrateFromHiddenSessions(hiddenRoomIds: string[]): Promise<number> {
-  ensureLoaded()
-  const pending = hiddenRoomIds.filter((id) => !cachedRoomIds.has(id))
-  if (pending.length === 0) return 0
-  const next = new Set(cachedRoomIds)
-  for (const id of pending) next.add(id)
-  await persist(cachedUserId, next)
-  cachedRoomIds = next
-  bumpVersion()
-  logger.info(`已迁移 ${pending.length} 个隐藏会话为私密房间`)
-  return pending.length
 }

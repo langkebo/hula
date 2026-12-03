@@ -12,7 +12,6 @@ import { useGroupStore } from '@/stores/domains/chat/group'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
-import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 
 const logger = createLogger('useChatSession')
 
@@ -80,7 +79,6 @@ export const useChatSession = () => {
     const isCurrentSession = roomId === globalStore.currentSessionRoomId
 
     chatStore.removeSession(roomId)
-    await invokeWithErrorHandler('hide_contact_command', { data: { roomId, hide: true } })
 
     // 不是当前选中会话，无需切换
     if (!isCurrentSession) return

@@ -6,7 +6,19 @@ import { useMitt } from '@/composables/common/useMitt'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { MittEnum } from '@/enums'
 import { useServerCapability } from '@/services/matrix/MatrixCapabilityService'
+import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+
+// 同一房间仅在本次会话首次开启时提示跨服删除归属，避免反复打扰。
+const crossServerNoticeShown = new Set<string>()
+
+/** 好友私聊的对方与当前用户不在同一 homeserver 时为跨服房间 */
+function isCrossServerPeer(peerUserId: string | undefined, selfUserId: string | undefined): boolean {
+  if (!peerUserId || !selfUserId) return false
+  const peerDomain = peerUserId.split(':')[1]
+  const selfDomain = selfUserId.split(':')[1]
+  return !!peerDomain && !!selfDomain && peerDomain !== selfDomain
+}
 
 /**
  * 私密模式与阅后即焚的会话级控制。
@@ -22,6 +34,7 @@ export function useChatPrivateModeControls(options?: { canEnableBurn?: () => boo
   const { t } = useI18n()
   const { showFeedback } = useActionFeedback()
   const globalStore = useGlobalStore()
+  const userStore = useUserStore()
 
   const {
     privateModeActive,
@@ -73,6 +86,12 @@ export function useChatPrivateModeControls(options?: { canEnableBurn?: () => boo
       return
     }
     burnEnabled.value = val
+    if (val && isCrossServerPeer(globalStore.currentSession?.detailId, userStore.userInfo?.uid)) {
+      if (!crossServerNoticeShown.has(roomId)) {
+        crossServerNoticeShown.add(roomId)
+        showFeedback(t('editor.burn_cross_server_notice'), 'info')
+      }
+    }
   }
 
   const handleBurnDurationChange = async (seconds: number) => {

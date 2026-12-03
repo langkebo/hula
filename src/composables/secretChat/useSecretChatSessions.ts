@@ -4,23 +4,18 @@ import { useI18n } from 'vue-i18n'
 import {
   isPrivateRoom,
   loadPrivateRoomRegistry,
-  migrateFromHiddenSessions,
   unmarkRoomPrivate
 } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { type SessionItem, useSessionStore } from '@/stores/domains/chat/chat/session'
 import { useSecretChatSession } from '@/stores/domains/settings/secretChatSession'
-import { createLogger } from '@/utils/Logger'
 import { usePrivateRoomEncryption } from './usePrivateRoomEncryption'
-
-const logger = createLogger('SecretChatSessions')
 
 /**
  * 私密会话列表视图模型（桌面 `SecretChatPage` 与移动端 `secretChat/SecretChatPage` 共用）。
  *
- * 之所以单独抽出来：两端此前各写了一份「锁定态清空 + isPrivateRoom 过滤 + 加密状态批量刷新
- * + 历史 hide 迁移」，规则调整要改两处，已经出现漂移风险。事实源仍是
- * `services/matrix/privateChat/privateRoomRegistry`（唯一登记表），本 composable 只做视图层聚合，
- * 不新增任何协议/存储实现。
+ * 之所以单独抽出来：两端此前各写了一份「锁定态清空 + isPrivateRoom 过滤 + 加密状态批量刷新」，
+ * 规则调整要改两处，已经出现漂移风险。事实源是服务端房间状态 `com.hula.privacy`，
+ * `privateRoomRegistry` 只做本地投影；本 composable 只做视图层聚合，不新增协议/存储实现。
  */
 export const useSecretChatSessions = () => {
   const { t } = useI18n()
@@ -37,7 +32,7 @@ export const useSecretChatSessions = () => {
   const hiddenSessions = computed(() => {
     // 锁定态一律返回空数组：即使模板被改坏，也不可能把会话名泄漏出去
     if (locked.value) return []
-    // 数据源是房间级登记表（不再依赖 session.hide —— 那只代表展示态）
+    // 数据源是房间级私密投影（不再依赖 session.hide —— 那只代表展示态）
     return sessionList.value.filter((session: SessionItem) => isPrivateRoom(session.roomId))
   })
 
@@ -61,35 +56,27 @@ export const useSecretChatSessions = () => {
       : session.name
 
   /**
-   * 刷新登记表 + 把历史 `session.hide` 会话一次性迁入（幂等）。
+   * 按服务端房间状态重建私密房间投影。
    *
-   * 只在**已解锁**时执行：登记表内容本身也算私密信息（哪些房间被标记），
-   * 锁定态下不该去拉取。
+   * 只在**已解锁**时执行：投影内容本身也算私密信息（哪些房间被标记），
+   * 锁定态下不该去读取。
    */
   const refreshPrivateSessions = () => {
     void loadPrivateRoomRegistry()
-    void migrateFromHiddenSessions(
-      sessionList.value.filter((session: SessionItem) => session.hide).map((session: SessionItem) => session.roomId)
-    )
   }
 
   /**
-   * 移出私密（取消房间登记），成功后会话回到普通列表。
+   * 移出私密（取消房间投影），成功后会话回到普通列表。
    *
-   * 两端此前各写一份「调 unmarkRoomPrivate + catch 后记日志」，提示方式不同
+   * 两端此前各写一份「调 unmarkRoomPrivate + 失败提示」，提示方式不同
    * （桌面 dialog / 移动 toast）由平台层决定，这里只返回是否成功。
    */
-  const unmarkSession = async (roomId: string): Promise<boolean> => {
-    try {
-      await unmarkRoomPrivate(roomId)
-      return true
-    } catch (err) {
-      logger.error('unmark private room failed:', err)
-      return false
-    }
+  const unmarkSession = (roomId: string): boolean => {
+    unmarkRoomPrivate(roomId)
+    return true
   }
 
-  // 原地解锁后要补一次登记表加载：页面 onMounted 在锁定态会直接 return
+  // 原地解锁后要补一次投影重建：页面 onMounted 在锁定态会直接 return
   watch(isUnlocked, (value) => {
     if (value) refreshPrivateSessions()
   })

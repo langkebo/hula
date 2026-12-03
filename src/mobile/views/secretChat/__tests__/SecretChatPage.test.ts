@@ -13,8 +13,8 @@ import SecretChatPage from '../SecretChatPage.vue'
  */
 
 const sessionList = ref([
-  { roomId: '!private:test', name: '私密联系人', text: '昨晚的事', avatar: '', unreadCount: 2, hide: false },
-  { roomId: '!normal:test', name: '普通联系人', text: '你好', avatar: '', unreadCount: 0, hide: false }
+  { roomId: '!private:test', name: '私密联系人', text: '昨晚的事', avatar: '', unreadCount: 2 },
+  { roomId: '!normal:test', name: '普通联系人', text: '你好', avatar: '', unreadCount: 0 }
 ])
 
 const isUnlocked = ref(true)
@@ -25,7 +25,6 @@ const lockMock = vi.fn()
 const pushMock = vi.fn().mockResolvedValue(undefined)
 const replaceMock = vi.fn().mockResolvedValue(undefined)
 const loadRegistryMock = vi.fn().mockResolvedValue(undefined)
-const migrateMock = vi.fn().mockResolvedValue(undefined)
 const unmarkMock = vi.fn().mockResolvedValue(undefined)
 const showConfirmDialogMock = vi.fn().mockResolvedValue(undefined)
 const leaveGuard = vi.hoisted(() => ({ current: undefined as undefined | ((to: { name?: string }) => void) }))
@@ -58,7 +57,6 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
 vi.mock('@/services/matrix/privateChat/privateRoomRegistry', () => ({
   isPrivateRoom: (roomId: string) => isPrivateRoomMock(roomId),
   loadPrivateRoomRegistry: () => loadRegistryMock(),
-  migrateFromHiddenSessions: (...args: unknown[]) => migrateMock(...args),
   unmarkRoomPrivate: (...args: unknown[]) => unmarkMock(...args)
 }))
 

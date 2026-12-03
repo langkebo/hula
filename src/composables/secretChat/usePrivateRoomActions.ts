@@ -65,8 +65,8 @@ const waitForEncryptionEffective = async (roomId: string): Promise<boolean> => {
  * 1. **必须先设密码并已解锁**——否则「私密」只是个标签，谁点都能看；
  * 2. **只允许单聊**——群聊成员无法控制，标成私密会产生假承诺；
  * 3. **服务端房间状态是唯一事实源**：先写 `com.hula.privacy.is_private`（失败即失败，
- *    不静默降级），再把账号数据登记表 `privateRoomRegistry` 作为跨设备离线投影同步。
- *    会话 `session.hide` 与本地 SQLite `hide` 不再参与私密语义（P0-3 清理）。
+ *    不静默降级），成功后同步本地投影缓存 `privateRoomRegistry`（仅供同步判定与冷启动兜底）。
+ *    会话 `session.hide`、本地 SQLite `hide` 与账号数据 `com.hula.private_rooms` 均不再参与私密语义。
  */
 export const usePrivateRoomActions = () => {
   const { t } = useI18n()
@@ -146,25 +146,19 @@ export const usePrivateRoomActions = () => {
         return false
       }
 
-      try {
-        // 账号数据登记表：跨设备离线投影（列表过滤与冷启动兜底读取）。
-        if (marked) {
-          await unmarkRoomPrivate(roomId)
-        } else {
-          await markRoomPrivate(roomId)
-        }
-        const successKey = marked
-          ? 'menu.secret_chat_cancel'
-          : encryptedNow
-            ? 'menu.secret_chat_success_encrypted'
-            : 'menu.secret_chat_success'
-        showFeedback(t(successKey), 'success')
-        return true
-      } catch (e) {
-        logger.error('同步私密房间登记表失败（服务端已更新）:', e)
-        showFeedback(String(e), 'error')
-        return false
+      // 服务端已确认：同步本地投影，供列表过滤与冷启动兜底。
+      if (marked) {
+        unmarkRoomPrivate(roomId)
+      } else {
+        markRoomPrivate(roomId)
       }
+      const successKey = marked
+        ? 'menu.secret_chat_cancel'
+        : encryptedNow
+          ? 'menu.secret_chat_success_encrypted'
+          : 'menu.secret_chat_success'
+      showFeedback(t(successKey), 'success')
+      return true
     } finally {
       inflightRoomIds.delete(roomId)
     }

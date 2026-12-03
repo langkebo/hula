@@ -2,11 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useReplaceMsg } from '@/composables/chat/useReplaceMsg'
 import { MsgEnum, RoomTypeEnum } from '@/enums'
-import {
-  isPrivateRoom,
-  loadPrivateRoomRegistry,
-  migrateFromHiddenSessions
-} from '@/services/matrix/privateChat/privateRoomRegistry'
+import { isPrivateRoom, loadPrivateRoomRegistry } from '@/services/matrix/privateChat/privateRoomRegistry'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
@@ -138,11 +134,10 @@ export function useMobileSessionList() {
   const hiddenSessionCount = computed(() => sessionList.value.filter((item) => isPrivateRoom(item.roomId)).length)
 
   /**
-   * 同步私密房登记表（一次性）。
+   * 同步私密房投影（一次性）。
    *
    * 冷启动时 `isPrivateRoom` 读的是 localStorage 缓存，换设备新增的私密房要等
-   * account data 拉取后才知道；不拉就会先闪进普通列表（信息泄漏）。
-   * 顺带把历史 `session.hide` 会话迁入登记表，保证老数据也能进入私密列表。
+   * 房间状态同步后才知道；不重建就会先闪进普通列表（信息泄漏）。
    */
   let privateRoomsSynced = false
   const syncPrivateRoomRegistry = async () => {
@@ -150,11 +145,10 @@ export function useMobileSessionList() {
     privateRoomsSynced = true
     try {
       await loadPrivateRoomRegistry()
-      await migrateFromHiddenSessions(chatStore.sessionList.filter((item) => item.hide).map((item) => item.roomId))
     } catch (err) {
       // 失败允许下次会话变化时重试；此时列表按缓存判定，最坏是漏藏而非错藏
       privateRoomsSynced = false
-      logger.warn('同步私密房登记表失败，暂按本地缓存判定:', err)
+      logger.warn('同步私密房投影失败，暂按本地缓存判定:', err)
     }
   }
 

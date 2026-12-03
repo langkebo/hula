@@ -125,15 +125,6 @@ describe('usePrivateRoomActions', () => {
     expect(mocks.showFeedback).toHaveBeenCalledWith('Error: state write denied', 'error')
   })
 
-  it('登记表写入失败时提示错误（服务端已更新）', async () => {
-    mocks.markRoomPrivate.mockRejectedValueOnce(new Error('account data unavailable'))
-    const { togglePrivateRoom } = usePrivateRoomActions()
-
-    expect(await togglePrivateRoom(session())).toBe(false)
-    expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(SINGLE_ROOM, true)
-    expect(mocks.showFeedback).toHaveBeenCalledWith('Error: account data unavailable', 'error')
-  })
-
   it('未加密的房间在设为私密前会开启加密', async () => {
     mocks.isRoomEncrypted.mockResolvedValueOnce(false)
     const { togglePrivateRoom } = usePrivateRoomActions()

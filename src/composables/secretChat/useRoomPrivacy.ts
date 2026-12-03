@@ -2,7 +2,7 @@ import { computed, type MaybeRef, onScopeDispose, ref, unref, watch } from 'vue'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendService'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
-import { isPrivateRoom } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { isPrivateRoom, syncPrivateRoomProjection } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixRoomActionFacade, matrixRoomReadFacade } from '@/services/matrix/room/RoomFacade'
 import { findDmCounterpart, isDirectMessageRoom } from '@/services/matrix/room/roomTypeUtils'
 import { createLogger } from '@/utils/Logger'
@@ -13,13 +13,13 @@ const logger = createLogger('RoomPrivacy')
  * 房间隐私状态统一读取入口（方案 P0-2 / P0-5）。
  *
  * 唯一事实源是服务端可见的房间状态 `com.hula.privacy.is_private`；
- * 账号数据登记表 `com.hula.private_rooms` 仅作离线回退与历史房间的懒升级信号。
+ * 本地投影缓存（`privateRoomRegistry`）仅作离线回退与历史房间的懒升级信号。
  * 任何 UI 门禁都只允许消费本 composable，禁止各自组合判定。
  */
 export function useRoomPrivacy(roomIdSource: MaybeRef<string | null | undefined>) {
   const roomId = computed(() => unref(roomIdSource) ?? null)
 
-  // 同步用登记表播种，避免服务端状态拉取前私密房短暂显示为普通房间。
+  // 同步用本地投影播种，避免服务端状态拉取前私密房短暂显示为普通房间。
   const isPrivate = ref(isPrivateRoom(roomId.value))
   const antiScreenshot = ref(false)
   const isFriendDm = ref(false)
@@ -84,7 +84,7 @@ export function useRoomPrivacy(roomIdSource: MaybeRef<string | null | undefined>
       antiScreenshot.value = anti.enabled
 
       if (privacy) {
-        // 服务端权威；历史登记表-only 房间懒补写一次。
+        // 服务端权威；历史投影-only 房间懒补写一次。
         if (!privacy.is_private && registryPrivate) {
           isPrivate.value = true
           needsUpgrade.value = true
@@ -94,9 +94,11 @@ export function useRoomPrivacy(roomIdSource: MaybeRef<string | null | undefined>
         } else {
           isPrivate.value = privacy.is_private
           needsUpgrade.value = false
+          // 服务端状态已确认：回填本地投影，列表过滤与冷启动兜底保持一致。
+          syncPrivateRoomProjection(id, privacy.is_private)
         }
       } else {
-        // 房间未加载：离线回退到登记表，且无法验证服务端状态
+        // 房间未加载：离线回退到本地投影，且无法验证服务端状态
         isPrivate.value = registryPrivate
         needsUpgrade.value = registryPrivate
       }
@@ -113,7 +115,7 @@ export function useRoomPrivacy(roomIdSource: MaybeRef<string | null | undefined>
       if (current !== generation || disposed) return
       isFriendDm.value = direct && friend && peer.value !== null
     } catch (err) {
-      logger.warn(`读取房间隐私状态失败，沿用本地登记表: ${id} — ${err}`)
+      logger.warn(`读取房间隐私状态失败，沿用本地投影: ${id} — ${err}`)
     } finally {
       if (current === generation && !disposed) loading.value = false
     }
