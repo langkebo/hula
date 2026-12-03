@@ -60,7 +60,6 @@ impl MigrationTrait for Migration {
                     .col(ColumnDef::new(ImContact::Remark).string())
                     .col(ColumnDef::new(ImContact::MyName).string())
                     .col(ColumnDef::new(ImContact::MuteNotification).tiny_unsigned())
-                    .col(ColumnDef::new(ImContact::Hide).boolean())
                     .col(ColumnDef::new(ImContact::ActiveTime).big_integer())
                     .col(ColumnDef::new(ImContact::Shield).boolean())
                     .col(ColumnDef::new(ImContact::Avatar).string())
@@ -237,7 +236,6 @@ enum ImContact {
     Remark,
     MyName,
     MuteNotification,
-    Hide,
     ActiveTime,
     Shield,
     Avatar,

@@ -2,8 +2,7 @@ use crate::error::CommonError;
 
 use entity::im_contact;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter,
-    Set, TransactionTrait,
+    ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter, TransactionTrait,
 };
 use tracing::info;
 
@@ -58,40 +57,5 @@ pub async fn save_contact_batch(
 
     // 提交事务
     txn.commit().await?;
-    Ok(())
-}
-
-/// 更新联系人隐藏状态
-pub async fn update_contact_hide(
-    db: &DatabaseConnection,
-    room_id: &str,
-    hide: bool,
-    login_uid: &str,
-) -> Result<(), CommonError> {
-    info!(
-        "Updating contact hide status: room_id={}, hide={}, login_uid={}",
-        room_id, hide, login_uid
-    );
-
-    // 查找对应的联系人记录
-    let contact = im_contact::Entity::find()
-        .filter(im_contact::Column::RoomId.eq(room_id))
-        .filter(im_contact::Column::LoginUid.eq(login_uid))
-        .one(db)
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to find contact record: {}", e))?;
-
-    if let Some(contact) = contact {
-        let mut active_model: im_contact::ActiveModel = contact.into_active_model();
-        active_model.hide = Set(Some(hide));
-
-        active_model
-            .update(db)
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to update contact hide status: {}", e))?;
-
-        info!("Successfully updated contact hide status");
-    }
-
     Ok(())
 }

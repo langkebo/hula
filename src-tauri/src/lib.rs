@@ -125,7 +125,6 @@ pub fn get_secure_storage_service_name() -> String {
 }
 
 use crate::command::chat_history_command::query_chat_history;
-use crate::command::contact_command::hide_contact_command;
 use crate::command::contact_command::list_contacts_command;
 use crate::command::database_command::{migrate_user_database, switch_user_database};
 use crate::command::file_manager_command::debug_message_stats;
@@ -718,7 +717,6 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         update_my_room_info,
         cursor_page_room_members,
         list_contacts_command,
-        hide_contact_command,
         page_msg,
         send_msg,
         save_msg,

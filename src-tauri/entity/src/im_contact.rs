@@ -19,8 +19,6 @@ pub struct Model {
     pub my_name: Option<String>,
     // "通知类型 0 -> 允许接受消息 1 -> 接收但不提醒[免打扰] 4 -> 已退出群聊"
     pub mute_notification: Option<u32>,
-    // 删除会话
-    pub hide: Option<bool>,
     pub active_time: Option<i64>,
     // true->屏蔽 false -> 正常
     pub shield: Option<bool>,

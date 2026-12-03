@@ -17,8 +17,8 @@
 use entity::{im_config, im_contact, im_message, im_room, im_room_member, im_user};
 use migration::{Migrator, MigratorTrait};
 use sea_orm::{
-    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend,
-    EntityTrait, PaginatorTrait, QueryFilter, Set, Statement,
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, EntityTrait,
+    PaginatorTrait, Set, Statement,
 };
 use tjg_app_lib::pojo::common::{CursorPageParam, CursorPageResp, PageParam};
 use tjg_app_lib::repository::{
@@ -181,7 +181,6 @@ fn build_contact(id: &str, room_id: &str, name: &str) -> im_contact::Model {
         remark: None,
         my_name: Some("tester".to_string()),
         mute_notification: Some(0),
-        hide: Some(false),
         active_time: Some(1000),
         shield: Some(false),
         avatar: None,
@@ -217,27 +216,6 @@ async fn test_contact_save_batch_replaces_previous_set() {
     let list = contact_repo::list_contact(&db, UID).await.unwrap();
     assert_eq!(list.len(), 2, "批量保存应整体替换旧会话");
     assert!(list.iter().all(|c| c.id != "c1"), "旧会话应被清除");
-}
-
-#[tokio::test]
-async fn test_contact_update_hide_toggles_flag() {
-    let db = setup_db().await;
-
-    contact_repo::save_contact_batch(&db, vec![build_contact("c1", "!r1", "A")], UID)
-        .await
-        .expect("批量保存会话失败");
-    contact_repo::update_contact_hide(&db, "!r1", true, UID)
-        .await
-        .expect("更新隐藏状态失败");
-
-    let row = im_contact::Entity::find()
-        .filter(im_contact::Column::Id.eq("c1"))
-        .filter(im_contact::Column::LoginUid.eq(UID))
-        .one(&db)
-        .await
-        .unwrap()
-        .expect("会话应存在");
-    assert_eq!(row.hide, Some(true), "隐藏标志应被改写为 true");
 }
 
 // =================== im_room_member ===================

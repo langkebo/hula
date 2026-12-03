@@ -1,9 +1,8 @@
 use crate::AppData;
 use crate::error::CommonError;
-use crate::repository::im_contact_repository::{list_contact, update_contact_hide};
+use crate::repository::im_contact_repository::list_contact;
 
 use entity::im_contact;
-use serde::{Deserialize, Serialize};
 use tauri::State;
 use tracing::{error, info};
 
@@ -38,45 +37,6 @@ pub async fn list_contacts_command(
         Ok(contacts) => Ok(contacts),
         Err(e) => {
             error!("Failed to get contact list: {:?}", e);
-            Err(e.to_string())
-        }
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct HideContactRequest {
-    room_id: String,
-    hide: bool,
-}
-
-#[tauri::command]
-pub async fn hide_contact_command(
-    state: State<'_, AppData>,
-    data: HideContactRequest,
-) -> Result<(), String> {
-    info!("Hide contact: room_id={}, hide={}", data.room_id, data.hide);
-    let result: Result<(), CommonError> = async {
-        let login_uid = {
-            let user_info = state.user_info.lock().await;
-            user_info.uid.clone()
-        };
-
-        update_contact_hide(
-            &*state.db_conn.read().await,
-            &data.room_id,
-            data.hide,
-            &login_uid,
-        )
-        .await?;
-        Ok(())
-    }
-    .await;
-
-    match result {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            error!("Failed to hide contact: {:?}", e);
             Err(e.to_string())
         }
     }
