@@ -1,17 +1,17 @@
 {
   "schema_version": "1",
-  "generated_at": "2026-12-02T01:57:24.843Z",
+  "generated_at": "2026-12-03T08:43:22.695Z",
   "source": "../matrix-js-sdk/docs/api-contract/generated/route-manifest.all.json",
   "upstream": {
     "schema_version": "4",
-    "generated_at": "2026-12-02T01:17:48Z",
-    "synapse_rust_commit": "bef540bec49e9206bdb0af1697f2e06b2edfdc2f",
+    "generated_at": "2026-05-02T00:00:00Z",
+    "synapse_rust_commit": "1f57bfc682b593122e4496486f4b3352b1faf43b",
     "state_profile": "all"
   },
-  "synapse_rust_commit": "bef540bec49e9206bdb0af1697f2e06b2edfdc2f",
+  "synapse_rust_commit": "1f57bfc682b593122e4496486f4b3352b1faf43b",
   "state_profile": "all",
-  "entry_count": 973,
-  "distinct_path_count": 772,
+  "entry_count": 974,
+  "distinct_path_count": 773,
   "note": "synapse-rust 导出 ledger 的 distinct path 权威快照（C-1）。entry_count 为 (method, path) 条目数；distinct_path_count 才是判据面口径。由 scripts/check-bare-matrix-paths.mjs --sync-authority 生成。",
   "paths": [
     "/",
@@ -561,6 +561,7 @@
     "/_synapse/admin/v1/background_updates/{job_name}/history",
     "/_synapse/admin/v1/background_updates/{job_name}/progress",
     "/_synapse/admin/v1/background_updates/{job_name}/start",
+    "/_synapse/admin/v1/burn/redaction/replay",
     "/_synapse/admin/v1/captcha/cleanup",
     "/_synapse/admin/v1/cleanup/all",
     "/_synapse/admin/v1/cleanup/rooms",
