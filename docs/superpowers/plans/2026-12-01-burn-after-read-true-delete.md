@@ -58,7 +58,7 @@
 
 判定在以下四个入口强制执行，任一不满足返回 403：开启（`PUT /rooms/{room_id}/burn`）、登记（`POST /rooms/{room_id}/burn/track`）、已读（`POST /rooms/{room_id}/burn/{event_id}`）、发送焚毁消息的服务端校验挂点。
 
-已存在的焚毁任务不因后续取消私密或解除好友而撤销：删除承诺一旦生效必须完成。
+已存在的焚毁任务在房间失格后不再执行焚毁：sweep 到期扫描与 redaction 执行前均复核准入（`burn_room_still_eligible`），不满足则把 `burn_events.state` 置为 `cancelled` 并结束任务，不入队、不 redact、不清理媒体；仅「确定失格」（403）触发取消，DB/装配等瞬时错误保留原状态并下轮重试。语义为「失格即取消」，房间重新合格后既有任务不恢复。
 
 ### 3. 必须先补齐的前置改造（否则准入无法成立）
 
@@ -122,7 +122,7 @@
 
 ### 6. 产品语义（2026-12-01 已确认，锁定）
 
-1. 好友关系：**开启时校验一次**。开启后解除好友不影响已生效的焚毁任务。
+1. 好友关系：**开启时与执行时都校验**。开启后解除好友会使已生效任务在下次 sweep/redact 时被取消（不焚毁）；重新加回好友不恢复已取消的任务。
 2. 私密标记：**服务端必须可验证**。会话内「设为私密」必须写 `com.hula.privacy.is_private`；历史 toggle 私密房间补写后才允许开启。
 3. 加密要求：**必须已加密**。未加密的历史私聊不允许开启，必须先完成 E2EE（加密不可逆）。
 
@@ -2557,8 +2557,8 @@ git commit -m "feat(burn): restrict burn-after-read to 1:1 rooms and align count
 
 补充说明：
 - 发送链路门禁复用 `useMsgInput` 的 `isBurnEligible` 选项（`MsgInput.vue` 传入 `props.burnEligible`），`useMsgInputDirectSend` 共享同一 `isBurnAfterRead` computed，因此自动覆盖，无需单独改动。
-- 退出路径全部豁免：已启用的焚烧/私密模式在隐私降级后仍可关闭，符合「删除承诺一旦生效必须完成」。
-- `markMessageRead` 不拦截：服务端已有准入校验，客户端拦截会导致隐私降级后已存在的焚毁任务无法完成。
+- 退出路径全部豁免：已启用的焚烧/私密模式在隐私降级后仍可关闭；服务端在 sweep/redact 前复核准入并自动取消失格任务，不再要求把删除承诺执行完。
+- `markMessageRead` 不拦截：服务端已有准入校验，且 sweep/redact 执行前会复核，房间失格时自动取消焚毁任务；客户端拦截只会让任务状态提前 403，不改变最终结果。
 
 ---
 
@@ -2751,6 +2751,587 @@ git commit -m "test(burn): add end-to-end burn-after-read verification"
 git add tests/integration/api_burn_after_read_redaction_tests.rs
 git commit -m "test(burn): assert real author redaction on sweep"
 ```
+
+---
+
+## 实现审查：后端与 SDK 现存问题（2026-12-03 复审）
+
+> 状态权威：`docs/TJG-项目问题清单-2026-12-02.md`。本节只记录审查结论与代码证据；条目状态、关闭条件与该清单冲突时，以清单为准。
+> 本节已按 2026-12-03 基线重写：后端 B1-B11 全部关闭，新增 B12-B17 六项 burn 后端不足；此前「B11 fail-open」「B10 7 项均为历史遗留」的结论作废。
+
+审查基线：
+
+- 后端 `synapse-rust`：HEAD `4446df36c chore(deps): 升级被 yank 的 pin-project-lite 并移除 deny.toml 失效例外`；工作区仅 `docs/audit/BACKEND_REMAINING_ISSUES_2026-12-02.md` 一处未提交改动。自 `63797097` 起 burn 相关链路：`cb61ab8bc`（任务管道/配置/准入收敛）→ `5dd97a6cf`（任务管道与批量登记读取）→ `75f1f4d77`（失败撤回任务重放路由与重试退避）→ `1cdbe2f01`（补登 burn 路由 query 注解并重生成契约）；其余为文档、依赖与棘轮收口。
+- SDK `matrix-js-sdk`：HEAD `1398c073d docs(api-contract): 阶段 1 契约纠偏（admin 186/189、e2ee DTO 对齐）`；工作区有 207 项未提交改动（`docs/api-contract/**`、`artifacts/**`、`AGENTS.md`、`CLAUDE.md` 等，均非 burn 源码）。
+- `meta/sdk-pin.json`：`sdk_version=40.2.0-langkebo.9`、`sdk_commit=b9a460e9b`、`synapse_rust_commit=bef540be`、`pinned_at=2026-12-02T01:40:48.281Z`；tarball 与 fingerprint 自洽，但已落后 SDK HEAD 11 个提交、落后后端 HEAD 多个提交（见 Q7）。
+- 结论：**后端 B1-B11 全部关闭，SDK Task 8 与 S1-S4 已完成。** 在册问题收敛为 B10（守门失败 7 项，其中 4 项真实缺陷）、B12-B19（burn 后端设计/运维不足；B18/B19 为联邦回执专项新增）与 Q1-Q7；「到期真删」主链路可用，但 dry-run 语义、联邦回执、跨服准入、保留清理与可观测性仍需收口。
+
+> **2026-12-04 三端复核更新**：本节的状态矩阵与 B/Q 系列已部分过时（B12-B19、Q1-Q4、Q6 多数已关闭或降级）。最新结论见文末「复核结论（2026-12-04）：后端 / SDK / 前端仍存问题」，两处冲突时以该节为准。
+
+### 1. 任务状态矩阵
+
+> 行号为 `4446df36c` 复核结果；超限文件已按棘轮拆分，判定以函数/符号名为准。
+
+| 任务 | 端 | 状态 | 判定依据（`4446df36c`） |
+| :--- | :--- | :--- | :--- |
+| Task 1 / 存储注册表 | 后端 | 已完成 | `synapse-storage/src/burn_after_read/{registry,pending,logging,settings}.rs` 提供 `burn_events` / `burn_event_media` / `burn_redaction_jobs` / `burn_after_read_pending` / `burn_after_read_log` 全套读写 |
+| Task 2 / B2 准入五条件 | 后端 | 已完成 | 纯函数判定在 `burn_after_read_service/ports.rs::evaluate_eligibility`；入口统一调用 `ensure_burn_eligible`（`settings.rs`、`track.rs`、`consume.rs` 的 `get_pending_burns` / `cancel_burn` / `delete_burned_message` / `schedule_burn`、`write_access.rs`） |
+| Task 3 / B3 `track` 接口 | 后端 | 已完成 | `POST /_matrix/vendor/v1/rooms/{room_id}/burn/track` 落库；作者校验在 `track.rs`，媒体/缩略图归属校验在 `adapters.rs` |
+| Task 4 / B4 回执查注册表 | 后端 | 已完成 | `routes/handlers/room/receipts.rs` 的 `maybe_schedule_burn_on_read` 覆盖 `m.read` / `m.read.private`；`set_read_markers` 对两个字段均触发（联邦路径缺口见 B13） |
+| Task 5 / B5 到期 redaction | 后端 | 已完成 | `sweep.rs::process_expired_burns` 入队；`adapters.rs` + `redact.rs` 以原作者身份 redact；`burn_events.state` 迁移到 `redacted` |
+| Task 6 / B6 媒体宽限清理 | 后端 | 已完成 | `media.rs` 引用计数清理 + `registry.rs` 扫描 `burn_event_media` 与 `events` 内容引用；`media_grace_ms` 生效 |
+| Task 7 / B7 配置与灰度 | 后端 | 已完成 | `ports.rs` 的 `BurnRolloutConfig`、`wiring/extensions.rs` 注入、`container.rs` 以 `owns_events_dispatch` + `processor_enabled` 门控 |
+| Task 8 / `trackBurnMessage` | SDK | 已完成 | `matrix-js-sdk/src/burn-after-read/index.ts`；请求体 `event_id` / `ttl_ms` / `media` 与后端一致；`spec/unit/burn-after-read.spec.ts` 覆盖 |
+| S1 好友 DM 反查 | SDK | 已完成 | `friend/sub-managers/friend-list-manager.ts` 的 `isFriendDmRoom`，返回 `{ isFriendDm, peer, isPrivate }` |
+| S2 `markBurnRead` 返回 `delete_ts` | SDK | 已完成 | `burn-after-read/index.ts` 归一化 `delete_ts ?? will_delete_at` 并双写；`__generated__/dto.ts` 含 `delete_ts`（契约文档的 `MarkBurnReadResponse` 未同步，见 Q2） |
+| S3 删除死接口 `sendMessage` | SDK | 已完成 | `git show 55efe99ac` 删除 11 个方法；仅余注释 |
+| S4 契约生成与重打包 | SDK | 已完成（产物待重新打包） | `docs/api-contract/burn-after-read.md`、`__generated__/route-table.ts` 已更新；pin 仍停在 `b9a460e9b`，vendor tarball 不含 `burn-pending.ts` / `burn-ttl.ts` 等新文件（Q7） |
+
+### 2. 后端问题（当前在册）
+
+#### 2.1 B1-B9 关闭复核（`4446df36c`）
+
+| ID | 原问题 | 复核点（代码证据） | 状态 |
+| :--- | :--- | :--- | :--- |
+| B1 | `burn/track` 未映射写流 | `scripts/contract/write_stream_map.txt:252` 仍登记 `POST /_matrix/vendor/v1/rooms/{room_id}/burn/track`，写流列为 `-`（该路由不写房间 DAG） | 已关闭 |
+| B2 | `GET /rooms/{room_id}/burn` 未做准入掩码 | `synapse-web/src/routes/burn_after_read.rs` 先 `ensure_burn_eligible`，`Err(_)` 时按 `enabled=false` 返回 | 已关闭 |
+| B3 | 仅开 `burn-after-read` 时准入端口缺失即放行 | `wiring/extensions.rs` 开启 `friends` 时注入 `RoomEligibilitySource`，否则注入 `DenyAllEligibility`；端口缺失已由 B11 改为 fail-closed | 已关闭 |
+| B4 | 私有回执与 `/read_markers` 不触发焚毁 | `receipts.rs` 的 `maybe_schedule_burn_on_read` 覆盖 `m.read` / `m.read.private`；`set_read_markers` 对两个字段均触发（联邦路径缺口见 B13） | 已关闭 |
+| B5 | 媒体「无引用才删」只统计焚毁登记 | `registry.rs` 的媒体引用扫描（约 150-190 行）同时检查 `burn_event_media` 与 `events` 内容引用；引用查询已改为可命中 `idx_events_content_trgm` 的 `LIKE` | 已关闭 |
+| B6 | `thumbnail_url` 只登记不校验、不清理 | 登记侧 `track.rs` 校验缩略图归属；清理侧 `media.rs` 与主媒体合并去重 | 已关闭 |
+| B7 | redaction job claim 后无崩溃恢复 | `redact.rs:45` 调用 `reclaim_stale_redaction_jobs(now - BURN_REDACTING_STALE_MS)` | 已关闭（回收不计数，见 B17） |
+| B8 | 关闭 redaction 期间到期任务被标记已处理 | `sweep.rs` 入队不受开关影响，关闭期 job 排队待补做 | 已关闭（dry-run 语义另见 B12） |
+| B9 | redaction 循环跑在 global maintenance 属主 | `container.rs` 以 `owns_events_dispatch` + `processor_enabled` 门控 burn processor | 已关闭 |
+
+#### 2.2 B10（P1）unit 守门 7 项失败（2026-12-03 实测）
+
+`cargo test --test unit --features test-utils` → **1954 passed / 7 failed / 2 ignored**。7 项均不涉及 burn 代码：3 项为本地无 PostgreSQL 的环境性失败，4 项为真实提交缺陷。
+
+| 测试 | 事实 | 性质 | 建议修法 |
+| :--- | :--- | :--- | :--- |
+| `migration_search_path_tests::heal_repoints_cross_schema_foreign_key_at_same_named_parent` | `pool timed out`（需本地 PostgreSQL） | 环境性 | 在具备 PG 的 CI/本地环境复跑；不得据此改代码 |
+| `test_schema_housekeeping_tests::prune_drops_superseded_templates_and_keeps_the_current_one` | `schema housekeeping admin pool connect failed: pool timed out` | 环境性 | 同上 |
+| `test_schema_housekeeping_tests::prune_refuses_when_replacement_template_is_missing` | 同上 | 环境性 | 同上 |
+| `placeholder_scan_tests::committed_route_table_carries_the_ci_fixed_timestamp` | 已提交 route-table 时间戳 `2026-05-02` ≠ CI 固定值 `2026-09-16` | 真实缺陷（生成物漂移） | 用 CI 固定时间重生成并提交 |
+| `test_ddl_guard_tests::allowlist_entries_all_still_match_something` | `scripts/ci/test_ddl_allowlist` 2 条失效：实际路径为 `synapse-federation/src/key_rotation/db_tests.rs` | 真实缺陷（白名单路径过期） | 修正白名单条目 |
+| `test_ddl_guard_tests::no_unallowlisted_self_built_schema_in_test_regions` | `key_rotation/db_tests.rs:37,74` 的 `DROP TABLE` 未走 `test_isolation::isolated_test_pool()` | 真实缺陷 | 迁移到隔离池或补登记 |
+| `test_pagination_limit_clamp_tests::pagination_limit_is_clamped_on_both_ends` | 5 处 handler 用 `.parse::<i64>()` 未 clamp，负 limit 可直达 PostgreSQL | 真实缺陷（稳定性/安全） | 统一 clamp 到 `[1, 上限]` |
+
+#### 2.3 B11（P2）已关闭：准入端口缺失改为 fail-closed
+
+`burn_after_read_service/mod.rs:233-241`：`eligibility` 为 `None` 时记录 `tracing::error!` 并返回 `ApiError::internal("burn_after_read_eligibility_not_wired")`，不再 `Ok(())` 放行。生产装配、单测与新增装配路径均无法绕过五条件；此前「单测/脚本可绕过」的风险消除。
+
+#### 2.4 B12-B17（P1-P3）本轮新发现的 burn 后端不足
+
+| ID | 级别 | 问题 | 代码证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B12 | P1 | dry-run 永久消费到期任务 | `redact.rs:61-73` dry-run 分支直接 `finish_redaction_job`（state=`done`），不推进 `burn_events.state`；`registry.rs:26-28,243-245` 入队均为 `ON CONFLICT (event_id) DO NOTHING`；sweep 收尾把 pending 行标记 processed。`ports.rs:107-110` 注释承诺「关闭 dry-run 后不会留下永久未删的消息」 | 关闭 dry-run 后这些消息不会重新入队，永不 redact、媒体永不清理，与注释承诺冲突；`registry.rs:207-209` 已承认 dry-run 的 job 也是 done，但未做回补 |
+| B13 | P2 | 联邦回执不触发焚毁（含前端断链与跨服准入） | HEAD 的 `federation/edu.rs::handle_receipt_edu` 仅调 `process_federation_receipt`（只写 receipt 表 + 本地 ephemeral，不写 read_marker）；当前工作区草稿已在 `edu.rs:560-561` 挂 `schedule_burn_on_read`（未提交、无测试）。但仅挂上仍有三重阻塞：① 收件人服务器无 `burn_after_read_settings`/`burn_events`；② 前端 `useBurnAfterRead.ts:129-136` 以本地 `burnSettingsCache` 与 `markBurnRead` 成功为前置，联邦端两者皆不可得，`m.read` 根本不发；③ `adapters.rs:162-169` + `direct_rooms.rs:251-271` 的 `is_mutual_friend` 只读本服好友列表，作者服缺远程用户好友列表 → `Ok(false)`，`schedule_burn` 与 sweep 复核均 403/cancelled | 联邦 1:1 场景到期不焚毁；完整分析与方案见「联邦回执焚毁专项方案（B13，2026-12-03）」 |
+| B14 | P2 | 登记表/任务表无保留清理 | `registry.rs` 全文仅 1 条 `DELETE FROM`（`burn_event_media`，约 195 行）；保留清理只覆盖 `burn_after_read_pending`（7 天）与 `burn_after_read_log`（30 天） | `burn_events` 与 `burn_redaction_jobs`（done/failed）无限增长，无归档/截断策略 |
+| B15 | P2 | 准入收紧后客户端看不到/取消不了已生效任务 | 已修复（2026-12-03）：`mod.rs` 新增 `burn_room_still_eligible`；`sweep.rs` 到期扫描与 `redact.rs` 执行 redact 前均复核，失格置 `cancelled`（sweep 行进 `processed_ids` 不入队；redact 调 `finish_redaction_job` + 指标 `cancelled`），瞬时错误保留重试。`consume.rs:14,51,68,95` 的读/取消入口仍先 `ensure_burn_eligible` | 服务端不再在失格房间继续焚毁，客户端 403 不再对应远端删除；房间重新合格后既有任务不恢复。单测覆盖 `sweep::ineligible_room_cancels_burn_without_enqueueing`、`methods::ineligible_room_cancels_redaction_job_without_redacting` |
+| B16 | P2 | 观测缺口 | `synapse-common/src/burn_metrics.rs` 只有 `redaction_total`（success/failure/dry_run）与 `sweep_expired_total` | 无媒体清理、job 队列深度/失败数、stale 回收、dry-run 静默消费指标；B12 类问题线上不可见 |
+| B17 | P3 | 运行参数硬编码且 stale 回收不计数 | `redact.rs:14,17` 的 `BURN_REDACTION_BATCH=20`、`BURN_REDACTING_STALE_MS=10min`；`media.rs:10` 的 `BURN_MEDIA_PURGE_BATCH=50`；`BURN_REDACTION_MAX_RETRY` 为 `registry.rs` 常量；`reclaim_stale_redaction_jobs`（`registry.rs:294-308`）只把 state 置回 `queued`，不累加 `retry_count` | 无法按部署调参；进程反复在 redaction 中途崩溃时 job 可无限重试，`failed` 阈值形同虚设 |
+| B18 | P1 | 跨服互加好友准入无法判定 | `direct_rooms.rs:251-271` 的 `is_mutual_friend` 只调用本地 `get_friend_list_room_id`；好友列表房间是各服私有的 `m.friends` 房间，联邦不复制用户→列表房间映射，作者服对远程 peer 返回 `None` → `Ok(false)`；`adapters.rs:162-169` 的准入与 `mod.rs::burn_room_still_eligible` 的 sweep 复核都依赖该值 | 联邦房间 `enable` / `track` / `schedule_burn` 直接 403；即便调度成功，sweep 复核也会把任务置 `cancelled`，联邦焚毁整体不可用 |
+| B19 | P2 | 联邦回执缺成员校验且私密回执跨服广播 | `edu.rs:511-534` 仅做 `user_is_acceptable_from_origin`（域匹配），未校验回执 `user_id` 是否为房间 joined 成员；`receipts.rs:62-81` 的 `send_receipt` 无条件 `broadcast_edu_to_room`，`m.read.private` 也会联邦（不符合 MSC2285） | 远端可伪造非成员/他人回执提前触发焚毁；私密已读回执泄露给对端服务器 |
+
+**链路现状（后端）**：五条件准入、`track`、`mark`（含 `delete_ts`）、sweep 入队、作者身份 redact、状态迁移、引用计数媒体清理、灰度配置、失败任务重放路由、离线补扫均已可用；剩余是 B10 的 4 项真实守门缺陷与 B12-B17 的语义/运维收口。
+
+### 3. SDK 与消费侧问题（按严重度）
+
+> Q1 / Q5 / Q6 属 Tjg 消费侧实现，但直接依赖 SDK 契约，一并列入。
+
+| ID | 级别 | 问题 | 代码证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| Q1 | P1 | `trackBurn` 失败静默吞掉，无重试/补偿 | `src/services/matrix/messaging/MatrixMessageService.ts:171-175` 为 `void trackBurn(...)`；`MatrixBurnAfterReadService.ts:193-213` catch 后仅 `warn` 返回 false；注释所称「降级为本地焚毁」无兜底——发送侧 `deleteAt: 0` 会被 `burnLedger.ts:125` 跳过 | E2EE 消息一旦 track 请求失败（断网、5xx），服务端无注册表记录，该消息永久不焚毁，且用户无感知 |
+| Q2 | P2 | 契约文档自相矛盾 | `matrix-js-sdk/docs/api-contract/burn-after-read.md:59-63` 的 `MarkBurnReadResponse` 只声明 `will_delete_at`，后端返回 `delete_ts`，SDK 靠 `delete_ts ?? will_delete_at` 兼容（`src/burn-after-read/index.ts:441`）；同文 `:102` 仍把已删除的 `sendMessage()` 列为客户端增强能力 | 文档误导接入方依赖旧字段或已删除接口 |
+| Q3 | P2 | `burnLedger` 注释仍写 `will_delete_at` | `src/utils/burnLedger.ts:12-13` 注释与 `delete_ts` 实现不一致 | 维护者按注释理解字段含义，易写出依赖旧字段的代码 |
+| Q4 | P2 | `BurnMessageResponse` 已成死类型 | `MatrixBurnAfterReadService.ts:33-37` 定义 `{ eventId, expiresIn, expiresAt }`，全仓无引用 | 保留相对时间 DTO 会诱导后续代码绕回本地时钟计算 |
+| Q5 | P2 | 未接入 SDK `isFriendDmRoom` | `src/composables/secretChat/useRoomPrivacy.ts:106-116` 仍由前端自算 `isDirectMessageRoom && isFriend(peer)` | 与服务端五条件形成双源判定，SDK 已提供权威反查却未消费，存在漂移风险 |
+| Q6 | P2 | 离线重放不补登记焚毁消息 | `src/composables/app/useOfflineQueueReplay.ts` 只处理 `send` / `burn_enable` / `burn_disable`，重放 `send` 后不调用 `trackBurn` | 离线期间写好的焚毁消息恢复网络后不会被登记，同样永不焚毁 |
+| Q7 | P1 | `sdk-pin` 同时落后 SDK 与后端 HEAD | `meta/sdk-pin.json` 的 `sdk_commit=b9a460e9b`，SDK HEAD 为 `1398c073d`（差 11 个提交；burn 差异含 `src/burn-after-read/index.ts` +378/-163、新增 `burn-pending.ts` 58 行 / `burn-ttl.ts` 64 行、`__generated__/dto.ts` +3）；`synapse_rust_commit=bef540be` 落后后端 HEAD 多个提交 | vendor tarball 与当前 SDK 源码/后端契约可能不一致；release 分支合入前必须刷新并重跑 `verify:sdk-pin` |
+
+> Q1-Q6 的行号基于 2026-12-02 复审；本轮未改动前端/SDK 源码，结论维持。
+
+### 4. 契约与 pin 一致性
+
+| 契约点 | 后端现状 | SDK 现状 | 结论 |
+| :--- | :--- | :--- | :--- |
+| burn 路由（含 `burn/track` 与 admin 重放） | 已生成并落到 `derived_route_table_always.inc.rs`；`1cdbe2f01` 补登 query 参数注解并重生成产物 | 契约文档与 `__generated__/route-table.ts` 一致 | 一致；`burn/track` 已在写流冻结台账登记为 `-`（B1 关闭） |
+| `POST /rooms/{room_id}/burn/track` | 响应 `{ event_id, ttl_ms, tracked }`；媒体归属校验已补 | `trackBurnMessage` 已实现 | 一致 |
+| `POST /rooms/{room_id}/burn/{event_id}` | 返回 `delete_ts` | 归一化 `delete_ts ?? will_delete_at` 并双写 | 行为一致；契约文档只声明 `will_delete_at`（Q2） |
+| 好友 DM 反查 | 服务端五条件权威判定 | `isFriendDmRoom` 已导出 | SDK 已具备，Tjg 未消费（Q5） |
+| SDK pin | `sdk_commit=b9a460e9b` 落后 SDK HEAD 11 个提交 | `synapse_rust_commit=bef540be` 落后后端 HEAD 多个提交 | 待刷新（Q7）；release 前必须重打包、重生成契约并 `verify:sdk-pin` |
+
+### 5. 建议修复顺序
+
+1. **B12（P1）**：先定 dry-run 语义并二选一——dry-run 不 `finish` job（推荐，保留关闭后重放能力）或增加「关闭 dry-run 时 admin 回补」；补测试锁死「dry-run 期间到期的消息在关闭后仍会被焚毁」。
+2. **B10 的 4 项真实缺陷**：route-table 时间戳漂移、ddl allowlist 路径过期、`key_rotation/db_tests.rs` 未走隔离池、pagination limit clamp；3 项 PG 相关在具备 PostgreSQL 的环境复跑，不计代码缺陷。
+3. **B13（P2，专项）**：工作区已有 EDU → `schedule_burn_on_read` 草稿挂点，需正式化并复用本地 helper、补 joined 成员校验（B19）、落地跨服友谊证明（B18）解除 `is_mutual_friend` 阻塞、前端焚毁消息强制 `m.read` 并解耦本地 settings/mark，最后补单测与联邦集成测试。完整方案见下方「联邦回执焚毁专项方案（B13，2026-12-03）」。
+4. **B14 / B16 / B17**：登记表与任务表保留策略；补媒体清理、job 深度/失败数、stale 回收、dry-run 消费指标；运行参数进 `experimental` 配置；stale 回收累加 `retry_count`。
+5. **B15**：已完成服务端自动取消（sweep / redaction 执行前复核准入，失格置 `cancelled`，瞬时错误保留重试）；剩余可选项为「读/取消入口是否放宽到按登记表授权」，待产品决策。
+6. **Q7**：刷新 `sdk-pin` 的 SDK/后端提交，重打包 tarball，重跑契约生成与 `verify:sdk-pin`。
+7. **Q1 / Q6**：`trackBurn` 失败落本地补偿队列，离线重放与重启后重试；移除「降级为本地焚毁」的错误注释或补齐本地兜底。
+8. **Q5 / Q2-Q4**：Tjg 改消费 SDK `isFriendDmRoom`；修契约文档的 `will_delete_at` 与 `sendMessage` 残留、更新 `burnLedger` 注释、删除 `BurnMessageResponse` 死类型。
+
+### 6. 复审验收命令
+
+```bash
+# 后端（工作区根目录执行）
+cargo fmt --all --check
+cargo check --all-targets
+cargo test --test unit --features test-utils          # B10 判定：1954 passed / 7 failed（3 项需 PG）
+cargo test --test integration --all-features burn     # burn 端到端
+cargo test -p synapse-storage burn_after_read
+bash scripts/contract/check_route_contract.sh         # 契约生成物一致性
+python3 scripts/ci/check_doc_metrics.py               # 文档指标棘轮
+
+# SDK
+pnpm --dir ../matrix-js-sdk build
+pnpm --dir ../matrix-js-sdk test -- burn-after-read
+pnpm check:sdk-types
+pnpm verify:sdk-pin                                   # pin 一致性（Q7 决策后）
+
+# 前端
+pnpm typecheck
+pnpm check:e2e-types
+pnpm test:run
+pnpm check
+pnpm check:ratchet
+pnpm check:sdk-boundary
+pnpm quality:no-raw-fetch
+pnpm check:doc-coverage
+pnpm check:doc-paths
+```
+
+---
+
+## 联邦回执焚毁专项方案（B13，2026-12-03）
+
+> 目标：跨 homeserver 的 1:1 私密好友房间与本地房间行为完全一致——收件人首次阅读满 TTL 后，由**作者所在服务器**以作者身份 redact，双方客户端彻底删除。本节是 B13 的分析、设计与验收依据，结论对 B18/B19 有约束力。
+
+### 1. 现状链路与分支差异
+
+#### 1.1 本地回执链路（收发双方同一 homeserver）
+
+1. 客户端 `MatrixReceiptService.sendReadReceiptByEventId` → `PUT /rooms/{room_id}/receipt/m.read/{event_id}`。
+2. `synapse-web/src/routes/handlers/room/receipts.rs::handle_receipt` → `MessagingService::send_receipt`：对 `m.read` / `m.fully_read` 先 `update_read_marker_monotonic`，再 `add_receipt`，再 `add_ephemeral_event`，最后 `broadcast_edu_to_room`。
+3. 同文件 `set_read_markers` 对 `m.read` / `m.read.private` 各触发一次调度。
+4. 两个入口都调用 `maybe_schedule_burn_on_read` → `BurnAfterReadService::schedule_burn_on_read`（`consume.rs:152`）。
+5. 注册表命中（作者端 `track` 已登记）→ `schedule_burn` → `ensure_burn_eligible` 五条件 → 写 `burn_after_read_pending`，`delete_ts = now + ttl`。
+6. sweep 到期 → `burn_redaction_jobs` → 以原作者身份 redact → 媒体清理。
+
+#### 1.2 联邦回执链路（作者在 A 服、收件人在 B 服）
+
+1. 收件人客户端向 **B 服**发 `PUT /receipt`；B 的 `send_receipt` 写 B 本地 receipt/ephemeral 后 `broadcast_edu_to_room` 发出 `m.receipt` EDU。
+2. A 服 `synapse-web/src/federation/edu.rs::handle_receipt_edu`（511 行起）：`user_is_acceptable_from_origin`（534）→ `MessagingService::process_federation_receipt`（554）。
+3. `process_federation_receipt`（`receipts.rs:100-124`）**只做** `add_receipt` + 本地 ephemeral 注入，**不更新 read_marker、不回播**。因此用户观察到的「仅更新本地 /receipt 与 /read_markers」并不准确：EDU 分支连 read_marker 都不更新，`/read_markers` 是另一个只存在于本服客户端的本地入口；两者在 HEAD 上都不触发焚毁。
+4. 当前工作区草稿在 `edu.rs:560-561` 新增 `#[cfg(feature = "burn-after-read")] ctx.burn_after_read.schedule_burn_on_read(...)`，失败仅 `warn`。该改动**未提交、无测试**；HEAD 无此挂点。
+5. 即便挂点生效，`schedule_burn_on_read` 仍会走到 `schedule_burn` → `ensure_burn_eligible`，在 A 服上因跨服好友判定失败。
+
+#### 1.3 分支差异对照
+
+| 维度 | 本地回执 | 联邦回执（EDU） | 后果 |
+| :--- | :--- | :--- | :--- |
+| 焚毁调度挂点 | `maybe_schedule_burn_on_read` | HEAD 无；工作区草稿有 | HEAD 联邦永久不焚毁 |
+| 焚毁注册表 `burn_events` | 本服有 | 仅在作者服 A | 收件服 B 无法独立调度（正确，但需 A 侧挂点） |
+| 房间设置 `burn_after_read_settings` | 本服有 | 仅 A 有，B 没有 | B 客户端 `getBurnSettings` 为空/未启用 |
+| 好友关系 | 双方好友列表均在本服 | B 的好友列表不在 A | A 侧 `is_mutual_friend` 恒 false |
+| read_marker | `send_receipt` 单调查询更新 | 不更新 | 已读位置不同步（与本功能无直接冲突） |
+| ephemeral | 写库 + 广播 | 仅本地注入 | 客户端已读 UI 正常 |
+| `m.read.private` | 本地处理 | 也会联邦广播 | 违反 MSC2285，私密回执泄露（B19） |
+
+#### 1.4 根因分层
+
+- **R1 服务端缺挂点（HEAD）**：`handle_receipt_edu` 未调用任何 burn 调度。工作区草稿修复了「有无」，但没有测试与合入保障。
+- **R2 前端断链（主因）**：`src/composables/useBurnAfterRead.ts:122-167` 的 `markMessageRead` 先读本地 `burnSettingsCache`，未命中则 `refreshBurnSettings`；仍为空直接 `return false`。联邦收件人服务器没有该房间设置 → 永远返回 false，**连 `m.read` 都不会发出**。即使设置存在，`markBurnRead` 在 B 服也会因无登记表/未启用返回 400，同样提前返回。
+- **R3 跨服准入不可判定**：`adapters.rs:162-169` 调用 `is_mutual_friend(user_id, peer)`；`direct_rooms.rs:251-271` 只查本服 `get_friend_list_room_id`。A 服没有 B 用户的映射 → `Ok(false)`。`schedule_burn`（`consume.rs:95`）与 `sweep`/`redact` 的 `burn_room_still_eligible` 复核都依赖它，分别导致「调度 403」与「任务被置 cancelled」。
+- **R4 私密回执跨服（B19）**：`send_receipt` 无类型过滤地广播。
+- **R5 伪造回执（B19）**：EDU 未校验回执用户是 joined 成员。
+
+### 2. 目标不变量（实现与测试必须同时满足）
+
+| 编号 | 不变量 |
+| :--- | :--- |
+| I1 | 焚毁任务只在**作者服务器**创建；收件服务器因无注册表而 no-op，不产生第二份 job。 |
+| I2 | 首次已读即计时：重复/乱序回执取最早的 `delete_ts`（`ON CONFLICT ... delete_ts = LEAST(...)`），后到回执不得延后或重置。 |
+| I3 | 幂等：registry `ON CONFLICT DO NOTHING`；pending `LEAST`；redaction job 按 event 幂等；重复 redaction 不报错。 |
+| I4 | 触发者必须是房间 joined 成员、且不等于消息作者；否则丢弃。 |
+| I5 | 联邦与本地共用同一个 `schedule_burn_on_read` / `maybe_schedule_burn_on_read`，禁止出现两套语义。 |
+| I6 | 客户端本地账本不得覆盖服务端 `delete_ts`；服务端值缺失时才用本地估算兜底；收到 `m.room.redaction` 立即幂等清理。 |
+| I7 | `m.read.private` 不跨服广播；`m.fully_read` 不触发焚毁。 |
+| I8 | 关闭已读回执的收件人：焚毁消息仍强制发送 `m.read`（Global Constraints 已声明的唯一例外），且仅在 1:1 私密好友房生效。 |
+
+### 3. 方案设计
+
+#### 3.1 后端（synapse-rust）
+
+**B13-1 正式化 EDU 挂点并复用公共 helper**
+
+- 把本地 `routes/handlers/room/receipts.rs` 的 `maybe_schedule_burn_on_read` 抽到服务层（如 `BurnAfterReadService::schedule_burn_on_read` 保持不变，新增一个接收 `&[receipt_type]` 的薄封装），供 HTTP 与 federation 两个入口共用，避免逻辑漂移。
+- `edu.rs` 在 `process_federation_receipt` 成功返回**之后**调用该 helper；`#[cfg(feature = "burn-after-read")]` 保留；错误只 `warn` 并计数，不影响 EDU 处理结果（与当前草稿一致）。
+- 增加 `SKIP` 原因枚举（`not_member` / `self` / `no_registry` / `not_eligible` / `not_encrypted` / `disabled`），供指标与日志使用。
+
+**B13-2 回执成员校验（B19）**
+
+- 在 `handle_receipt_edu` 内、调用调度前，用 `RoomService::membership().get_room_membership(room_id, user_id)`（`synapse-services/src/room/membership/mod.rs:214`）确认返回 `Some("join")`；否则丢弃并计 `not_member`。
+- 该校验只读 A 服本地 membership 表；联邦成员 state 已随房间同步，无需远程请求。
+- 作者自身回执由 `schedule_burn_on_read` 现有 `record.sender == user_id` 分支跳过。
+
+**B13-3 跨服友谊证明（B18，解除准入阻塞）**
+
+- **存储**：在好友 DM 房间写**按用户分条**的 `com.hula.friendship` state event：`state_key = <本人 user_id>`，content 形如：
+
+```json
+{
+  "peer": "@bob:server-b",
+  "certified_at": 1764720000000,
+  "source": "friend_dm"
+}
+```
+
+- **写入时机**：任一用户把对方加为好友、或首次打开双方共有的好友 DM 时，由该用户所在服务器以其身份写入**本人那一条**；历史好友 DM 在首次 `enable` 时补写（迁移路径）。好友添加本身是双向动作，因此正常互加会自然产生两条证明。
+- **判定**：`adapters.rs` 的 `gather` 先读房间内 `state_key = user_id` 与 `state_key = peer` 的两条事件；当两条都存在、`content.peer` 互指且 `sender == state_key`（防止 A 伪造 B 的证明）时，视为互好友；否则回退现有 `is_mutual_friend`，保证本地房间行为不回归。
+- **为什么不用单条 `users` 数组**：单条事件只需一方写入即可伪造「双方是好友」；分条模型要求两个用户各自签署，与「互加好友」语义一致。
+- **为什么不用联邦查询**：新增 A→B 好友查询端点会引入跨服同步依赖、缓存与超时降级，且 B 不在线时无法判定；state event 随房间复制，天然可用、离线一致。
+- **安全边界**：只接受 `state_key` 为合法 user_id、`content.peer` 为另一名房间成员、`sender == state_key`；任一侧缺失或互指不一致均视为无证明。
+
+**B13-4 调度口降噪**
+
+- `consume.rs:157-164` 的 registry 分支除 `redacted` 外，新增跳过 `cancelled`（与 B15 语义对齐）。
+- `receipts.rs:62-81` 的 `broadcast_edu_to_room` 过滤 `m.read.private`（仅本地处理），其余类型不变。
+- `schedule_burn_on_read` 现有类型门（仅 `m.read` / `m.read.private`）保持不变；`m.fully_read` 不调度。
+
+**B13-5 可观测（与 B16 合并）**
+
+- `federation_receipt_burn_total{result=scheduled|skipped|failed,reason}`：至少覆盖 `not_member`、`no_registry`、`not_eligible`、`disabled`、`db_error`。
+
+#### 3.2 SDK 侧（matrix-js-sdk）
+
+| 编号 | 工作 | 说明 |
+| :--- | :--- | :--- |
+| S13-1 | 确认 `markBurnRead` 400 契约 | B 服返回 `400 M_BAD_JSON`（`Burn not enabled for this room`）时，`manager.markBurnRead` 应返回 `{ success: false, delete_ts: 0 }` 而非抛错；补回归测试，前端据此继续发回执。 |
+| S13-2 | `sendReadReceiptByEventId` 支持联邦房间 | 标准 `m.read` 由 homeserver 联邦，无需新协议；确认事件不在 live timeline 时可回退为直接按 eventId 发送（避免联邦分页事件查不到）。 |
+| S13-3 | 契约文档 | 补充「`m.read` 联邦可触发服务端焚毁」「焚毁消息即使关闭已读回执也发送 `m.read`」两条语义；顺手修 Q2 的 `will_delete_at` 残留。 |
+| S13-4 | 重打包 | 若有 SDK 变更，按 Q7 流程 `pack-sdk-tarball --apply` + `pnpm verify:sdk-pin`。 |
+
+> SDK 不改动 `m.read` 的发送方式，也不新增「焚毁专用回执类型」；复用标准回执是保证联邦兼容的关键。
+
+#### 3.3 前端（Tjg）
+
+**F13-1 解耦「发回执」与「本地设置/登记表」（核心）**
+
+改造 `src/composables/useBurnAfterRead.ts` 的 `markMessageRead`：
+
+```ts
+// 伪代码，仅表达顺序
+const msg = useChatStore().getMessageById(msgId)
+const isBurn = msg?.message?.burnAfterRead === true
+
+if (isBurn) {
+  // 1) 先强制发 m.read（不受 shouldSendReadReceipts 与本地 settings 影响）
+  await matrixReceiptService.sendBurnReadReceipt(roomId, eventId)
+  // 2) 再 best-effort 登记；失败不回滚已发回执
+  const res = await matrixBurnService.markBurnRead(roomId, eventId)
+  // 3) 本地账本：服务端 delete_ts 优先，否则用解密后的 TTL 估算
+  upsertBurnEntry(msgId, res.delete_ts > 0 ? res.delete_ts : estimateDeleteAt(msg))
+  return true
+}
+// 非焚毁消息保持现有逻辑不变
+```
+
+- 焚毁判定来源：消息模型已有 `burnAfterRead` / `burnRemainingSeconds`（`src/types/message.ts:68-69`，由 `MatrixEventService.ts:337-340,410-414` 在解密后写入）。
+- 保持非焚毁消息的 `burnSettingsCache` 门禁不动，避免影响既有本地流程。
+
+**F13-2 新增强制回执路径**
+
+- `src/services/matrix/messaging/MatrixReceiptService.ts` 增加 `sendBurnReadReceipt(roomId, eventId)`：
+  - 绕过 `shouldSendReadReceipts()`，但复用同房间/同事件去重键与失败回滚；
+  - 只调用方（`markMessageRead`）在「已判定为焚毁消息且房间为 1:1 私密好友房」时使用，服务层不再重复准入；
+  - 离线时不静默丢弃，交给现有离线队列/重连补发（否则收件人离线阅读后永远不触发）。
+
+**F13-3 本地账本兜底与防覆盖**
+
+- `markBurnRead` 返回 `delete_ts = 0`（联邦常见）时，用解密的 `expires_in` 计算 `deleteAt = Date.now() + ttl`。
+- `upsertBurnEntry` 规则：已有正数 `deleteAt` 时不覆盖；仅缺失或为 0 时补写，保证不覆盖服务端权威值。
+- 收到 `m.room.redaction`：`useWsEventHandler.ts:104-112` → `BurnPurgeService` 清理 + `markBurnPurged`（已有），联邦 redaction 与本地 redaction 走同一路径；到达即清，不等本地估算时间。
+
+**F13-4 防重复**
+
+- `BurnMessage.vue` 的「可见比例 0.5 + 每条一次」保持；`markMessageRead` 增加幂等短路（同 event 已成功发过回执则直接返回）。
+- `sendBurnReadReceipt` 与 `sendReadReceipt` 共用去重集合，避免可见性抖动导致多条回执。
+
+**F13-5 产品文案**
+
+- 焚毁房间对收件人明示：「阅读即开始计时；即使你关闭已读回执，本房间也会向对方发送已读信号（仅作者可见）」。
+- 跨服房间首次开启时提示「由消息作者所在服务器执行删除」。
+
+#### 3.4 代码修改要点
+
+| 层 | 文件:行 | 改动 | 原因 |
+| :--- | :--- | :--- | :--- |
+| 后端 | `synapse-web/src/federation/edu.rs:511-575` | 挂点正式化、复用 helper；新增 joined 成员校验；`SKIP` 原因计数 | R1/R5 |
+| 后端 | `synapse-web/src/routes/handlers/room/receipts.rs` | 抽出可复用的调度 helper（服务层或同模块 pub） | 避免 HTTP/联邦双实现 |
+| 后端 | `synapse-services/src/burn_after_read_service/consume.rs:157-164` | registry 分支跳过 `cancelled` | 与 B15 对齐 |
+| 后端 | `synapse-services/src/burn_after_read_service/adapters.rs:162-169` | 友谊证明 state event 优先，本地判定兜底 | R3 |
+| 后端 | `synapse-services/src/friend_room_service/direct_rooms.rs:274+` | 好友添加/打开好友 DM 时写**本人** `com.hula.friendship` 证明（`state_key=本人`）；提供历史补写方法 | R3 |
+| 后端 | `synapse-services/src/room/messaging/receipts.rs:62-81` | `m.read.private` 不联邦 | B19 |
+| 后端 | `synapse-common/src/burn_metrics.rs` | 新增联邦回执调度指标 | B13-5 |
+| SDK | `matrix-js-sdk/src/burn-after-read/index.ts` | 400 → `success:false` 回归测试 | F13-1 依赖 |
+| SDK | `matrix-js-sdk/docs/api-contract/burn-after-read.md` | 补联邦语义 | Q2 |
+| 前端 | `src/composables/useBurnAfterRead.ts:122-167` | 焚毁消息强制回执；解耦 settings/mark；账本防覆盖 | R2 |
+| 前端 | `src/services/matrix/messaging/MatrixReceiptService.ts:165-246` | 新增 `sendBurnReadReceipt` | R2 |
+| 前端 | `src/utils/burnLedger.ts` / `useBurnAfterRead.ts:139-152` | 正数 `deleteAt` 不覆盖 | I6 |
+| 前端 | `src/composables/app/useWsEventHandler.ts:104-112` | 确认联邦 redaction 复用清理 | I6 |
+
+### 4. 边界与一致性校验
+
+| 场景 | 期望 | 保障机制 |
+| :--- | :--- | :--- |
+| 重复 `m.receipt` EDU | 只产生一个 pending，`delete_ts` 不后移 | pending `LEAST` + registry `DO NOTHING` |
+| `m.read` 与 `m.read.private` 先后到达 | 取最早 | `LEAST` |
+| 收件服本地 `/receipt` 也触发调度 | 收件服无 registry → no-op，不重复 | 注册表仅作者服；加密消息 B 读不到明文 TTL |
+| 作者自己回执 | 不调度 | `record.sender == user_id` |
+| 事件已 redact / 任务已 cancel | 不重复调度/不 redact | registry `state` 跳过 |
+| 远端伪造非成员回执 | 丢弃 | B13-2 membership 校验 |
+| 房间失格（退好友/关私密/解密失败） | 取消任务，不焚毁 | B15 `burn_room_still_eligible` |
+| 客户端先收到估算到期、后收到服务端 redaction | 立即清理且不报错 | `markBurnPurged` 幂等 |
+| 客户端账本已有服务端 `delete_ts`，后到本地估算 | 不覆盖 | F13-3 |
+| 关闭已读回执的收件人 | 焚毁消息仍发 `m.read` | F13-1/F13-2；仅限准入房间 |
+
+### 5. 验证测试用例
+
+#### 5.1 后端单测（synapse-services）
+
+`burn_after_read_service`（新增 `schedule_burn_on_read` 覆盖，当前为空）：
+
+1. `m.read` + registry 命中 → `schedule_burn` 被调用，pending `delete_ts = now + ttl`。
+2. `m.fully_read` → 不调度。
+3. `sender == user_id` → 跳过。
+4. `record.state == "redacted"` / `"cancelled"` → 跳过。
+5. `record.room_id != room_id` → 跳过。
+6. registry 未命中 + 明文 `m.burn_after_read.ttl_ms` + 本地 settings 启用 → 回填注册表并调度。
+7. registry 未命中 + settings 未启用 → 不调度。
+8. 加密消息（无明文）+ registry 未命中 → 不调度。
+9. DB 瞬时错误 → 重试至 `BURN_SCHEDULE_MAX_ATTEMPTS`（3）后返回失败。
+10. 同一事件两次回执 → `delete_ts` 取较早值。
+
+`federation/edu.rs`（补 `handle_receipt_edu` 覆盖，现有仅 `parse_receipt_content`）：
+
+11. 合法 `m.receipt` EDU（成员 `@b:server-b`）→ `process_federation_receipt` 调用 + 调度调用。
+12. `user_id` 非 joined 成员 → 丢弃，不调度，计 `not_member`。
+13. `user_id` 域与 `origin` 不符 → 丢弃。
+14. content 缺 `m.read` / 结构异常 → 丢弃且不 panic。
+15. 同一 EDU 重复投递 → 幂等，不产生第二个 pending。
+16. feature `burn-after-read` 关闭 → 不引用调度、编译通过。
+
+`adapters` / 好友准入（B18）：
+
+17. 双向 `com.hula.friendship` 证明（各自 `state_key`=本人、`content.peer` 互指、`sender == state_key`）→ 准入通过，即使本地好友列表缺失。
+18. 无证明 + 本地双向好友 → 通过（回归本地）。
+19. 仅单向证明 / 两条 `peer` 不互指 / `sender != state_key` → 视为无证明；若本地也非好友 → 403（防单边伪造）。
+20. 证明 `state_key` 非 user_id 或 peer 不是房间成员 → 视为无证明。
+
+`receipts`（B19）：
+
+21. `m.read.private` 不进入联邦 EDU 广播；`m.read` 仍广播。
+
+#### 5.2 后端集成（tests/integration）
+
+22. 模拟双服：A 服作者 `track` 加密焚毁消息 → 构造 B 用户 `m.receipt` EDU 调 `handle_receipt_edu` → 断言 A 服 `burn_after_read_pending` 有行且 `delete_ts ≈ now + ttl` → 推进时间执行 sweep → `burn_redaction_jobs` 生成 → redact 以作者身份成功。
+23. 同用例但 B 用户非成员 → 无 pending。
+24. 同用例但房间失格（解除好友/取消私密）→ sweep 置 `cancelled`，不 redact。
+25. 既有本地回执集成用例（`api_burn_after_read_redaction_tests.rs:408,457,497`）全部保持通过。
+
+#### 5.3 SDK
+
+26. `markBurnRead` 对 400 返回 `{ success:false, delete_ts:0 }`，不抛错。
+27. `pnpm --dir ../matrix-js-sdk test -- burn-after-read`、`pnpm check:sdk-types`、契约生成物一致。
+
+#### 5.4 前端（Vitest）
+
+28. 联邦焚毁消息 + 本地 settings 为空 + `markBurnRead` 400 → 仍调用 `sendBurnReadReceipt` 一次，返回 true。
+29. 已读回执偏好关闭 + 焚毁消息 → 仍发 `m.read`；非焚毁消息 → 不发。
+30. `markBurnRead` 成功返回 `delete_ts` → 账本写入该值。
+31. `markBurnRead` 返回 0 → 账本用 TTL 估算；已有正数 `deleteAt` 不被覆盖。
+32. 同一消息重复可见回调 → 只发一次回执。
+33. 收到 `m.room.redaction` → 清理并 `markBurnPurged`，重复到达幂等。
+34. 非焚毁消息在 settings 缺失时行为与现状一致（不回归）。
+
+#### 5.5 手工 E2EE 双账号双服验收
+
+35. A 服用户与 B 服用户互为好友、建立私密 DM 并加密；A 发送带 TTL 的焚毁消息，`track` 成功。
+36. B 用户关闭已读回执设置后阅读该消息；A 服日志出现 `federation_receipt_burn_total{result="scheduled"}` 与 pending 行。
+37. 等待 TTL 后：A 服 job 完成，双方客户端消息、媒体、搜索、会话预览均消失。
+38. B 用户离线阅读后恢复网络：回执补发，计时开始，行为与在线一致。
+39. 重复阅读/多端同时阅读：只焚毁一次，无异常覆盖。
+
+### 6. 实施顺序与依赖
+
+1. **后端 T1（B13-1/B13-2/B13-4）**：挂点正式化 + 成员校验 + 私密回执过滤 + 单测。可独立先合入。
+2. **后端 T2（B18 友谊证明）**：state event 写入/读取 + 准入回退 + 单测；这是联邦真正可用的前置。
+3. **后端 T3（B13-5）**：指标（可与 T1 同步）。
+4. **前端 T4（F13-1/F13-2）**：强制回执与解耦，这是客户端侧主因修复；依赖 SDK S13-1 契约确认。
+5. **前端 T5（F13-3/F13-4/F13-5）**：账本兜底、防重复、文案。
+6. **联调 T6**：5.2 联邦集成 + 5.5 手工双服验收。
+7. **SDK T7**：S13 契约文档与重打包（Q7 一并）。
+
+### 7. 验收命令
+
+```bash
+# 后端（synapse-rust 根目录）
+cargo test -p synapse-services --lib --features "test-utils core-private-chat" burn
+cargo test -p synapse-services --lib --features "test-utils core-private-chat" federation
+cargo test --test integration --all-features burn
+bash scripts/contract/check_route_contract.sh
+
+# SDK
+pnpm --dir ../matrix-js-sdk test -- burn-after-read
+pnpm check:sdk-types
+
+# 前端（Tjg 根目录）
+pnpm vue-tsc --noEmit
+pnpm test:run
+pnpm check
+pnpm check:ratchet
+pnpm check:sdk-boundary
+pnpm quality:no-raw-fetch
+pnpm check:doc-coverage
+pnpm check:doc-paths
+```
+
+---
+
+## 复核结论（2026-12-04）：后端 / SDK / 前端仍存问题
+
+> 本节为 2026-12-04 三端只读复核结果，取代 2026-12-03 基线的结论。旧节保留以追溯历史，冲突以本节为准。
+> 复核方式：后端逐条读实现并交叉核验；SDK 解包 `vendor/matrix-js-sdk.tgz` 与 SDK 仓库 HEAD 对照；前端按 `file:line` 逐处核验。未修改任何代码，仅更新本计划文档。
+
+### 0. 审查基线
+
+| 端 | 仓库 | HEAD | 说明 |
+| :--- | :--- | :--- | :--- |
+| 后端 | `synapse-rust` | `b1df6c6d7` | 已包含联邦回执焚毁专项（T1-T7） |
+| SDK | `matrix-js-sdk` | `5b3da23dc` | 含 `burn-pending.ts` / `burn-ttl.ts` 等新文件，但未进 tarball |
+| 前端 | `Tjg` | `e8d2e0c68` | 已含 `useBurnEligibility`、离线拒绝焚毁等改动 |
+| SDK pin | `meta/sdk-pin.json` | `sdk_version=40.2.0-langkebo.9`、`sdk_commit=b9a460e9b`、`synapse_rust_commit=bef540be`、`pinned_at=2026-12-02T01:40:48.281Z` | 与三仓 HEAD 均不一致 |
+
+### 1. 结论摘要
+
+- 后端「到期真删」主链路（注册 → 回执调度 → 到期 sweep → 原作者 redaction → 媒体清理）已闭环，联邦回执、joined 校验、私有回执不联邦、dry-run 回补、保留清理均已落地。
+- 仍有 1 项 P1：B20 好友证明不可撤销/无过期，导致「执行时校验好友关系」失效；其余 8 项为 P2（可观测性、重试退避、保留 TTL、注释一致性）。
+- SDK 的 P1 集中在**产物不可复现**：pin 与 tarball 不一致、tarball 缺 SDK HEAD 新文件、三处 commit 口径不一；功能层面 Q2/Q4/Q6 已关闭。
+- 前端的 P0 是**倒计时路径绕过持久化清理**：本地先置 `purged`，调度器随即跳过，`BurnPurgeService` 永不执行，SQLite/搜索/媒体/通知残留且账本无补偿。
+
+### 2. 已关闭 / 状态变化（相对 2026-12-03）
+
+| 复审项 | 2026-12-04 状态 | 证据 |
+| :--- | :--- | :--- |
+| 到期任务与审计日志同事务、一次收口 | 已关闭 | `burn_after_read_service/sweep.rs:128 finalize_expired_batch` |
+| 联邦与本地回执共用调度实现 | 已关闭 | `burn_after_read_service/consume.rs:155-261`（跳过 sender/跨房/`redacted\|cancelled`） |
+| 私有回执（`m.read.private`）不参与联邦 | 已关闭 | `synapse-services/src/room/messaging/receipts.rs:13-15 should_federate_receipt` |
+| 联邦回执 joined 成员校验与指标 | 已关闭 | `synapse-web/src/routes/federation/edu.rs:69-73, 574-598, 629` |
+| dry-run 到期任务回补 | 已关闭 | `synapse-storage/src/burn_after_read/registry.rs:386-417` |
+| 保留清理（burn_events / redaction_jobs / pending / log） | 已关闭 | `registry.rs:422-445`、`registry.rs:447-475`、`pending.rs:112 purge_processed_burns`、`pending.rs:141 purge_burn_log` |
+| Q2 `markBurnRead` 返回 `delete_ts` | 已关闭 | SDK HEAD `burn-after-read/__generated__/dto.ts` 与手写 `index.ts` 均含 `delete_ts` |
+| Q4 死类型 `BurnMessageResponse` | 已关闭 | SDK 全仓与已安装包 0 命中 |
+| Q6 离线焚毁 | 已关闭 | `MatrixMessageService.ts:133-135` 离线直接拒绝发送焚毁消息 |
+| Q5 统一准入 | 部分 | `useBurnEligibility.ts` 已存在；`useRoomPrivacy.ts:106-116` 仍自行组合 `isDirectMessageRoom + matrixFriendService.isFriend`，未用 SDK `isFriendDmRoom` |
+| Q7 pin / tarball 落后 | 仍存在且加重 | 见 S5/S6 |
+
+### 3. 后端仍存问题
+
+| ID | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B20 | P1 | 好友证明不可撤销、无过期，准入在「执行时」永不失格 | `synapse-services/src/friend_room_service/direct_rooms.rs:281-310` 只写 certify，全仓无撤销；`burn_after_read_service/adapters.rs:138-205` 的 `has_mutual_friendship_proofs` 仅判存在性、忽略 `certified_at`；`is_mutual_friend = has_mutual_proofs \|\| storage.is_mutual_friend` | 违反 §6.1「开启与执行都校验好友」；解除好友后任务仍会焚毁 |
+| B21 | P2 | 审计日志 / `is_processed` 早于 redaction 落库，失败后无对账 | `sweep.rs:110` push 日志先于 `redact.rs`；`redact.rs:101 mark_redaction_job_dry_run` | 进程中断时出现「日志已记、消息未删」，且无重建任务的对账手段 |
+| B22 | P2 | `fail_redaction_job` 只累加 `retry_count` 与状态，不推进 `due_ts` | `synapse-storage/src/burn_after_read/registry.rs:334-351` | 失败任务被立刻重新选中，形成热重试与数据库压力 |
+| B23 | P2 | 媒体单文件删除失败仍返回成功，并错记 success 指标 | `burn_after_read_service/media.rs:36, 62, 69-70`（`failed=true` 仍 `Ok(deleted)`）；`media.rs:104` 无条件 `record_media_purge("success")` | 失败被掩盖，指标失真，blob 残留无人重试 |
+| B24 | P2 | `burn_events.state='sent'` 无保留期，永久驻留 | `registry.rs:422-445 purge_burn_events` 仅删 `redacted\|media_purged\|cancelled` | 从未阅读的消息记录无限增长，违反最小留存 |
+| B25 | P2 | redaction 以 `job.sender`（作者）为准入主体，作者退房即永久 cancelled | `burn_after_read_service/redact.rs:111 burn_room_still_eligible(&job.room_id, &job.sender)`；`:151 redact_as_author` | 作者退房/被踢导致收件人副本永不清理，与「收件人到期即删」语义冲突 |
+| B26 | P2 | 批大小、阈值、最大重试仍为硬编码常量 | `sweep.rs` 批量常量；`consume.rs` 的 `BURN_SCHEDULE_MAX_ATTEMPTS` | 无法按部署调优，灰度期无法降载 |
+| B27 | P2 | 服务层注释与实现矛盾 | `consume.rs:61-65` 称「server must not redact」，实际 `redact.rs:151` 执行真实 redaction | 误导后续维护者按错误前提改动 |
+| B28 | P2 | 回执调度重试耗尽只写 error 日志，无指标 | `consume.rs:237-259`；`synapse-common/src/burn_metrics.rs` 无对应计数 | 生产环境无法告警「回执丢失导致永不焚毁」 |
+
+### 4. SDK 仍存问题
+
+| ID | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S5 | P1 | pin 产物不可复现：tarball 缺 SDK HEAD 的新文件 | `vendor/matrix-js-sdk.tgz` 解包后 `package/lib/burn-after-read/` 无 `burn-pending` / `burn-ttl`；SDK HEAD 存在 `src/burn-after-read/{burn-pending,burn-ttl}.ts` | 前端拿到的 SDK 与源码不一致，无法依赖新能力 |
+| S6 | P1 | 三处 commit 口径不一致且三仓 HEAD 已前移 | `meta/sdk-pin.json`：`sdk_commit=b9a460e9b`、`synapse_rust_commit=bef540be`；契约生成物 `burn-after-read.json` 另记 `1f57bfc`；实际 SDK `5b3da23dc`、后端 `b1df6c6d7`、Tjg `e8d2e0c68` | 无法判定「哪个 commit 对应哪份契约」，审计与回归不可追溯 |
+| S7 | P2 | 契约文档未随包发布 | `node_modules/matrix-js-sdk/package.json` 的 `files` 白名单不含 `docs`；解包后 `package/docs/` 计数为 0 | 下游只能看源码仓库，与「契约权威路径」机制脱节 |
+| S8 | P2 | 生成 DTO 与手写接口字段漂移 | tarball `__generated__/dto.d.ts` 的 `MarkBurnReadResponse` 仅 `will_delete_at`；手写 `index.d.ts` 的 `IMarkBurnReadResponse` 含 `delete_ts` | 类型来源两份，`pnpm check:sdk-types` 无法约束生成物 |
+| S9 | P2 | 发布包混入测试产物 | tarball 含 245 个 `*.acceptance.spec.js` | 包体膨胀，且测试代码进入下游依赖 |
+| S10 | P2 | 契约生成物时间戳陈旧且存在双日期源 | `burn-after-read.json` 的 `generated_at` 为 2026-05-02 | 无法判断契约新鲜度，与 `last_reviewed: 2026-12-03` 冲突 |
+
+### 5. 前端仍存问题
+
+| ID | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| F7 | P0 | 倒计时到点绕过持久化清理 | `BurnMessage.vue:197 markBurnPurged` + `:208 chatStore.deleteMsg`；`BurnScheduler.ts:63 getDueBurns`、`:80 entry.state !== 'pending' \|\| entry.deleteAt <= 0` 跳过；`burnLedger.ts:127-130 getDueBurns` 仅取 `pending` | 本地先置 `purged` 后调度器不再选中，`BurnPurgeService` 不执行，SQLite/搜索/媒体/通知残留且无补偿 |
+| F8 | P1 | `track` 失败无补偿，成功也不回写本地 `deleteAt` | `MatrixBurnAfterReadService.ts:211-214` catch 后仅 warn；`MatrixMessageService.ts:171-175` `void trackBurn`；发送后 `upsertBurnEntry` 写 `deleteAt: 0` | 发送方账本长期无死亡时刻，到期清理不触发 |
+| F9 | P1 | 冷启动不 arm 定时器、连接成功后不 rescan | `App.vue:483-487` 直接 `start()`；`BurnScheduler` 在无 `userId` 时 drain 后直接 return | 进程重启后已到期条目要等到下一次事件才被处理 |
+| F10 | P1 | 收到 `BURN_MESSAGE_READ` 后未触发调度器重算 | `useWsEventHandler.ts:326` 仅写账本，未调用 `burnScheduler.rescan()` | 发送方看到回执后本地倒计时不启动 |
+| F11 | P1 | 清理面缺口 | `BurnPurgeService.ts:98-99` `removeNotifications: () => {}` 空实现（注释「Task 14 接入」）；`:87 chatStore.deleteMsg` 只删当前会话 map；预览/未读/置顶/表情/线程摘要均未覆盖 | 存在残留引用与可检索痕迹 |
+| F12 | P1 | 收到 redaction 但本地无账本时不落持久层 | `useWsEventHandler.ts:311-320`：有账本走 `purgeIfBurnTarget`，无账本仅 `markEventBurned + deleteMsg` | 多端/重装场景下 SQLite 与搜索索引残留 |
+| F13 | P2 | 准入判定存在双份实现 | `useRoomPrivacy.ts:106 isDirectMessageRoom`、`:110 matrixFriendService.isFriend`；SDK 已提供 `isFriendDmRoom` | 判定漂移风险，违反「单一事实源」 |
+| F14 | P2 | 账本注释字段过期 | `burnLedger.ts:13` 仍写 `will_delete_at` | 误导维护者，与 `delete_ts` 权威字段冲突 |
+| F15 | P2 | 离线队列只查顶层 `burnAfterRead` | `OfflineQueueService.ts:369` 仅过滤 `op.payload.burnAfterRead` | 嵌套 payload 的焚毁消息可能被排队重放 |
+| F16 | P2 | 测试以源码字符串断言为主 | burn 相关前端测试未覆盖调度器与持久层联动 | F7/F9/F10 这类回归无法被现有用例捕获 |
+| F17 | P2 | 前端注释与后端实现矛盾 | `BurnMessage.vue:190` 称「服务端不会 redact 共享事件」，实际 `redact.rs:151` 会 | 与 B27 同源，需前后端同步纠正 |
+
+### 6. 建议修复顺序
+
+1. **F7**（P0）：改为「到期不先置 `purged`，由 `BurnPurgeService` 成功后统一置 `purged`」，并补持久层联动测试（F16）。
+2. **F9 / F10 / F11 / F12**（P1）：冷启动 arm、连接后 `rescan`、回执触发 `rescan`、补齐通知/预览/未读等清理面、redaction 无账本兜底落库。
+3. **F8 + B20**（P1）：track 成功后回写 `deleteAt`、失败入补偿队列；后端补好友证明撤销与 `certified_at` 过期校验。
+4. **S5 / S6 / S7**（P1/P2）：先对齐三仓 HEAD，再重打包 tarball 并刷新 pin 与契约生成物。
+5. **B21-B28 + F13-F17**（P2）：重试退避、保留 TTL、媒体失败指标、清理准入主体、可观测性、注释与测试补强。
+
+### 6.1 修复进展（2026-12-04）
+
+| ID | 状态 | 改动要点 | 关键文件 |
+| :--- | :--- | :--- | :--- |
+| F7 | 已修复 | 倒计时到点不再先 `markBurnPurged` + 只删内存，改为调用 `purgeLocalDeadline` 走完整清理管线（内存 → SQLite → 搜索 → 媒体 → 账本），`purged` 由管线末尾统一写入 | `src/components/burn/BurnMessage.vue`、`src/services/matrix/messaging/BurnPurgeService.ts` |
+| F9 | 已修复 | 冷启动恢复会话后 `finally(() => burnScheduler.rescan())`，无需等待下一次事件 | `src/App.vue` |
+| F10 | 已修复 | `BURN_MESSAGE_READ` 写账本后立即 `burnScheduler.rescan()`，发送方倒计时即时启动 | `src/composables/app/useWsEventHandler.ts` |
+| F12 | 已修复 | 收到 redaction 且本地无账本时，解析 `roomId` 后调用 `purgeLocalDeadline`（账本缺失时合成条目走同一管线），仅缺 userId/roomId 时退化为内存删除 | `src/composables/app/useWsEventHandler.ts`、`BurnPurgeService.ts` |
+| F11 | 部分修复 | 内存删除改为逐条携带 `roomId`（跨房间可删）；删除空实现的通知端口，通知由既有 `BURN_PURGED` 广播承接；新增逐房间 `UPDATE_SESSION_LAST_MSG` 刷新会话预览。未读数、置顶、表情回应、线程摘要仍依赖服务端 redact 后 SDK sync 重算，本地自行重算会违反 R1 | `BurnPurgeService.ts`、`src/stores/domains/chat/chat/{message.ts,messageInsertMutations.ts}`、`useWsEventHandler.ts` |
+| F17 | 已修复 | 删除 `BurnMessage.vue` 中「服务端不会 redact 共享事件」的错误注释，改为描述统一清理管线 | `src/components/burn/BurnMessage.vue` |
+| F8 / F13 / F14 / F15 / F16 | 未修复 | 仍待处理：track 失败补偿与 `deleteAt` 回写、准入判定收敛到 `isFriendDmRoom`、账本注释 `will_delete_at` 过期、离线队列嵌套 payload 过滤、调度器与持久层联动测试 | 见第 5 节对应行 |
+
+验证证据：
+
+- `pnpm vue-tsc --noEmit`：0 错误。
+- `pnpm test:run`：1143 个测试文件 / 12715 个用例全部通过。
+- 新增/加强用例：`BurnPurgeService.test.ts`（跨房间删除携带各自 `roomId`、逐房间预览刷新）、`burnIntegration.test.ts`（F9 `recoverColdStartSession().finally(rescan)`、F10 回执后 `rescan`、F12 无账本走 `purgeLocalDeadline`）、`message.test.ts`（跨房间删除不切换当前会话）。
+- `pnpm check`、`check:ratchet`、`check:sdk-boundary`、`quality:no-raw-fetch`、`check:doc-coverage`、`check:doc-paths` 全部通过。
+
+### 7. 本轮验收命令与环境偏差
+
+```bash
+# 后端（synapse-rust）
+cargo test -p synapse-services --lib --features "test-utils core-private-chat" burn
+TEST_SCHEMA_LEAK_GUARD=warn cargo test --test integration --features "test-utils privacy-ext voice-extended voip-tracking beacons server-notifications" burn_
+
+# SDK（matrix-js-sdk）
+pnpm test -- burn-after-read
+pnpm check:sdk-types
+
+# 前端（Tjg）
+pnpm vue-tsc --noEmit
+pnpm test:run
+pnpm check
+pnpm check:ratchet
+pnpm check:doc-coverage
+pnpm check:doc-paths
+pnpm check:sdk-boundary
+pnpm quality:no-raw-fetch
+```
+
+环境偏差说明：
+
+- 单元测试 schema 泄漏守卫检出 >200 个孤儿 schema，本轮以 `TEST_SCHEMA_LEAK_GUARD=warn` 运行；`cleanup_test_schemas.sh --apply` 曾因 `out of shared memory` 中断，需在低负载环境重跑。
+- T7「SDK 契约文档与重打包」仍未完成：tarball 未刷新，S5/S6/S7/S8 需在重打包后复验。
 
 ---
 
