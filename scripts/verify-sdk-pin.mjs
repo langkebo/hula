@@ -350,6 +350,12 @@ async function main() {
     // 之后 pin 仍指向旧 commit，tarball 里还带着被删的方法，门禁报 ok）。
     // 需要 `TJG_SDK_DIR` 才能定位 worktree；未指定时显式 SKIP（打印 banner，不静默通过）。
     if (!sdkDirEnv) {
+      if (isReleaseBranch) {
+        die(
+          1,
+          `release branch '${branch}' requires TJG_SDK_DIR so the sdk_commit freshness binding can run; refusing to pass unverifiable.`
+        )
+      }
       process.stdout.write(
         `verify-sdk-pin: SKIP sdk_commit freshness — TJG_SDK_DIR is not set, so the SDK worktree that produced the tarball is unidentified (not a pass; set TJG_SDK_DIR=<sdk worktree> to enable).\n`
       )
@@ -411,6 +417,12 @@ async function main() {
   // `compareLedgerSnapshots` 的注释）。
   if (pin.synapse_rust_commit) {
     if (!sdkDirEnv) {
+      if (isReleaseBranch) {
+        die(
+          1,
+          `release branch '${branch}' requires TJG_SDK_DIR so the contract-mirror binding can run; refusing to pass unverifiable.`
+        )
+      }
       process.stdout.write(
         `verify-sdk-pin: SKIP contract-mirror binding — TJG_SDK_DIR is not set, so the SDK worktree that produced the tarball is unidentified (not a pass; set TJG_SDK_DIR=<sdk worktree> to enable).\n`
       )
@@ -434,6 +446,12 @@ async function main() {
 
     const backendSibling = path.resolve(repoRoot, '..', 'synapse-rust')
     if (!fs.existsSync(backendSibling)) {
+      if (isReleaseBranch) {
+        die(
+          1,
+          `release branch '${branch}' requires the backend sibling checkout at ${backendSibling} so the route-freshness binding can run; refusing to pass unverifiable.`
+        )
+      }
       process.stdout.write(
         `verify-sdk-pin: SKIP route-freshness binding — ${backendSibling} is not checked out (Tjg-only CI, not a pass).\n`
       )
