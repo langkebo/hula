@@ -3297,13 +3297,17 @@ pnpm check:doc-paths
 | F12 | 已修复 | 收到 redaction 且本地无账本时，解析 `roomId` 后调用 `purgeLocalDeadline`（账本缺失时合成条目走同一管线），仅缺 userId/roomId 时退化为内存删除 | `src/composables/app/useWsEventHandler.ts`、`BurnPurgeService.ts` |
 | F11 | 部分修复 | 内存删除改为逐条携带 `roomId`（跨房间可删）；删除空实现的通知端口，通知由既有 `BURN_PURGED` 广播承接；新增逐房间 `UPDATE_SESSION_LAST_MSG` 刷新会话预览。未读数、置顶、表情回应、线程摘要仍依赖服务端 redact 后 SDK sync 重算，本地自行重算会违反 R1 | `BurnPurgeService.ts`、`src/stores/domains/chat/chat/{message.ts,messageInsertMutations.ts}`、`useWsEventHandler.ts` |
 | F17 | 已修复 | 删除 `BurnMessage.vue` 中「服务端不会 redact 共享事件」的错误注释，改为描述统一清理管线 | `src/components/burn/BurnMessage.vue` |
-| F8 / F13 / F14 / F15 / F16 | 未修复 | 仍待处理：track 失败补偿与 `deleteAt` 回写、准入判定收敛到 `isFriendDmRoom`、账本注释 `will_delete_at` 过期、离线队列嵌套 payload 过滤、调度器与持久层联动测试 | 见第 5 节对应行 |
+| F8 | 已修复 | 发送后账本新增 `trackState` 补偿队列；`registerBurnTrack` 失败保留 pending，调度器每轮先 `flushBurnTrackRetries` 再取到期集合，成功后用 `pendingBurnReads` 回写 `deleteAt`；超过 5 次标记 failed | `src/services/matrix/messaging/burnTrackRetry.ts`、`BurnScheduler.ts`、`MatrixMessageService.ts`、`src/utils/burnLedger.ts` |
+| F13 | 已修复 | `useRoomPrivacy` 的好友 DM 判定收敛到 SDK `FriendListManager.isFriendDmRoom`，移除前端「DM + isFriend」组合实现；失败沿用上次结果，不回退第二套判定 | `src/composables/secretChat/useRoomPrivacy.ts`、`MatrixFriendService.ts` |
+| F14 | 已修复 | 账本注释 `will_delete_at` 更正为收件方 `markBurnRead` 返回的 `delete_ts` | `src/utils/burnLedger.ts` |
+| F15 | 已修复 | 离线队列恢复时递归检查 payload 各层的 `burnAfterRead` / `m.burn_after_read`，剔除焚毁消息 | `src/services/offline/OfflineQueueService.ts` |
+| F16 | 已修复 | 新增 `burnTrackRetry.test.ts` 覆盖登记成功/失败/重试耗尽；`BurnScheduler.test.ts` 增加「补偿先于清理」与「调度器 × `BurnPurgeService` 落账本 purged」联动用例；更新过期的源码字符串断言 | 对应 `__tests__` |
 
 验证证据：
 
 - `pnpm vue-tsc --noEmit`：0 错误。
-- `pnpm test:run`：1143 个测试文件 / 12715 个用例全部通过。
-- 新增/加强用例：`BurnPurgeService.test.ts`（跨房间删除携带各自 `roomId`、逐房间预览刷新）、`burnIntegration.test.ts`（F9 `recoverColdStartSession().finally(rescan)`、F10 回执后 `rescan`、F12 无账本走 `purgeLocalDeadline`）、`message.test.ts`（跨房间删除不切换当前会话）。
+- `pnpm test:run`：1144 个测试文件 / 12729 个用例全部通过。
+- 新增/加强用例：`BurnPurgeService.test.ts`（跨房间删除携带各自 `roomId`、逐房间预览刷新）、`burnIntegration.test.ts`（F9 `recoverColdStartSession().finally(rescan)`、F10 回执后 `rescan`、F12 无账本走 `purgeLocalDeadline`）、`burnTrackRetry.test.ts`（F8 登记成功回写 `deleteAt`/失败保留 pending/重试耗尽）、`BurnScheduler.test.ts`（F8 补偿先于清理、F16 调度器 × `BurnPurgeService` 落账本 `purged`）、`OfflineQueueService.test.ts`（F15 content 内层 `m.burn_after_read` 剔除）、`burnLedger.test.ts`（F8/F14 track 补偿状态与注释字段）、`message.test.ts`（跨房间删除不切换当前会话）。
 - `pnpm check`、`check:ratchet`、`check:sdk-boundary`、`quality:no-raw-fetch`、`check:doc-coverage`、`check:doc-paths` 全部通过。
 
 ### 7. 本轮验收命令与环境偏差
