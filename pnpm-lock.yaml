@@ -1452,7 +1452,7 @@ packages:
     resolution: {integrity: sha512-dfLbk+PwWvFzSxwk3n5ySL0hfBog779o8h68wK/7/APo/7cgyWp5jcXockbxdk5kFRkbeXWm4Fbi9FrdN381sA==}
 
   '@langkebo/matrix-js-sdk@file:vendor/matrix-js-sdk.tgz':
-    resolution: {integrity: sha512-HGpVeOpltF7W5csteGNAQHL/WAvr2xYkrErhh2tCuhlcDRLIjlkuzhBujZ7ygpHcByZAYEtALFF28Sen+nJb+Q==, tarball: file:vendor/matrix-js-sdk.tgz}
+    resolution: {integrity: sha512-Z7QZ1Lbj7fc5myk1vhqjC9tGZVr7QLzQu5+550e0CyFyYrSjGE0ycQcSG1LvEsZJqyESz44lhn4UAeDAu6QIvw==, tarball: file:vendor/matrix-js-sdk.tgz}
     version: 40.2.0-langkebo.9
     engines: {node: '>=22.0.0'}
 
