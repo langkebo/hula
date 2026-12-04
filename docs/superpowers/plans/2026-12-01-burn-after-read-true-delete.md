@@ -3766,8 +3766,33 @@ pnpm quality:no-raw-fetch
 ### 3. 后续
 
 1. **P2**：在 SDK 仓为 `getPendingBurns` 增加最大页数/条数上限（S17 源码侧），重新构建、提交并重钉。
-2. **P2**：在 SDK 仓刷新契约镜像（`contract:sync` + `contract:codegen`）并提交，使 `pnpm verify:sdk-pin` 恢复通过。
-3. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+2. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+
+---
+
+## 十次复核（2026-12-06）：契约镜像追平
+
+> 目标：修复九次复核遗留的 `pnpm verify:sdk-pin` 失败（契约镜像滞后后端）。
+
+### 1. 本轮完成
+
+| 项目 | 结果 |
+| :--- | :--- |
+| 契约同步 | SDK 仓执行 `contract:sync` + `contract:codegen`，镜像 stamp 更新为 `d2d46d0f4`；`default` 959 / `worker` 970 / `all` 978，route-table 字面量 942（admin 189 → 193） |
+| SDK 提交 | `ce1b335d5 chore(contract): 同步后端 d2d46d0f4 契约镜像`（107 个文件，含模块文档 pin 与 CONTRACT_INDEX 计数） |
+| 重新重钉 | 重建 `lib` 后重打包并刷新 pin：`sdk_commit=ce1b335d5…`、`tarball_sha256=sha256-27c46a25…`、`sdk_lib_fingerprint=sha256-3e160cd5…`、`synapse_rust_commit=d2d46d0f4…` |
+| pin 校验 | `TJG_SDK_DIR=<sdk> pnpm verify:sdk-pin` 通过：`ledger content identity unchanged over d2d46d0f4..d2d46d0f4 — no re-pin needed`，最终输出 `— ok` |
+
+### 2. 验证
+
+- 焚毁相关 5 个测试文件：99 用例通过
+- `pnpm check:sdk-types`、`pnpm check:sdk-lib`：通过（已安装 lib 指纹与 pin 一致）
+- `pnpm vue-tsc --noEmit`、`pnpm check`：通过
+
+### 3. 剩余
+
+1. **P2**：SDK 源码侧 `getPendingBurns` 仍缺页数/条数上限（S17 剩余部分）。
+2. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
 
 ---
 
