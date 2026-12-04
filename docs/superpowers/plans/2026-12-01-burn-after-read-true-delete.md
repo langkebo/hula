@@ -3791,8 +3791,32 @@ pnpm quality:no-raw-fetch
 
 ### 3. 剩余
 
-1. **P2**：SDK 源码侧 `getPendingBurns` 仍缺页数/条数上限（S17 剩余部分）。
-2. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+1. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+
+---
+
+## 十一次复核（2026-12-06）：S17 源码侧翻页上限
+
+> 目标：补齐 SDK 侧 `getPendingBurns` 的页数与条目上限（S17 剩余部分）。
+
+### 1. 本轮完成
+
+| 项目 | 结果 |
+| :--- | :--- |
+| SDK 修复 | SDK 提交 `ff8490eaf fix(burn-after-read): getPendingBurns 增加页数与条目上限（S17）`：自动翻页最多 50 页、最多 10 000 条，超限抛 `SdkError`，不再无界循环或静默截断 |
+| SDK 测试 | `spec/unit/burn-after-read.spec.ts` 新增 2 个用例（持续新游标 50 页中止、单页 10 001 条中止），该文件 82 用例通过 |
+| 重新重钉 | 重建 `lib` 后重打包并刷新 pin：`sdk_commit=ff8490eaf…`、`tarball_sha256=sha256-ad1b71e6…`、`sdk_lib_fingerprint=sha256-41f1a0f9…`、`synapse_rust_commit=d2d46d0f4…` |
+| pin 校验 | `TJG_SDK_DIR=<sdk> pnpm verify:sdk-pin` 通过（`— ok`） |
+
+### 2. 验证
+
+- 焚毁相关 5 个前端测试文件：99 用例通过
+- `pnpm check:sdk-lib`：已安装 lib 指纹与 pin 一致；`pnpm check:sdk-types`：通过
+- `pnpm vue-tsc --noEmit`、`pnpm check`：通过
+
+### 3. 剩余
+
+1. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
 
 ---
 
