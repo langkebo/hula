@@ -5,13 +5,13 @@
 
 ## 统计
 
-| 优先级 | 等级 | 总数 | 已修复 | 待修复 |
-| :--- | :--- | ---: | ---: | ---: |
-| P0 | 严重 | 6 | 4 | 2 |
-| P1 | 高危 | 30 | 10 | 20 |
-| P2 | 中危 | 64 | 10 | 54 |
-| P3 | 低危 | 34 | 0 | 34 |
-| **合计** | | **134** | **24** | **110** |
+| 优先级 | 等级 | 总数 | 已修复 | 修复中 | 待修复 |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| P0 | 严重 | 6 | 4 | 0 | 2 |
+| P1 | 高危 | 30 | 14 | 1 | 15 |
+| P2 | 中危 | 64 | 10 | 0 | 54 |
+| P3 | 低危 | 34 | 0 | 0 | 34 |
+| **合计** | | **134** | **28** | **1** | **105** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -22,7 +22,7 @@
 | WEB-03 | H2. 管理员 MFA 在密码校验之前执行且失败不计数 → 管理员枚举 + TOTP 无限次尝试 | P1 | `synapse-web/src/routes/auth_compat/login.rs` + `synapse-web/src/utils/admin_auth.rs` | - | 已修复 | MFA 移到密码校验之后；MFA 失败同样调用 `record_login_failure`；密码错误与未知账号响应一致，不再提前泄露管理员身份。实现集中在 `utils/password_login.rs`（WEB-02 共用） | `cargo test -p synapse-web password_login` 通过；clippy 无告警 | 2e4c741f7 |
 | WEB-04 | H3. 刷新令牌复用检测按 `device_id` 跨用户撤销 → 任意注册用户可让全体同名设备掉线 | P1 | `synapse-services/src/auth/session.rs` + `synapse-storage/src/token.rs` | - | 已修复 | 改用 delete_user_device_tokens(user_id, device_id) 并删除跨用户 API | token_storage_tests 通过 | 5876140c6 |
 | WEB-05 | H4. 公开注册门禁失效：不校验 registration_token / captcha，且 `m.login.password` UIA 阶段不校验密码 | P1 | `synapse-web/src/routes/auth_compat.rs` | - | 已修复 | 广播与校验改为 `m.login.dummy` + `m.login.registration_token`（开启 captcha 时为 `m.login.registration_captcha`）；token 经 `validate_token` 后在建号成功后 `use_token` 消费；captcha 必须通过并在建号后作废；无校验的 `m.login.password` 阶段已移除。残余：尚无 `registration_requires_token` 配置项，token 阶段当前为「可用且严格校验」而非全局强制 | `cargo test -p synapse-web registration_uia` 通过；`cargo check` 通过 | 2e4c741f7 |
-| WEB-06 | H5. 内置 OIDC 登录与 UIA 密码阶段同样绕过登录锁定（可无限在线猜密码） | P1 | `synapse-web/src/routes/oidc/builtin.rs`、`synapse-services/src/builtin_oidc_provider.rs`、`synapse-services/src/uia_service.rs` | - | 待修复 | - | - | - |
+| WEB-06 | H5. 内置 OIDC 登录与 UIA 密码阶段同样绕过登录锁定（可无限在线猜密码） | P1 | `synapse-web/src/routes/oidc/builtin.rs`、`synapse-services/src/builtin_oidc_provider.rs`、`synapse-services/src/uia_service.rs` | - | 已修复 | 内置 OIDC 登录接入 `/login` 同一套 `check_login_lockout` / `record_login_failure` / `clear_login_failures`（IP 取可信代理解析结果）；UIA 密码阶段新增按账号固定窗口锁定 `PasswordLockoutPolicy`（阈值/窗口取 `security.login_*`），并在服务装配处启用。内置 OIDC 用户来自独立配置、非 Matrix 账号，不涉及管理员 MFA；服务层拿不到客户端 IP，故以单账号上限替代 (ip,user) 桶 | `cargo test -p synapse-services --all-features --lib uia_`（17 passed，含新增锁定用例）；`cargo clippy -p synapse-services -p synapse-web --all-features -- -D warnings`；`cargo check --workspace --all-features` | deb8bfe38 |
 | WEB-07 | M1. SAML：IdP 断言可直接登录同名既有本地账号（默认 `allow_existing_users=true`，无绑定校验） | P2 | `synapse-services/src/saml_service.rs` + `synapse-web/src/routes/saml.rs` | - | 待修复 | - | - | - |
 | WEB-08 | M2. SAML SLO 回调完全不验签 | P2 | `synapse-services/src/saml_service.rs` + `synapse-web/src/routes/saml.rs` | `synapse-services/src/saml_service.rs:434-445` | 待修复 | - | - | - |
 | WEB-09 | M3. SAML 断言解析/签名校验基于正则 + 自实现"规范化"，XSW 与 C14N 不一致风险（待验证） | P2 | `synapse-services/src/saml_service.rs` | - | 待修复 | - | - | - |
@@ -97,8 +97,8 @@
 | BUS-05 | 每次 Sliding Sync 请求都全量 reconcile + GC 连接 | P1 | sliding_sync_service | `sliding_sync_service/sync.rs:163`、`sync.rs:231` | 待修复 | - | - | - |
 | BUS-06 | 状态记录（state_record）种子写入存在已承认的并发竞态，读路径却信任该记录 | P1 | state / state_record | `synapse-services/src/room/state_record.rs:360` | 待修复 | - | - | - |
 | BUS-07 | `get_aggregations` 聚合无上限、无历史可见性裁剪 | P1 | relations / reactions | `synapse-services/src/relations_service.rs:556` | 待修复 | - | - | - |
-| BUS-08 | typing 聚合事件被写成“只剩最后一个人” | P1 | typing / messaging | `synapse-web/src/routes/typing.rs:60` | 待修复 | - | - | - |
-| BUS-09 | 事件举报接受客户端自报 score，且 `report_event` 缺少举报限流 | P1 | moderation / event_report | `synapse-web/src/routes/directory_reporting.rs:279` | 待修复 | - | - | - |
+| BUS-08 | typing 聚合事件被写成“只剩最后一个人” | P1 | typing / messaging | `synapse-web/src/routes/typing.rs:60` | 已修复 | 写入侧把当前 typing 集合合并成单行完整 `content.user_ids`（清掉其他用户遗留的单元素行；停止输入时以剩余集合重写，未清空）；`/sync` 聚合侧对多行 `m.typing` 取并集只下发一条，兼容历史多行数据 | `cargo test -p synapse-services --all-features --lib aggregate_ephemeral`（11 passed，含新增并集用例）；`cargo check --workspace --all-features` | deb8bfe38 |
+| BUS-09 | 事件举报接受客户端自报 score，且 `report_event` 缺少举报限流 | P1 | moderation / event_report | `synapse-web/src/routes/directory_reporting.rs:279` | 已修复 | `report_event` 固定服务端分值 `-100`，客户端 `score` 只记审计日志（同时消除 `i64 as i32` 静默截断）；补 `take_rc_reports_token`，与 report_room/report_user 同口径 per-user 限流 | `cargo test -p synapse-web --all-features --lib directory_reporting`（10 passed）；`cargo check --workspace --all-features` | deb8bfe38 |
 | BUS-10 | 房间升级：别名未重指向、preset 固定 private_chat、非原子、入房失败仅告警 | P1 | room upgrade | `synapse-services/src/room/service.rs:517-521` | 待修复 | - | - | - |
 | BUS-11 | 管理员硬删除房间，不做退房/封存/联邦通知 | P1 | room state / admin | `synapse-services/src/room/state/info.rs:72-82` | 待修复 | - | - | - |
 | BUS-12 | Sliding Sync 的 E2EE 扩展为全部房间加载全部成员 | P1 | sliding_sync_service | `synapse-services/src/sliding_sync_service/extensions.rs:205-216` | 待修复 | - | - | - |
@@ -129,7 +129,7 @@
 | MED-02 | WebPush endpoint 完全未校验，构成任意 URL SSRF / 数据外带 | P0 | 推送 / WebPush | `synapse-services/src/push/providers/webpush.rs:164-172` | 已修复 | 注册/投递双重校验 endpoint，IP 钉扎并禁重定向 | 非法 endpoint 拒绝用例通过 | 5876140c6 |
 | MED-03 | 联邦出站 `host:port` 分支不做 DNS/黑名单校验 | P1 | 联邦出站 | `synapse-federation/src/client.rs:666-674` | 已修复 | 出网前对最终 host/port 再执行 `resolve_federation_destination`（格式 + DNS + 黑名单），`host:port` 不再绕过 SSRF 防护；`resolve_server` 保持离线可测 | `cargo test -p synapse-federation client::` 通过 | 2e4c741f7 |
 | MED-04 | 联邦出站用未钉扎的共享 client 且跟随重定向（DNS rebinding / 302 绕过） | P1 | 联邦出站 | `synapse-federation/src/client.rs:572` | 已修复 | 每个出站请求用已验证 IP 构建钉扎 client（`client/pinned_transport.rs`），并禁用重定向：校验地址 == 连接地址 | `cargo test -p synapse-federation client::` 通过 | 2e4c741f7 |
-| MED-05 | 房间密钥备份的导出/导入/删除完全没有 UIA | P1 | E2EE / key backup | `synapse-web/src/routes/key_backup.rs:735-758` | 待修复 | - | - | - |
+| MED-05 | 房间密钥备份的导出/导入/删除完全没有 UIA | P1 | E2EE / key backup | `synapse-web/src/routes/key_backup.rs:735-758` | 修复中 | 已为 `GET /room_keys/export[/{version}]`（`auth` 查询参数 JSON）与 `POST /room_keys/import[/{version}]`（body `auth`）加 UIA，未认证返回 401 + flows。删除备份版本端点仍未闭环：matrix-js-sdk 的 `KeyBackupManager.deleteBackupVersion` 不转发 auth dict，直接强制会使现有删除流程失效，需 SDK/前端同步改造 | `cargo test -p synapse-web --all-features --lib key_backup`（6 passed）；`cargo check --workspace --all-features` | deb8bfe38 |
 | MED-06 | `/keys/upload/{device_id}` 不校验 token 设备，可覆盖同账号其它设备的密钥 | P1 | E2EE / 设备密钥 | `synapse-web/src/routes/e2ee/keys.rs:75-78` | 已修复 | 路径 device_id 必须等于 access token 绑定设备，否则 403 | 编译通过；待补 403 用例 | 5876140c6 |
 | MED-07 | 分片上传完成路径跳过内容扫描（MSC3806 绕过） | P1 | 媒体上传 | `synapse-web/src/routes/media/upload/chunked.rs:131-145` | 已修复 | 完成落盘前调用 `scan_completed_chunked_upload`，对组装内容走与普通上传相同的 fail-closed 扫描；实现放 `media/chunked_upload/scan.rs`，不动 `media/mod.rs` 体量 | `cargo test -p synapse-services media::chunked_upload::scan` 通过 | 2e4c741f7 |
 | MED-08 | 联邦媒体下载/缩略图未做 quarantine 检查 | P2 | 媒体 / 联邦 | `synapse-web/src/routes/federation/media.rs:35-45` | 待修复 | - | - | - |
@@ -160,7 +160,7 @@
 
 | ID | 问题描述 | 优先级 | 影响范围（模块） | 证据 | 当前状态 | 修复说明 | 验证结果 | 提交记录 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| INF-01 | I1. Redis 连接失败时静默降级为本地缓存，多实例一致性与限流失效且无启动失败 | P1 | infrastructure / cache | `synapse-cache/src/manager.rs:102-116` | 待修复 | - | - | - |
+| INF-01 | I1. Redis 连接失败时静默降级为本地缓存，多实例一致性与限流失效且无启动失败 | P1 | infrastructure / cache | `synapse-cache/src/manager.rs:102-116` | 已修复 | `redis.enabled=true` 时启动期 `PING` 失败改为 fail-fast（附明确修复指引）；`CacheManager::with_redis` 初始化失败不再静默退回本地模式，改为向上抛错，只有 `enabled=false` 才走本地缓存 | `cargo test -p synapse-cache --all-features`（97 passed）；`cargo clippy -p synapse-cache --all-features -- -D warnings`；`cargo check --workspace --all-features` | deb8bfe38 |
 | INF-02 | I2. 指标注册表按 name 覆盖，带 label 的多实例指标只剩最后一个 | P2 | infrastructure / observability | `synapse-common/src/metrics.rs:465-469` | 待修复 | - | - | - |
 | INF-03 | I3. CSRF 密钥未显式配置时按进程随机生成，多实例/重启后 token 全部失效 | P2 | infrastructure / config / security | `synapse-common/src/config/security.rs:249-253` | 待修复 | - | - | - |
 | INF-04 | I4. 缓存删除墓碑集合无上限，Redis 长期故障时内存持续增长 | P3 | infrastructure / cache | `synapse-cache/src/manager.rs:50`（`tombstones: Arc<RwLock<HashSet<String>>>`）、`:544`（删除失败时 `tombstones.insert(… | 待修复 | - | - | - |

@@ -2056,7 +2056,7 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」。
 
 # 附录：P0 修复记录（2026-12-04）
 
@@ -2160,3 +2160,37 @@ pnpm check:doc-coverage
 - **BUS-19 / BUS-21**：typing timeout `clamp` 到 `[1s, 60s]`；管理端举报列表 limit 默认 100、`clamp(1, 1000)`。
   - 验证：`cargo check --workspace` 通过；`.sqlx` 缓存已按 `sqlx_prepare.sh` 重生成并同步文档计数（1446）。
   - 守门：`scripts/quality/preflight.sh` 通过（`check_doc_metrics.py`、`check_plan_numbers_fresh.sh`、`check_file_size_ratchet.py` 均 OK）。
+
+# 附录 D：第四批修复记录（P1，2026-12-05）
+
+> 提交：`deb8bfe38`（4 项闭环 + 1 项部分闭环）。逐项状态、修复说明与验证结果见 [整改跟踪清单](./2026-12-04-synapse-rust-remediation-tracker.md)。
+
+## 认证与在线爆破面
+
+- **WEB-06**：内置 OIDC 登录此前是第二个「校验本地口令」的公开入口，完全绕过登录锁定。现在与 `/login` 共用 `check_login_lockout` / `record_login_failure` / `clear_login_failures`，客户端 IP 统一取 `effective_client_ip`（可信代理 + 转发头优先级）。
+  - UIA 密码阶段（持 access token 换账号口令）新增 `PasswordLockoutPolicy`：按账号固定窗口计数，达到 `security.login_failure_lockout_threshold` 后在 `login_lockout_duration_seconds` 内直接 429，不再触碰密码哈希；成功即清零。装配点在 `synapse-services/src/wiring/extensions.rs`。
+  - 口径差异：UIA 在服务层执行、拿不到客户端 IP，因此以「单账号尝试上限」替代 `(ip, username)` 桶；攻击者无法通过更换出口放大单个账号的在线猜测次数。内置 OIDC 用户来自独立配置，不是 Matrix 账号，故不涉及管理员 MFA。
+  - 验证：`cargo test -p synapse-services --all-features --lib uia_`（17 passed，含新增锁定用例）。
+
+## 同步与内容治理
+
+- **BUS-08**：`m.typing` 的 content 语义是「当前完整集合」，旧实现每人各写一行、content 只含自己，/sync 下发多条后客户端只剩最后一个 PUT 者。写入侧改为合并当前集合、只保留一行完整内容（并清理其他用户遗留的单元素行）；停止输入时以剩余集合重写，确实无人输入才删除。`/sync` 聚合侧对多行 `m.typing` 取并集并只下发一条，兼容历史数据。
+  - 验证：`cargo test -p synapse-services --all-features --lib aggregate_ephemeral`（11 passed，含新增并集用例）。
+- **BUS-09**：事件举报此前直接采信客户端 `score`（并做 `i64 as i32` 截断），举报人可下调分值绕过自动处置或上调陷害他人。现在固定服务端分值 `-100`，客户端原值仅写审计日志；`report_event` 补 `take_rc_reports_token`，与 report_room / report_user 同口径限流。
+  - 验证：`cargo test -p synapse-web --all-features --lib directory_reporting`（10 passed）。
+
+## E2EE 与基础设施
+
+- **MED-05（部分）**：`GET /room_keys/export[/{version}]` 与 `POST /room_keys/import[/{version}]` 现在强制 UIA（GET 用 `auth` 查询参数 JSON，POST 用 body `auth`），未认证返回 401 + flows；避免被窃取的 access token 一次性导出全部 Megolm 密钥。
+  - 残余：`DELETE /room_keys/version/{version}` 仍未加 UIA。matrix-js-sdk 的 `KeyBackupManager.deleteBackupVersion` 不转发 auth dict，直接强制会让 Tjg 现有删除流程失效，需 SDK/前端同步支持后再闭环。
+  - 验证：`cargo test -p synapse-web --all-features --lib key_backup`（6 passed）。
+- **INF-01**：`redis.enabled=true` 时启动期 `PING` 失败改为 fail-fast（错误信息含 `host:port` 与「改用 enabled=false」指引）；`CacheManager::with_redis` 初始化失败不再静默退回本地模式，改为向上抛错。多实例部署不再出现「启动成功但缓存不共享、限流按实例放大」的静默退化。
+  - 验证：`cargo test -p synapse-cache --all-features`（97 passed）；`cargo clippy -p synapse-cache --all-features -- -D warnings`。
+
+## 本批守门
+
+- `cargo check --workspace --all-features`、`cargo clippy -p synapse-services -p synapse-web -p synapse-cache --all-features -- -D warnings` 均通过。
+- 契约面：`docs/synapse-rust/ROUTE_HANDLERS.json` 与 `scripts/contract/query_unknown_decisions.txt` 已随新增 `UiaQuery` 同步。
+- 守门：`bash scripts/quality/preflight.sh` 通过（含 `check_file_size_ratchet.py --staged`、`check_doc_metrics.py`、`gen_route_handlers.py --check`、`gates.py fast`）。
+- 棘轮说明：本批安全改动使 6 个既有超 600 行文件增长（`uia_service.rs`、`key_backup.rs`、`directory_reporting.rs`、`data_fetch.rs`、`sync_service/tests.rs`、`routes/context.rs`），按「显式评审才可上调」的约定同步了 `scripts/ci/file_size_baseline`；重复率基线按上一批已进入 HEAD 的 4.80（clones=1337）重设，本批未新增克隆。
+- 并行会话：提交期间工作区存在另一个会话的存储层未提交改动；本批仅暂存自身路径，未包含对方的 `.sqlx` 与 `synapse-storage` 变更。
