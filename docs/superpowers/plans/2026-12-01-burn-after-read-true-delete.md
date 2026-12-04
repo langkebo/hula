@@ -3622,6 +3622,47 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 六次复核（2026-12-05）：后端工作区修复复核
+
+> 复核对象：后端 HEAD `e1555393f` + 未提交工作区。首轮为静态复核（`burn_after_read_service/{media,mod,sweep}.rs`、两个测试文件、`burn_after_read.rs`、CI/TESTING 文档）；随后按第 3 节命令完成 B43/B44 修复并验证。SDK 侧未复审，S12/S16/S17 结论保持五次复核不变。
+
+### 1. 工作区已处理项
+
+| 编号 | 处理情况 |
+| :--- | :--- |
+| B40（部分） | 媒体死信新增 `room_id`/`created_at`（`sweep.rs:328-357`、`mod.rs:177-188`），路由改为返回 `dead_letters` 对象数组（`burn_after_read.rs:516-533`） |
+| B41 | 三个重放端点写 `admin_audit_service` 业务审计，含 `limit`/`replayed`（`burn_after_read.rs:404-428`、`:441-449`、`:475`、`:547-555`）；审计失败仅告警（注释已说明理由） |
+| B42 | 媒体退避加入按 `event_id` 的 FNV-1a 确定性抖动（`media.rs:72`、`:239-252`），重启后不再同批齐撞 |
+| B36/B37 | 保持上轮关闭状态 |
+| B43（已关闭） | 两条启用入口统一清零持久化计数：`ApplicationServiceManager::update` 在 `is_enabled == Some(true)` 时调用 `reset_scheduler_failure_counter`（`application_service/mod.rs:38-45`、`:219-221`），外部服务更新入口同处理（`external_service_integration.rs:451-455`）。同时 `record_failure` 改为每次以持久化值为基数，内存镜像仅在读失败时兜底（`scheduler.rs:856-868`），避免同进程内存旧值让启用后首次失败直接再次禁用 |
+| B44（已关闭） | 新增进程内兜底表 `locally_disabled: Mutex<HashMap<String, (u32, Option<i64>)>>`（`scheduler.rs:332`、`:422`）：`disable_service` 写库失败时登记 `(失败数, 当时 updated_ts)`（`scheduler.rs:929-938`）；`tick` 命中条目即跳过投递，仅在 recoverer 退避就绪时重试写库（`scheduler.rs:520-541`）；若行 `updated_ts` 变化（管理员启用/修正），移除本地条目、重置退避与计数后恢复正常投递（`:525-532`） |
+
+### 2. 后端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B45 | P3 | 调度器 126 行重构无回归测试：现有 `mod tests` 只覆盖常量与 `backlog_state` 纯函数 | `scheduler.rs:917-1328`（无用例涉及持久化计数、重启恢复、重新启用） | B43/B44 这类状态机缺陷无法在 CI 暴露 |
+| B46 | P3 | 媒体死信列表响应字段由 `event_ids` 改为 `dead_letters`，属破坏性变更，工作区未同步任何契约或变更说明 | `burn_after_read.rs:516-533`；`git diff` 中无 `docs/openapi/**`、`ROUTE_CONTRACT.md` 改动 | 依赖旧字段的管理端/脚本解析为空，且无迁移提示 |
+| B40（残留） | P3 | 死信列表仍只有 `limit`（≤1000），无游标、无房间/用户/失败原因过滤；pending 与 media 两个列表一致 | `dead_letter.rs:16-29`、`burn_after_read.rs:485-533` | 死信超过 1000 条时仍只能逐批盲重放，无法按会话或错误类型排查 |
+
+### 3. 本轮修复验证（2026-12-05）
+
+| 命令 | 结果 |
+| :--- | :--- |
+| `cargo check -p synapse-services --all-features` | 通过（无错误） |
+| `cargo check -p synapse-web --all-features` | 通过（无错误） |
+| `cargo test -p synapse-services --all-features --lib application_service::scheduler` | 11 passed / 0 failed |
+| `cargo fmt -p synapse-services -- --check` | 通过（退出码 0） |
+
+说明：默认 feature 下 `cargo test` 会因 `test_mocks.rs` 的 E0282/E0432/E0433 编译失败，须加 `--all-features`；该失败与本轮改动无关。
+
+### 4. 修复顺序建议
+
+1. **P3（B43/B44 后续）**：补 DB 集成用例覆盖「重启后从持久化计数恢复」「管理员启用后首次失败不再立即禁用」「禁用写库失败进入本地兜底并在 `updated_ts` 变化后释放」（与 B45 合并推进）。
+2. **P3（其余）**：媒体死信响应变更补契约说明或保留 `event_ids` 兼容字段（B46）；死信列表补游标与 `room_id` 过滤（B40 残留）。
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**
