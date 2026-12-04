@@ -3743,6 +3743,34 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 九次复核（2026-12-06）：SDK 重钉与前端收敛
+
+> 执行范围：八次复核遗留的 SDK 一致性项；后端遗留项（B45/B48/B49/B50/B40）与 SDK 源码侧翻页上限不在本轮。
+
+### 1. 本轮完成
+
+| 编号 | 状态 | 依据 |
+| :--- | :--- | :--- |
+| S16 | 已关闭 | 用 SDK 源码 HEAD `c17c86050` 重新构建（`clean` + `build:compile` + `build:types`），执行 `node scripts/pack-sdk-tarball.mjs --allow-commit-drift --apply` 生成 `vendor/matrix-js-sdk.tgz`；pin 更新为 `sdk_commit=c17c8605080e5acf…`、`tarball_sha256=sha256-3ec727b6…`、`sdk_lib_fingerprint=sha256-cc43a297…` |
+| S12 | 已关闭 | `tar -tzf vendor/matrix-js-sdk.tgz` 含 `package/git-revision.txt`，内容为 `c17c8605080e5acfc5942e8e1a5996cc310ed9b2` |
+| S13 | 已关闭（前端） | `MatrixBurnAfterReadService.getPendingBurns` 直接调用 SDK 全量接口 `manager.getPendingBurns(roomId)`，删除自写翻页循环与 `MAX_PENDING_BURN_PAGES`；重复游标由 SDK 抛错 |
+| S18 | 前端已收敛 | `markBurnRead` 增加运行时校验：`success=true` 但 `delete_ts` 缺失或非正数时返回 `{ success:false, deleteAt:0 }`，不再误判焚毁成功；SDK 内 `??` 归一化仍在，彻底修复需 SDK 源码变更 |
+| S17 | 部分关闭 | 前端保留 `MAX_PENDING_BURN_EVENTS = 10_000` 条目上限；SDK `getPendingBurns` 仍无页数/条数上限（`src/burn-after-read/index.ts:433-451`），需在 SDK 仓加限后再次重钉 |
+
+### 2. 验证
+
+- 焚毁相关 5 个测试文件：99 用例通过
+- `pnpm vue-tsc --noEmit`、`pnpm check`、`pnpm check:sdk-types`：通过
+- `pnpm verify:sdk-pin`：**未通过（既有问题，非本轮引入）** —— SDK 契约镜像生成于 `051814267`，后端 ledger 已推进到 `d2d46d0f4`；脚本要求先在 SDK 仓执行 `pnpm contract:sync && pnpm contract:codegen`、提交后重新打包重钉。失败点与焚毁链路无关。
+
+### 3. 后续
+
+1. **P2**：在 SDK 仓为 `getPendingBurns` 增加最大页数/条数上限（S17 源码侧），重新构建、提交并重钉。
+2. **P2**：在 SDK 仓刷新契约镜像（`contract:sync` + `contract:codegen`）并提交，使 `pnpm verify:sdk-pin` 恢复通过。
+3. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**

@@ -23,7 +23,7 @@ const mockManager = {
 }
 
 import { matrixClientService } from '../../MatrixClientService'
-import { MAX_PENDING_BURN_PAGES, matrixBurnAfterReadService } from '../MatrixBurnAfterReadService'
+import { MAX_PENDING_BURN_EVENTS, matrixBurnAfterReadService } from '../MatrixBurnAfterReadService'
 import { makeBurnSettingsResponse } from './fixtures/burnSettings'
 
 describe('MatrixBurnAfterReadService', () => {
@@ -147,6 +147,15 @@ describe('MatrixBurnAfterReadService', () => {
       const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
       expect(result.deleteAt).toBe(111)
     })
+
+    // S18: 旧后端缺字段时 SDK 会归一化为 success=true，不能据此判定焚毁成功
+    it('S18: success 但缺少 delete_ts 时按失败处理', async () => {
+      mockManager.markBurnRead.mockResolvedValueOnce({ success: true })
+
+      const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
+
+      expect(result).toEqual({ success: false, deleteAt: 0 })
+    })
   })
 
   describe('trackBurn', () => {
@@ -213,43 +222,31 @@ describe('MatrixBurnAfterReadService', () => {
   })
 
   describe('getPendingBurns', () => {
-    it('翻页拉全量并按状态映射可取消性', async () => {
-      mockManager.getPendingBurnsPage
-        .mockResolvedValueOnce({
-          items: [
-            {
-              event_id: '$ev1',
-              created_at: 1000,
-              delete_ts: 61000,
-              is_processed: false,
-              is_dead_letter: false,
-              state: 'pending'
-            }
-          ],
-          total: 2,
-          limit: 1,
-          next_batch: 'cursor-1'
-        })
-        .mockResolvedValueOnce({
-          items: [
-            {
-              event_id: '$ev2',
-              created_at: 2000,
-              delete_ts: 62000,
-              is_processed: true,
-              is_dead_letter: false,
-              state: 'redacted'
-            }
-          ],
-          total: 2,
-          limit: 1,
-          next_batch: null
-        })
+    // S13：翻页由 SDK 负责，服务层只消费全量结果并映射状态
+    it('调用 SDK 全量接口并按状态映射可取消性', async () => {
+      mockManager.getPendingBurns.mockResolvedValueOnce([
+        {
+          event_id: '$ev1',
+          created_at: 1000,
+          delete_ts: 61000,
+          is_processed: false,
+          is_dead_letter: false,
+          state: 'pending'
+        },
+        {
+          event_id: '$ev2',
+          created_at: 2000,
+          delete_ts: 62000,
+          is_processed: true,
+          is_dead_letter: false,
+          state: 'redacted'
+        }
+      ])
 
       const result = await matrixBurnAfterReadService.getPendingBurns('!room:test')
 
-      expect(mockManager.getPendingBurnsPage).toHaveBeenNthCalledWith(1, '!room:test', {})
-      expect(mockManager.getPendingBurnsPage).toHaveBeenNthCalledWith(2, '!room:test', { from: 'cursor-1' })
+      expect(mockManager.getPendingBurns).toHaveBeenCalledWith('!room:test')
+      expect(mockManager.getPendingBurnsPage).not.toHaveBeenCalled()
       expect(result).toEqual([
         {
           eventId: '$ev1',
@@ -273,33 +270,31 @@ describe('MatrixBurnAfterReadService', () => {
     })
 
     it('should return empty array on error', async () => {
-      mockManager.getPendingBurnsPage.mockRejectedValueOnce(new Error('error'))
+      mockManager.getPendingBurns.mockRejectedValueOnce(new Error('error'))
       const result = await matrixBurnAfterReadService.getPendingBurns('!room:test')
       expect(result).toEqual([])
     })
 
-    // S17: 后端持续返回新游标时必须中止，避免无界翻页占满内存/网络
-    it('翻页超过上限时抛错（throwOnError=true）', async () => {
-      let cursorIndex = 0
-      mockManager.getPendingBurnsPage.mockImplementation(async () => {
-        cursorIndex += 1
-        return { items: [], total: 0, limit: 1, next_batch: `cursor-${cursorIndex}` }
-      })
+    it('SDK 抛出的重复游标错误在 throwOnError=true 时向上传播', async () => {
+      mockManager.getPendingBurns.mockRejectedValueOnce(new Error('repeated next_batch cursor'))
 
-      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/最大页数/)
-      expect(mockManager.getPendingBurnsPage).toHaveBeenCalledTimes(MAX_PENDING_BURN_PAGES)
+      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/repeated/)
     })
 
-    // 重复游标说明后端分页异常，必须中止而不是死循环
-    it('后端返回重复游标时抛错', async () => {
-      mockManager.getPendingBurnsPage.mockResolvedValue({
-        items: [],
-        total: 0,
-        limit: 1,
-        next_batch: 'same-cursor'
-      })
+    // S17 兜底：SDK 全量返回后仍有条目上限，避免异常数据集进入渲染层
+    it('条目超过上限时抛错（throwOnError=true）', async () => {
+      mockManager.getPendingBurns.mockResolvedValueOnce(
+        Array.from({ length: MAX_PENDING_BURN_EVENTS + 1 }, (_, index) => ({
+          event_id: `$ev${index}`,
+          created_at: 0,
+          delete_ts: 1000,
+          is_processed: false,
+          is_dead_letter: false,
+          state: 'pending'
+        }))
+      )
 
-      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/重复/)
+      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/最大条数/)
     })
   })
 

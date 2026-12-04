@@ -43,10 +43,7 @@ export type BurnPendingState = 'sent' | 'pending' | 'redacting' | 'redacted' | '
 /** 已进入终态、不可再取消的登记行状态。 */
 const TERMINAL_BURN_STATES = new Set(['redacting', 'redacted', 'media_purged', 'cancelled'])
 
-/** 翻页上限：防止后端游标异常或超大数据量导致无界循环。 */
-export const MAX_PENDING_BURN_PAGES = 50
-
-/** 单次拉取的条目上限；超过后按失败处理，避免静默截断。 */
+/** 全量拉取后的条目上限；超过按失败处理，避免异常数据集拖垮 UI。 */
 export const MAX_PENDING_BURN_EVENTS = 10_000
 
 export interface BurnMessageResponse {
@@ -166,35 +163,19 @@ class MatrixBurnAfterReadService {
   }
 
   /**
-   * 列出待焚毁消息及其到期时间（沿 `next_batch` 取全量）。
+   * 列出待焚毁消息及其到期时间。
    *
-   * P1：旧实现调用 `getPendingBurns`（SDK 侧只取第一页，200 条上限），
-   * 房间待焚毁行超过 200 时列表与计数都会被静默截断。这里改用分页 API 循环拉取。
+   * SDK 的 `getPendingBurns` 已沿 `next_batch` 自动翻页，并对重复游标抛错
+   * （安装产物 pin >= c17c8605）；服务层不再自写分页循环，只做结果映射与条目上限兜底。
    */
   async getPendingBurns(roomId: string, throwOnError = false): Promise<BurnPendingEvent[]> {
     try {
       const manager = this.getManager()
       if (!manager) return []
-      const events: Awaited<ReturnType<typeof manager.getPendingBurnsPage>>['items'] = []
-      const seenCursors = new Set<string>()
-      let from: string | null = null
-      let pageCount = 0
-      do {
-        if (pageCount >= MAX_PENDING_BURN_PAGES) {
-          throw new Error(`[BurnAfterRead] 待焚毁消息超过最大页数 ${MAX_PENDING_BURN_PAGES}，已中止拉取`)
-        }
-        const page = await manager.getPendingBurnsPage(roomId, from ? { from } : {})
-        pageCount += 1
-        events.push(...page.items)
-        if (events.length > MAX_PENDING_BURN_EVENTS) {
-          throw new Error(`[BurnAfterRead] 待焚毁消息超过最大条数 ${MAX_PENDING_BURN_EVENTS}，已中止拉取`)
-        }
-        from = page.next_batch
-        if (from !== null && seenCursors.has(from)) {
-          throw new Error(`[BurnAfterRead] 后端返回重复的 next_batch 游标: ${from}`)
-        }
-        if (from !== null) seenCursors.add(from)
-      } while (from !== null)
+      const events = await manager.getPendingBurns(roomId)
+      if (events.length > MAX_PENDING_BURN_EVENTS) {
+        throw new Error(`[BurnAfterRead] 待焚毁消息超过最大条数 ${MAX_PENDING_BURN_EVENTS}，已中止拉取`)
+      }
       return events.map((e) => {
         const state = (e.state ?? null) as BurnPendingState
         const isProcessed = Boolean(e.is_processed)
@@ -224,9 +205,15 @@ class MatrixBurnAfterReadService {
       const manager = this.getManager()
       if (!manager) return { success: false, deleteAt: 0 }
       const result = await manager.markBurnRead(roomId, eventId)
+      const deleteTs = result.delete_ts
+      const hasDeleteTs = typeof deleteTs === 'number' && Number.isFinite(deleteTs) && deleteTs > 0
+      // S18：旧后端漏字段时 SDK 会用 `success ?? true` 归一化，不能据此判定焚毁成功
+      if (result.success && !hasDeleteTs) {
+        logger.warn(`[BurnAfterRead] markBurnRead 返回成功但缺少 delete_ts，按失败处理: eventId=${eventId}`)
+        return { success: false, deleteAt: 0 }
+      }
       logger.info(`消息已标记已读，触发焚毁: eventId=${eventId}`)
-      // SDK 已把 `delete_ts` 归一化成权威字段（旧部署用 `will_delete_at` 兜底）。
-      return { success: result.success, deleteAt: result.delete_ts ?? 0 }
+      return { success: result.success, deleteAt: hasDeleteTs ? deleteTs : 0 }
     } catch (error) {
       logger.error(`标记已读失败: ${error}`)
       if (throwOnError) throw error
