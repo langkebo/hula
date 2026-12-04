@@ -1,4 +1,4 @@
-import type { Friend, FriendRequest } from '@/services/matrix/sdk'
+import type { Friend, FriendDmRoomInfo, FriendRequest } from '@/services/matrix/sdk'
 
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
@@ -161,6 +161,19 @@ class MatrixFriendService {
       logger.error(`[MatrixFriend] 好友关系无法确认: ${userId} — ${restErr}`)
       throw restErr
     }
+  }
+
+  /**
+   * 按房间反查好友 DM 信息。
+   *
+   * 判定收敛到 SDK 的 `FriendListManager.isFriendDmRoom`，避免前端再组合
+   * 「DM 房间 + 好友关系」形成第二套准入实现；`isPrivate` 仅作为服务端可见的
+   * 私密标记，调用方不要用它推断好友关系。
+   */
+  async getFriendDmRoomInfo(roomId: string): Promise<FriendDmRoomInfo> {
+    const manager = await matrixFriendSync.ensureFriendManager(false)
+    if (!manager) throw new Error('[MatrixFriend] FriendManager 不可用，无法反查好友 DM')
+    return manager.list.isFriendDmRoom(roomId)
   }
 
   /** 获取好友数量，失败时返回 0。 */

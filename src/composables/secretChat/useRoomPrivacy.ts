@@ -4,7 +4,7 @@ import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendServi
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { isPrivateRoom, syncPrivateRoomProjection } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixRoomActionFacade, matrixRoomReadFacade } from '@/services/matrix/room/RoomFacade'
-import { findDmCounterpart, isDirectMessageRoom } from '@/services/matrix/room/roomTypeUtils'
+import { findDmCounterpart } from '@/services/matrix/room/roomTypeUtils'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('RoomPrivacy')
@@ -103,17 +103,16 @@ export function useRoomPrivacy(roomIdSource: MaybeRef<string | null | undefined>
         needsUpgrade.value = registryPrivate
       }
 
-      const direct = isDirectMessageRoom(client, id)
-      let friend = false
-      if (direct && peer.value) {
-        try {
-          friend = await matrixFriendService.isFriend(peer.value)
-        } catch (err) {
-          logger.warn(`好友关系无法确认，按非好友处理: ${peer.value} — ${err}`)
-        }
+      // 好友 DM 判定收敛到 SDK 的 isFriendDmRoom，避免前端再组合 DM + 好友关系。
+      // 失败时沿用上次结果，不回退到本地拼接的第二套判定。
+      try {
+        const info = await matrixFriendService.getFriendDmRoomInfo(id)
+        if (current !== generation || disposed) return
+        isFriendDm.value = info.isFriendDm
+        if (info.peer) peer.value = info.peer
+      } catch (err) {
+        logger.warn(`好友 DM 判定失败，沿用上次结果: ${id} — ${err}`)
       }
-      if (current !== generation || disposed) return
-      isFriendDm.value = direct && friend && peer.value !== null
     } catch (err) {
       logger.warn(`读取房间隐私状态失败，沿用本地投影: ${id} — ${err}`)
     } finally {

@@ -127,7 +127,12 @@ export type {
   IDirectRoomsMap
 } from 'matrix-js-sdk/dm'
 export type { ReportResponse } from 'matrix-js-sdk/event-report'
-export type { Friend, FriendManager, FriendRequest } from 'matrix-js-sdk/friend'
+export type {
+  Friend,
+  FriendDmRoomInfo,
+  FriendManager,
+  FriendRequest
+} from 'matrix-js-sdk/friend'
 export { FriendEvent } from 'matrix-js-sdk/friend'
 export { VendorPrefix } from 'matrix-js-sdk/http-api'
 export type {
