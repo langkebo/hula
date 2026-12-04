@@ -48,7 +48,7 @@ export function guardApkFreshness({ requireFresh = process.env.PROBE_REQUIRE_FRE
   console.warn(
     `\n⚠️  APK（${formatMtime(status.apkMtime)}）比 ${status.staleInputs.length} 个原生输入旧，` +
       `设备上跑的是旧 Rust：\n${lines}\n` +
-      '   重打步骤见 docs/TJG-前后端联调测试报告-2026-11-05.md §5.1' +
+      '   重打步骤见 `pnpm adev` 构建流程' +
       (requireFresh ? '\n   （PROBE_REQUIRE_FRESH_APK=1 ⇒ 中止）\n' : '（仅警告）\n')
   )
   if (requireFresh) throw new Error('APK 陈旧，拒绝在旧 Rust 上取证（PROBE_REQUIRE_FRESH_APK=1）')

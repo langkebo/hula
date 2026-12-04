@@ -50,7 +50,7 @@
 - 禁解构 class 单例方法（丢 `this`）；全仓只有一个 `ChatMain.vue`，移动端共用
 - 设置页 `onMounted` 先 `await matrixClientService.waitForClientReady({timeoutMs:10000})`
 - `loginWithToken` 须在首次 initialize 前定好 deviceId；createRoom 的 Space 需 `room_types:['m.space']`
-- **未完成任务与 UI 优化进度明细见 `UI-OPTIMIZATION-PLAN.md`**
+- **UI 优化现状以 `docs/UI优化方案-v2.4.md` 为准（`UI-OPTIMIZATION-PLAN.md` 已于 2026-12-04 文档清理移除）**
 
 ## check:file-size 判据（易误解）
 - 约束是「**不得超出基线**」，**不是**「一律 ≤400」：基线内文件只需回到基线，仅**新文件**才是 400 硬限

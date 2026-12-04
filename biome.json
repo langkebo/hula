@@ -15,8 +15,7 @@
       "!tauri-plugin-hula/*",
       "!dist/*",
       "!src-tauri/gen/schemas",
-      "!.release-it.json",
-      "!docs/archive/*"
+      "!.release-it.json"
     ]
   },
   "formatter": {

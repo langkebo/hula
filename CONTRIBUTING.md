@@ -211,7 +211,7 @@ HuLa uses a three-layer architecture:
 
 ### Need Help?
 
-- 📖 Read the [full documentation](docs/project_guide.md)
+- 📖 Read the [onboarding checklist](docs/onboarding/checklist.md)
 - 💬 Join our [Discord](https://discord.gg/WhSkvhNEeE)
 - 📧 Contact: cy2439646234 (WeChat)
 

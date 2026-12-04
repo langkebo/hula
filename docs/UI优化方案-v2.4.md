@@ -1879,7 +1879,7 @@ useGlassEffectStore().mode = 'off'
 
 ### 20.1 现状核对结论
 
-`docs/UI-优化方案-v2.md` 的 6 项要求中，4 项在本次改动前已存在：桌面 `LoginHomeserverField.vue`（含折叠高级提示）、移动 `MobileLoginForm.vue` 的 Homeserver 字段、`tjg-gradient-button` 已全程消费 `--tjg-color-primary-*` 渐变 token、`login.input.homeserver.*` 中英文案齐备。缺口集中在**输入校验与无障碍语义**：
+早期 UI 优化方案（v2，已在 2026-12-04 文档清理中移除）的 6 项要求中，4 项在本次改动前已存在：桌面 `LoginHomeserverField.vue`（含折叠高级提示）、移动 `MobileLoginForm.vue` 的 Homeserver 字段、`tjg-gradient-button` 已全程消费 `--tjg-color-primary-*` 渐变 token、`login.input.homeserver.*` 中英文案齐备。缺口集中在**输入校验与无障碍语义**：
 
 | 缺口 | 影响 | 处置 |
 | :--- | :--- | :--- |
@@ -1928,7 +1928,7 @@ useGlassEffectStore().mode = 'off'
 
 ### 20.5 剩余章节收口（2.1 / 2.2 / 4.1-4.3 / 5.1 / 6.1）
 
-逐条对照 `docs/UI-优化方案-v2.md` 与实现，只处置真实缺口：
+逐条对照早期 UI 优化方案（v2，已清理）与实现，只处置真实缺口：
 
 | 章节 | 审计结论 | 处置 |
 | :--- | :--- | :--- |

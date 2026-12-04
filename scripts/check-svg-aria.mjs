@@ -10,7 +10,7 @@
  * 为什么 `v-clickable` 也算合法声明：它比手写 `role="button"` **更绑定** ——
  * 手写 role 忘了 tabindex 依旧进不了 Tab 序列，而 v-clickable 必然同时补上。
  *
- * 交互类规则（2026-11 收口，见 docs/TJG-桌面端界面评审报告-2026-11-24.md 附录 D）：
+ * 交互类规则（2026-11 收口）：
  *  1. `aria-hidden` 与 `@click` 互斥 —— ARIA 规范禁止 aria-hidden 元素承载交互；
  *     唯一例外是 `DECORATIVE_CLICK_HANDLERS` 里「子元素顺手做点事、真正交互在父元素上」。
  *  2. 声明 `role="button"` 的 svg 必须同时有 `tabindex` 或 `v-clickable`，否则"有名字、没焦点"。

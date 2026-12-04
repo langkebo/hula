@@ -23,7 +23,7 @@ if (asJson) {
   console.log(JSON.stringify(status))
 } else if (status.status === 'missing') {
   console.log(`[apk-freshness] SKIP — 尚未打包：${status.apkPath}`)
-  console.log('[apk-freshness] 需要设备端取证时按 docs/TJG-前后端联调测试报告-2026-11-05.md §5.1 打包')
+  console.log('[apk-freshness] 需要设备端取证时按 `pnpm adev` 构建流程打包')
 } else if (status.status === 'fresh') {
   console.log(`[apk-freshness] APK     ${status.apkPath}  ${formatMtime(status.apkMtime)}`)
   console.log(`[apk-freshness] 原生输入最新  ${formatMtime(status.newest?.mtime)}  ${status.newest?.rel ?? '—'}`)
@@ -35,7 +35,7 @@ if (asJson) {
     console.log(`  ${formatMtime(item.mtime)}  ${item.rel}`)
   }
   if (status.staleInputs.length > 5) console.log(`  …另有 ${status.staleInputs.length - 5} 个`)
-  console.log('[apk-freshness] 重打步骤见 docs/TJG-前后端联调测试报告-2026-11-05.md §5.1')
+  console.log('[apk-freshness] 重打步骤见 `pnpm adev` 构建流程')
 }
 
 process.exitCode = status.status === 'stale' ? 1 : 0

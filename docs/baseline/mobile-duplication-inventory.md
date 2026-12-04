@@ -3,10 +3,9 @@
 > 文档版本：v1.0.0
 > 维护人：前端负责人
 > 最后更新：2026-10-12
-> 关联任务：P3-5 MT-09（`docs/TJG-保守项后续优化方案-2026-10-12.md`）
+> 关联任务：P3-5 MT-09（原计划文档已于 2026-12-04 清理，可经 git 历史检索）
 > 性质：**只盘点，不改代码**
-> 清理记录：2026-11-06 已删除 §6 中 2 个 `.bak` 备份残留与 `typography.scss.bak`（依据
-> [`03-redundancy-report.md`](../../design-system/tjg-mobile/audit/03-redundancy-report.md) A-01）
+> 清理记录：2026-11-06 已删除 §6 中 2 个 `.bak` 备份残留与 `typography.scss.bak`（依据历史《冗余清理报告》A-01；该报告已于 2026-12-04 文档清理移除，可经 git 历史检索）
 >
 > 清理记录（同批）：2026-11-06 完成 C-03（design-tokens.css 去重，token 437→386、零引用 23→0）、
 > C-07（`FooterBar.vue` 删除与 `MobilePanel` 重复的语音入口，保留 `MsgInputMobileControls.vue`）、

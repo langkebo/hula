@@ -892,8 +892,7 @@ grep -rn "var(--tjg-)" src --include="*.vue" --include="*.scss" | wc -l
 | 文档 | 用途 |
 |:---|:---|
 | `docs/ui-design-spec.md` | 原型差异核对、尺寸与布局 |
-| `UI-OPTIMIZATION-PLAN.md` | UI 优化方案（联邦/玻璃/E2EE/同步五阶段） |
-| `docs/ui-optimization/code-examples.md` | 上述方案的落地示例代码 |
-| `docs/sdk-e2ee-adaptation-plan-2026-09-19.md` | E2EE 契约与 SDK 边界 |
+| `docs/UI优化方案-v2.4.md` | UI 优化方案（液态玻璃落地现状） |
+| `docs/Tjg-SDK-集成架构与能力图谱-2026-10-08.md` | SDK 集成现状与 E2EE 能力边界 |
 | `.rules` § 初始化与连接状态机（ADR-003） | 连接状态机与乐观渲染（**注：`.rules` 引用的 `docs/adr/ADR-003-tjg-greenfield-rewrite.md` 文件当前不存在，规则正文本身有效**） |
 | `.rules` | 工程规范总纲 |

@@ -114,7 +114,7 @@ console.log(`空间数量：${mySpaces.length}`)
 
 ### 2.3 缓存机制
 
-> **当前状态**：`matrixSpaceService` 暂未内置查询缓存（原方案中的 `SpaceQueryManager` LRU 缓存未落地）。查询每次直达后端，依赖 `getUserSpaces()` 内置的 3 秒超时 + 本地房间回退（详见 `spaceQueries.ts`）。缓存能力规划见 [sdk-optimization-plan.md](./sdk-optimization-plan.md) 阶段三。
+> **当前状态**：`matrixSpaceService` 暂未内置查询缓存（原方案中的 `SpaceQueryManager` LRU 缓存未落地）。查询每次直达后端，依赖 `getUserSpaces()` 内置的 3 秒超时 + 本地房间回退（详见 `spaceQueries.ts`）。缓存能力仍在规划中。
 
 ---
 
@@ -375,7 +375,7 @@ Service 为单例，全程驻留内存。无需手动释放。如需切换账号
 
 ### Q2: 缓存何时失效？
 
-**答**：目前 `matrixSpaceService` 暂未内置查询缓存。每次查询都会直达后端，但内部有 3 秒超时 + 本地房间回退机制（详见 `spaceQueries.ts`）。缓存能力正在规划中，参考 [sdk-optimization-plan.md](./sdk-optimization-plan.md)。
+**答**：目前 `matrixSpaceService` 暂未内置查询缓存。每次查询都会直达后端，但内部有 3 秒超时 + 本地房间回退机制（详见 `spaceQueries.ts`）。缓存能力仍在规划中。
 
 ### Q3: 如何监控服务性能？
 
@@ -417,5 +417,4 @@ Service 为单例，全程驻留内存。无需手动释放。如需切换账号
 ## 十、文档维护
 
 - 如有问题或建议，请提交 Issue 或 PR
-- 最新版本：[sdk-encapsulation-audit-v2.md](../../sdk-encapsulation-audit-v2.md)
-- 优化进度：参考项目看板 "SDK 封装层优化"
+- 最新集成现状：[Tjg-SDK-集成架构与能力图谱-2026-10-08.md](./Tjg-SDK-集成架构与能力图谱-2026-10-08.md)

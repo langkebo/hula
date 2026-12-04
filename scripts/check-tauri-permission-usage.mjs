@@ -9,7 +9,7 @@
  * 根因不是"没人用 destroy"，而是**调用是间接的**：
  * `@tauri-apps/api/window.js` 的 `onCloseRequested(handler)` 在 handler 返回后
  * 若未被 `preventDefault()` 就 `await this.destroy()`。而
- * `docs/TJG-安全纵深专项方案-2026-10-12.md` 的 SC05-P3-3 以"无窗口级 `.destroy()`"
+ * 历史《TJG-安全纵深专项方案》的 SC05-P3-3 以"无窗口级 `.destroy()`"
  * 为据删除了 `core:window:allow-destroy` —— 该取证只搜了字面 `.destroy(`，
  * 漏掉了框架内部的间接调用，于是删除变成了运行时故障。
  *

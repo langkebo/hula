@@ -75,8 +75,8 @@
 
 - [ ] [`TJG-前端启动与联调环境指南.md`](../TJG-前端启动与联调环境指南.md)
 - [ ] [`sdk-usage-guide.md`](../sdk-usage-guide.md)
-- [ ] [`sdk-encapsulation-audit.md`](../sdk-encapsulation-audit.md)
-- [ ] [`TJG-前后端联调测试报告-2026-11-05.md`](../TJG-前后端联调测试报告-2026-11-05.md)
+- [ ] [`Tjg-SDK-集成架构与能力图谱-2026-10-08.md`](../Tjg-SDK-集成架构与能力图谱-2026-10-08.md)
+- [ ] [`TJG-联调测试方案-2026-11-18.md`](../TJG-联调测试方案-2026-11-18.md)
 
 ---
 

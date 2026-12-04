@@ -8,7 +8,7 @@
  * homeserver 请求都判 `url not allowed on the configured scope`，`runtimeFetch` 只能
  * 回退浏览器 `fetch`。回退恰好能跑通（CSP `connect-src` 含 `matrix.test`），
  * 于是**故障被静默掩盖**：原生出网通道对 homeserver 从未生效，而日志里只有几十条
- * 看似无害的 WARN。文档 `docs/TJG-安全纵深专项方案-2026-10-12.md` 附录 C 把这条
+ * 看似无害的 WARN。历史《TJG-安全纵深专项方案》附录 C 把这条
  * 缺口记为「本地/dev homeserver = http://localhost:8008 ⇒ 命中 loopback，无缺口」——
  * 该假设只在 `.env.example` 成立，与实际 `.env.local` 不符。
  *
@@ -503,7 +503,7 @@ async function main() {
       '[http-allowlist] FAIL — 网络出网面配置不合规（capability allow / CSP connect-src / CSP frame-src / http feature）:'
     )
     for (const problem of result.problems) console.error(`  - ${problem}`)
-    console.error('  see docs/TJG-安全纵深专项方案-2026-10-12.md 附录 C')
+    console.error('  see 历史《TJG-安全纵深专项方案》附录 C（文档已清理，见 git 历史）')
   }
 
   process.exit(result.ok ? 0 : 1)

@@ -16,7 +16,7 @@
 
 #### 🎨 UI 约束自检 | UI Constraints
 
-<!-- 涉及 .vue / .scss / .css 时勾选；口径与 UI-OPTIMIZATION-PLAN 阶段 1 一致，由 pnpm check:ratchet 与 src/styles/__tests__/design-baseline.test.ts 双重守护。 -->
+<!-- 涉及 .vue / .scss / .css 时勾选；口径与 UI 优化方案阶段 1 一致，由 pnpm check:ratchet 与 src/styles/__tests__/design-baseline.test.ts 双重守护。 -->
 
 - [ ] 未新增静态内联 `style="..."`（核心视图要求为 0；布局/间距请走 UnoCSS 工具类或 scoped 样式）
 - [ ] 未新增 `!important`；若必须保留，已在同一规则块上方写明理由（reduced-motion 区块除外）

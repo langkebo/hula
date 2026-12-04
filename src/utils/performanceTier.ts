@@ -1,5 +1,5 @@
 /**
- * 性能分级检测（UI-OPTIMIZATION-PLAN 阶段 2.2）
+ * 性能分级检测（UI 优化方案阶段 2.2）
  *
  * 目的：为液态玻璃（`backdrop-filter`）等重 GPU 特效提供**降级开关**。
  * 检测结果写入 `<html>` 的 `low-perf` / `medium-perf` 类，由
