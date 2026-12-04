@@ -8,31 +8,31 @@
 | 优先级 | 等级 | 总数 | 已修复 | 待修复 |
 | :--- | :--- | ---: | ---: | ---: |
 | P0 | 严重 | 6 | 4 | 2 |
-| P1 | 高危 | 30 | 4 | 26 |
-| P2 | 中危 | 64 | 0 | 64 |
+| P1 | 高危 | 30 | 10 | 20 |
+| P2 | 中危 | 64 | 10 | 54 |
 | P3 | 低危 | 34 | 0 | 34 |
-| **合计** | | **134** | **8** | **126** |
+| **合计** | | **134** | **24** | **110** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
 | ID | 问题描述 | 优先级 | 影响范围（模块） | 证据 | 当前状态 | 修复说明 | 验证结果 | 提交记录 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | WEB-01 | S1. UIA `m.login.email.identity` 阶段可伪造，持有 access token 即可无密码完成敏感操作 | P0 | `synapse-services/src/uia_service.rs`（UIA 核心） | - | 已修复 | 移除全部 UIA 3PID stage 与弱校验函数，敏感操作仅接受 password/token | cargo test --lib uia: 15 passed | 5876140c6 |
-| WEB-02 | H1. CAS 登录表单完全绕过登录锁定与管理员 MFA | P1 | `synapse-web/src/routes/cas/login.rs` | `synapse-web/src/routes/cas/login.rs:219-242` | 待修复 | - | - | - |
-| WEB-03 | H2. 管理员 MFA 在密码校验之前执行且失败不计数 → 管理员枚举 + TOTP 无限次尝试 | P1 | `synapse-web/src/routes/auth_compat/login.rs` + `synapse-web/src/utils/admin_auth.rs` | - | 待修复 | - | - | - |
+| WEB-02 | H1. CAS 登录表单完全绕过登录锁定与管理员 MFA | P1 | `synapse-web/src/routes/cas/login.rs` | `synapse-web/src/routes/cas/login.rs:219-242` | 已修复 | CAS 提交复用 `/login` 的同一用例（锁定 → 密码 → 管理员 MFA），表单新增可选 `mfa_code`；MFA/锁定失败按同一计数 | `cargo check -p synapse-web`；`cargo test -p synapse-web cas_login` 通过 | 2e4c741f7 |
+| WEB-03 | H2. 管理员 MFA 在密码校验之前执行且失败不计数 → 管理员枚举 + TOTP 无限次尝试 | P1 | `synapse-web/src/routes/auth_compat/login.rs` + `synapse-web/src/utils/admin_auth.rs` | - | 已修复 | MFA 移到密码校验之后；MFA 失败同样调用 `record_login_failure`；密码错误与未知账号响应一致，不再提前泄露管理员身份。实现集中在 `utils/password_login.rs`（WEB-02 共用） | `cargo test -p synapse-web password_login` 通过；clippy 无告警 | 2e4c741f7 |
 | WEB-04 | H3. 刷新令牌复用检测按 `device_id` 跨用户撤销 → 任意注册用户可让全体同名设备掉线 | P1 | `synapse-services/src/auth/session.rs` + `synapse-storage/src/token.rs` | - | 已修复 | 改用 delete_user_device_tokens(user_id, device_id) 并删除跨用户 API | token_storage_tests 通过 | 5876140c6 |
-| WEB-05 | H4. 公开注册门禁失效：不校验 registration_token / captcha，且 `m.login.password` UIA 阶段不校验密码 | P1 | `synapse-web/src/routes/auth_compat.rs` | - | 待修复 | - | - | - |
+| WEB-05 | H4. 公开注册门禁失效：不校验 registration_token / captcha，且 `m.login.password` UIA 阶段不校验密码 | P1 | `synapse-web/src/routes/auth_compat.rs` | - | 已修复 | 广播与校验改为 `m.login.dummy` + `m.login.registration_token`（开启 captcha 时为 `m.login.registration_captcha`）；token 经 `validate_token` 后在建号成功后 `use_token` 消费；captcha 必须通过并在建号后作废；无校验的 `m.login.password` 阶段已移除。残余：尚无 `registration_requires_token` 配置项，token 阶段当前为「可用且严格校验」而非全局强制 | `cargo test -p synapse-web registration_uia` 通过；`cargo check` 通过 | 2e4c741f7 |
 | WEB-06 | H5. 内置 OIDC 登录与 UIA 密码阶段同样绕过登录锁定（可无限在线猜密码） | P1 | `synapse-web/src/routes/oidc/builtin.rs`、`synapse-services/src/builtin_oidc_provider.rs`、`synapse-services/src/uia_service.rs` | - | 待修复 | - | - | - |
 | WEB-07 | M1. SAML：IdP 断言可直接登录同名既有本地账号（默认 `allow_existing_users=true`，无绑定校验） | P2 | `synapse-services/src/saml_service.rs` + `synapse-web/src/routes/saml.rs` | - | 待修复 | - | - | - |
 | WEB-08 | M2. SAML SLO 回调完全不验签 | P2 | `synapse-services/src/saml_service.rs` + `synapse-web/src/routes/saml.rs` | `synapse-services/src/saml_service.rs:434-445` | 待修复 | - | - | - |
 | WEB-09 | M3. SAML 断言解析/签名校验基于正则 + 自实现"规范化"，XSW 与 C14N 不一致风险（待验证） | P2 | `synapse-services/src/saml_service.rs` | - | 待修复 | - | - | - |
 | WEB-10 | M4. `CORS_ORIGIN_PATTERN` 用子串匹配：仅在运维填入未锚定模式时可绕过 | P3 | `synapse-web/src/middleware/mod.rs` | - | 待修复 | - | - | - |
 | WEB-11 | M5. CSRF 仅在「cookie + Origin 同时存在」时校验（fail-open），且缺少 anti-framing 头 | P2 | `synapse-web/src/middleware/csrf.rs`、`synapse-web/src/middleware/security.rs` | - | 待修复 | - | - | - |
-| WEB-12 | M6. OIDC `redirect_uri` 白名单只比较 host，忽略 scheme/port/path | P2 | `synapse-web/src/routes/oidc/sso.rs` | `synapse-web/src/routes/oidc/sso.rs:72-82` | 待修复 | - | - | - |
-| WEB-13 | M7. 内置 OIDC：`allow_redirect_uris` 默认为空 = 任意回调；PKCE 字段语义混用 | P2 | `synapse-services/src/builtin_oidc_provider.rs`、`synapse-common/src/config/builtin_oidc.rs` | - | 待修复 | - | - | - |
-| WEB-14 | M8. captcha 发送未传 IP，跳过 IP 级限流 → 可对任意邮箱/短信目标群发 | P2 | `synapse-web/src/routes/captcha.rs`、`synapse-services/src/captcha_service.rs` | - | 待修复 | - | - | - |
+| WEB-12 | M6. OIDC `redirect_uri` 白名单只比较 host，忽略 scheme/port/path | P2 | `synapse-web/src/routes/oidc/sso.rs` | `synapse-web/src/routes/oidc/sso.rs:72-82` | 已修复 | 改为比较完整 origin（scheme + host + port），path 仍按白名单前缀匹配 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
+| WEB-13 | M7. 内置 OIDC：`allow_redirect_uris` 默认为空 = 任意回调；PKCE 字段语义混用 | P2 | `synapse-services/src/builtin_oidc_provider.rs`、`synapse-common/src/config/builtin_oidc.rs` | - | 已修复 | 空名单不再等于任意回调：未列出的地址必须与 issuer 同源（`is_same_origin_redirect`，放行单斜杠相对路径、拒绝 `//host`）；逻辑拆到 `builtin_oidc_provider/redirect.rs` | `cargo check -p synapse-services` 通过 | 2e4c741f7 |
+| WEB-14 | M8. captcha 发送未传 IP，跳过 IP 级限流 → 可对任意邮箱/短信目标群发 | P2 | `synapse-web/src/routes/captcha.rs`、`synapse-services/src/captcha_service.rs` | - | 已修复 | `send_captcha` 传入按可信代理解析的 `client_ip` 与 UA，与登录锁定/限流器口径一致，IP 级限流恢复生效 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | WEB-15 | M9. 管理端「目标为管理员时的守卫」覆盖不全：`evict` / 单设备删除 / `rate_limit` / `shadow_ban` 可作用于 super_admin | P2 | `synapse-web/src/routes/admin/user.rs`、`synapse-web/src/utils/admin_auth/privileged.rs` | - | 待修复 | - | - | - |
-| WEB-16 | M10. `admin_mfa_required=true` 但 `admin_mfa_shared_secret` 为空时 MFA 静默失效（fail-open） | P2 | `synapse-web/src/utils/admin_auth.rs` | `synapse-web/src/utils/admin_auth.rs:190-194` | 待修复 | - | - | - |
+| WEB-16 | M10. `admin_mfa_required=true` 但 `admin_mfa_shared_secret` 为空时 MFA 静默失效（fail-open） | P2 | `synapse-web/src/utils/admin_auth.rs` | `synapse-web/src/utils/admin_auth.rs:190-194` | 已修复 | 新增 `require_configured_admin_mfa_secret`：开启 MFA 但密钥为空/不可解码时返回配置错误（500），不再返回 false 跳过校验 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | WEB-17 | M11. 限流在多实例下按实例计数（无 Redis 时静默降级为进程内桶） | P2 | `synapse-web/src/middleware/rate_limit.rs`、`synapse-cache` | `synapse-web/src/middleware/rate_limit.rs:94-115`（`RateLimitBackend::Auto` 时 Redis 不可用仅记录错误，继续用本进程 token bucke… | 待修复 | - | - | - |
 | WEB-18 | M12. 登录锁定 per-(ip, username) 桶用原始用户名字符串，可被 identifier 变体绕过 | P2 | `synapse-web/src/utils/login_lockout.rs` | - | 待修复 | - | - | - |
 | WEB-19 | L1. 访问令牌无 `jti`，同用户+同设备+同一秒生成的 JWT 完全相同 | P3 | `synapse-services/src/auth/token.rs` | - | 待修复 | - | - | - |
@@ -61,12 +61,12 @@
 | STO-09 | schema 健康检查覆盖极窄，缺 FK/NOT NULL/CHECK 校验 | P1 | schema_health_check | `synapse-storage/src/schema_health_check.rs:296` | 待修复 | - | - | - |
 | STO-10 | baseline 每次重放都 DROP+ADD event_edges 外键，全表校验并加锁 | P1 | migrations | `migrations/00000000_unified_schema_v12.sql:5528-5534` | 待修复 | - | - | - |
 | STO-11 | 推送队列热查询无可用索引，索引定义与代码状态值不一致 | P2 | push_notification / migrations | 查询 `push_notification.rs:536-539` 为 `WHERE status='pending' AND next_attempt_at <= $1 ORDER BY priority DESC, … | 待修复 | - | - | - |
-| STO-12 | 用户房间列表硬编码 LIMIT 1000 且无排序，静默丢房间 | P2 | room | `synapse-storage/src/room/mod.rs:526-530` | 待修复 | - | - | - |
+| STO-12 | 用户房间列表硬编码 LIMIT 1000 且无排序，静默丢房间 | P2 | room | `synapse-storage/src/room/mod.rs:526-530` | 已修复 | `get_user_rooms` 增加 `ORDER BY room_id`，截断结果稳定可复现；`.sqlx` 缓存已同步重生成 | `cargo check --workspace` 通过 | 2e4c741f7 |
 | STO-13 | 房间统计接口单请求触发 6 次全表 COUNT(*) | P2 | room/admin | `synapse-storage/src/room/admin.rs:307-333` | 待修复 | - | - | - |
 | STO-14 | `remove_member`/`forget_member` 忽略影响行数 | P2 | room_memberships | `synapse-storage/src/membership/mod.rs:286`（`WHERE ... membership IN ('join','ban','invite')`）与 `:292-296` 直接 … | 待修复 | - | - | - |
 | STO-15 | 线程回复写入后更新根事件忽略影响行数 | P2 | thread | `synapse-storage/src/thread/storage.rs:219-248`，`UPDATE thread_roots ... WHERE room_id = $1 AND thread_id = $2… | 待修复 | - | - | - |
 | STO-16 | thread_subscriptions / thread_relations 无房间、用户外键 | P2 | migrations | `migrations/...:2823-2834` 仅 `UNIQUE (room_id, thread_id, user_id)`，无 `REFERENCES rooms/users`；`thread_relatio… | 待修复 | - | - | - |
-| STO-17 | presence 订阅接口静默截断 5000，反向查询无上限 | P2 | presence | `synapse-storage/src/presence/mod.rs:522-531` | 待修复 | - | - | - |
+| STO-17 | presence 订阅接口静默截断 5000，反向查询无上限 | P2 | presence | `synapse-storage/src/presence/mod.rs:522-531` | 已修复 | 两个方向统一 `ORDER BY` + `LIMIT 5000`，命中上限打 `warn!`（不再静默）；实现拆到 `presence/subscriptions.rs` | `cargo check -p synapse-storage` 通过 | 2e4c741f7 |
 | STO-18 | background_updates 游标分页在 created_ts 为 NULL 时静默跳过行 | P2 | background_update | `synapse-storage/src/background_update.rs:372-376` | 待修复 | - | - | - |
 | STO-19 | 后台任务锁释放不校验持有者 | P2 | background_update | `synapse-storage/src/background_update.rs:673-676` | 待修复 | - | - | - |
 | STO-20 | beacon 定位写入与过期时间更新跨两条语句、check-then-update | P2 | beacon | `synapse-storage/src/beacon.rs:316-321`（INSERT 已提交后）再 `:326-353` 先 `SELECT ... FROM beacon_info` 再 `UPDATE ...… | 待修复 | - | - | - |
@@ -78,7 +78,7 @@
 | STO-26 | 联邦访问统计的 error_rate 使用更新前的计数，平均值算法也非均值 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:490-494` | 待修复 | - | - | - |
 | STO-27 | 池配置 `test_before_acquire(false)` + 60s 获取超时 | P2 | database.rs（连接池） | `src/server/database.rs:78` | 待修复 | - | - | - |
 | STO-28 | `processed_ts` 被固定映射为 `origin_server_ts`，从未读 `processed_at` | P2 | event | `synapse-storage/src/event/basic.rs:22` | 待修复 | - | - | - |
-| STO-29 | `get_room_events` 的 limit 完全由调用方决定，无上限 | P2 | event | `synapse-storage/src/event/basic.rs:96-108`，`LIMIT $2` 直接绑定入参，函数内无 clamp。 | 待修复 | - | - | - |
+| STO-29 | `get_room_events` 的 limit 完全由调用方决定，无上限 | P2 | event | `synapse-storage/src/event/basic.rs:96-108`，`LIMIT $2` 直接绑定入参，函数内无 clamp。 | 已修复 | 存储层 `limit.clamp(1, 1000)`：<=0 归一为 1（不会变成 `LIMIT -1`），超大值封顶 1000 | `cargo check -p synapse-storage` 通过 | 2e4c741f7 |
 | STO-30 | 远端历史删除无分批，单条 DELETE 可清空整房 | P2 | event | `synapse-storage/src/event/basic.rs:55-68` | 待修复 | - | - | - |
 | STO-31 | 管理端消息搜索对 `content::text` 做 ILIKE，无法用索引 | P2 | event/search | `synapse-storage/src/event/search.rs:23` | 待修复 | - | - | - |
 | STO-32 | 缺失事件递归 CTE 无深度/节点上限 | P2 | event/dag | `synapse-storage/src/event/dag.rs:66-81` | 待修复 | - | - | - |
@@ -108,9 +108,9 @@
 | BUS-16 | 特性开关写入与审计非原子，审计失败时变更已生效 | P2 | feature_flags | `synapse-services/src/feature_flag_service.rs:34-51` | 待修复 | - | - | - |
 | BUS-17 | 历史可见性裁剪对 `/sync` 的受限房间逐房间串行查询 | P2 | sync / history_visibility | `synapse-services/src/room/messaging/history_visibility.rs:217-222` | 待修复 | - | - | - |
 | BUS-18 | 房间摘要创建读-改-写竞态；列表接口缺 `allowed_room_ids` | P2 | room summary | `synapse-services/src/room/summary/service.rs:185-203` | 待修复 | - | - | - |
-| BUS-19 | typing timeout 未做范围校验 | P2 | typing | `synapse-web/src/routes/typing.rs:53-60` | 待修复 | - | - | - |
+| BUS-19 | typing timeout 未做范围校验 | P2 | typing | `synapse-web/src/routes/typing.rs:53-60` | 已修复 | timeout clamp 到 `[1_000, 60_000]` 毫秒，默认 30s；负值/超大值不再产生天文数字 TTL | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | BUS-20 | `/relations` 在 `dir=f` 且存在隐藏前缀时可能提前终止分页 | P2 | relations | `synapse-services/src/relations_service.rs:480-511` | 待修复 | - | - | - |
-| BUS-21 | 管理端事件举报列表 limit 未设上限 | P2 | moderation / event_report | `synapse-web/src/routes/event_report.rs:209` 与 `:225` | 待修复 | - | - | - |
+| BUS-21 | 管理端事件举报列表 limit 未设上限 | P2 | moderation / event_report | `synapse-web/src/routes/event_report.rs:209` 与 `:225` | 已修复 | 管理端列表 `limit` 默认 100 并 `clamp(1, 1000)`（共 4 处），避免 `limit=100000` 整表入内存 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | BUS-22 | 定时保留清理逐房间串行，失败只 warn 且不计入结果 | P2 | retention | `synapse-services/src/retention_service.rs:410-423` | 待修复 | - | - | - |
 | BUS-23 | 非成员读取公开房间消息依赖 `rooms.is_public` 目录投影，而非 join_rule/可见性 | P2 | messaging | `synapse-services/src/room/messaging/messages.rs:636-644` | 待修复 | - | - | - |
 | BUS-24 | `annotation_exists` 忽略 key，且仅测试使用 | P3 | relations | `synapse-services/src/relations_service.rs:599-609` | 待修复 | - | - | - |
@@ -127,11 +127,11 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | MED-01 | WebPush 推送「加密」是假的，通知正文明文发出 | P0 | 推送 / WebPush | `synapse-services/src/push/providers/webpush.rs:102-109` | 已修复 | 实现 RFC 8291（ECDH+HKDF+AES-128-GCM），移除明文直传 | webpush 单测 9 passed，含往返解密 | 5876140c6 |
 | MED-02 | WebPush endpoint 完全未校验，构成任意 URL SSRF / 数据外带 | P0 | 推送 / WebPush | `synapse-services/src/push/providers/webpush.rs:164-172` | 已修复 | 注册/投递双重校验 endpoint，IP 钉扎并禁重定向 | 非法 endpoint 拒绝用例通过 | 5876140c6 |
-| MED-03 | 联邦出站 `host:port` 分支不做 DNS/黑名单校验 | P1 | 联邦出站 | `synapse-federation/src/client.rs:666-674` | 待修复 | - | - | - |
-| MED-04 | 联邦出站用未钉扎的共享 client 且跟随重定向（DNS rebinding / 302 绕过） | P1 | 联邦出站 | `synapse-federation/src/client.rs:572` | 待修复 | - | - | - |
+| MED-03 | 联邦出站 `host:port` 分支不做 DNS/黑名单校验 | P1 | 联邦出站 | `synapse-federation/src/client.rs:666-674` | 已修复 | 出网前对最终 host/port 再执行 `resolve_federation_destination`（格式 + DNS + 黑名单），`host:port` 不再绕过 SSRF 防护；`resolve_server` 保持离线可测 | `cargo test -p synapse-federation client::` 通过 | 2e4c741f7 |
+| MED-04 | 联邦出站用未钉扎的共享 client 且跟随重定向（DNS rebinding / 302 绕过） | P1 | 联邦出站 | `synapse-federation/src/client.rs:572` | 已修复 | 每个出站请求用已验证 IP 构建钉扎 client（`client/pinned_transport.rs`），并禁用重定向：校验地址 == 连接地址 | `cargo test -p synapse-federation client::` 通过 | 2e4c741f7 |
 | MED-05 | 房间密钥备份的导出/导入/删除完全没有 UIA | P1 | E2EE / key backup | `synapse-web/src/routes/key_backup.rs:735-758` | 待修复 | - | - | - |
 | MED-06 | `/keys/upload/{device_id}` 不校验 token 设备，可覆盖同账号其它设备的密钥 | P1 | E2EE / 设备密钥 | `synapse-web/src/routes/e2ee/keys.rs:75-78` | 已修复 | 路径 device_id 必须等于 access token 绑定设备，否则 403 | 编译通过；待补 403 用例 | 5876140c6 |
-| MED-07 | 分片上传完成路径跳过内容扫描（MSC3806 绕过） | P1 | 媒体上传 | `synapse-web/src/routes/media/upload/chunked.rs:131-145` | 待修复 | - | - | - |
+| MED-07 | 分片上传完成路径跳过内容扫描（MSC3806 绕过） | P1 | 媒体上传 | `synapse-web/src/routes/media/upload/chunked.rs:131-145` | 已修复 | 完成落盘前调用 `scan_completed_chunked_upload`，对组装内容走与普通上传相同的 fail-closed 扫描；实现放 `media/chunked_upload/scan.rs`，不动 `media/mod.rs` 体量 | `cargo test -p synapse-services media::chunked_upload::scan` 通过 | 2e4c741f7 |
 | MED-08 | 联邦媒体下载/缩略图未做 quarantine 检查 | P2 | 媒体 / 联邦 | `synapse-web/src/routes/federation/media.rs:35-45` | 待修复 | - | - | - |
 | MED-09 | `proxy_to_as` 通配路径直接字符串拼接，且全量转发请求/响应头 | P2 | AppService 集成 | `synapse-web/src/routes/app_service.rs:458` | 待修复 | - | - | - |
 | MED-10 | MSC4512 代理把上游响应整体读入内存，无大小上限 | P2 | 第三方集成 / 代理 | `synapse-web/src/routes/msc4512_proxy.rs:182` | 待修复 | - | - | - |
@@ -142,7 +142,7 @@
 | MED-15 | 推送网关 SSRF 校验漏掉 IPv4-mapped IPv6（注释与实现不符） | P2 | 推送 / gateway | `synapse-services/src/push/gateway.rs:183-193` | 待修复 | - | - | - |
 | MED-16 | MSC4388：已认证会话绕过并发上限，可无界占用内存 | P2 | Rendezvous（MSC4388） | `synapse-services/src/msc4388_rendezvous.rs:131-135` | 待修复 | - | - | - |
 | MED-17 | MSC4108：匿名建会话无数量上限、过期行无清理调用者 | P2 | Rendezvous（MSC4108） | `synapse-web/src/routes/msc4108_rendezvous.rs:54-73`（`create_session` 无鉴权，仅限 4 KiB）；`synapse-storage/src/rende… | 待修复 | - | - | - |
-| MED-18 | 备份版本创建不要求 `auth_data`，也不校验算法 | P2 | E2EE / key backup | `synapse-web/src/routes/key_backup.rs:129-136` | 待修复 | - | - | - |
+| MED-18 | 备份版本创建不要求 `auth_data`，也不校验算法 | P2 | E2EE / key backup | `synapse-web/src/routes/key_backup.rs:129-136` | 已修复 | 强制算法白名单 `m.megolm_backup.v1.curve25519-aes-sha2`；`auth_data.public_key` 必填且非空，避免创建永远解不开的版本 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | MED-19 | `upload_session` 对备份密钥对象不做 schema/大小校验 | P2 | E2EE / key backup | `synapse-e2ee/src/backup/service.rs:238-267` | 待修复 | - | - | - |
 | MED-20 | 交叉签名 upload_signatures 只存不验签 | P2 | E2EE / 交叉签名 | `synapse-e2ee/src/device_keys/service.rs:744-758` | 待修复 | - | - | - |
 | MED-21 | alert-handler webhook 无认证且把完整告警原文写入日志 | P2 | 告警集成 / synapse-alert-handler | `synapse-alert-handler/src/main.rs:50-57`（`/api/v1/alerts*`、`/webhook` 全部无鉴权 handler）与 `:83-89` | 待修复 | - | - | - |

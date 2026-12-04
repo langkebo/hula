@@ -2056,7 +2056,7 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求修复前 3 个严重问题，修复记录见文末「附录：P0 修复记录」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」。
 
 # 附录：P0 修复记录（2026-12-04）
 
@@ -2127,3 +2127,36 @@ pnpm check:doc-coverage
 
 - 变更：`get_max_stream_ordering()` 失败时返回 500，不再 `unwrap_or(0)` 导致整段 timeline 重复下发。
 - 验证：编译通过；错误注入用例待补。
+
+# 附录 C：第三批修复记录（P1/P2，2026-12-05）
+
+> 提交：`2e4c741f7`（16 项）。逐项状态、修复说明与验证结果见 [整改跟踪清单](./2026-12-04-synapse-rust-remediation-tracker.md)。
+
+## 认证入口一致性
+
+- **WEB-02 / WEB-03**：新增 `synapse-web/src/utils/password_login.rs`，`/login` 与 CAS 表单共用「锁定 → 密码 → 管理员 MFA → 建会话」单一用例。MFA 不再早于密码执行，失败计入锁定计数；CAS 表单新增可选 `mfa_code`。
+  - 验证：`cargo test -p synapse-web password_login`、`cas_login` 通过。
+- **WEB-05**：注册 UIA 广播/校验改为 `m.login.dummy` + `m.login.registration_token`（开启 captcha 时为 `m.login.registration_captcha`）；token 经 `validate_token` 校验、建号成功后 `use_token` 消费；captcha 必须通过并在建号后作废；移除无校验的 `m.login.password` 阶段。注册端点改用窄上下文 `RegisterContext` 以获取 captcha/token 服务。
+  - 验证：`cargo test -p synapse-web registration_uia` 通过。
+  - 残余：尚无 `registration_requires_token` 配置项，token 阶段为「可用且严格校验」，未全局强制；如需邀请制可在后续补配置项（需同步更新多处 `ServerConfig` 字面量与文档度量）。
+- **WEB-12 / WEB-13 / WEB-14 / WEB-16**：OIDC `redirect_uri` 改比完整 origin；内置 OIDC 空白名单改为同源校验（拆出 `builtin_oidc_provider/redirect.rs`）；captcha 发送回传 IP/UA 恢复 IP 级限流；管理员 MFA 密钥缺失时 fail-closed。
+  - 验证：`cargo check`/`cargo clippy` 通过。
+
+## 联邦出站
+
+- **MED-03 / MED-04**：出网前对最终 host/port 再做 DNS + 黑名单校验，并把验证过的 IP 钉扎进本次请求的 client、禁用重定向（`synapse-federation/src/client/pinned_transport.rs`）。
+  - 验证：`cargo test -p synapse-federation client::` 通过。
+
+## 媒体与密钥备份
+
+- **MED-07**：分片上传完成前对组装内容执行与普通上传相同的 fail-closed 扫描（`synapse-services/src/media/chunked_upload/scan.rs`），失败则不落盘。
+  - 验证：`cargo test -p synapse-services media::chunked_upload::scan` 通过。
+- **MED-18**：密钥备份创建强制算法白名单与 `auth_data.public_key` 非空。
+  - 验证：`cargo check` 通过。
+
+## 存储与边界限幅
+
+- **STO-12 / STO-17 / STO-29**：用户房间列表补稳定 `ORDER BY`；presence 订阅双向查询统一上限并告警（拆出 `presence/subscriptions.rs`）；`get_room_events` 的 limit 在存储层 `clamp(1, 1000)`。
+- **BUS-19 / BUS-21**：typing timeout `clamp` 到 `[1s, 60s]`；管理端举报列表 limit 默认 100、`clamp(1, 1000)`。
+  - 验证：`cargo check --workspace` 通过；`.sqlx` 缓存已按 `sqlx_prepare.sh` 重生成并同步文档计数（1446）。
+  - 守门：`scripts/quality/preflight.sh` 通过（`check_doc_metrics.py`、`check_plan_numbers_fresh.sh`、`check_file_size_ratchet.py` 均 OK）。
