@@ -3574,6 +3574,54 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 五次复核（2026-12-04 深夜）：上轮问题关闭情况与本轮仍存问题
+
+> 复核基线：后端 `e1555393f`、SDK 源码 `c17c86050`、SDK pin/tarball `bf1aeca41`（`pinned_at` 2026-12-04T09:41Z）、前端 `45d492802`。本轮为静态复核，未运行 `cargo test`，未重打包 SDK；旧节结论与本表冲突时以本节为准。
+
+### 1. 已关闭
+
+| 编号 | 关闭依据 |
+| :--- | :--- |
+| B36 | `e1555393f` 新增 `/_synapse/admin/v1/burn/pending/{dead-letters,replay}` 与 `media/{dead-letters,replay}` 四个端点（`synapse-web/src/routes/burn_after_read.rs:427-497`），存储层 `dead_letter.rs:16-55` 提供 list/requeue |
+| B37 | 三个瞬时失败分支统一走 `backoff_failed_row`（`sweep.rs:143-175`、`:272-284`），`increment_retry_count` 只推后 `next_retry_ts`、不转死信（`pending.rs:273-298`） |
+| B38 | 新增 `burn_after_read_service/tests/sweep.rs`（含退避不落死信用例）与 `burn_after_read/db_tests/pending.rs:360-460`；B32 由 `tests/integration/api_friend_routes_tests.rs` 覆盖 |
+| B39 | `mark_dead_letter` 注释已改为「作者确认缺失、可由管理员重放」（`pending.rs:300-305`） |
+| S14 | `verify-sdk-pin.mjs:355-365`（release 分支未设 `TJG_SDK_DIR` 时 `die(1)`）、`:389-399`（设置了 worktree 但 shipped 面有变更时 `die(1)`）；非 release 未设时仅打印显式 SKIP banner |
+| S15 | SDK 源码 `getPendingBurns` 已沿 `next_batch` 自动翻页并对重复游标抛错（`src/burn-after-read/index.ts:431-450`）；注意该修复尚未进入 vendored tarball，见 S16 |
+| F22 | `MatrixBurnAfterReadService.ts:168-197` 改为循环 `getPendingBurnsPage` 拉全量并映射状态；`b2164eec0` 附分页测试 |
+| F21 | 同一处映射 `isProcessed`/`isDeadLetter`/`state` 并计算 `cancellable`（`MatrixBurnAfterReadService.ts:195`）；`PendingBurnMessages.vue:53` 只渲染可操作行，`:61-65` 取消失败弹错误提示；`RoomBurnSettings.vue:84-86` 计数同口径 |
+| F11 | `82470052e`：`BurnPurgeService.ts:99` 广播 `UPDATE_SESSION_LAST_MSG`、`:125-133` 按收件人条数结算未读；`BurnPurgeService.test.ts:50-59`、`:81-90` 覆盖 |
+
+### 2. 后端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B40 | P2 | 死信管理接口过粗：仅 `limit`（≤1000）、无游标与房间/用户/错误原因过滤；媒体死信只回 `event_id` | `dead_letter.rs:16-29`（只 SELECT `event_id`）、`burn_after_read.rs:439-497` | 死信超过 1000 条时运维只能「盲重放前 N 条」；媒体死信无法定位到会话与对应文件 |
+| B41 | P3 | 重放动作无审计留痕 | `sweep.rs:300-338` 仅 `tracing::info`；`pending.rs:325-347` 只在 `last_error` 追加 `[manual replay]`，下次失败即被覆盖 | 管理员重放不可追溯，事故复盘缺少操作记录 |
+| B42 | P3 | 媒体退避表是进程内存，重启即清零且无抖动 | `media.rs:12-15`（容量上限注释）、`:43-49`（`media_retry` 内存表） | 单机重启后所有失败事件同一轮立即重试，可能形成启动期重试风暴；退避进度不跨实例共享 |
+
+### 3. SDK 仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S16 | P2 | vendored tarball 落后于 SDK 源码：pin 仍是 `bf1aeca41`，未包含 `c17c86050` 的全量翻页修复 | `meta/sdk-pin.json`（`sdk_commit=bf1aeca41`、`pinned_at=09:41Z`）；SDK 源码 `src/burn-after-read/index.ts:431-450` 已修；解包 `vendor/matrix-js-sdk.tgz` 后 `getPendingBurns` 仍为「只取首页」旧实现。门禁实测：`TJG_SDK_DIR=../matrix-js-sdk pnpm verify:sdk-pin` 失败并列出 `src/burn-after-read/index.ts` 等 24 个 shipped 变更 | 任何直接消费 `getPendingBurns` 的调用方继续静默截断（前端已自行翻页规避）；重钉前 SDK 修复对外不可用，`verify:sdk-pin` 在设置了 worktree 时必然红 |
+| S12 | P3 | 当前 tarball 内无 `git-revision.txt` | 解包 `vendor/matrix-js-sdk.tgz` 无该文件；源码侧 stamp 脚本为 `scripts/stamp-git-revision.mjs` | 线上包无法反查构建提交；需随 S16 重打包一并关闭 |
+| S17 | P3 | 全量翻页无页数/条数上限，只防重复游标 | SDK 源码 `index.ts:431-450`、前端 `MatrixBurnAfterReadService.ts:173-183` 均为 `while (from !== null)` | 后端游标异常持续返回新值时内存无界增长；前端与 SDK 重复实现同一循环，重钉后可收敛为一次调用 |
+
+### 4. 前端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| F23 | P3 | 待焚毁列表加载失败被当成空列表 | `MatrixBurnAfterReadService.ts:198-202` 默认 `throwOnError=false` 时 `return []`；`PendingBurnMessages.vue:12-16` 据此显示「暂无」 | 网络/鉴权失败时用户误以为没有待焚毁消息，`RoomBurnSettings.vue:84-86` 计数同样归零 |
+| F24 | P3 | 剩余时间不刷新 | `PendingBurnMessages.vue:96-102` 的 `formatRemaining` 仅在渲染时求值，组件无定时器 | 列表打开后倒计时冻结，直到切换房间或重新挂载才更新 |
+
+### 5. 修复顺序建议
+
+1. **P2**：S16 重打包并重钉 `vendor/matrix-js-sdk.tgz` 与 `meta/sdk-pin.json`（同时关闭 S12）；B40 死信列表补 `room_id`/失败原因或游标，媒体死信至少带房间与登记时间。
+2. **P3**：B41 为重放写审计记录；B42 退避表落库或加启动抖动；S17 给翻页加上限并让前端复用 SDK 全量接口；F23 区分「加载失败」与「空列表」；F24 加 1s 级定时刷新剩余时间。
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**
