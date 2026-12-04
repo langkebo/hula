@@ -3526,6 +3526,54 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 四次复核（2026-12-04 晚）：B31–B35 关闭后仍存问题
+
+本轮按新基线重新审查后端与 SDK，并复核前端当前状态。后端 B31–B35 已由 5 个提交修复：`58ebb86f4`（B31）、`9cb9a34b9`（B32）、`cf5026971`（B33）、`7c00185ac`（B34）、`01366846f`（B35）；其中 B31/B33/B35 附带测试，B32/B34 无测试。SDK 已重钉到 `bf1aeca41`，S5/S6/S7/S9/S11 保持关闭。
+
+### 0. 复验基线
+
+| 项 | 基线 |
+| :--- | :--- |
+| 后端 | `01366846f`（工作区干净） |
+| SDK 源码 | HEAD `bd232bc9e`；pin/tarball `bf1aeca41`；契约镜像 `051814267` |
+| 前端 | HEAD `1b5421bc7`；`meta/sdk-pin.json` 指向 `bf1aeca41` |
+
+验证说明：`pnpm check:sdk-lib` 通过；`pnpm verify:sdk-pin` 通过但 commit 新鲜度/契约镜像检查因未设 `TJG_SDK_DIR` 输出 SKIP；解包核对 tarball：`burn-pending`/`burn-ttl` 存在、`*.spec.js` 为 0、`package/docs/` 为 167、仍无 `git-revision.txt`。后端未运行 `cargo test`，以下为静态复核。
+
+### 1. 后端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B36 | P2 | dead-letter 与媒体死信缺少运维可观测/重放出口 | `total_pending` 排除死信（`synapse-storage/src/burn_after_read/settings.rs:88-95`）；到期扫描排除死信（`pending.rs:203`）；仅 warn 日志（`sweep.rs:206`）；`media_purge_failed` 只在 `registry.rs:455-468` 保留到清理；全仓无死信列表/重放 HTTP 路由（对照 redaction 失败有 `requeue_failed_redaction_jobs`，`redact.rs:358`） | 作者确实缺失时服务端永不 redact，客户端只能本地到期隐藏；换设备/重装后消息仍可见，且运维无法发现或补偿 |
+| B37 | P2 | 准入复核/取消终态写入失败不计重试退避 | `sweep.rs:135-165` 三个失败分支（补登记失败、写 `cancelled` 失败、准入复核失败）均 `warn` + `continue`，未调用 `increment_retry_count`；到期扫描按 `next_retry_ts <= now` 过滤（`pending.rs:204`） | 状态库持续异常时同一批行每轮 sweep 重复扫描并刷日志，与 B31/批次失败已有的指数退避不一致 |
+| B38 | P3 | B32、B34 修复无回归测试 | `git show --stat 9cb9a34b9` 仅改 `settings.rs`；`7c00185ac` 仅改 `requests.rs`；B31/B33/B35 均有 `tests/` 改动 | 统计语义与解友失败语义后续易被无意改回 |
+| B39 | P3 | `mark_dead_letter` 注释与实现不符 | `pending.rs:278-280` 仍写「retry_count 达阈值时调用」，实际只在「找不到原作者」时死信（`sweep.rs:98-104`） | 排障时误判死信触发条件 |
+
+### 2. SDK 仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S15 | P2 | 弃用接口 `getPendingBurns` 语义从「全量」退化为「首页 200 条」且静默截断 | 实现改为 `getPendingBurnsPage(roomId, {})`（`src/burn-after-read/index.ts:432-435`），分页固定下发 `limit=200`（`:398-405`）；后端只有 `from` 与 `limit` 都缺省时才走 legacy 全量 `events`（`synapse-web/src/routes/burn_after_read/pending.rs:52-58`） | 调用方代码不变但结果变少；前端正调用该方法（F22），超过 200 行的房间会漏清理 |
+| S13 | P2 | 前端尚未消费分页能力 | 产物已提供 `getPendingBurnsPage`，`MatrixBurnAfterReadService.ts:156` 仍用旧签名 | 分页能力闲置，与 F22 同一根因 |
+| S14 | P2 | `verify:sdk-pin` 在未设 `TJG_SDK_DIR` 时跳过提交新鲜度与契约镜像校验，退出码仍为 0 | 本轮执行输出 `SKIP`；脚本未把「无法校验」判为失败 | CI/本地门禁可能长期绿灯但从未真正核对 SDK commit 与后端契约 |
+| S12 | P3 | 包内无 `git-revision.txt` | 解包 `vendor/matrix-js-sdk.tgz` 无该文件 | 线上问题无法从依赖包直接定位 SDK commit；结合 S14 后溯源能力进一步减弱 |
+
+### 3. 前端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| F22 | P1 | 仍用旧接口且未翻页，超过 200 条后静默漏清理 | `MatrixBurnAfterReadService.ts:152-167` 调用 `manager.getPendingBurns`；该接口现仅取首页（S15）；`RoomBurnSettings.vue:84-85` 用同一结果计数 | 忙房间中超出首页的已焚消息本地残留，与焚毁隐私预期冲突；计数偏小 |
+| F21 | P2 | 待焚毁列表混入已焚毁/已取消/死信行，取消失败无提示 | 服务层丢弃 `is_processed`/`is_dead_letter`/`state`（`MatrixBurnAfterReadService.ts:152-167`）；列表直接渲染（`PendingBurnMessages.vue:54`）；取消失败仅不发请求回显（`:60-65`）；B35 后取消已处理行返回 404，服务层返回 false，UI 无任何提示 | 幽灵条目最长保留 7 天；用户以为取消成功但实际未生效 |
+| F11 残留 | P2 | 焚毁后未读数与线程摘要不回退（置顶已修） | `BurnPurgeService.ts:92` 只广播 `BURN_PURGED`；仅 `usePinnedMessage.ts:155` 与 `usePushReceiver.ts:49` 订阅，`badge.ts` 与房间摘要无对应处理 | 未读角标偏大，线程摘要可能残留悬空引用 |
+
+### 4. 修复顺序建议
+
+1. **P1**：F22 改为 `getPendingBurnsPage` 循环拉全量并统一计数来源，补一条分页契约测试。
+2. **P2**：B36 补死信/媒体死信的管理端列表与重放（与 redaction replay 对齐）、B37 失败分支写入重试退避；F21 按 `is_processed`/`is_dead_letter`/`state` 过滤并提示取消失败；F11 未读数与线程摘要；S14 让无法校验时直接失败；S15/S13 随 F22 一并关闭。
+3. **P3**：B38 补 B32/B34 回归测试、B39 修正注释、S12 包内补 `git-revision.txt`。
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**
