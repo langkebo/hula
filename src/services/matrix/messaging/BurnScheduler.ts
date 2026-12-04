@@ -1,6 +1,7 @@
 import { type BurnLedgerEntry, getDueBurns, loadBurnLedger } from '@/utils/burnLedger'
 import { matrixClientService } from '../MatrixClientService'
 import { type BurnPurgeReason, burnPurgeService } from './BurnPurgeService'
+import { flushBurnTrackRetries } from './burnTrackRetry'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 
@@ -8,6 +9,8 @@ export interface BurnSchedulerDeps {
   getUserId: () => string | null
   purge: (userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) => Promise<void>
   now?: () => number
+  /** 重试离线期间未登记成功的服务端 track，默认走 {@link flushBurnTrackRetries}。 */
+  flushTrackRetries?: (userId: string) => Promise<void>
 }
 
 /**
@@ -56,6 +59,15 @@ export class BurnScheduler {
     this.draining = true
     const handled = new Set<string>()
     try {
+      const userId = this.deps.getUserId()
+      // 先补偿未登记成功的 track，再取到期集合：补偿可能回写 deleteAt。
+      if (userId && this.deps.flushTrackRetries) {
+        try {
+          await this.deps.flushTrackRetries(userId)
+        } catch {
+          // 补偿失败不阻断本地到期清理，下轮 drain 再试。
+        }
+      }
       while (this.started) {
         const userId = this.deps.getUserId()
         if (!userId) return
@@ -92,5 +104,6 @@ export class BurnScheduler {
 
 export const burnScheduler = new BurnScheduler({
   getUserId: () => matrixClientService.getClient()?.getUserId() ?? null,
-  purge: (userId, entries, reason) => burnPurgeService.purge(userId, entries, reason)
+  purge: (userId, entries, reason) => burnPurgeService.purge(userId, entries, reason),
+  flushTrackRetries: (userId) => flushBurnTrackRetries(userId)
 })

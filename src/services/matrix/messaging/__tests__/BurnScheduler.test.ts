@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDueBurns, resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
+import { getDueBurns, loadBurnLedger, markBurnPurged, resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
+import { BurnPurgeService } from '../BurnPurgeService'
 import { BurnScheduler } from '../BurnScheduler'
 
 const baseEntry = (eventId: string, deleteAt: number) => ({
@@ -71,5 +72,52 @@ describe('BurnScheduler', () => {
     scheduler.stop()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(purge).toHaveBeenCalledTimes(1)
+  })
+
+  it('drain 前先补偿待登记 track，再进行到期清理', async () => {
+    const calls: string[] = []
+    const purge = vi.fn(async () => void calls.push('purge'))
+    const flushTrackRetries = vi.fn(async () => void calls.push('flush'))
+    const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge, flushTrackRetries })
+    upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
+
+    scheduler.start()
+    // 首次 drain 只武装定时器，不应误报顺序
+    await vi.advanceTimersByTimeAsync(0)
+    calls.length = 0
+
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(flushTrackRetries).toHaveBeenCalledWith('@a:test')
+    // 补偿必须早于取到期集合：补偿可能回写 deleteAt
+    expect(calls).toEqual(['flush', 'purge'])
+    scheduler.stop()
+  })
+
+  it('到期后由清理管线把账本落 purged，且不会重复清理', async () => {
+    const markPurged = vi.fn((userId: string, eventId: string) => markBurnPurged(userId, eventId))
+    const purgeService = new BurnPurgeService({
+      removeFromMemory: vi.fn(),
+      deleteLocalRows: vi.fn(async () => {}),
+      redactSearch: vi.fn(async () => {}),
+      purgeMedia: vi.fn(async () => {}),
+      markPurged
+    })
+    const scheduler = new BurnScheduler({
+      getUserId: () => '@a:test',
+      purge: (userId, entries, reason) => purgeService.purge(userId, entries, reason)
+    })
+    upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
+
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(1_001)
+
+    expect(markPurged).toHaveBeenCalledWith('@a:test', '$e1')
+    expect(loadBurnLedger('@a:test').get('$e1')?.state).toBe('purged')
+
+    // 已 purged 的条目不再进入到期集合，重扫也不会二次清理
+    scheduler.rescan()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(markPurged).toHaveBeenCalledTimes(1)
+    scheduler.stop()
   })
 })

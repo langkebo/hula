@@ -14,11 +14,15 @@ describe('burn after read wiring', () => {
     expect(hits).toEqual(['src/services/matrix/messaging/MatrixBurnAfterReadService.ts'])
   })
 
-  it('发送成功后登记账本，离线拒绝阅后即焚', () => {
+  it('发送成功后登记账本，并交由 track 补偿模块登记服务端', () => {
     const src = read('src/services/matrix/messaging/MatrixMessageService.ts')
     expect(src).toContain('upsertBurnEntry')
-    expect(src).toContain('matrixBurnAfterReadService.trackBurn')
+    expect(src).toContain('registerBurnTrack')
     expect(src).toContain('阅后即焚消息需要在线发送')
+    // track 失败后的离线补偿与重试集中在 burnTrackRetry，避免发送路径吞掉失败。
+    const retry = read('src/services/matrix/messaging/burnTrackRetry.ts')
+    expect(retry).toContain('matrixBurnAfterReadService.trackBurn')
+    expect(retry).toContain('flushBurnTrackRetries')
   })
 
   it('4 处启动接口存在：start / rescan / stop', () => {

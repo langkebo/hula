@@ -8,7 +8,7 @@ import { collectMediaUrls } from '@/utils/burnMedia'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixEventService } from '../MatrixEventService'
-import { matrixBurnAfterReadService } from './MatrixBurnAfterReadService'
+import { registerBurnTrack } from './burnTrackRetry'
 import { matrixMessageRelationService } from './MatrixMessageRelationService'
 import { matrixReactionService } from './MatrixReactionService'
 import { matrixReceiptService } from './MatrixReceiptService'
@@ -155,6 +155,7 @@ class MatrixMessageService extends BaseMatrixService {
       if (payload.burnAfterRead && payload.burnExpiresInMs && payload.burnExpiresInMs > 0) {
         const ttlMs = payload.burnExpiresInMs
         const userId = useUserStore().userInfo?.uid
+        const mediaUrls = collectMediaUrls(content)
         if (userId) {
           upsertBurnEntry(userId, {
             eventId,
@@ -163,16 +164,14 @@ class MatrixMessageService extends BaseMatrixService {
             ttlMs,
             deleteAt: 0,
             state: 'pending',
-            mediaUrls: collectMediaUrls(content),
-            updatedAt: Date.now()
+            mediaUrls,
+            updatedAt: Date.now(),
+            trackState: 'pending',
+            trackAttempts: 0
           })
+          // 登记失败不降级为本地焚毁：保留 pending 由调度器补偿重试。
+          void registerBurnTrack(userId, { roomId: payload.roomId, eventId, ttlMs, mediaUrls })
         }
-        // 服务端登记失败只降级为「本地焚毁」，由 SDK Task 8 提供 track 接口。
-        void matrixBurnAfterReadService.trackBurn(payload.roomId, {
-          eventId,
-          ttlMs,
-          media: collectMediaUrls(content).map((url) => ({ url }))
-        })
       }
       logger.info(`[MatrixMessage] Structured message sent to ${payload.roomId}: ${eventId}`)
       return { event_id: eventId } as ISendEventResponse

@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getDueBurns, loadBurnLedger, markBurnPurged, resetBurnLedgerCache, upsertBurnEntry } from '../burnLedger'
+import {
+  type BurnLedgerEntry,
+  getDueBurns,
+  getPendingBurnTracks,
+  loadBurnLedger,
+  markBurnPurged,
+  markBurnTrackAttempt,
+  markBurnTracked,
+  markBurnTrackFailed,
+  resetBurnLedgerCache,
+  upsertBurnEntry
+} from '../burnLedger'
 import { BURN_LEDGER_STORAGE_PREFIX, BURNED_MESSAGES_STORAGE_KEY } from '../storageKeys'
 
 function memoryStorage(seed: Record<string, string> = {}) {
@@ -88,5 +99,78 @@ describe('burnLedger', () => {
     const entry = loadBurnLedger('@u:test', storage).get('$e')
     expect(entry?.state).toBe('purged')
     expect(entry?.deleteAt).toBe(100)
+  })
+})
+
+describe('burnLedger track 补偿状态', () => {
+  beforeEach(() => resetBurnLedgerCache())
+
+  const trackEntry = (eventId: string, overrides: Partial<BurnLedgerEntry> = {}): BurnLedgerEntry => ({
+    ...baseEntry(eventId, 0),
+    roomId: '!r:test',
+    senderId: '@me:test',
+    trackState: 'pending' as const,
+    trackAttempts: 0,
+    ...overrides
+  })
+
+  it('markBurnTrackAttempt 累加重试次数并保持 pending', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', trackEntry('$e', { trackState: 'failed', trackAttempts: 2 }), storage)
+
+    expect(markBurnTrackAttempt('@u:test', '$e', storage)).toBe(3)
+    const entry = loadBurnLedger('@u:test', storage).get('$e')
+    expect(entry?.trackState).toBe('pending')
+    expect(entry?.trackAttempts).toBe(3)
+  })
+
+  it('markBurnTrackAttempt 不修改已 purged 的条目', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', trackEntry('$e'), storage)
+    markBurnPurged('@u:test', '$e', storage)
+
+    expect(markBurnTrackAttempt('@u:test', '$e', storage)).toBe(0)
+    expect(loadBurnLedger('@u:test', storage).get('$e')?.trackState).toBe('pending')
+  })
+
+  it('markBurnTracked 标记已登记且不覆盖 purged 条目', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', trackEntry('$a'), storage)
+    upsertBurnEntry('@u:test', trackEntry('$b'), storage)
+    markBurnPurged('@u:test', '$b', storage)
+
+    markBurnTracked('@u:test', '$a', storage)
+    markBurnTracked('@u:test', '$b', storage)
+
+    const ledger = loadBurnLedger('@u:test', storage)
+    expect(ledger.get('$a')?.trackState).toBe('tracked')
+    expect(ledger.get('$b')?.trackState).toBe('pending')
+    expect(ledger.get('$b')?.state).toBe('purged')
+  })
+
+  it('markBurnTrackFailed 标记耗尽但不会把已登记的条目回退', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', trackEntry('$a', { trackState: 'pending' }), storage)
+    upsertBurnEntry('@u:test', trackEntry('$b', { trackState: 'tracked' }), storage)
+
+    markBurnTrackFailed('@u:test', '$a', storage)
+    markBurnTrackFailed('@u:test', '$b', storage)
+
+    const ledger = loadBurnLedger('@u:test', storage)
+    expect(ledger.get('$a')?.trackState).toBe('failed')
+    expect(ledger.get('$b')?.trackState).toBe('tracked')
+  })
+
+  it('getPendingBurnTracks 只返回待补偿的发送方条目', () => {
+    const storage = memoryStorage()
+    upsertBurnEntry('@u:test', trackEntry('$wait'), storage)
+    upsertBurnEntry('@u:test', trackEntry('$done', { trackState: 'tracked' }), storage)
+    upsertBurnEntry('@u:test', trackEntry('$gave-up', { trackState: 'failed' }), storage)
+    upsertBurnEntry('@u:test', { ...baseEntry('$no-track', 0), roomId: '!r:test' }, storage)
+    upsertBurnEntry('@u:test', trackEntry('$no-room', { roomId: '' }), storage)
+    upsertBurnEntry('@u:test', trackEntry('$purged'), storage)
+    markBurnPurged('@u:test', '$purged', storage)
+
+    expect(getPendingBurnTracks('@u:test', storage).map((e) => e.eventId)).toEqual(['$wait'])
   })
 })

@@ -2,6 +2,15 @@ import { BURN_LEDGER_LIMIT, BURN_LEDGER_STORAGE_PREFIX, BURNED_MESSAGES_STORAGE_
 
 export type BurnLedgerState = 'pending' | 'purged'
 
+/**
+ * 服务端 track 登记状态，只有发送方条目会携带：
+ * - `pending`：登记未成功，等待调度器补偿重试；
+ * - `tracked`：服务端已受理；
+ * - `failed`：超过重试上限，放弃自动补偿；
+ * - 缺省：无需登记（收件方条目与历史条目）。
+ */
+export type BurnTrackState = 'pending' | 'tracked' | 'failed'
+
 export interface BurnLedgerEntry {
   eventId: string
   roomId: string
@@ -10,7 +19,7 @@ export interface BurnLedgerEntry {
   ttlMs: number
   /**
    * 绝对焚毁时间（ms）。
-   * - 收件方：`markBurnRead` 返回的 `will_delete_at`，写入时即已知；
+   * - 收件方：`markBurnRead` 返回的 `delete_ts`，写入时即已知；
    * - 发送方：发送时写 0（尚无人阅读），收到 `BURN_MESSAGE_READ` 后改写为 `readAt + ttlMs`；
    * - 0 表示「尚无死亡时刻」，`getDueBurns` 会跳过，不会被误焚毁。
    */
@@ -18,6 +27,10 @@ export interface BurnLedgerEntry {
   state: BurnLedgerState
   mediaUrls: string[]
   updatedAt: number
+  /** 服务端 track 登记状态（仅发送方）。 */
+  trackState?: BurnTrackState
+  /** track 补偿重试次数（仅发送方）。 */
+  trackAttempts?: number
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -114,6 +127,46 @@ export function markBurnPurged(userId: string, eventId: string, storage: Storage
   if (!entry || entry.state === 'purged') return
   ledger.set(eventId, { ...entry, state: 'purged', updatedAt: Date.now() })
   persist(userId, storage, ledger)
+}
+
+/** 记录一次 track 补偿尝试，返回累计重试次数。 */
+export function markBurnTrackAttempt(userId: string, eventId: string, storage: StorageLike = localStorage): number {
+  const ledger = loadBurnLedger(userId, storage)
+  const entry = ledger.get(eventId)
+  if (!entry || entry.state === 'purged') return 0
+  const trackAttempts = (entry.trackAttempts ?? 0) + 1
+  ledger.set(eventId, { ...entry, trackState: 'pending', trackAttempts, updatedAt: Date.now() })
+  persist(userId, storage, ledger)
+  return trackAttempts
+}
+
+/** 标记服务端已受理 track；已清理或已登记的条目不再改写。 */
+export function markBurnTracked(userId: string, eventId: string, storage: StorageLike = localStorage): void {
+  const ledger = loadBurnLedger(userId, storage)
+  const entry = ledger.get(eventId)
+  if (!entry || entry.state === 'purged' || entry.trackState === 'tracked') return
+  ledger.set(eventId, { ...entry, trackState: 'tracked', updatedAt: Date.now() })
+  persist(userId, storage, ledger)
+}
+
+/** 标记 track 补偿耗尽，停止自动重试。 */
+export function markBurnTrackFailed(userId: string, eventId: string, storage: StorageLike = localStorage): void {
+  const ledger = loadBurnLedger(userId, storage)
+  const entry = ledger.get(eventId)
+  if (!entry || entry.state === 'purged' || entry.trackState === 'tracked') return
+  ledger.set(eventId, { ...entry, trackState: 'failed', updatedAt: Date.now() })
+  persist(userId, storage, ledger)
+}
+
+/** 列出等待补偿登记的发送方条目，按更新时间升序保证先发先重试。 */
+export function getPendingBurnTracks(userId: string, storage: StorageLike = localStorage): BurnLedgerEntry[] {
+  const pending: BurnLedgerEntry[] = []
+  for (const entry of loadBurnLedger(userId, storage).values()) {
+    if (entry.state !== 'pending' || entry.trackState !== 'pending') continue
+    if (!entry.roomId || !entry.eventId) continue
+    pending.push(entry)
+  }
+  return pending.sort((a, b) => a.updatedAt - b.updatedAt)
 }
 
 export function getBurnEntry(
