@@ -23,7 +23,7 @@ const mockManager = {
 }
 
 import { matrixClientService } from '../../MatrixClientService'
-import { matrixBurnAfterReadService } from '../MatrixBurnAfterReadService'
+import { MAX_PENDING_BURN_PAGES, matrixBurnAfterReadService } from '../MatrixBurnAfterReadService'
 import { makeBurnSettingsResponse } from './fixtures/burnSettings'
 
 describe('MatrixBurnAfterReadService', () => {
@@ -276,6 +276,30 @@ describe('MatrixBurnAfterReadService', () => {
       mockManager.getPendingBurnsPage.mockRejectedValueOnce(new Error('error'))
       const result = await matrixBurnAfterReadService.getPendingBurns('!room:test')
       expect(result).toEqual([])
+    })
+
+    // S17: 后端持续返回新游标时必须中止，避免无界翻页占满内存/网络
+    it('翻页超过上限时抛错（throwOnError=true）', async () => {
+      let cursorIndex = 0
+      mockManager.getPendingBurnsPage.mockImplementation(async () => {
+        cursorIndex += 1
+        return { items: [], total: 0, limit: 1, next_batch: `cursor-${cursorIndex}` }
+      })
+
+      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/最大页数/)
+      expect(mockManager.getPendingBurnsPage).toHaveBeenCalledTimes(MAX_PENDING_BURN_PAGES)
+    })
+
+    // 重复游标说明后端分页异常，必须中止而不是死循环
+    it('后端返回重复游标时抛错', async () => {
+      mockManager.getPendingBurnsPage.mockResolvedValue({
+        items: [],
+        total: 0,
+        limit: 1,
+        next_batch: 'same-cursor'
+      })
+
+      await expect(matrixBurnAfterReadService.getPendingBurns('!room:test', true)).rejects.toThrow(/重复/)
     })
   })
 

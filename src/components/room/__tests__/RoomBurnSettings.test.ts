@@ -141,6 +141,18 @@ describe('RoomBurnSettings', () => {
     expect(wrapper.find('[data-testid="room-burn-pending-count"]').text()).toContain('2')
   })
 
+  // F23: 拉取失败时不能显示 0 条，应给出错误提示
+  it('pending 拉取失败时显示错误而不是 0 条', async () => {
+    getPendingBurnsMock.mockRejectedValueOnce(new Error('network'))
+    const wrapper = mount(RoomBurnSettings, {
+      props: { roomId: '!room1:server' },
+      global: { stubs: ['n-switch', 'n-select', 'n-spin'] }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="room-burn-pending-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="room-burn-pending-count"]').exists()).toBe(false)
+  })
+
   it('开关失败时保持关闭并提示错误', async () => {
     enableBurnMock.mockResolvedValueOnce(false)
     const wrapper = mount(RoomBurnSettings, {

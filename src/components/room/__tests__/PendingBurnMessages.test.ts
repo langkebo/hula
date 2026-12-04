@@ -1,6 +1,9 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PendingBurnMessages from '../PendingBurnMessages.vue'
+
+// 组件内部有 1s ticker，测试结束必须卸载，否则 worker 无法退出
+enableAutoUnmount(afterEach)
 
 const getPendingBurnsMock = vi.fn()
 const cancelBurnMock = vi.fn().mockResolvedValue(true)
@@ -38,6 +41,8 @@ vi.mock('naive-ui', () => ({
   NEmpty: { name: 'NEmpty', template: '<div class="n-empty-stub"><slot /></div>' },
   NButton: {
     name: 'NButton',
+    // 必须声明 emits，否则父级 @click 会被透传为原生监听并与 $emit 重复触发
+    emits: ['click'],
     template: '<button @click="$emit(\'click\')"><slot /></button>'
   }
 }))
@@ -57,6 +62,8 @@ vi.mock('vue-i18n', () => ({
 describe('PendingBurnMessages', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // 未显式排队的调用返回空列表，避免残留 once 队列耗尽后返回 undefined
+    getPendingBurnsMock.mockResolvedValue([])
     cancelBurnMock.mockResolvedValue(true)
   })
 
@@ -115,6 +122,34 @@ describe('PendingBurnMessages', () => {
     await wrapper.find('[data-testid="pending-cancel-$e1:server"]').trigger('click')
     await flushPromises()
     expect(showFeedbackMock).toHaveBeenCalledWith('room.burn.cancel_failed', 'error')
+    expect(wrapper.find('[data-testid="pending-item-$e1:server"]').exists()).toBe(true)
+  })
+
+  // F23: 拉取失败不能伪装成「没有待焚毁消息」
+  it('shows error block instead of empty state when load fails', async () => {
+    getPendingBurnsMock.mockRejectedValueOnce(new Error('network'))
+    const wrapper = mount(PendingBurnMessages, {
+      props: { roomId: '!room1:server' }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pending-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="pending-empty"]').exists()).toBe(false)
+  })
+
+  it('reloads the list when retry button clicked', async () => {
+    getPendingBurnsMock.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce([pendingEvent('$e1:server')])
+    const wrapper = mount(PendingBurnMessages, {
+      props: { roomId: '!room1:server' }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pending-error"]').exists()).toBe(true)
+
+    await wrapper.find('[data-testid="pending-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(getPendingBurnsMock).toHaveBeenCalledTimes(2)
+    expect(getPendingBurnsMock).toHaveBeenCalledWith('!room1:server', true)
+    expect(wrapper.find('[data-testid="pending-error"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="pending-item-$e1:server"]').exists()).toBe(true)
   })
 })

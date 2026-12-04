@@ -319,6 +319,8 @@
     "tip": "本设置仅对当前账号生效；销毁后消息无法恢复，请谨慎使用",
     "pending_title": "我的待销毁消息",
     "pending_empty": "暂无待销毁消息",
+    "pending_load_failed": "待销毁消息加载失败",
+    "retry": "重试",
     "cancel": "取消销毁",
     "cancel_failed": "取消销毁失败，请重试",
     "remaining_seconds": "{count} 秒后销毁",

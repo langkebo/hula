@@ -234,10 +234,11 @@ export function useBurnAfterRead() {
     }
   }
 
-  const getPendingBurns = async (roomId: string): Promise<BurnPendingEvent[]> => {
+  const getPendingBurns = async (roomId: string, throwOnError = false): Promise<BurnPendingEvent[]> => {
     try {
-      return await matrixBurnAfterReadService.getPendingBurns(roomId)
-    } catch {
+      return await matrixBurnAfterReadService.getPendingBurns(roomId, true)
+    } catch (error) {
+      if (throwOnError) throw error
       return []
     }
   }

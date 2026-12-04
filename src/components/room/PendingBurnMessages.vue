@@ -5,8 +5,14 @@
     </div>
 
     <n-spin :show="loading">
+      <div v-if="loadFailed" class="pending-burn-messages__error" data-testid="pending-error">
+        <span>{{ t('room.burn.pending_load_failed') }}</span>
+        <n-button size="tiny" data-testid="pending-retry" @click="loadList">
+          {{ t('room.burn.retry') }}
+        </n-button>
+      </div>
       <EmptyState
-        v-if="actionableList.length === 0"
+        v-else-if="actionableList.length === 0"
         compact
         data-testid="pending-empty"
         :description="t('room.burn.pending_empty')" />
@@ -36,7 +42,7 @@
 
 <script setup lang="ts">
 import { NButton, NSpin } from 'naive-ui'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
@@ -48,14 +54,22 @@ const { showFeedback } = useActionFeedback()
 const burn = useBurnAfterRead()
 
 const loading = ref(false)
+const loadFailed = ref(false)
 const pendingList = ref<BurnPendingEvent[]>([])
+/** 每秒推进的当前时间，驱动剩余时间文案刷新（F24）。 */
+const now = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | null = null
 /** 只展示仍可操作（未处理 / 非死信 / 非终态）的行；已处理行留在原始结果里只为对齐计数口径。 */
 const actionableList = computed(() => pendingList.value.filter((p) => p.cancellable))
 
 async function loadList() {
   loading.value = true
   try {
-    pendingList.value = await burn.getPendingBurns(props.roomId)
+    pendingList.value = await burn.getPendingBurns(props.roomId, true)
+    loadFailed.value = false
+  } catch {
+    // 拉取失败与「没有待焚毁消息」必须区分：保留旧列表并展示错误与重试入口。
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -79,13 +93,26 @@ function formatTime(ts: number): string {
 }
 
 function formatRemaining(deleteAt: number): string {
-  const remain = Math.max(0, deleteAt - Date.now())
+  const remain = Math.max(0, deleteAt - now.value)
   const seconds = Math.floor(remain / 1000)
   if (seconds < 60) return t('room.burn.remaining_seconds', { count: seconds })
   return t('room.burn.remaining_minutes', { count: Math.floor(seconds / 60) })
 }
 
-onMounted(loadList)
+onMounted(() => {
+  void loadList()
+  ticker = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+
+onUnmounted(() => {
+  if (ticker !== null) {
+    clearInterval(ticker)
+    ticker = null
+  }
+})
+
 watch(() => props.roomId, loadList)
 </script>
 
@@ -102,6 +129,15 @@ watch(() => props.roomId, loadList)
   font-size: var(--tjg-font-size-sm);
   font-weight: var(--tjg-font-weight-medium);
   color: var(--tjg-text-primary);
+}
+
+.pending-burn-messages__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tjg-space-2);
+  font-size: var(--tjg-font-size-xs);
+  color: var(--tjg-text-secondary);
 }
 
 .pending-burn-messages__list {

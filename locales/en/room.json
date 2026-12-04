@@ -319,6 +319,8 @@
     "tip": "This setting applies only to your account; destroyed messages cannot be recovered",
     "pending_title": "My Pending Burn Messages",
     "pending_empty": "No pending burn messages",
+    "pending_load_failed": "Failed to load pending burn messages",
+    "retry": "Retry",
     "cancel": "Cancel Burn",
     "cancel_failed": "Failed to cancel burn, please retry",
     "remaining_seconds": "Burns in {count} seconds",

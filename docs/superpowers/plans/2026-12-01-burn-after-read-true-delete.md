@@ -3721,6 +3721,28 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 八次复核（2026-12-06）：前端修复落地
+
+> 目标：按七次复核 P3 清单修复前端可独立解决的问题；SDK 重钉（S16/S12）不在本轮范围。
+
+### 1. 本轮修复
+
+| 编号 | 级别 | 原问题 | 修复 | 验证 |
+| :--- | :--- | :--- | :--- | :--- |
+| F23 | P3 | 加载失败被当成空列表 | `useBurnAfterRead.getPendingBurns` 透传 `throwOnError`；`PendingBurnMessages.vue` 新增 `loadFailed` 错误块与「重试」按钮，优先于空态且保留旧列表；`RoomBurnSettings.vue` 失败时显示错误文案而非 0 条，并隐藏待焚毁列表 | 新增用例：失败显示 `pending-error`、点击 `pending-retry` 重载、`room-burn-pending-error` 替代计数 |
+| F24 | P3 | 剩余时间不刷新 | `PendingBurnMessages.vue` 挂载时启动 1s ticker 更新 `now`，`formatRemaining` 读取响应式时间；`onUnmounted` 清理 | 组件挂载/卸载用例通过（测试用 `enableAutoUnmount` 清理定时器） |
+| S17（前端侧） | P2 | 翻页无上限 | `MatrixBurnAfterReadService.ts` 新增 `MAX_PENDING_BURN_PAGES = 50`、`MAX_PENDING_BURN_EVENTS = 10_000`，超限抛错；重复游标已有保护 | 新增用例：持续新游标时在第 50 页抛「最大页数」；重复游标抛错 |
+| S19 | P3 | 文档称 `trackBurn` 失败无补偿 | 描述过时：`src/services/matrix/messaging/burnTrackRetry.ts` 已实现账本 `pending` + `flushBurnTrackRetries`，由 `BurnScheduler` 每次 drain 前调用（`MAX_TRACK_ATTEMPTS = 5`），并有 `burnTrackRetry.test.ts` | 无需新增实现 |
+| S13（残留） | P3 | 前端自写翻页与 SDK 重复 | 暂不处理：当前 pin `bf1aeca41` 的产物仍无自动翻页，需先完成 S16 重钉才能删除前端循环 | 保持现状，待重钉 |
+| S18 | P3 | SDK 缺字段静默成功 | SDK 源码问题，不属前端修复范围 | 待 SDK 重钉时一并处理 |
+
+### 2. 验证命令
+
+- `pnpm vitest run src/services/matrix/messaging/__tests__/MatrixBurnAfterReadService.test.ts src/components/room/__tests__/PendingBurnMessages.test.ts src/components/room/__tests__/RoomBurnSettings.test.ts src/composables/__tests__/useBurnAfterRead.test.ts`：4 文件 94 用例通过
+- `pnpm vue-tsc --noEmit`、`pnpm check`：通过（见本轮命令输出）
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**

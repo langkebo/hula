@@ -43,6 +43,12 @@ export type BurnPendingState = 'sent' | 'pending' | 'redacting' | 'redacted' | '
 /** 已进入终态、不可再取消的登记行状态。 */
 const TERMINAL_BURN_STATES = new Set(['redacting', 'redacted', 'media_purged', 'cancelled'])
 
+/** 翻页上限：防止后端游标异常或超大数据量导致无界循环。 */
+export const MAX_PENDING_BURN_PAGES = 50
+
+/** 单次拉取的条目上限；超过后按失败处理，避免静默截断。 */
+export const MAX_PENDING_BURN_EVENTS = 10_000
+
 export interface BurnMessageResponse {
   eventId: string
   expiresIn: number
@@ -172,9 +178,17 @@ class MatrixBurnAfterReadService {
       const events: Awaited<ReturnType<typeof manager.getPendingBurnsPage>>['items'] = []
       const seenCursors = new Set<string>()
       let from: string | null = null
+      let pageCount = 0
       do {
+        if (pageCount >= MAX_PENDING_BURN_PAGES) {
+          throw new Error(`[BurnAfterRead] 待焚毁消息超过最大页数 ${MAX_PENDING_BURN_PAGES}，已中止拉取`)
+        }
         const page = await manager.getPendingBurnsPage(roomId, from ? { from } : {})
+        pageCount += 1
         events.push(...page.items)
+        if (events.length > MAX_PENDING_BURN_EVENTS) {
+          throw new Error(`[BurnAfterRead] 待焚毁消息超过最大条数 ${MAX_PENDING_BURN_EVENTS}，已中止拉取`)
+        }
         from = page.next_batch
         if (from !== null && seenCursors.has(from)) {
           throw new Error(`[BurnAfterRead] 后端返回重复的 next_batch 游标: ${from}`)

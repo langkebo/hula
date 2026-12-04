@@ -38,12 +38,15 @@
     </div>
 
     <div class="room-burn-settings__pending">
-      <span data-testid="room-burn-pending-count">
+      <span v-if="!pendingLoadFailed" data-testid="room-burn-pending-count">
         {{ t('room.burn.pending_count', { count: pendingCount }) }}
+      </span>
+      <span v-else data-testid="room-burn-pending-error">
+        {{ t('room.burn.pending_load_failed') }}
       </span>
     </div>
 
-    <PendingBurnMessages v-if="enabled && pendingCount > 0" :room-id="props.roomId" />
+    <PendingBurnMessages v-if="enabled && pendingCount > 0 && !pendingLoadFailed" :room-id="props.roomId" />
 
     <p v-if="enabled" class="room-burn-settings__tip">{{ t('room.burn.tip') }}</p>
   </div>
@@ -70,6 +73,7 @@ const burnHint = computed(() => (hintKey.value ? t(hintKey.value) : t('chat.burn
 const enabled = ref(false)
 const durationSeconds = ref(60)
 const pendingCount = ref(0)
+const pendingLoadFailed = ref(false)
 const toggling = ref(false)
 
 const durationOptions = useBurnDurationOptions()
@@ -81,9 +85,15 @@ async function loadState() {
   // 旧房间可能存着 SDK 已不再接受的时长（30s / 1h / 24h），回落到 1 分钟档
   const storedSeconds = Math.max(1, Math.round(burn.getRoomBurnDuration(props.roomId) / 1000)) || 60
   durationSeconds.value = ALLOWED_DURATION_SECONDS.includes(storedSeconds) ? storedSeconds : 60
-  const pending = await burn.getPendingBurns(props.roomId)
-  // 后端 pending 窗口（7 天）内也含已处理/死信行，计数只算仍可取消的
-  pendingCount.value = pending.filter((p) => p.cancellable).length
+  try {
+    const pending = await burn.getPendingBurns(props.roomId, true)
+    // 后端 pending 窗口（7 天）内也含已处理/死信行，计数只算仍可取消的
+    pendingCount.value = pending.filter((p) => p.cancellable).length
+    pendingLoadFailed.value = false
+  } catch {
+    // 拉取失败不得显示为 0 条，也不清空上一次成功结果，改为提示错误。
+    pendingLoadFailed.value = true
+  }
 }
 
 async function handleToggle(val: boolean) {
