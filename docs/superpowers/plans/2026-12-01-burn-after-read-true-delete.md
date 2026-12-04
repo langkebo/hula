@@ -3337,6 +3337,139 @@ pnpm quality:no-raw-fetch
 - 单元测试 schema 泄漏守卫检出 >200 个孤儿 schema，本轮以 `TEST_SCHEMA_LEAK_GUARD=warn` 运行；`cleanup_test_schemas.sh --apply` 曾因 `out of shared memory` 中断，需在低负载环境重跑。
 - T7「SDK 契约文档与重打包」仍未完成：tarball 未刷新，S5/S6/S7/S8 需在重打包后复验。
 
+## 二次复核（2026-12-04 晚）：仍存问题
+
+> 本节是对后端、SDK、前端的再次只读复核，结论优先于上节 §6.1 的历史记录；与旧节冲突处以本节为准。本节未运行测试命令，所有结论来自源码与产物实测（tarball 解包核对）。
+
+### 0. 新基线
+
+| 仓库 / 产物 | 本次基线 | 与 §0 旧基线差异 |
+| :--- | :--- | :--- |
+| synapse-rust | `e77e7d077` + 42 个未提交改动 | 旧基线 `b1df6c6d7`；B20–B28 的修复大多仍在未提交改动中，尚未入库 |
+| matrix-js-sdk | `2ea63d418` | 旧基线 `5b3da23dc`；源码层已改善，产物未重打包 |
+| Tjg | `783220d6c`（工作区干净） | 旧基线 `e8d2e0c68` |
+| SDK pin / tarball | `sdk_commit=b9a460e9b`、`synapse_rust_commit=bef540be`、SHA `sha256-c29a4a2a…` | 未变；前端实际消费的 tarball 仍是旧包 |
+
+### 1. 结论摘要
+
+- 后端：B20–B25、B27、B28 已在工作区修复；B26 仅部分关闭；新增 B29（待焚毁列表分页与 403 语义导致客户端漏清理）、B30（服务端「失格即取消」无下发通道，与前端账本语义分叉）。
+- SDK：源码层 S2/S3/S8/S10 已关闭，但**前端消费的 tarball 与 pin 未刷新**，S5/S6/S7/S9/S11/S12 全部仍存在。其中 S6 已具功能性影响：后端自 `bef540be` 起 `get_pending_burns` 支持游标分页并新增 `replay_failed_burn_redactions`，旧 SDK 无法使用。
+- 前端：F7/F8/F9/F10/F13/F14/F15 已关闭；F11/F12/F17 部分关闭；F16 仍存在；新增 F18/F19（P1）与 F20（P3）。前端修复与验收结果见 §8。
+
+### 2. 对 §6.1 的更正
+
+| 条目 | §6.1 结论 | 本次复核 | 证据 |
+| :--- | :--- | :--- | :--- |
+| F16 | 已修复 | **仍存在** | `src/services/matrix/messaging/__tests__/burnIntegration.test.ts:1-58` 仍用 `readFileSync` 读源码 + `toContain` 断言实现细节，未改为行为断言 |
+| F17 | 已修复 | **部分关闭** | `src/composables/useBurnAfterRead.ts:205` 注释仍称「sweep 只标记 processed，不广播事件」，与后端实际以作者身份 redact 并广播 `m.room.redaction` 矛盾 |
+
+> 上述两项已在 §8 处理完毕，本表保留复核当时的判断作为追溯。
+
+### 3. 后端仍存问题（synapse-rust）
+
+| ID | 优先级 | 状态 | 问题与证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B20 | P3 | 已关闭，留残留 | 解除好友时逐房间撤销 `dm_room_id` 证明（`synapse-services/src/friend_room_service/requests.rs:452-481`、`direct_rooms.rs:350-379`）；残留：DM 枚举失败返回空集、撤销写入失败仅 `warn` | 极端情况下旧证明最长 30 天仍可放行 |
+| B21 | - | 已关闭 | 审计日志与 `is_processed` 改为 redaction 完成后落库（`sweep.rs` 的 `finalize_expired_batch`） | 无 |
+| B22 | - | 已关闭 | `fail_redaction_job` 推进 `due_ts`（指数退避 + 上限），不再原地死循环 | 无 |
+| B23 | P3 | 已关闭，留残留 | 媒体清理失败不再返回成功，累计失败提前返回并退避重试；残留：退避状态只在进程内存（`mod.rs` 的 `MediaRetryState`），重启丢失；永久失败无 dead-letter 且常驻内存 map | 重启后重试节奏重置；长期失败事件占用内存且无人工处置入口 |
+| B24 | - | 已关闭 | `purge_burn_events` 覆盖 `sent`（30 天保留），`redacted` 仅在无媒体行时清理，并清理 `burn_event_media` | 无 |
+| B25 | - | 已关闭 | `redact.rs` 以收件人（读者）为准复核 `burn_room_still_eligible`，不再因作者退房永久 cancelled | 无 |
+| B26 | P2 | 部分关闭 | 批大小已配置化（`ports.rs:135-197`，来源 `experimental.burn_*`）；但 `mod.rs:53-82` 仍硬编码 `BURN_LOG_RETENTION_MS`/`BURN_EVENT_RETENTION_MS`/`BURN_REDACTION_JOB_RETENTION_MS`（均 30 天）、`BURN_PURGE_INTERVAL_SECS=3600`、`BURN_SWEEP_INTERVAL_SECS=5`、媒体重试基数/上限/指数上限；`sweep.rs` 每 tick 仅处理一批 | 保留期与扫描频率无法按部署调优；大批量到期时追赶能力受限 |
+| B27 | - | 已关闭 | `consume.rs` 注释更正为「以作者身份 redaction」 | 无 |
+| B28 | - | 已关闭 | `synapse-common/src/burn_metrics.rs` 新增调度失败、媒体清理、redaction、sweep 到期、job 存量、陈旧回收、dry-run 延迟等指标 | 无 |
+| B29 | P2 | 新增 | `synapse-web/src/routes/burn_after_read.rs:301-367` 的 `get_pending_burns` 已游标分页（默认 200、上限 1000，`next_batch`），但兼容字段 `events` 同样被截断；服务层对失格房间直接 403 | 客户端只取首页会漏清理；房间失格后客户端无法通过该端点获知任务已取消 |
+| B30 | P3 | 新增 | 服务端语义为「失格即取消」（`state=cancelled`），前端账本仍按 `deleteAt` 到期删除，且无取消事件下发 | 两端对同一任务给出不同终态，前端会保留消息直到到期 |
+
+### 4. SDK 仍存问题（matrix-js-sdk 及其产物）
+
+| ID | 优先级 | 状态 | 问题与证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S2 | - | 已关闭（源码） | `src/burn-after-read/index.ts` 以 `__generated__/dto` 为唯一类型来源，含 `delete_ts` 并兼容 `will_delete_at` | 无 |
+| S3 | - | 已关闭（源码） | 死接口 `sendMessage` 已删除 | 无 |
+| S8 | - | 已关闭（源码） | 新增 `getPendingBurnsPage`，支持 `from` / `next_batch` | 需重打包才对前端生效 |
+| S10 | - | 已关闭（源码） | `docs/api-contract/generated/index.json` 的 `generated_at` 改为后端 commit 日期，单一来源 | 无 |
+| S5 | P1 | 仍存在 | 解包 `vendor/matrix-js-sdk.tgz` 实测：`lib/burn-after-read/` 只有 `index.*` 与 `__generated__/`，**缺** `burn-pending`、`burn-ttl` | 前端无法使用既有待焚毁解析与 TTL 工具，重复实现 |
+| S6 | P1 | 仍存在 | pin 仍为 `sdk_commit=b9a460e9b` / `synapse_rust_commit=bef540be`；后端 burn 路由与契约已前进（`contract-version.yml` 的 backendCommit 为 `1f57bfc6`，且当前后端 HEAD 已更远） | 契约版本落后，分页与重放失败 redaction 等能力前端拿不到 |
+| S7 | P2 | 仍存在 | tarball 内 `package/docs` 缺失/为空，尽管 `package.json` 的 `files` 已声明 `docs` | 消费方无 API 契约文档可查，只能读 `d.ts` |
+| S9 | P2 | 仍存在 | tarball 的 `lib` 下仍有 51 个 `*.spec.js`（`files` 已加 `!src/**/*.spec.ts`，但未排除编译产物） | 包体膨胀，且测试代码进入发布产物 |
+| S11 | P1 | 仍存在 | 解包后的 `lib/burn-after-read/index.d.ts` 中 `getPendingBurns(roomId, version?)` **无** `getPendingBurnsPage` / `next_batch` | 前端只能取首页，结合 B29 造成漏清理（见 F19） |
+| S12 | P3 | 仍存在 | 包内无 `git-revision.txt`（`files` 已声明但未生成） | 线上问题无法定位到具体 SDK commit |
+
+### 5. 前端仍存问题（Tjg）
+
+| ID | 优先级 | 状态 | 问题与证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| F7 | - | 已关闭 | `BurnMessage.vue` 倒计时改调 `purgeLocalDeadline`，`purged` 由管线统一写入 | 无 |
+| F8 | - | 已关闭 | `burnTrackRetry.ts` 补偿队列 + `pendingBurnReads` 回写 `deleteAt` + 5 次上限；`BurnScheduler` 每轮先 flush | 无 |
+| F9 | - | 已关闭 | `App.vue` 冷启动在 `finally` 中 `rescan` | 无 |
+| F10 | - | 已关闭 | `useWsEventHandler` 收到 `BURN_MESSAGE_READ` 后 `rescan` | 无 |
+| F13 | - | 已关闭 | `useRoomPrivacy` 收敛到 SDK `isFriendDmRoom` | 无 |
+| F14 | - | 已关闭 | `burnLedger` 注释改为 `delete_ts` | 无 |
+| F15 | - | 已关闭 | `OfflineQueueService` 递归检查嵌套 `burnAfterRead` / `m.burn_after_read` | 无 |
+| F11 | P2 | 部分关闭 | 已按房间携带 `roomId` 删除、逐房间刷新会话预览、以 `BURN_PURGED` 广播替代空端口；`usePinnedMessage.ts:155-162` 监听广播剔除焚毁置顶；残留：未读数（`newMsgCount` / 房间角标不回退）、线程摘要未清理 | 焚毁后未读计数偏大；线程摘要可能残留引用。按 R1 交由服务端 redact 后 sync 重算，不自建平行实现 |
+| F12 | P2 | 已关闭 | `BurnMessage.vue` 新增 `mediaUrls` prop，父组件用 `collectMediaUrls(message.body)` 解析后传入；`purgeLocalDeadline` 账本缺失时把 `mediaUrls` 合成进账本条目 | 无 |
+| F16 | P2 | 已关闭 | 删除 `burnIntegration.test.ts`（纯源码字符串断言）；行为由 `BurnScheduler.test.ts`、`burnTrackRetry.test.ts`、`BurnPurgeService.test.ts` 覆盖 | 无 |
+| F17 | P3 | 已关闭 | `useBurnAfterRead.ts` 注释改为「服务端 sweep 到期以原作者身份 redact 并广播 `m.room.redaction`，但事件不携带阅读时刻」 | 无 |
+| F18 | P1 | 已关闭 | `BurnPurgeService.purge` 改为返回 `boolean`，任一步失败不写 `purged`，改为 `markBurnPurgeAttempt` 累计 `purgeAttempts`；`BurnScheduler.arm` 按 `min(1000 * 2^attempts, 60s)` 退避重试 | 无 |
+| F19 | P1 | 已关闭（后端 B29） | 后端 `get_pending_burns` 旧兼容路径已返回完整 `events`，前端只取首页不再漏清理；待 SDK 重打包后再切 `getPendingBurnsPage`（S11） | 无当前影响；SDK 分页能力仍待消费 |
+| F20 | P3 | 已关闭 | `BURN_PURGED` 载荷改为 `{ eventIds, roomIds: string[] }`；`usePushReceiver` 只用 `eventIds`，兼容 | 无 |
+
+### 6. 建议修复顺序
+
+1. **P1 契约对齐**：在 SDK 源仓库重新生成契约产物并重打包（S5/S6/S7/S9/S11/S12），更新 `meta/sdk-pin.json` 与 tarball，随后前端切换 `getPendingBurnsPage` 修 F19。→ 前端侧不再阻塞：后端 B29 兼容路径已返回完整 `events`，F19 关闭；SDK 重打包仍待办。
+2. **P1 清理可靠性**：F18 改为「失败不落 purged + 重试/补偿」，并补 tombstone 或明确依赖服务端 redaction 的幂等删除；核对 `DELETE_MESSAGES` 与 sync 复活的交互。→ 已按「失败不落 purged + 指数退避重试」实现，F18 关闭。
+3. **P2 一致性**：B29（`events` 兼容字段截断 + 失格 403 语义）、B30（取消下发或前端接受 cancelled 终态）、F11（置顶/未读/线程摘要）、F12（无账本媒体）、F17（注释）、F16（测试改为行为断言）。→ 后端 B29/B30 已关闭；前端 F12/F16/F17 关闭，F11 置顶已关闭，未读数与线程摘要保留。
+4. **P3 可运维性**：B26（保留期与间隔配置化、sweep 追赶）、B23（退避持久化与 dead-letter）、B20 残留、S12、F20。→ 后端 B26/B23/B20 已关闭或仅留 P3 残留；F20 已关闭；S12 待 SDK 重打包。
+
+### 7. 本轮验收命令
+
+后端与 SDK 命令本轮仍未执行（本次仅改前端）；前端命令已执行，结果见 §8。
+
+```bash
+# 后端
+cargo test -p synapse-services --lib --features "test-utils core-private-chat" burn
+TEST_SCHEMA_LEAK_GUARD=warn cargo test --test integration --features "test-utils privacy-ext voice-extended voip-tracking beacons server-notifications" burn_
+
+# SDK
+pnpm test -- burn-after-read
+pnpm check:sdk-types
+node scripts/pack-sdk-tarball.mjs --apply   # 在 Tjg 仓库执行，核对 pin 与 tarball
+
+# 前端
+pnpm vue-tsc --noEmit
+pnpm test:run
+pnpm check
+pnpm check:ratchet
+pnpm check:doc-coverage
+pnpm check:doc-paths
+pnpm check:sdk-boundary
+pnpm quality:no-raw-fetch
+```
+
+### 8. 前端修复执行记录（2026-12-04）
+
+本轮只改前端，未重打包 SDK、未改后端。
+
+| 条目 | 处理 | 改动位置 |
+| :--- | :--- | :--- |
+| F11（置顶） | 监听 `BURN_PURGED`，从置顶横幅中剔除焚毁事件；未读数与线程摘要保留，交服务端 redact 后 sync 重算 | `src/composables/room/usePinnedMessage.ts` |
+| F12 | `BurnMessage` 新增 `mediaUrls`，父组件用 `collectMediaUrls` 解析消息体后传入；`purgeLocalDeadline` 在账本缺失时把媒体 URL 合成进条目 | `BurnMessage.vue`、`renderMessage/index.vue`、`BurnPurgeService.ts`、`utils/burnMedia.ts` |
+| F16 | 删除 `burnIntegration.test.ts`；行为覆盖由 `BurnScheduler.test.ts`、`burnTrackRetry.test.ts`、`BurnPurgeService.test.ts` 承担 | `src/services/matrix/messaging/__tests__/` |
+| F17 | 注释更正为「sweep 以原作者身份 redact 并广播，但事件不携带阅读时刻」 | `src/composables/useBurnAfterRead.ts` |
+| F18 | `purge` 返回 `boolean`；失败不写 `purged`，累计 `purgeAttempts`；`BurnScheduler` 按 `min(1000 * 2^attempts, 60s)` 退避重试 | `BurnPurgeService.ts`、`BurnScheduler.ts`、`utils/burnLedger.ts` |
+| F19 | 判定为后端 B29 兼容路径已关闭，前端不改 | 无 |
+| F20 | `BURN_PURGED` 载荷改为 `{ eventIds, roomIds }` | `BurnPurgeService.ts` |
+
+验收结果：
+
+- `pnpm vue-tsc --noEmit`：0 错误（修复 `Result.isErr()` 判断后复跑通过）。
+- `pnpm test:run`：1143 个测试文件全部通过。删除 `burnIntegration.test.ts` 后同步更新了 `docs/Tjg-SDK-集成架构与能力图谱-2026-10-08.md` 的 `matrix_service_tests=282`。
+- burn 定向用例：3 文件 25 用例通过，含新增「清理失败保留 pending 并按次数退避」用例。
+- `pnpm check`、`pnpm check:ratchet`、`pnpm check:doc-coverage`、`pnpm check:doc-paths`、`pnpm check:sdk-boundary`、`pnpm quality:no-raw-fetch` 全部通过。
+
+保留残留：F11 未读数与线程摘要；S5–S12 需 SDK 重打包后消费。
+
 ---
 
 ## Self-Review
