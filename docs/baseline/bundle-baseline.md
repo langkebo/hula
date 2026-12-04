@@ -4,7 +4,7 @@
 > 应用版本：v3.0.9  
 > 维护人：前端负责人 / DevOps  
 > 最后更新：2026-04-30  
-> 关联文档：[`hula优化实施方案.md`](file:///Users/ljf/Desktop/hu_ts/hula/docs/hula优化实施方案.md)
+> 关联文档：原《hula 优化实施方案》（历史文档，未随主仓保留）
 
 ---
 
@@ -29,7 +29,7 @@
 - 当前构建主链路为 `Vite 7`
 - 项目存在 `pnpm analyze` 与 `pnpm metrics:bundle` 两类产物分析脚本
 - `scripts/report-bundle-metrics.mjs` 已固定 `500KB` 的 JS chunk 预警阈值
-- 当前根配置 [`vite.config.ts`](file:///Users/ljf/Desktop/hu_ts/hula/vite.config.ts) 已切换为“桌面 / 移动配置分流 + mergeConfig 注入”
+- 当前根配置 [`vite.config.ts`](../../vite.config.ts) 已切换为“桌面 / 移动配置分流 + mergeConfig 注入”
 
 本文件不伪造真实产物数据，所有体积数据位统一保留为 `待采集`。
 
@@ -131,7 +131,7 @@ pnpm metrics:bundle
 - CSS 文件数：`152`
 - 总包体积：`54.29MB`
 - 超过 `500KB` 的 JS 文件数：`12`
-- 指标文件：[bundle-metrics.json](file:///Users/ljf/Desktop/hu_ts/hula/dist/bundle-metrics.json)
+- 指标文件：`dist/bundle-metrics.json`（由 `pnpm metrics:bundle` 生成，产物不入库）
 
 ---
 

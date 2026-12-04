@@ -1,6 +1,6 @@
 # 外链与嵌入 Webview 安全回归测试方案 (P2-SEC-02)
 
-> 关联 Hook: [useLinkSegments.ts](file:///Users/ljf/Desktop/hu_ts/hula/src/hooks/useLinkSegments.ts)  
+> 关联 Hook: [useLinkSegments.ts](../../src/composables/common/useLinkSegments.ts)  
 > 状态: **测试用例产出 / 待实施**
 
 ## 1. 现状分析

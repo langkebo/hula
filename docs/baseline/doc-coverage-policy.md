@@ -4,7 +4,7 @@
 > 应用版本：v3.0.9
 > 维护人：前端负责人 / SDK 负责人
 > 最后更新：2026-05-04
-> 关联工具：[`scripts/check-doc-coverage.mjs`](file:///Users/ljf/Desktop/hu_ts/hula/scripts/check-doc-coverage.mjs) · [`scripts/doc-coverage-baseline.json`](file:///Users/ljf/Desktop/hu_ts/hula/scripts/doc-coverage-baseline.json)
+> 关联工具：[`scripts/check-doc-coverage.mjs`](../../scripts/check-doc-coverage.mjs) · [`scripts/doc-coverage-baseline.json`](../../scripts/doc-coverage-baseline.json)
 > 关联标准：§18.5.1 / §20.1 KPI #8 (Doc ↔ code sync)
 
 ---

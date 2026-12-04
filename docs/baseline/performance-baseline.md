@@ -4,7 +4,7 @@
 > 应用版本：v3.0.9  
 > 维护人：前端负责人 / QA  
 > 最后更新：2026-04-30  
-> 关联文档：[`hula优化实施方案.md`](file:///Users/ljf/Desktop/hu_ts/hula/docs/hula优化实施方案.md)
+> 关联文档：原《hula 优化实施方案》（历史文档，未随主仓保留）
 
 ---
 
@@ -30,7 +30,7 @@
 本文件当前为“第一版初始内容模板”，已经预填以下已知事实：
 
 - 项目当前版本为 `3.0.9`
-- 前端入口已在 [`main.ts`](file:///Users/ljf/Desktop/hu_ts/hula/src/main.ts) 中默认启动 `WebVitalsObserver`
+- 前端入口已在 [`main.ts`](../../src/main.ts) 中默认启动 `WebVitalsObserver`
 - `WebVitalsObserver` 已采集 `CLS / FCP / INP / LCP / TTFB / longtask`
 - 项目已具备 `pnpm metrics:bundle`、`pnpm test:run`、`pnpm test:e2e`、`pnpm check` 等基线采集命令
 
@@ -83,9 +83,9 @@
 
 | 能力 | 当前状态 | 代码位置 |
 |---|---|---|
-| Web-Vitals 启动 | 已启用 | [`main.ts`](file:///Users/ljf/Desktop/hu_ts/hula/src/main.ts) |
-| `FCP / LCP / INP / CLS / TTFB` | 已采集 | [`WebVitalsObserver.ts`](file:///Users/ljf/Desktop/hu_ts/hula/src/utils/WebVitalsObserver.ts) |
-| `longtask` | 已采集 | [`WebVitalsObserver.ts`](file:///Users/ljf/Desktop/hu_ts/hula/src/utils/WebVitalsObserver.ts) |
+| Web-Vitals 启动 | 已启用 | [`main.ts`](../../src/main.ts) |
+| `FCP / LCP / INP / CLS / TTFB` | 已采集 | [`WebVitalsObserver.ts`](../../src/utils/WebVitalsObserver.ts) |
+| `longtask` | 已采集 | [`WebVitalsObserver.ts`](../../src/utils/WebVitalsObserver.ts) |
 | bundle 分析脚本 | 已存在 | `pnpm metrics:bundle` |
 | 单元测试脚本 | 已存在 | `pnpm test:run` |
 | E2E 脚本 | 已存在 | `pnpm test:e2e` |

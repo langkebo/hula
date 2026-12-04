@@ -1,6 +1,6 @@
 # 服务发现 (Service Discovery) 专项测试方案
 
-> 关联 ADR: [ADR-002: 服务发现子系统架构演进](file:///Users/ljf/Desktop/hu_ts/hula/docs/adr/ADR-002-Service-Discovery-Architecture.md)  
+> 关联 ADR: ADR-002 服务发现子系统架构演进（历史 ADR，未随主仓保留）  
 > 适用范围: hula 后端微服务与前端 SDK 交互层
 
 ## 1. 单元测试 (Unit Tests)

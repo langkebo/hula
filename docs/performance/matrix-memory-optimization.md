@@ -5,7 +5,7 @@
 
 ## 1. 现状分析
 
-`hula` 采用了 **Matrix SDK Worker 化** 架构 ([matrixSdk.worker.ts](file:///Users/ljf/Desktop/hu_ts/hula/src/workers/matrixSdk.worker.ts))。虽然这解决了主线程阻塞问题，但带来了新的内存管理挑战：
+`hula` 采用了 **Matrix SDK Worker 化** 架构 ([matrixSdk.worker.ts](../../src/workers/matrixSdk.worker.ts))。虽然这解决了主线程阻塞问题，但带来了新的内存管理挑战：
 
 ### 1.1 潜在风险点
 - **Worker 内存堆积**: Matrix SDK 会在内存中缓存大量房间状态（State Events）和时间线事件（Timeline Events）。对于加入大量房间或长会话的用户，Worker 内存可能突破 500MB。

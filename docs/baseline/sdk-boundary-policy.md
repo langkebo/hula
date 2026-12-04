@@ -4,7 +4,7 @@
 > 应用版本：v3.0.9
 > 维护人：SDK 负责人 / 前端负责人
 > 最后更新：2026-05-04
-> 关联工具：[`scripts/check-sdk-boundary.mjs`](file:///Users/ljf/Desktop/hu_ts/hula/scripts/check-sdk-boundary.mjs) · [`scripts/sdk-boundary-baseline.json`](file:///Users/ljf/Desktop/hu_ts/hula/scripts/sdk-boundary-baseline.json)
+> 关联工具：[`scripts/check-sdk-boundary.mjs`](../../scripts/check-sdk-boundary.mjs) · [`scripts/sdk-boundary-baseline.json`](../../scripts/sdk-boundary-baseline.json)
 > 关联标准：§5.2 / §21.2 P1 (SDK boundary enforcement)
 
 ---
