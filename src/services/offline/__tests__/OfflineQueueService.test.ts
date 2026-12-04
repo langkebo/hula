@@ -102,6 +102,22 @@ describe('OfflineQueueService', () => {
     expect(restored.getQueue()[0].type).toBe('receipt')
   })
 
+  it('恢复队列时也剔除 content 内层的焚毁标记（m.burn_after_read）', () => {
+    // 真实消息 content 携带 m.burn_after_read，焚毁标记不在 payload 顶层；
+    // 只查顶层会把它当作普通消息重放，绕过 TTL 承诺。
+    service.enqueue('message', '!room:test', {
+      roomId: '!room:test',
+      eventType: 'm.room.message',
+      content: { msgtype: 'm.text', body: 'SECRET_BURN', 'm.burn_after_read': true }
+    })
+    service.enqueue('receipt', '!room:test', { eventId: '$event:1' })
+
+    const restored = new OfflineQueueService()
+    expect(restored.getQueue()).toHaveLength(1)
+    expect(restored.getQueue()[0].type).toBe('receipt')
+    expect(restored.getFailedCount()).toBe(0)
+  })
+
   it('marks redacted message operations as failed on restore (F-13)', () => {
     service.enqueue('message', '!room:test', { text: 'hello' })
     const restored = new OfflineQueueService()

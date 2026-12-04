@@ -59,6 +59,19 @@ const SENSITIVE_PAYLOAD_FIELDS: Readonly<Partial<Record<OperationType, string[]>
 /** 脱敏占位符 */
 const REDACTED = '[redacted]'
 
+/** 判断排队操作是否携带阅后即焚标记；标记可能在 payload 顶层，也可能在 content 内层。 */
+function isBurnOperation(op: QueuedOperation): boolean {
+  return containsBurnFlag(op.payload)
+}
+
+function containsBurnFlag(value: unknown, depth = 0): boolean {
+  if (depth > 6 || typeof value !== 'object' || value === null) return false
+  if (Array.isArray(value)) return value.some((item) => containsBurnFlag(item, depth + 1))
+  const record = value as Record<string, unknown>
+  if (record.burnAfterRead === true || record['m.burn_after_read'] != null) return true
+  return Object.values(record).some((child) => containsBurnFlag(child, depth + 1))
+}
+
 /**
  * 递归按字段名脱敏。
  *
@@ -365,8 +378,9 @@ export class OfflineQueueService {
       if (stored) {
         const parsed = JSON.parse(stored) as QueuedOperation[]
         // 阅后即焚不支持离线发送：历史遗留的焚毁消息一旦恢复就会被当作普通消息重放，
-        // 从而绕过 TTL 承诺，必须在恢复阶段直接剔除。
-        const raw = parsed.filter((op) => !(op.payload as { burnAfterRead?: boolean } | undefined)?.burnAfterRead)
+        // 从而绕过 TTL 承诺，必须在恢复阶段直接剔除。焚毁标记既可能在 payload 顶层，
+        // 也可能在消息 content 内层（m.burn_after_read），两层都要检查。
+        const raw = parsed.filter((op) => !isBurnOperation(op))
         if (raw.length !== parsed.length) {
           logger.warn(`已丢弃 ${parsed.length - raw.length} 条历史焚毁消息（离线不支持）`)
         }
