@@ -3838,7 +3838,7 @@ pnpm quality:no-raw-fetch
 
 | 编号 | 优先级 | 问题 | 证据 | 影响 |
 | :--- | :--- | :--- | :--- | :--- |
-| R1 | P2（交付） | 后端优化仍全部在工作区：37 项未提交，含 `docs/openapi/route-table*.json`、ledger fixtures、3 个新 `.sqlx` 查询缓存（另有 2 个旧缓存已删除） | `git -C ../synapse-rust status --short` | 未提交前 CI 的 offline sqlx / 契约门禁不可信；提交后后端 HEAD 前移，SDK 契约镜像再次滞后，`pnpm verify:sdk-pin` 会失败，直到 `contract:sync` + 重钉 |
+| R1 | P2（交付） | 后端优化已提交 `1fe5c7a67`（B40/B45/B48/B49/B50）；其后仍有第二轮工作区改动（`migrations/INDEXES.md`、`sweep.rs`、`burn_after_read_admin.rs` 等）未提交 | `git -C ../synapse-rust status --short` | 契约门禁以已提交 HEAD 为准；第二轮改动提交后仍需再次 `contract:sync` + 重钉，否则 `verify:sdk-pin` 会失败 |
 | R2 | P3 | 死信列表按 `id` 游标 + `room_id/user_id/error` 过滤，但现有 dead-letter 部分索引是 `(delete_ts, id) WHERE is_dead_letter = TRUE`，无法服务 `ORDER BY id`；只能沿主键扫描并逐行过滤 | `migrations/00000000_unified_schema_v12.sql:3840-3842`、`pending.rs:240-246` | 死信占比很低的大表上，翻页会扫描大量非死信行；建议补 `(id) WHERE is_dead_letter = TRUE AND is_processed = FALSE` 或 `(room_id, user_id, id)` 索引 |
 | R3 | P3 | 媒体死信只传 `after_event_id` 而不传 `after_created_at` 时，SQL 条件被整体短路，游标静默失效 | `dead_letter.rs:35`（`$4 IS NULL` 短路） | 调用方可能拿回第一页并误以为已继续翻页；建议 handler 校验两参数成对出现，或在文档中明确 |
 | R4 | P3 | 媒体死信详情批量补全时，登记行被并发清理会静默跳过，返回条数可能少于 `limit` | `sweep.rs:353-369` | 运维可能误判已到末页；建议返回 `next` 游标或在响应中带 `skipped` 计数 |
@@ -3860,6 +3860,8 @@ pnpm quality:no-raw-fetch
 3. P3 收尾：R2 死信列表索引、R3 游标参数校验、R4 跳过计数。
 
 > S18/S22 已于 2026-12-06 修复并重钉：SDK 提交 `e08eb5c1b`；`pnpm verify:sdk-pin` 通过；SDK 相关用例 87 通过，前端焚毁链路 99 用例通过。
+>
+> 契约二次追平：后端提交 `1fe5c7a67` 后，SDK 执行 `contract:sync` + `contract:codegen` 并提交 `1cba1e605`，重钉后 `synapse_rust_commit=1fe5c7a67`、`sdk_commit=1cba1e605`，`TJG_SDK_DIR=<sdk> pnpm verify:sdk-pin` 通过。
 
 ---
 
