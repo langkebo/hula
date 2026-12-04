@@ -29,6 +29,7 @@ function makePorts(overrides: Partial<BurnPurgePorts> = {}) {
     purgeMedia: vi.fn(async () => void order.push('media')),
     markPurged: vi.fn(() => void order.push('mark')),
     markPurgeAttempt: vi.fn(() => 1),
+    settleConsumed: vi.fn(),
     ...overrides
   }
   return { ports, order }
@@ -44,6 +45,17 @@ describe('BurnPurgeService', () => {
     expect(order).toEqual(['memory', 'db', 'search', 'media', 'mark', 'mark'])
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$1', '$2'], '!r:test')
     expect(ports.markPurged).toHaveBeenCalledWith('@me:test', '$1')
+  })
+
+  it('结算已消费的他人消息未读，排除自己发送的消息', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+    const own: BurnLedgerEntry = { ...entry('$own'), senderId: '@me:test' }
+
+    await service.purge('@me:test', [entry('$1'), entry('$2'), own], 'manual')
+
+    expect(ports.settleConsumed).toHaveBeenCalledTimes(1)
+    expect(ports.settleConsumed).toHaveBeenCalledWith('@me:test', '!r:test', 2)
   })
 
   it('去重并忽略空输入', async () => {

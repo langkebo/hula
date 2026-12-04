@@ -287,6 +287,16 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     currentNewMsgCount.value && (currentNewMsgCount.value.count = 0)
   }
 
+  /**
+   * 焚毁消息已被消费，浮动「新消息」角标要回退对应条数（下限 0）。
+   * 只影响当前房间的本地角标，不影响未读账本（后者由 sessionUnread.settle 处理）。
+   */
+  const settleNewMsgCount = (roomId: string, count: number) => {
+    const entry = newMsgCount[roomId]
+    if (!entry || count <= 0) return
+    entry.count = Math.max(0, entry.count - Math.floor(count))
+  }
+
   const getMsgIndex = (msgId: string) => {
     if (!msgId) return -1
     const roomId = globalStore.currentSessionRoomId
@@ -355,6 +365,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     deleteMsg,
     clearRoomMessages,
     clearNewMsgCount,
+    settleNewMsgCount,
     updateMarkCount,
     updateRecallMsg,
     recordRecallMsg,

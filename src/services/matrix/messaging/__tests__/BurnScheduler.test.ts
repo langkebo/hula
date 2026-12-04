@@ -112,7 +112,8 @@ describe('BurnScheduler', () => {
       redactSearch: vi.fn(async () => {}),
       purgeMedia: vi.fn(async () => {}),
       markPurged,
-      markPurgeAttempt: vi.fn(() => 1)
+      markPurgeAttempt: vi.fn(() => 1),
+      settleConsumed: vi.fn()
     })
     const scheduler = new BurnScheduler({
       getUserId: () => '@a:test',
@@ -140,7 +141,8 @@ describe('BurnScheduler', () => {
       redactSearch: vi.fn(async () => {}),
       purgeMedia: vi.fn(async () => {}),
       markPurged: markBurnPurged,
-      markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId)
+      markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId),
+      settleConsumed: vi.fn()
     })
     const purge = vi.fn((userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) =>
       purgeService.purge(userId, entries, reason)

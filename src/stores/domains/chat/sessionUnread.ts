@@ -349,6 +349,34 @@ export const useSessionUnreadStore = defineStore(
       }
     }
 
+    /**
+     * 结算（消费掉）一部分本机未读，而不把整个会话清零。
+     *
+     * 焚毁消息在语义上已被阅读方消费，不能再计入未读；但它可能只是账本里的一部分，
+     * 所以不能复用 `markRead`（那会把同房间其它真实未读一起清零）。
+     *
+     * 必须同时把扣掉的条数计入 `settledServerCount`，维持不变量
+     * `服务端 unread_count === settledServerCount + count`：否则下一次 `apply` 的
+     * `max(entry.count, currentUnread - settled)` 会把刚扣掉的未读重新算回来（角标弹回）。
+     *
+     * @returns 实际扣除的条数（受账本当前计数上限约束）
+     */
+    const settle = (uid: string | undefined, roomId: string, readCount: number) => {
+      const cache = ensureUserCache(uid)
+      if (!cache) return 0
+      const existing = normalizeEntry(cache[roomId])
+      if (!existing) return 0
+      const deducted = Math.min(sanitizeCount(readCount), existing.count)
+      if (deducted <= 0) return 0
+      cache[roomId] = {
+        count: existing.count - deducted,
+        updatedAt: Date.now(),
+        settledServerCount: sanitizeCount((existing.settledServerCount ?? 0) + deducted),
+        observedServerCount: existing.observedServerCount
+      }
+      return deducted
+    }
+
     /** 记录某个会话最后一次已读时的活跃时间 */
     const setLastRead = (uid: string | undefined, roomId: string, activeTime: number) => {
       const cache = ensureLastReadCache(uid)
@@ -379,6 +407,7 @@ export const useSessionUnreadStore = defineStore(
       lastReadActiveTimeStore,
       apply,
       set,
+      settle,
       markRead,
       setLastRead,
       remove

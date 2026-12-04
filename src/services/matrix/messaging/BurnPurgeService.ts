@@ -3,6 +3,7 @@ import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum, TauriCommand } from '@/enums'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { useChatStore } from '@/stores/domains/chat/chat'
+import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { type BurnLedgerEntry, getBurnEntry, markBurnPurgeAttempt, markBurnPurged } from '@/utils/burnLedger'
@@ -18,6 +19,8 @@ export interface BurnPurgePorts {
   purgeMedia: (urls: string[]) => Promise<void>
   markPurged: (userId: string, eventId: string) => void
   markPurgeAttempt: (userId: string, eventId: string) => number
+  /** 焚毁消息已被消费：从本机未读账本与本房间浮动角标里结算掉，避免角标偏大。 */
+  settleConsumed: (userId: string, roomId: string, count: number) => void
 }
 
 async function runStep(label: string, run: () => Promise<void>): Promise<boolean> {
@@ -82,12 +85,21 @@ export class BurnPurgeService {
     // 6. 全部成功才落 purged，避免重启后重复调度。
     for (const e of unique) this.ports.markPurged(userId, e.eventId)
 
-    // 7. 通知各房间刷新会话预览：焚毁的若是末条，预览要回退到上一条。
+    // 7. 焚毁消息在语义上已被阅读方消费：把「他人发来的」条数从本机未读账本与
+    //    浮动角标中结算掉，否则角标会继续显示已经不存在的消息。自己发送的消息
+    //    从不计入本机未读，必须排除，避免误扣同房间其它真实未读。
+    for (const roomId of byRoom.keys()) {
+      if (!roomId) continue
+      const received = unique.filter((e) => e.roomId === roomId && e.senderId !== userId).length
+      if (received > 0) this.ports.settleConsumed(userId, roomId, received)
+    }
+
+    // 8. 通知各房间刷新会话预览：焚毁的若是末条，预览要回退到上一条。
     for (const roomId of byRoom.keys()) {
       if (roomId) useMitt.emit(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId })
     }
 
-    // 8. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
+    // 9. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
     // 通知清理走广播而非端口：桌面系统通知没有移除 API，移动端应用内通知由订阅方自行剔除。
     useMitt.emit(MittEnum.BURN_PURGED, {
       eventIds,
@@ -115,7 +127,11 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
       await useThumbnailCacheStore().purgeMediaUrls(urls)
     },
     markPurged: (userId, eventId) => markBurnPurged(userId, eventId),
-    markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId)
+    markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId),
+    settleConsumed: (userId, roomId, count) => {
+      useChatStore().settleNewMsgCount(roomId, count)
+      useSessionUnreadStore().settle(userId, roomId, count)
+    }
   }
 }
 

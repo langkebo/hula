@@ -53,6 +53,34 @@ describe('useSessionUnreadStore', () => {
     })
   })
 
+  describe('settle', () => {
+    it('只扣减指定条数并推进水位，避免下一次 apply 把未读抬回来', () => {
+      useSettingStore().setSendReadReceiptsEnabled(false)
+      const store = useSessionUnreadStore()
+      store.setLastRead('uid-1', 'room-a', 100)
+      store.apply('uid-1', [makeSession({ roomId: 'room-a', unreadCount: 5, activeTime: 200 })])
+
+      const deducted = store.settle('uid-1', 'room-a', 2)
+
+      expect(deducted).toBe(2)
+      expect(store.cacheStore['uid-1']?.['room-a']?.count).toBe(3)
+      expect(store.cacheStore['uid-1']?.['room-a']?.settledServerCount).toBe(2)
+
+      // 焚毁只删消息、不改变未读快照：apply 应把界面角标降到 3，而不是抬回 5
+      const updates = store.apply('uid-1', [makeSession({ roomId: 'room-a', unreadCount: 5, activeTime: 200 })])
+      expect(updates).toEqual({ 'room-a': 3 })
+      expect(store.cacheStore['uid-1']?.['room-a']?.count).toBe(3)
+    })
+
+    it('不超过账本当前计数，无账本时为空操作', () => {
+      const store = useSessionUnreadStore()
+      expect(store.settle('uid-1', 'room-a', 2)).toBe(0)
+      store.set('uid-1', 'room-a', 1)
+      expect(store.settle('uid-1', 'room-a', 5)).toBe(1)
+      expect(store.cacheStore['uid-1']?.['room-a']?.count).toBe(0)
+    })
+  })
+
   describe('setLastRead', () => {
     it('records the activeTime when none was tracked', () => {
       const store = useSessionUnreadStore()
