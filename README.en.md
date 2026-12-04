@@ -76,7 +76,7 @@
 
   <p>
     💻 <strong>Website:</strong><a href="https://cjystx.top">龙卷风</a> |
-    📝 <strong>document：</strong><a href="docs/project_guide.md">Configuration and Tutorials</a> |
+    📝 <strong>document：</strong><a href="docs/TJG-前端启动与联调环境指南.md">Configuration and Tutorials</a> |
     ☕️ <strong>Server:</strong><a href="https://gitee.com/llangkebo/synapse-rust">synapse-rust</a> |
     💬 <strong>WeChat:</strong><code>cy2439646234</code>
   </p>

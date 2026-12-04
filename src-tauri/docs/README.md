@@ -75,7 +75,7 @@
 
   <p>
     💻 <strong>官网：</strong><a href="https://cjystx.top">龙卷风</a> |
-    📝 <strong>启动文档：</strong><a href="docs/project_guide.md">环境配置及其启动教程</a> |
+    📝 <strong>启动文档：</strong><a href="../../docs/TJG-前端启动与联调环境指南.md">环境配置及其启动教程</a> |
     ☕️ <strong>服务端：</strong><a href="https://gitee.com/llangkebo/synapse-rust">synapse-rust</a> |
     💬 <strong>微信：</strong><code>cy2439646234</code>
   </p>
