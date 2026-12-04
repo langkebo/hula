@@ -13,6 +13,7 @@ const mockManager = {
   getBurnSettings: vi.fn(),
   isBurnEnabled: vi.fn(),
   getPendingBurns: vi.fn(),
+  getPendingBurnsPage: vi.fn(),
   markBurnRead: vi.fn(),
   cancelBurn: vi.fn(),
   setBurnConfig: vi.fn(),
@@ -36,6 +37,7 @@ describe('MatrixBurnAfterReadService', () => {
     mockManager.getBurnSettings.mockResolvedValue({ enabled: true, burn_after_ms: 60000, scope: 'room' })
     mockManager.isBurnEnabled.mockResolvedValue(true)
     mockManager.getPendingBurns.mockResolvedValue([])
+    mockManager.getPendingBurnsPage.mockResolvedValue({ items: [], total: 0, limit: 200, next_batch: null })
     mockManager.markBurnRead.mockResolvedValue({
       success: true,
       delete_ts: Date.now() + 60000,
@@ -211,16 +213,67 @@ describe('MatrixBurnAfterReadService', () => {
   })
 
   describe('getPendingBurns', () => {
-    it('should call SDK getPendingBurns and map results', async () => {
-      mockManager.getPendingBurns.mockResolvedValueOnce([
-        { event_id: '$ev1', created_at: 1000, delete_ts: 61000, is_processed: false, is_dead_letter: false }
-      ])
+    it('翻页拉全量并按状态映射可取消性', async () => {
+      mockManager.getPendingBurnsPage
+        .mockResolvedValueOnce({
+          items: [
+            {
+              event_id: '$ev1',
+              created_at: 1000,
+              delete_ts: 61000,
+              is_processed: false,
+              is_dead_letter: false,
+              state: 'pending'
+            }
+          ],
+          total: 2,
+          limit: 1,
+          next_batch: 'cursor-1'
+        })
+        .mockResolvedValueOnce({
+          items: [
+            {
+              event_id: '$ev2',
+              created_at: 2000,
+              delete_ts: 62000,
+              is_processed: true,
+              is_dead_letter: false,
+              state: 'redacted'
+            }
+          ],
+          total: 2,
+          limit: 1,
+          next_batch: null
+        })
+
       const result = await matrixBurnAfterReadService.getPendingBurns('!room:test')
-      expect(result).toEqual([{ eventId: '$ev1', createdAt: 1000, deleteAt: 61000 }])
+
+      expect(mockManager.getPendingBurnsPage).toHaveBeenNthCalledWith(1, '!room:test', {})
+      expect(mockManager.getPendingBurnsPage).toHaveBeenNthCalledWith(2, '!room:test', { from: 'cursor-1' })
+      expect(result).toEqual([
+        {
+          eventId: '$ev1',
+          createdAt: 1000,
+          deleteAt: 61000,
+          isProcessed: false,
+          isDeadLetter: false,
+          state: 'pending',
+          cancellable: true
+        },
+        {
+          eventId: '$ev2',
+          createdAt: 2000,
+          deleteAt: 62000,
+          isProcessed: true,
+          isDeadLetter: false,
+          state: 'redacted',
+          cancellable: false
+        }
+      ])
     })
 
     it('should return empty array on error', async () => {
-      mockManager.getPendingBurns.mockRejectedValueOnce(new Error('error'))
+      mockManager.getPendingBurnsPage.mockRejectedValueOnce(new Error('error'))
       const result = await matrixBurnAfterReadService.getPendingBurns('!room:test')
       expect(result).toEqual([])
     })

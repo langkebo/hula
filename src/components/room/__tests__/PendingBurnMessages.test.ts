@@ -4,6 +4,22 @@ import PendingBurnMessages from '../PendingBurnMessages.vue'
 
 const getPendingBurnsMock = vi.fn()
 const cancelBurnMock = vi.fn().mockResolvedValue(true)
+const showFeedbackMock = vi.fn()
+
+vi.mock('@/composables/common/useActionFeedback', () => ({
+  useActionFeedback: () => ({ showFeedback: showFeedbackMock })
+}))
+
+const pendingEvent = (eventId: string, overrides: Record<string, unknown> = {}) => ({
+  eventId,
+  createdAt: Date.now() - 30000,
+  deleteAt: Date.now() + 30000,
+  isProcessed: false,
+  isDeadLetter: false,
+  state: 'pending',
+  cancellable: true,
+  ...overrides
+})
 
 vi.mock('@/composables/useBurnAfterRead', () => ({
   useBurnAfterRead: () => ({
@@ -39,7 +55,10 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('PendingBurnMessages', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cancelBurnMock.mockResolvedValue(true)
+  })
 
   it('renders empty state when no pending messages', async () => {
     getPendingBurnsMock.mockResolvedValueOnce([])
@@ -51,10 +70,7 @@ describe('PendingBurnMessages', () => {
   })
 
   it('renders list items with preview, created time, remaining time, cancel button', async () => {
-    const now = Date.now()
-    getPendingBurnsMock.mockResolvedValueOnce([
-      { eventId: '$e1:server', createdAt: now - 30000, deleteAt: now + 30000 }
-    ])
+    getPendingBurnsMock.mockResolvedValueOnce([pendingEvent('$e1:server')])
     const wrapper = mount(PendingBurnMessages, {
       props: { roomId: '!room1:server' }
     })
@@ -63,11 +79,23 @@ describe('PendingBurnMessages', () => {
     expect(wrapper.find('[data-testid="pending-cancel-$e1:server"]').exists()).toBe(true)
   })
 
-  it('calls cancelBurn when cancel button clicked', async () => {
-    const now = Date.now()
+  it('hides already-processed / terminal rows but keeps the raw result for counting', async () => {
     getPendingBurnsMock.mockResolvedValueOnce([
-      { eventId: '$e1:server', createdAt: now - 30000, deleteAt: now + 30000 }
+      pendingEvent('$live:server'),
+      pendingEvent('$done:server', { isProcessed: true, cancellable: false }),
+      pendingEvent('$redacted:server', { state: 'redacted', cancellable: false })
     ])
+    const wrapper = mount(PendingBurnMessages, {
+      props: { roomId: '!room1:server' }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pending-item-$live:server"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="pending-item-$done:server"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="pending-item-$redacted:server"]').exists()).toBe(false)
+  })
+
+  it('calls cancelBurn when cancel button clicked', async () => {
+    getPendingBurnsMock.mockResolvedValueOnce([pendingEvent('$e1:server')])
     const wrapper = mount(PendingBurnMessages, {
       props: { roomId: '!room1:server' }
     })
@@ -75,5 +103,18 @@ describe('PendingBurnMessages', () => {
     await wrapper.find('[data-testid="pending-cancel-$e1:server"]').trigger('click')
     await flushPromises()
     expect(cancelBurnMock).toHaveBeenCalledWith('!room1:server', '$e1:server')
+  })
+
+  it('shows an error feedback when cancel fails and keeps the row', async () => {
+    cancelBurnMock.mockResolvedValue(false)
+    getPendingBurnsMock.mockResolvedValueOnce([pendingEvent('$e1:server')])
+    const wrapper = mount(PendingBurnMessages, {
+      props: { roomId: '!room1:server' }
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="pending-cancel-$e1:server"]').trigger('click')
+    await flushPromises()
+    expect(showFeedbackMock).toHaveBeenCalledWith('room.burn.cancel_failed', 'error')
+    expect(wrapper.find('[data-testid="pending-item-$e1:server"]').exists()).toBe(true)
   })
 })

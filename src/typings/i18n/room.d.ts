@@ -325,6 +325,7 @@ export type Messages = {
     "pending_title": "我的待销毁消息",
     "pending_empty": "暂无待销毁消息",
     "cancel": "取消销毁",
+    "cancel_failed": "取消销毁失败，请重试",
     "remaining_seconds": "{count} 秒后销毁",
     "remaining_minutes": "{count} 分钟后销毁",
     "update_failed": "阅后即焚设置更新失败，请重试"
@@ -778,6 +779,7 @@ export type KeyPaths =
   | "room.burn.pending_title"
   | "room.burn.pending_empty"
   | "room.burn.cancel"
+  | "room.burn.cancel_failed"
   | "room.burn.remaining_seconds"
   | "room.burn.remaining_minutes"
   | "room.burn.update_failed"

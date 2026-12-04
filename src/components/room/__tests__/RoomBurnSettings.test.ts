@@ -103,10 +103,35 @@ describe('RoomBurnSettings', () => {
     expect(refreshBurnSettingsMock).toHaveBeenCalledWith('!room1:server')
   })
 
-  it('shows pending count from getPendingBurns', async () => {
+  it('shows pending count from getPendingBurns (only still-actionable rows)', async () => {
     getPendingBurnsMock.mockResolvedValueOnce([
-      { eventId: '$e1', createdAt: 0, deleteAt: 0 },
-      { eventId: '$e2', createdAt: 0, deleteAt: 0 }
+      {
+        eventId: '$e1',
+        createdAt: 0,
+        deleteAt: 0,
+        isProcessed: false,
+        isDeadLetter: false,
+        state: 'pending',
+        cancellable: true
+      },
+      {
+        eventId: '$e2',
+        createdAt: 0,
+        deleteAt: 0,
+        isProcessed: false,
+        isDeadLetter: false,
+        state: 'pending',
+        cancellable: true
+      },
+      {
+        eventId: '$done',
+        createdAt: 0,
+        deleteAt: 0,
+        isProcessed: true,
+        isDeadLetter: false,
+        state: 'redacted',
+        cancellable: false
+      }
     ])
     const wrapper = mount(RoomBurnSettings, {
       props: { roomId: '!room1:server' },

@@ -6,13 +6,13 @@
 
     <n-spin :show="loading">
       <EmptyState
-        v-if="pendingList.length === 0"
+        v-if="actionableList.length === 0"
         compact
         data-testid="pending-empty"
         :description="t('room.burn.pending_empty')" />
       <ul v-else class="pending-burn-messages__list">
         <li
-          v-for="item in pendingList"
+          v-for="item in actionableList"
           :key="item.eventId"
           :data-testid="`pending-item-${item.eventId}`"
           class="pending-burn-messages__item">
@@ -36,17 +36,21 @@
 
 <script setup lang="ts">
 import { NButton, NSpin } from 'naive-ui'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import type { BurnPendingEvent } from '@/services/matrix/messaging/MatrixBurnAfterReadService'
 
 const props = defineProps<{ roomId: string }>()
 const { t } = useI18n()
+const { showFeedback } = useActionFeedback()
 const burn = useBurnAfterRead()
 
 const loading = ref(false)
 const pendingList = ref<BurnPendingEvent[]>([])
+/** 只展示仍可操作（未处理 / 非死信 / 非终态）的行；已处理行留在原始结果里只为对齐计数口径。 */
+const actionableList = computed(() => pendingList.value.filter((p) => p.cancellable))
 
 async function loadList() {
   loading.value = true
@@ -59,9 +63,11 @@ async function loadList() {
 
 async function handleCancel(eventId: string) {
   const ok = await burn.cancelBurn(props.roomId, eventId)
-  if (ok) {
-    pendingList.value = pendingList.value.filter((p) => p.eventId !== eventId)
+  if (!ok) {
+    showFeedback(t('room.burn.cancel_failed'), 'error')
+    return
   }
+  pendingList.value = pendingList.value.filter((p) => p.eventId !== eventId)
 }
 
 function shortenEventId(id: string): string {

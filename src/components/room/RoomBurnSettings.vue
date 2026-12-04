@@ -82,7 +82,8 @@ async function loadState() {
   const storedSeconds = Math.max(1, Math.round(burn.getRoomBurnDuration(props.roomId) / 1000)) || 60
   durationSeconds.value = ALLOWED_DURATION_SECONDS.includes(storedSeconds) ? storedSeconds : 60
   const pending = await burn.getPendingBurns(props.roomId)
-  pendingCount.value = pending.length
+  // 后端 pending 窗口（7 天）内也含已处理/死信行，计数只算仍可取消的
+  pendingCount.value = pending.filter((p) => p.cancellable).length
 }
 
 async function handleToggle(val: boolean) {

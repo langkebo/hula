@@ -320,6 +320,7 @@
     "pending_title": "My Pending Burn Messages",
     "pending_empty": "No pending burn messages",
     "cancel": "Cancel Burn",
+    "cancel_failed": "Failed to cancel burn, please retry",
     "remaining_seconds": "Burns in {count} seconds",
     "remaining_minutes": "Burns in {count} minutes",
     "update_failed": "Failed to update burn after read settings, please retry"

@@ -28,7 +28,20 @@ export interface BurnPendingEvent {
   eventId: string
   createdAt: number
   deleteAt: number
+  /** 是否已被 sweep 处理（已焚毁 / 已取消 / 死信）。 */
+  isProcessed: boolean
+  /** 是否进入死信队列（重试耗尽）。 */
+  isDeadLetter: boolean
+  /** 登记行终态；`null` = 登记行缺失（历史行）。 */
+  state: BurnPendingState
+  /** 仍可取消：未处理、非死信、且不在终态。 */
+  cancellable: boolean
 }
+
+export type BurnPendingState = 'sent' | 'pending' | 'redacting' | 'redacted' | 'media_purged' | 'cancelled' | null
+
+/** 已进入终态、不可再取消的登记行状态。 */
+const TERMINAL_BURN_STATES = new Set(['redacting', 'redacted', 'media_purged', 'cancelled'])
 
 export interface BurnMessageResponse {
   eventId: string
@@ -147,18 +160,41 @@ class MatrixBurnAfterReadService {
   }
 
   /**
-   * 列出待焚毁消息及其到期时间。
+   * 列出待焚毁消息及其到期时间（沿 `next_batch` 取全量）。
+   *
+   * P1：旧实现调用 `getPendingBurns`（SDK 侧只取第一页，200 条上限），
+   * 房间待焚毁行超过 200 时列表与计数都会被静默截断。这里改用分页 API 循环拉取。
    */
   async getPendingBurns(roomId: string, throwOnError = false): Promise<BurnPendingEvent[]> {
     try {
       const manager = this.getManager()
       if (!manager) return []
-      const events = await manager.getPendingBurns(roomId)
-      return events.map((e) => ({
-        eventId: e.event_id,
-        createdAt: e.created_at,
-        deleteAt: e.delete_ts
-      }))
+      const events: Awaited<ReturnType<typeof manager.getPendingBurnsPage>>['items'] = []
+      const seenCursors = new Set<string>()
+      let from: string | null = null
+      do {
+        const page = await manager.getPendingBurnsPage(roomId, from ? { from } : {})
+        events.push(...page.items)
+        from = page.next_batch
+        if (from !== null && seenCursors.has(from)) {
+          throw new Error(`[BurnAfterRead] 后端返回重复的 next_batch 游标: ${from}`)
+        }
+        if (from !== null) seenCursors.add(from)
+      } while (from !== null)
+      return events.map((e) => {
+        const state = (e.state ?? null) as BurnPendingState
+        const isProcessed = Boolean(e.is_processed)
+        const isDeadLetter = Boolean(e.is_dead_letter)
+        return {
+          eventId: e.event_id,
+          createdAt: e.created_at,
+          deleteAt: e.delete_ts,
+          isProcessed,
+          isDeadLetter,
+          state,
+          cancellable: !isProcessed && !isDeadLetter && !TERMINAL_BURN_STATES.has(state ?? '')
+        }
+      })
     } catch (error) {
       logger.error(`获取待焚毁消息失败: ${error}`)
       if (throwOnError) throw error
