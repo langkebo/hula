@@ -169,7 +169,7 @@
     "content-type": "^1.0.5",
     "dayjs": "^1.11.23",
     "digest-wasm": "^0.1.4",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "driver.js": "^1.8.0",
     "es-toolkit": "^1.52.0",
     "events": "^3.3.0",

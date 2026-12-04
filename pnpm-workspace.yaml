@@ -36,6 +36,10 @@ overrides:
   '@modelcontextprotocol/server@<2.3.0': '>=2.3.0'
   zod@<4.6.6: ^4.6.7
   undici@<7.30.1: ^7.30.1
+  # 2026-12-04 依赖审计收敛：ws 的 DoS 告警（GHSA-37g9-w4hg-h9qr，8.x 修复于 8.23.0）
+  # 命中 vitest / happy-dom / storybook 传递依赖，抬到修复版本；dompurify 是直接依赖，
+  # 已在 package.json 升到 ^3.5.1（GHSA-hrxw-jjj6-2g2j，修复于 3.5.0）。
+  ws@<8.23.0: ^8.23.0
 
 # 依赖安装脚本的审批清单。pnpm 11 起 `onlyBuiltDependencies` /
 # `ignoredBuiltDependencies` 已被本设置取代，且不再读取 package.json 的 `pnpm` 字段，
