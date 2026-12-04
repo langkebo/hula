@@ -3470,6 +3470,60 @@ pnpm quality:no-raw-fetch
 
 保留残留：F11 未读数与线程摘要；S5–S12 需 SDK 重打包后消费。
 
+## 三次复核（2026-12-04）：后端 / SDK / 前端仍存问题
+
+本轮按要求重新审查后端代码（只读），并核对 SDK 产物与前端当前状态。只列**仍存在**的问题，已关闭项不再重复。
+
+### 基线
+
+| 对象 | 基线 |
+| :--- | :--- |
+| 后端 `synapse-rust` | `051814267`（`785a2b346` 取消终态补齐登记行；`051814267` 拆分 room events/state、收敛 MSC4140 调度参数） |
+| SDK 源码 `matrix-js-sdk` | `224afe850`，含 `732e1faaa` 同步后端 `051814267` 契约镜像；分页 API 见 `src/burn-after-read/index.ts:389` |
+| SDK 产物 | tarball 已重打包至 `224afe850`；`meta/sdk-pin.json` 记 `synapse_rust_commit=051814267`、`pinned_at=2026-12-04T09:11:03Z`；`pnpm verify:sdk-pin` 与 `pnpm check:sdk-lib` 均通过 |
+| 前端 `Tjg` | `d8e22c54f`（含 `0eadcee75` 二次复核修复） |
+
+说明：代码结论为静态复核；提交前已补跑 `pnpm verify:sdk-pin`、`pnpm check:sdk-lib`、`pnpm vue-tsc --noEmit`、`pnpm test:run`（除下述文档新鲜度差异外全绿，修正后单测复跑通过）、`pnpm check:doc-paths`、`pnpm check:doc-coverage`、`pnpm check`、`pnpm check:ratchet`、`pnpm check:sdk-boundary`、`pnpm quality:no-raw-fetch`。后端 `cargo test` 未运行。
+
+### 结论摘要
+
+- 后端：B20–B30 全部关闭，无 P0/P1；新增 5 项 P2/P3（B31–B35）。
+- SDK：源码与产物均已对齐（tarball `224afe850`、契约 `051814267`），S5/S6/S7/S9/S11 已关闭；仍存 S12（包内无 `git-revision.txt`）与 S13（前端尚未切到分页 API）。
+- 前端：F12/F16/F17/F18/F20 与 F11 置顶已关闭；新增 F21（待焚毁列表混入已处理行）与 F22（仍用旧分页签名）。
+
+### 1. 后端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B31 | P2 | 瞬时事件库读取失败被当作「作者缺失」，行直接转 dead-letter，且死信不再参与扫描、无重放接口 | `burn_after_read_service/sweep.rs:200-206` 的 `Err(e) => None`；`sweep.rs:80` 把 `None` 加入 `dead_letter_ids`；`sweep.rs:213` 注释却称「只有作者缺失才走 dead-letter」；`synapse-storage/src/burn_after_read/pending.rs:200` 扫描条件含 `is_dead_letter = FALSE`；`pending.rs:277` 只有 `mark_dead_letter`，无重放路由 | 一次瞬时 DB 抖动即永久漏焚毁，只能人工改库 |
+| B32 | P3 | `/burn/stats` 的 `total_pending` 把 dead-letter 行计入「待焚毁」 | `synapse-storage/src/burn_after_read/settings.rs:92` 仅过滤 `is_processed = FALSE` | 计数永不下降，误导用户与运营 |
+| B33 | P3 | 媒体清理失败的重试状态只在进程内存，无最大次数、无 dead-letter | `burn_after_read_service/mod.rs:237` 的 `media_retry: Mutex<HashMap<...>>`；`media.rs` 只做指数退避不做放弃阈值 | 重启丢失退避；永久失败对象无限重试且无告警 |
+| B34 | P3 | 禁用焚毁时撤销好友证明为 best-effort，失败仅告警 | `friend_room_service/direct_rooms.rs:370-378`、`friend_room_service/requests.rs:477` | 依赖证明有效期与好友表兜底，短暂窗口内仍可能按旧证明放行 |
+| B35 | P3 | 取消已处理（已焚毁/已取消）行静默成功 | `synapse-storage/src/burn_after_read/pending.rs:38-53` 更新 0 行仍返回 `Ok(())` | 客户端误判取消成功，与 F21 叠加 |
+
+### 2. SDK 仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S12 | P3 | 包内无 `git-revision.txt` | 解包 `vendor/matrix-js-sdk.tgz` 后无该文件 | 线上问题无法从包内直接定位到 SDK commit |
+| S13 | P2 | 前端尚未消费新产物能力 | 产物已含 `getPendingBurnsPage`（`lib/burn-after-read/index.d.ts:164`）与 `burn-pending`/`burn-ttl`；`MatrixBurnAfterReadService.ts:156` 仍调用旧签名（F22） | 分页能力闲置，后端收紧兼容路径后回归 F19 漏清理 |
+
+已关闭项（重打包后复验）：S5（`burn-pending`/`burn-ttl` 已在包内）、S6（pin 与 tarball、契约均对齐 `224afe850` / `051814267`）、S7（`package/docs/` 已随包发布 167 个文件）、S9（`*.spec.js` 计数为 0）、S11（`getPendingBurnsPage` 已可用）。
+
+### 3. 前端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| F11 残留 | P2 | 焚毁后未读数与线程摘要不回退（置顶已修） | `src/composables/room/usePinnedMessage.ts:153-162` 已剔除置顶；`newMsgCount` 与线程摘要无对应处理 | 未读角标偏大，线程摘要可能残留悬空引用 |
+| F21 | P2 | 待焚毁列表把已焚毁/已取消/dead-letter 行当作「待焚毁」展示，并提供无效的取消按钮 | `MatrixBurnAfterReadService.ts:152-167` 只映射 `eventId/createdAt/deleteAt`，丢弃 `is_processed` 与 `state`；`PendingBurnMessages.vue:54` 直接渲染、`:61-63` 可取消；`RoomBurnSettings.vue:84-85` 计数同源；后端 processed 行保留 7 天（`burn_after_read_service/mod.rs:51`） | 最长 7 天展示幽灵条目；取消显示成功但服务端无效果（B35） |
+| F22 | P2 | 仍调用旧签名，未使用分页 | `MatrixBurnAfterReadService.ts:156` 的 `manager.getPendingBurns(roomId)`；产物已提供 `getPendingBurnsPage`（S11 关闭） | 后端一旦收紧 B29 兼容路径即回归 F19 漏清理 |
+
+### 4. 修复顺序建议
+
+1. **P1**：SDK 重打包已完成（S5/S6/S7/S9/S11 关闭）；剩余前端改用 `getPendingBurnsPage` 循环拉全量（F22/S13），并补一条分页契约测试。
+2. **P2**：B31 区分「瞬时读取失败」与「作者缺失」，并为 dead-letter 提供重放接口；F21 按 `is_processed`/`state` 过滤列表与计数、隐藏取消按钮；F11 未读数与线程摘要。
+3. **P3**：B32 统计排除死信、B33 媒体重试上限与死信、B34 撤证失败补偿、B35 取消已处理行返回 409、S12 包内补 `git-revision.txt`。
+
 ---
 
 ## Self-Review
