@@ -3816,7 +3816,50 @@ pnpm quality:no-raw-fetch
 
 ### 3. 剩余
 
-1. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤。
+1. **P3**：后端遗留项 B45（B44 兜底测试）、B48、B49、B50、B40 游标与过滤（已由第十二次复核关闭，见下）。
+
+---
+
+## 十二次复核（2026-12-06）：后端优化复查
+
+> 范围：`synapse-rust` 工作区未提交改动（相对 HEAD `d2d46d0f4`，37 项）。结论：**B40/B45/B48/B49/B50 均已达到文档预期**；剩余为交付流程与性能层面的 P2/P3 项。
+
+### 1. 遗留项关闭情况
+
+| 编号 | 结论 | 证据 |
+| :--- | :--- | :--- |
+| B40 | 已关闭 | 普通死信支持 `limit/room_id/user_id/error/after_id`，媒体死信支持 `limit/room_id/user_id/after_created_at/after_event_id`（`synapse-web/src/routes/burn_after_read_admin.rs:84-118`、`:144-223`）；SQL 用 `strpos` 做字面量子串、`id`/`(created_at,event_id)` keyset 游标（`synapse-storage/src/burn_after_read/pending.rs:226-256`、`dead_letter.rs:20-47`）；媒体死信补 `room_id/user_id/created_at` 并保留 `event_ids` 兼容字段（`burn_after_read_admin.rs:211-223`） |
+| B45 | 已关闭 | 新增 `test_appservice_scheduler_falls_back_to_in_process_disable_when_persist_fails`（`tests/integration/room_service_tests_migrated.rs:1883`），覆盖 B44 写库失败本地兜底与管理员更新后释放；PR 车道过滤表达式已包含 `test(test_appservice_scheduler_)`（`.github/workflows/ci.yml:1132`），用例可在 PR 阶段执行 |
+| B48 | 已关闭 | 释放判定改为「行 `updated_ts` 早于失败写入时间才继续压制」，同毫秒相等时释放（`synapse-services/src/application_service/scheduler.rs:974-983`、调用点 `:543-559`）；边界单测覆盖早/晚/相等/无时间戳（`:1325-1332`） |
+| B49 | 已关闭 | 计数改为单条 upsert 内 `+1` 并 `RETURNING`（`synapse-storage/src/application_service/repository.rs:286-304`）；`record_failure` 以返回值更新镜像（`scheduler.rs:877-893`）；并发 8 任务回归用例（`db_tests.rs:574-593`） |
+| B50 | 已关闭 | 每个 tick 调 `prune_inactive_service_state`，按活跃集合清理 `locally_disabled`/失败计数/在途表（`scheduler.rs:516`、`:992-1001`）；注销或 `is_enabled=false` 的服务不再常驻 |
+
+### 2. 仍未达到预期的点（新增）
+
+| 编号 | 优先级 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| R1 | P2（交付） | 后端优化仍全部在工作区：37 项未提交，含 `docs/openapi/route-table*.json`、ledger fixtures、3 个新 `.sqlx` 查询缓存（另有 2 个旧缓存已删除） | `git -C ../synapse-rust status --short` | 未提交前 CI 的 offline sqlx / 契约门禁不可信；提交后后端 HEAD 前移，SDK 契约镜像再次滞后，`pnpm verify:sdk-pin` 会失败，直到 `contract:sync` + 重钉 |
+| R2 | P3 | 死信列表按 `id` 游标 + `room_id/user_id/error` 过滤，但现有 dead-letter 部分索引是 `(delete_ts, id) WHERE is_dead_letter = TRUE`，无法服务 `ORDER BY id`；只能沿主键扫描并逐行过滤 | `migrations/00000000_unified_schema_v12.sql:3840-3842`、`pending.rs:240-246` | 死信占比很低的大表上，翻页会扫描大量非死信行；建议补 `(id) WHERE is_dead_letter = TRUE AND is_processed = FALSE` 或 `(room_id, user_id, id)` 索引 |
+| R3 | P3 | 媒体死信只传 `after_event_id` 而不传 `after_created_at` 时，SQL 条件被整体短路，游标静默失效 | `dead_letter.rs:35`（`$4 IS NULL` 短路） | 调用方可能拿回第一页并误以为已继续翻页；建议 handler 校验两参数成对出现，或在文档中明确 |
+| R4 | P3 | 媒体死信详情批量补全时，登记行被并发清理会静默跳过，返回条数可能少于 `limit` | `sweep.rs:353-369` | 运维可能误判已到末页；建议返回 `next` 游标或在响应中带 `skipped` 计数 |
+
+### 3. SDK 侧问题（后端遗留项关闭后的复习）
+
+| 编号 | 优先级 | 问题 | 证据 |
+| :--- | :--- | :--- | :--- |
+| S18 | 已关闭 | SDK `e08eb5c1b`：`markBurnRead` 两字段全缺时返回 `success:false`、`delete_ts:0`；`cancelBurn` 仅在显式 `success:true` 时上报成功并发 `BurnCancelled`（`matrix-js-sdk/src/burn-after-read/index.ts:519-527`、`:655-662`），前端防御保留 |
+| S22 | 已关闭 | SDK `e08eb5c1b`：新增 `AdminBurnManager.listDeadLetterBurns` / `listDeadLetterMedia`，支持 `roomId/userId/error` 过滤与 `id` / `(createdAt,eventId)` keyset 游标（`matrix-js-sdk/src/admin/sub-managers/admin-burn-manager.ts`） |
+| S23 | P2（流程） | 契约镜像与后端 HEAD 强绑定：后端提交本次改动后必须重新 `contract:sync` + `contract:codegen` + 重打包重钉，否则 `verify:sdk-pin` 失败 | `scripts/verify-sdk-pin.mjs`（range 检查）、本次十/十一次复核 |
+
+> 已关闭的 SDK 项：S13（前端复用 SDK 全量接口）、S16/S12（重钉与 git-revision）、S17（50 页/10 000 条上限）、S19（track 失败补偿队列）。
+
+### 4. 建议顺序
+
+1. 提交后端优化（含 `.sqlx` 缓存与 fixtures），先跑 `cargo sqlx prepare --check`、相关集成测试与契约门禁。
+2. 后端提交后立刻做 SDK 契约同步与重钉，恢复 `verify:sdk-pin`（S23）。
+3. P3 收尾：R2 死信列表索引、R3 游标参数校验、R4 跳过计数。
+
+> S18/S22 已于 2026-12-06 修复并重钉：SDK 提交 `e08eb5c1b`；`pnpm verify:sdk-pin` 通过；SDK 相关用例 87 通过，前端焚毁链路 99 用例通过。
 
 ---
 
