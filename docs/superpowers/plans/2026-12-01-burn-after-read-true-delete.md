@@ -3663,6 +3663,64 @@ pnpm quality:no-raw-fetch
 
 ---
 
+## 七次复核（2026-12-05）：后端 / SDK 仍存问题
+
+> 复核对象：后端 HEAD `5ac8ba911`（工作区另有未提交改动）；SDK 安装产物 `vendor/matrix-js-sdk.tgz`（pin `bf1aeca41`），SDK 源码 HEAD `c17c8605`。本轮为静态复核：未运行后端集成测试、未执行 SDK 重打包；引用运行结果的结论已在第 5 节注明来源。
+
+### 1. 上轮问题关闭情况
+
+| 编号 | 状态 | 依据 |
+| :--- | :--- | :--- |
+| B45 | 部分关闭 | 已补 3 个调度器集成用例：重启续接 `tests/integration/room_service_tests_migrated.rs:1910-1939`、启用后首次失败 `:2044-2085`；但 B44 本地兜底分支（`scheduler.rs:919-942`）仍无任何用例 |
+| B46 | 兼容性已关闭，契约同步仍缺 | `burn_after_read_admin.rs:170` 同时返回 `dead_letters` 与 `event_ids`；但 `docs/openapi/route-table.json:6801-6830`、`route-table-sdk.json:7148`、`:7168`、`ROUTE_CONTRACT.md:1087-1088` 仍未记录响应字段 |
+| B40 | 残留 | 工作区两个列表已加 `room_id`（`synapse-storage/src/burn_after_read/pending.rs:222-240`、`dead_letter.rs:17-36`），但 HEAD 未包含；游标、`user_id`、失败原因过滤仍缺 |
+| S13/F22 | 已关闭 | 前端改为调用分页接口自写循环（`src/services/matrix/messaging/MatrixBurnAfterReadService.ts:172-183`），tarball 已导出 `getPendingBurnsPage`（`lib/burn-after-read/index.d.ts:164`） |
+
+### 2. 后端仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| B47 | P2（已修复） | 管理端模块未做特性门控 | 原问题：`synapse-web/src/routes/mod.rs:154` 无条件 `pub mod burn_after_read_admin;`，而处理器访问的 `extensions.burn_after_read` 受 `#[cfg(feature = "burn-after-read")]` 门控（`synapse-services/src/wiring/extensions.rs:60-62`）。修复：模块声明补同名 cfg 门控（`routes/mod.rs:155-156`），admin 路由挂载处原有门控保持不变 | 已取证：`cargo check -p synapse-web --no-default-features` 通过（exit 0）、`cargo fmt -p synapse-web -- --check` 通过、`gen_route_handlers.py --check` 通过 |
+| B45（残留） | P3 | B44 进程内兜底无测试 | `scheduler.rs:919-942`；现有用例只覆盖重启续接与启用后首次失败 | 兜底路径一旦回归无门禁感知 |
+| B45（门禁） | P3 | 新增用例所在测试目标只在慢速车道执行 | 目标定义 `Cargo.toml:331-334`（`required-features` 含 `test-utils` 等），挂载 `tests/integration/mod.rs:170`；PR 车道只跑 4 个模块（`.github/workflows/ci.yml:1132`），全量在慢速车道 `ci.yml:1336` | 新用例无法在 PR 阶段拦截回归 |
+| B48 | P3 | 本地禁用释放用毫秒时间戳相等比较 | `scheduler.rs:521` 记录 `service.updated_ts`，`:529` 以 `service.updated_ts != row_updated_ts` 判断管理员是否改动；不等才释放，相等则 `:538-539` 重试禁用 | 管理员与原写入落在同一毫秒时被误判为“未改动”，本地禁用继续生效并再次写库禁用，覆盖管理员的启用 |
+| B49 | P3 | 失败计数读改写非原子 | `scheduler.rs:866-870`：先 `load_failure_counter`、再 `+1`、再写回 | 并发 tick 或多实例可互相覆盖，计数偏低，禁用被推迟 |
+| B50 | P3 | 注销应用服务时不清理本地禁用表 | `application_service/mod.rs:227-237` 的 `unregister` 未触碰 `locally_disabled`（表定义 `scheduler.rs:332`、`:422`） | 已注销条目常驻内存；同一 `as_id` 重新注册时可能被旧条目立即压制，直到行时间戳变化 |
+| B40（残留） | P3 | 死信列表仍只有 `limit` | `pending.rs`、`dead_letter.rs` 的列表接口；`burn_after_read_admin.rs:124`、`:156` 只传 `limit` 与 `room_id` | 死信超限后仍只能盲重放，无法按用户或错误原因排查 |
+
+### 3. SDK 仍存问题
+
+| 编号 | 级别 | 问题 | 证据 | 影响 |
+| :--- | :--- | :--- | :--- | :--- |
+| S16 | P2 | 安装产物落后 SDK 源码 6 个提交 | SDK 源码 HEAD `c17c8605`（“getPendingBurns 自动翻页，打包写入 git-revision.txt”）vs pin `bf1aeca41`；`git diff --stat bf1aeca41..HEAD -- src/burn-after-read` 显示 `index.ts` +29/-5、spec +40，并新增 `scripts/stamp-git-revision.mjs`；tarball 内容与 pin 源码一致，不含该修复 | 未重钉期间前端拿不到 SDK 自带翻页与版本戳，且需自写翻页（见 S13 残留） |
+| S12 | P2 | tarball 缺 `git-revision.txt` | `tar -tzf vendor/matrix-js-sdk.tgz | grep git-revision` 无输出；SDK 仓 `package.json:385` 的 `files` 已声明该文件，但 pin 版无 `prepack` 生成脚本 | 运行期无法自证 SDK 构建来源，排障只能依赖 pin 文件 |
+| S17 | P2 | 自动翻页无页数/条数上限 | SDK `src/burn-after-read/index.ts:433-451` 的 `do…while (from !== null)` 仅靠 `seenCursors`（`:442`）防重复游标；前端 `MatrixBurnAfterReadService.ts:175-183` 同样只防重复游标 | 后端游标异常或数据量巨大时可无限翻页、无限占用内存 |
+| S13/F22（残留） | P3 | 前端自写翻页与 SDK 新版 `getPendingBurns` 重复 | 前端 `MatrixBurnAfterReadService.ts:172-183` vs SDK 源码 `src/burn-after-read/index.ts` 同名能力 | 违反 R1；重钉后应删掉前端实现、直接调用 SDK |
+| S18 | P3 | 响应字段缺失时静默按成功处理 | SDK `src/burn-after-read/index.ts:494-500` 使用 `delete_ts ?? will_delete_at`、`success ?? true`，而 DTO 声明为必填（`lib/burn-after-read/dto.d.ts:28-34`） | 旧后端缺字段时前端误判焚毁成功，本地不删除，消息残留 |
+| S19 | P3 | `trackBurn` 失败仅告警，无重试或离线队列 | 前端 `MatrixBurnAfterReadService.ts:247-250` 捕获后只 `logger.warn` 并返回 `false` | E2EE 消息首次登记失败后服务端不会焚毁，用户无感知且无补救 |
+
+### 4. 修复顺序建议
+
+1. **P2（已完成）**：`burn_after_read_admin` 模块声明已补 `#[cfg(feature = "burn-after-read")]`（B47），`cargo check -p synapse-web --no-default-features` 已通过；CI 特性矩阵保留该命令作为回归门禁。
+2. **P2（SDK 一致性）**：在 SDK 仓完成打包版本戳后重打包重钉（S16/S12），同步更新 `meta/sdk-pin.json` 与 tarball。
+3. **P2（健壮性）**：SDK 与前端翻页增加最大页数/最大条数上限（S17）。
+4. **P3**：B44 兜底补测试并把该测试移入 PR 车道（B45 残留/门禁）；`updated_ts` 改用单调版本或直接以行内容判定（B48）；失败计数改为单条原子 SQL 自增（B49）；注销时清理 `locally_disabled`（B50）；死信列表补游标与过滤（B40 残留）；前端改用 SDK 翻页（S13 残留）；`trackBurn` 失败进离线重试队列（S19）。
+
+### 5. 本轮验证方式与未验证项
+
+| 项目 | 状态 |
+| :--- | :--- |
+| 行号、`git diff`、tarball 内容、feature 默认值静态核对 | 已完成（本轮命令输出为准） |
+| `cargo check -p synapse-web --no-default-features` | 沿用上一轮实测结论（7 个错误，核心为 `burn_after_read_admin.rs:184` 的 E0609）；本轮未重跑 |
+| 后端集成测试 | 未运行 |
+| SDK 重打包与 `pnpm check:sdk-types` | 未运行 |
+
+### 6. 工作区状态提示
+
+复核时后端工作区不干净：`synapse-storage/src/burn_after_read/{pending,dead_letter}.rs`、`sweep.rs`、`.sqlx` 查询缓存与 `docs/synapse-rust/ROUTE_HANDLERS.json` 均有未提交改动。第 1 节中 B40 的 `room_id` 属工作区改动，HEAD `5ac8ba911` 不含；提交前应确认这些改动是否属于同一变更集。
+
+---
+
 ## Self-Review
 
 **1. Spec 覆盖**
