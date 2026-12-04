@@ -1,6 +1,8 @@
 import { computed, type MaybeRefOrGetter, ref, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
+import { useMitt } from '@/composables/common/useMitt'
+import { MittEnum } from '@/enums'
 import { roomOperations } from '@/services/matrix/room/RoomOperations'
 import { createLogger } from '@/utils/Logger'
 import { type MessageInfo, resolveMessageInfo } from './resolveMessageInfo'
@@ -147,6 +149,16 @@ export function usePinnedMessage(options: UsePinnedMessageOptions) {
   const dismiss = (): void => {
     dismissed.value = true
   }
+
+  // 焚毁消息被本地清理后，服务端置顶状态不会同步变化；从展示列表中剔除，
+  // 避免横幅残留不可点击的悬空引用。
+  useMitt.on<{ eventIds: string[]; roomIds: string[] }>(MittEnum.BURN_PURGED, (payload) => {
+    const roomId = resolveRoomId()
+    if (!roomId || !payload.roomIds.includes(roomId)) return
+    const burned = new Set(payload.eventIds)
+    pinnedEventIds.value = pinnedEventIds.value.filter((id) => !burned.has(id))
+    pinnedMessages.value = pinnedMessages.value.filter((msg) => !burned.has(msg.eventId))
+  })
 
   /** 重置临时收起状态 */
   const resetDismiss = (): void => {

@@ -28,6 +28,7 @@ function makePorts(overrides: Partial<BurnPurgePorts> = {}) {
     redactSearch: vi.fn(async () => void order.push('search')),
     purgeMedia: vi.fn(async () => void order.push('media')),
     markPurged: vi.fn(() => void order.push('mark')),
+    markPurgeAttempt: vi.fn(() => 1),
     ...overrides
   }
   return { ports, order }
@@ -76,13 +77,14 @@ describe('BurnPurgeService', () => {
     expect(useMitt.emit).toHaveBeenCalledWith(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId: '!b:test' })
   })
 
-  it('SQLite 删除失败不阻断后续清理与账本标记', async () => {
+  it('SQLite 删除失败时保留 pending 并记录重试，不写 purged', async () => {
     const { ports } = makePorts({ deleteLocalRows: vi.fn(async () => Promise.reject(new Error('db down'))) })
     const service = new BurnPurgeService(ports)
 
-    await expect(service.purge('@me:test', [entry('$1')], 'local-deadline')).resolves.toBeUndefined()
+    await expect(service.purge('@me:test', [entry('$1')], 'local-deadline')).resolves.toBe(false)
     expect(ports.redactSearch).toHaveBeenCalledWith(['$1'])
-    expect(ports.markPurged).toHaveBeenCalledWith('@me:test', '$1')
+    expect(ports.markPurged).not.toHaveBeenCalled()
+    expect(ports.markPurgeAttempt).toHaveBeenCalledWith('@me:test', '$1')
   })
 
   it('按房间分组删除，媒体 URL 去重后一次提交', async () => {
@@ -147,7 +149,7 @@ describe('purgeLocalDeadline', () => {
     const { ports, order } = makePorts()
     const service = new BurnPurgeService(ports)
 
-    await purgeLocalDeadline('@a:test', '$e9', '!r:test', service)
+    await purgeLocalDeadline('@a:test', '$e9', '!r:test', [], service)
 
     expect(order).toEqual(['memory', 'db', 'search', 'media', 'mark'])
     expect(ports.deleteLocalRows).toHaveBeenCalledWith(['$e9'], '!r:test')
@@ -155,12 +157,21 @@ describe('purgeLocalDeadline', () => {
     expect(ports.markPurged).toHaveBeenCalledWith('@a:test', '$e9')
   })
 
+  it('账本缺失时使用消息体解析出的媒体 URL，避免媒体缓存残留', async () => {
+    const { ports } = makePorts()
+    const service = new BurnPurgeService(ports)
+
+    await purgeLocalDeadline('@a:test', '$e9', '!r:test', ['mxc://x/9'], service)
+
+    expect(ports.purgeMedia).toHaveBeenCalledWith(['mxc://x/9'])
+  })
+
   it('账本命中时沿用账本媒体 URL，避免媒体缓存残留', async () => {
     const { ports } = makePorts()
     const service = new BurnPurgeService(ports)
     upsertBurnEntry('@a:test', entry('$e3', '!r:test', ['mxc://x/1']))
 
-    await purgeLocalDeadline('@a:test', '$e3', '!r:test', service)
+    await purgeLocalDeadline('@a:test', '$e3', '!r:test', [], service)
 
     expect(ports.purgeMedia).toHaveBeenCalledWith(['mxc://x/1'])
   })
@@ -169,8 +180,8 @@ describe('purgeLocalDeadline', () => {
     const { ports } = makePorts()
     const service = new BurnPurgeService(ports)
 
-    await purgeLocalDeadline('', '$e9', '!r:test', service)
-    await purgeLocalDeadline('@a:test', '$e9', '', service)
+    await purgeLocalDeadline('', '$e9', '!r:test', [], service)
+    await purgeLocalDeadline('@a:test', '$e9', '', [], service)
 
     expect(ports.removeFromMemory).not.toHaveBeenCalled()
   })

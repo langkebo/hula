@@ -123,7 +123,8 @@
               :is-burned="message.message.isBurned"
               :room-id="message.message.roomId"
               :event-id="message.message.id"
-              :sender-id="senderUid">
+              :sender-id="senderUid"
+              :media-urls="collectMediaUrls(message.message.body)">
               <component
                 :class="[
                   message.message.type === MsgEnum.VOICE ? 'select-none cursor-pointer' : 'select-text cursor-text',
@@ -366,6 +367,7 @@ import type { MessageBody, MessageType } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+import { collectMediaUrls } from '@/utils/burnMedia'
 import { isMessageMultiSelectEnabled } from '@/utils/MessageSelect'
 import { arrayAt } from '@/utils/webCompat'
 import DecryptionFailureCard from './DecryptionFailureCard.vue'

@@ -91,7 +91,7 @@ describe('BurnMessage 焚毁收尾', () => {
 
     expect(mocks.markEventBurned).toHaveBeenCalledTimes(1)
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
-    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs', [])
     wrapper.unmount()
   })
 
@@ -101,7 +101,7 @@ describe('BurnMessage 焚毁收尾', () => {
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$m1')
-    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$m1', '!room:hs')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$m1', '!room:hs', [])
     wrapper.unmount()
   })
 
@@ -135,7 +135,7 @@ describe('BurnMessage 焚毁收尾', () => {
 
     expect(mocks.updateMsg).toHaveBeenCalledWith({ msgId: '$m1', isBurning: true })
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
-    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs')
+    expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs', [])
     wrapper.unmount()
   })
 })

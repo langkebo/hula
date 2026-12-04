@@ -47,6 +47,8 @@ const props = defineProps<{
   roomId?: string
   eventId?: string
   senderId?: string
+  /** 消息体解析出的媒体 URL；账本缺失时用于清理媒体缓存。 */
+  mediaUrls?: string[]
 }>()
 
 const burnAfterReadApi = useBurnAfterRead()
@@ -205,7 +207,7 @@ function completeBurn() {
   const userId = userStore.userInfo?.uid
   const roomId = props.roomId || ''
   if (userId && roomId) {
-    void purgeLocalDeadline(userId, eventId, roomId)
+    void purgeLocalDeadline(userId, eventId, roomId, props.mediaUrls ?? [])
   } else {
     // 缺少用户或房间上下文时无法定位持久层数据，退化为仅移除内存视图。
     chatStore.deleteMsg(props.msgId)

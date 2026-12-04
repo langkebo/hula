@@ -31,6 +31,8 @@ export interface BurnLedgerEntry {
   trackState?: BurnTrackState
   /** track 补偿重试次数（仅发送方）。 */
   trackAttempts?: number
+  /** 本地清理失败次数；调度器据此做指数退避，成功后随 `purged` 一并丢弃。 */
+  purgeAttempts?: number
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -156,6 +158,17 @@ export function markBurnTrackFailed(userId: string, eventId: string, storage: St
   if (!entry || entry.state === 'purged' || entry.trackState === 'tracked') return
   ledger.set(eventId, { ...entry, trackState: 'failed', updatedAt: Date.now() })
   persist(userId, storage, ledger)
+}
+
+/** 记录一次本地清理失败尝试，返回累计失败次数；供调度器退避。 */
+export function markBurnPurgeAttempt(userId: string, eventId: string, storage: StorageLike = localStorage): number {
+  const ledger = loadBurnLedger(userId, storage)
+  const entry = ledger.get(eventId)
+  if (!entry || entry.state === 'purged') return 0
+  const purgeAttempts = (entry.purgeAttempts ?? 0) + 1
+  ledger.set(eventId, { ...entry, purgeAttempts, updatedAt: Date.now() })
+  persist(userId, storage, ledger)
+  return purgeAttempts
 }
 
 /** 列出等待补偿登记的发送方条目，按更新时间升序保证先发先重试。 */

@@ -7,7 +7,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647
 
 export interface BurnSchedulerDeps {
   getUserId: () => string | null
-  purge: (userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) => Promise<void>
+  purge: (userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) => Promise<boolean>
   now?: () => number
   /** 重试离线期间未登记成功的服务端 track，默认走 {@link flushBurnTrackRetries}。 */
   flushTrackRetries?: (userId: string) => Promise<void>
@@ -88,13 +88,18 @@ export class BurnScheduler {
     if (!this.started || !userId) return
     const now = this.deps.now?.() ?? Date.now()
     let next: number | null = null
+    let overdueAttempts = 0
     for (const entry of loadBurnLedger(userId).values()) {
       if (entry.state !== 'pending' || entry.deleteAt <= 0) continue
       if (next === null || entry.deleteAt < next) next = entry.deleteAt
+      if (entry.deleteAt <= now) {
+        overdueAttempts = Math.max(overdueAttempts, entry.purgeAttempts ?? 0)
+      }
     }
     if (next === null) return
-    // 已过期但仍在账本里（清理失败/未标记）时不要 0ms 空转，退避 1s 重试。
-    const delay = next <= now ? 1_000 : Math.min(next - now, MAX_TIMEOUT_MS)
+    // 已过期但仍在账本里（清理失败/未标记）：按失败次数指数退避，上限 60s，避免空转。
+    const retryDelay = Math.min(1_000 * 2 ** Math.min(overdueAttempts, 6), 60_000)
+    const delay = next <= now ? retryDelay : Math.min(next - now, MAX_TIMEOUT_MS)
     this.timer = setTimeout(() => {
       this.timer = null
       void this.drain()

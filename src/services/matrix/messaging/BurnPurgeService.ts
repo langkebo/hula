@@ -4,8 +4,9 @@ import { MittEnum, TauriCommand } from '@/enums'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
-import { type BurnLedgerEntry, getBurnEntry, markBurnPurged } from '@/utils/burnLedger'
-import { invokeSilently } from '@/utils/TauriInvokeHandler'
+import { hasTauriRuntime } from '@/utils/AppHarness'
+import { type BurnLedgerEntry, getBurnEntry, markBurnPurgeAttempt, markBurnPurged } from '@/utils/burnLedger'
+import { invokeWithResult } from '@/utils/TauriInvokeHandler'
 
 export type BurnPurgeReason = 'local-deadline' | 'server-redaction' | 'manual'
 
@@ -16,14 +17,16 @@ export interface BurnPurgePorts {
   redactSearch: (eventIds: string[]) => Promise<void>
   purgeMedia: (urls: string[]) => Promise<void>
   markPurged: (userId: string, eventId: string) => void
+  markPurgeAttempt: (userId: string, eventId: string) => number
 }
 
-async function settle(label: string, run: () => Promise<void>): Promise<void> {
+async function runStep(label: string, run: () => Promise<void>): Promise<boolean> {
   try {
     await run()
+    return true
   } catch (err) {
-    // 单步失败不能阻断焚毁：可见性优先于缓存一致性。
     logWarn(`[BurnPurge] ${label} failed: ${String(err)}`)
+    return false
   }
 }
 
@@ -40,19 +43,21 @@ export class BurnPurgeService {
    * 清理一批账本条目对应的消息。
    *
    * 幂等：同一批里重复 eventId 只处理一次；空输入直接返回。
+   * 返回是否全部持久化步骤成功：失败时保留 `pending` 并累计失败次数，
+   * 由调度器退避重试，避免消息被 sync 复活后却已标记为已清理。
    */
-  async purge(userId: string, entries: BurnLedgerEntry[], _reason: BurnPurgeReason): Promise<void> {
+  async purge(userId: string, entries: BurnLedgerEntry[], _reason: BurnPurgeReason): Promise<boolean> {
     const unique = [...new Map(entries.map((e) => [e.eventId, e])).values()]
-    if (unique.length === 0) return
+    if (unique.length === 0) return true
 
     const eventIds = unique.map((e) => e.eventId)
     const urls = [...new Set(unique.flatMap((e) => e.mediaUrls))]
 
     // 1. 先断内存，保证 UI 立刻不渲染；后续步骤都是持久化清理。
     // 跨房间消息必须带各自 roomId，否则只在当前会话里删不到。
-    this.ports.removeFromMemory(unique)
+    let ok = await runStep('removeFromMemory', async () => this.ports.removeFromMemory(unique))
 
-    // 2. 按房间批量删 SQLite 并写 tombstone（防止下次 sync 复活）。
+    // 2. 按房间批量删 SQLite。
     const byRoom = new Map<string, string[]>()
     for (const e of unique) {
       if (!e.roomId) continue
@@ -61,27 +66,34 @@ export class BurnPurgeService {
       byRoom.set(e.roomId, list)
     }
     for (const [roomId, ids] of byRoom) {
-      await settle(`deleteLocalRows:${roomId}`, () => this.ports.deleteLocalRows(ids, roomId))
+      ok = (await runStep(`deleteLocalRows:${roomId}`, () => this.ports.deleteLocalRows(ids, roomId))) && ok
     }
 
     // 3. 搜索索引、4. 媒体缓存。
-    await settle('redactSearch', () => this.ports.redactSearch(eventIds))
-    await settle('purgeMedia', () => this.ports.purgeMedia(urls))
+    ok = (await runStep('redactSearch', () => this.ports.redactSearch(eventIds))) && ok
+    ok = (await runStep('purgeMedia', () => this.ports.purgeMedia(urls))) && ok
 
-    // 5. 账本落 purged，避免重启后重新调度。
+    // 5. 任一步失败：保留 pending 供调度器退避重试，不写 purged。
+    if (!ok) {
+      for (const e of unique) this.ports.markPurgeAttempt(userId, e.eventId)
+      return false
+    }
+
+    // 6. 全部成功才落 purged，避免重启后重复调度。
     for (const e of unique) this.ports.markPurged(userId, e.eventId)
 
-    // 6. 通知各房间刷新会话预览：焚毁的若是末条，预览要回退到上一条。
+    // 7. 通知各房间刷新会话预览：焚毁的若是末条，预览要回退到上一条。
     for (const roomId of byRoom.keys()) {
       if (roomId) useMitt.emit(MittEnum.UPDATE_SESSION_LAST_MSG, { roomId })
     }
 
-    // 7. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
+    // 8. 广播清理完成，供通知等独立持有消息副本的订阅方按 eventId 剔除。
     // 通知清理走广播而非端口：桌面系统通知没有移除 API，移动端应用内通知由订阅方自行剔除。
     useMitt.emit(MittEnum.BURN_PURGED, {
       eventIds,
-      roomId: unique[0]?.roomId ?? ''
+      roomIds: [...byRoom.keys()]
     })
+    return true
   }
 }
 
@@ -92,7 +104,9 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
       for (const e of entries) chatStore.deleteMsg(e.eventId, e.roomId)
     },
     deleteLocalRows: async (eventIds, roomId) => {
-      await invokeSilently(TauriCommand.DELETE_MESSAGES, { messageIds: eventIds, roomId })
+      if (!hasTauriRuntime()) return
+      const result = await invokeWithResult(TauriCommand.DELETE_MESSAGES, { messageIds: eventIds, roomId })
+      if (result.isErr()) throw result.error
     },
     redactSearch: async (eventIds) => {
       for (const id of eventIds) await matrixWorkerHost.redactSearchEvent(id)
@@ -100,7 +114,8 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
     purgeMedia: async (urls) => {
       await useThumbnailCacheStore().purgeMediaUrls(urls)
     },
-    markPurged: (userId, eventId) => markBurnPurged(userId, eventId)
+    markPurged: (userId, eventId) => markBurnPurged(userId, eventId),
+    markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId)
   }
 }
 
@@ -142,12 +157,14 @@ export async function purgeIfBurnTarget(
  * @param userId 当前登录用户
  * @param eventId 到期事件 ID
  * @param roomId 事件所在房间（SQLite 删除必须按房间执行）
+ * @param mediaUrls 账本缺失时由消息体解析出的媒体 URL，避免媒体缓存残留
  * @param service 清理管线实例，测试可注入
  */
 export async function purgeLocalDeadline(
   userId: string,
   eventId: string,
   roomId: string,
+  mediaUrls: string[] = [],
   service: BurnPurgeService = burnPurgeService
 ): Promise<void> {
   if (!userId || !eventId || !roomId) return
@@ -164,7 +181,7 @@ export async function purgeLocalDeadline(
             ttlMs: 0,
             deleteAt: 0,
             state: 'pending',
-            mediaUrls: [],
+            mediaUrls,
             updatedAt: Date.now()
           }
     ],

@@ -202,7 +202,8 @@ export function useBurnAfterRead() {
         burnScheduler.rescan()
       }
 
-      // 服务端没有阅读/焚毁推送通道（sweep 只标记 processed，不广播事件）。
+      // 服务端 sweep 到期会以原作者身份 redact 并广播 m.room.redaction，但该事件只表示
+      // 「已焚毁」，不携带阅读时刻；发送端倒计时仍需阅读信号。
       // 回执开启：补发 m.read，服务端经 Sliding Sync 广播给发送端；
       // 回执关闭：m.read 会被隐私开关拦下，改发只投递给发送者的 to-device 信号，
       // 既不向房间其他成员泄露阅读状态，也不让发送端丢掉跨端阅读信号。

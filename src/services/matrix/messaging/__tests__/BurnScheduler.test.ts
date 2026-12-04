@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDueBurns, loadBurnLedger, markBurnPurged, resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
-import { BurnPurgeService } from '../BurnPurgeService'
+import {
+  type BurnLedgerEntry,
+  getDueBurns,
+  loadBurnLedger,
+  markBurnPurgeAttempt,
+  markBurnPurged,
+  resetBurnLedgerCache,
+  upsertBurnEntry
+} from '@/utils/burnLedger'
+import { type BurnPurgeReason, BurnPurgeService } from '../BurnPurgeService'
 import { BurnScheduler } from '../BurnScheduler'
 
 const baseEntry = (eventId: string, deleteAt: number) => ({
@@ -26,7 +34,7 @@ describe('BurnScheduler', () => {
   })
 
   it('到期时按用户调用一次 purge，并把账本置为 purged', async () => {
-    const purge = vi.fn().mockResolvedValue(undefined)
+    const purge = vi.fn().mockResolvedValue(true)
     const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge })
     upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
 
@@ -56,7 +64,7 @@ describe('BurnScheduler', () => {
   })
 
   it('rescan 后按最新 deadline 重新武装；stop 取消定时器', async () => {
-    const purge = vi.fn().mockResolvedValue(undefined)
+    const purge = vi.fn().mockResolvedValue(true)
     const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge })
     scheduler.start()
 
@@ -76,7 +84,10 @@ describe('BurnScheduler', () => {
 
   it('drain 前先补偿待登记 track，再进行到期清理', async () => {
     const calls: string[] = []
-    const purge = vi.fn(async () => void calls.push('purge'))
+    const purge = vi.fn(async () => {
+      calls.push('purge')
+      return true
+    })
     const flushTrackRetries = vi.fn(async () => void calls.push('flush'))
     const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge, flushTrackRetries })
     upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
@@ -100,7 +111,8 @@ describe('BurnScheduler', () => {
       deleteLocalRows: vi.fn(async () => {}),
       redactSearch: vi.fn(async () => {}),
       purgeMedia: vi.fn(async () => {}),
-      markPurged
+      markPurged,
+      markPurgeAttempt: vi.fn(() => 1)
     })
     const scheduler = new BurnScheduler({
       getUserId: () => '@a:test',
@@ -118,6 +130,37 @@ describe('BurnScheduler', () => {
     scheduler.rescan()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(markPurged).toHaveBeenCalledTimes(1)
+    scheduler.stop()
+  })
+
+  it('清理失败时保留 pending，并按失败次数指数退避重试', async () => {
+    const purgeService = new BurnPurgeService({
+      removeFromMemory: vi.fn(),
+      deleteLocalRows: vi.fn(async () => Promise.reject(new Error('db down'))),
+      redactSearch: vi.fn(async () => {}),
+      purgeMedia: vi.fn(async () => {}),
+      markPurged: markBurnPurged,
+      markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId)
+    })
+    const purge = vi.fn((userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) =>
+      purgeService.purge(userId, entries, reason)
+    )
+    const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge })
+    upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
+
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(loadBurnLedger('@a:test').get('$e1')).toMatchObject({
+      state: 'pending',
+      purgeAttempts: 1
+    })
+
+    // 失败 1 次后退避 2s，期间不再触发
+    purge.mockClear()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(purge).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(purge).toHaveBeenCalledTimes(1)
     scheduler.stop()
   })
 })
