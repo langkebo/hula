@@ -22,6 +22,8 @@
 > 复核期间已落地的修复批次见附录 A–I。分级统计与第 6 章路线图已按复核结论同步：M4（第 1 章）与 I2（第 5 章）由原始快照的中危下调为低危（M4 因默认配置已全锚定、非默认可利用而下调；I2 因同名 gauge 覆盖在当前生产装配下无可观测影响而下调）。按条目实测，第 1 章中危 12→11、低危 10→11，第 5 章中危 2→1、低危 8→9，全仓中危 65→63、低危 33→35（总数仍为 134）。
 >
 > 复核期间工作区并行会话又提交了 `9a8cfa4cf`（鉴权与信息披露低危收口），本报告快照随之推进到该提交：第 1 章 M12（WEB-18，部分）、L6（WEB-24）、L7（WEB-25）、L9（WEB-27）已闭环；L1（WEB-19）经复核改判为**不成立**（`Claims` 已含必填 `jti` 且默认 UUID 生成，原证据漏看该字段）。
+>
+> **整改最终状态（2026-12-05）**：134 项全部处置完毕 —— **122 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 7 项「需设计」**（SAML 3 + 迁移类 4，均写明架构级理由），**0 项待修复/修复中**；严重（P0）与高危（P1）已全部清零。收尾主体提交为 `cf0d101e8`，完整闭环明细、逐章裁决与验证证据见 **附录 J**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。
 
 ## 执行摘要
 
@@ -2444,3 +2446,86 @@ pnpm check:doc-coverage
 守门：`cargo check -p synapse-web -p synapse-common --all-features`；三条新增单测全过；`cargo clippy -p synapse-common -p synapse-services -p synapse-web --all-features -- -D warnings` 通过；`rustfmt --check` 通过。
 
 > 说明：工作区同时存在另一会话的未提交改动（beacon / 连接池等）。本批仍按文件隔离暂存与提交，未包含对方改动。
+
+# 附录 J：整改最终闭环（2026-12-05）
+
+本附录是本轮整改的**终态口径**：与逐条跟踪清单
+[2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)
+一一对应，下方数字由该清单逐行统计得出，不得单独维护。
+
+## J.1 终态统计
+
+| 章节 | 模块域 | 总数 | 已修复 | 已验证（改判/设计选择） | 需设计 | 待修复/修复中 |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| 第 1 章 | Web 边界与认证/会话/权限 | 28 | 24 | 1（WEB-21） | 3（WEB-07/08/09） | 0 |
+| 第 2 章 | 存储 / 事务 / 迁移 / 数据库设计 | 35 | 29 | 2（STO-27/31） | 4（STO-16/21/33/34） | 0 |
+| 第 3 章 | 核心业务服务（房间/同步/消息/在线状态） | 30 | 29 | 1（BUS-13） | 0 | 0 |
+| 第 4 章 | 媒体 / 推送 / E2EE / 联邦 / 第三方集成 | 30 | 30 | 0 | 0 | 0 |
+| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 11 | 10 | 1（INF-01） | 0 | 0 |
+| **合计** | | **134** | **122** | **5** | **7** | **0** |
+
+- **严重（P0）6 项：全部已修复**（WEB-01、MED-01、MED-02、STO-01、BUS-01、BUS-02）。
+- **高危（P1）30 项：全部已修复**。
+- 闭环率：**127 / 134 = 94.8%**；余下 7 项为「需设计」，均非代码缺陷可单点修补，理由见 J.3。
+
+## J.2 各章闭环要点（主体提交 `cf0d101e8`）
+
+> 前序批次（`5876140c6` … `9a8cfa4cf`）见附录 A–I；本批为 P1 残余 + P2/P3 主体，共 57 条。
+
+- **第 1 章 Web**：CORS 全串锚定（WEB-10）、CSRF fail-closed + anti-framing（WEB-11）、管理端目标守卫统一收敛（WEB-15）、RBAC 表驱动 fail-closed（WEB-26）、guest 路径段匹配（WEB-20）、federation `key_id` 白名单（WEB-22）、`register/available` 匿名抹平（WEB-28）、CAS 未知用户 dummy 哈希（WEB-23）；WEB-21 复核为规范允许（不计缺陷）。
+- **第 2 章 存储**：推送队列索引（STO-11）、beacon 审计与变更同事务（STO-20）；STO-27/STO-31 经实测改判。
+- **第 3 章 业务**：presence 后台化不吞错（BUS-14）、特性开关审计同事务（BUS-16）、`history_visibility` 批量 `ANY($1)`（BUS-17）、房间摘要 upsert + allowed 过滤（BUS-18）、关系分页扫描与 annotation key（BUS-20/24）、保留策略有界并发（BUS-22）、消息可见性与真实时间（BUS-23/29）、删重复实现（BUS-25）、`-1` 哨兵（BUS-26）、删死代码（BUS-27）、规范 event_id（BUS-28）、ban/kick 事务化（BUS-03）。
+- **第 4 章 媒体/推送/E2EE/联邦**：quarantine→404 与六安全头（MED-08/27）、代理响应 10 MiB 流式截断（MED-10）、禁重定向 + SSRF（MED-11/30）、上传嗅探为准（MED-12）、解码像素上限（MED-14）、IPv4-mapped IPv6（MED-15）、FCM 错误体脱敏（MED-24）、rendezvous 64 KiB + TTL clamp + 限流 + 常量时间（MED-16/17/22/23）、备份 schema 校验（MED-19）、落库前验签（MED-20）、key_at_rest v1 格式统一（MED-25）、AppService 代理路径净化（MED-09）、删除备份版本 UIA（MED-05）。
+- **第 5 章 基础设施**：`metric_key` 去重（INF-02）、墓碑 FIFO 上限（INF-04）、reltuples 估算（INF-05）、镜像 tag 必填（INF-06）、依赖审计例外到期（INF-07/08）、worker 心跳（INF-09）、配置加载文档化（INF-10）、panic backtrace 门控（INF-11）、CSRF secret release 必填（INF-03）；INF-01 复核为设计选择。
+
+## J.3 「需设计」7 项裁决
+
+以下 7 项**不是遗漏**，而是需要独立设计评审的架构级变更，本轮明确不静默跳过：
+
+| ID | 问题 | 裁决理由 |
+| :--- | :--- | :--- |
+| WEB-07 | SAML 断言可登录同名既有本地账号 | 需「NameID ↔ 本地账号」显式绑定模型 + 账号迁移方案，属架构级变更；当前建议保持 `allow_existing_users=false` |
+| WEB-08 | SAML SLO 回调不验签 | 需引入 XML-DSig 证书链校验与时序偏移策略，属架构级变更 |
+| WEB-09 | SAML 断言正则解析 + 自实现 C14N（XSW 风险） | 需替换为成熟 SAML/XML-DSig 库，消除正则解析与自实现规范化 |
+| STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 |
+| STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 |
+| STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） |
+| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 |
+
+## J.4 验证证据
+
+- **编译门禁**：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` 通过。
+- **静态检查**：`cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` 通过；`cargo fmt --all --check` 通过。
+- **提交前门禁**：`bash scripts/quality/preflight.sh` 退出码 0，44 项 OK、0 项 FAIL（含 file_size / duplication / markdownlint / aspell / doc_metrics / route_handlers / API 响应快照等）。
+- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 用例）回归结论见整改完成报告；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
+- **生成基线同步**：`scripts/ci/file_size_baseline`、`duplication_baseline`、`ROUTE_HANDLERS.json`、`ts_order_single_key_baseline`、`mock_stub_drift_baseline` 与文档度量（`.rs` 行数 558,173、索引 357、SQLx 缓存 1446）均已同步。
+
+## J.5 提交记录（审计基线 `ae6e31ce4` 之后）
+
+```
+cf0d101e8 fix: remediate remaining P2/P3 audit findings
+5cccc7493 test(storage): 对齐 beacon 位置查询到新 API，修复 workspace 测试目标编译
+746ec9669 fix(moderation): 允许对已停用成员执行 ban/kick（BUS-15）
+9a8cfa4cf fix(web,common): 收口鉴权与信息披露低危项（WEB-18/24/25/27）
+c62e31fae fix(storage,services): 收口 P0/P1 同步与房间生命周期问题
+a054dfae1 perf(presence): 联邦广播改为有上限并发（BUS-14 部分）
+eb3639981 fix(storage): P2 批次 4 —— 房间统计合并查询、beacon 过期只进不退
+b40aacde9 fix(storage): 房间统计总览合并为单条查询（STO-13）
+938d5d977 fix(service): 补全 schema 约束健康检查并消除迁移重放全表锁
+1f2eaa944 fix(storage): P2 批次 3 —— 黑名单原子性、游标键、事件删除分批与 DAG 递归上限
+c150af803 fix(storage): P2 批次 2 —— 影响行数、原子性与游标一致性
+f1d431461 fix(service): 限制房间清理批次并改用摘要计数
+7d4092d8e fix(service): 修复成员写入原子性、聚合无界与 presence 全量加载
+deb8bfe38 fix(service): close P1 gaps in oidc/uia lockout, typing, reports and cache
+2e4c741f7 fix(security): close P1/P2 audit gaps across auth, federation, media and storage
+5876140c6 fix(security): harden UIA, WebPush and token scoping
+a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复全仓 clippy 绿灯
+```
+
+## J.6 残余风险（不阻断本轮闭环，建议后续专项）
+
+- **BUS-01**：`/sync` 初始同步设房间上限后为静默截断、无分页游标，长期无新事件的超额房间可能延迟出现，建议补初始同步分页。
+- **BUS-05**：Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock（需改存储签名）。
+- **BUS-10**：房间升级后 space 父房间的 `m.space.child` 未重指。
+- **STO-06**：无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。
+- **SAML 三条 + 迁移四条**：见 J.3，需独立设计评审后再排期。
