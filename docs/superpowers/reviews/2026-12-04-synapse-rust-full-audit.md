@@ -2056,7 +2056,7 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」「附录 F：第六批修复记录（P1，2026-12-05）」。
 
 # 附录：P0 修复记录（2026-12-04）
 
@@ -2224,3 +2224,33 @@ pnpm check:doc-coverage
 - `cargo check --workspace --all-features`、`cargo clippy -p synapse-storage -p synapse-services -p synapse-web --all-features -- -D warnings` 通过。
 - `bash scripts/quality/preflight.sh` 通过；`.sqlx` 由 `scripts/ci/sqlx_prepare.sh` 全量重生成（1446 → 1447，净 +1，BUS-12 新查询；BUS-07 为同条改写）。重复率基线收紧至 4.76（clones=1323），文档度量与 `file_size_baseline` 同步更新（4 个既有超限文件显式上调，新增测试拆出独立文件）。
 - 并行会话：工作区仍存在另一会话的存储层未提交改动（`background_update`、`beacon`、`membership`、`module`、`thread` 等）；本批只暂存自身路径，未包含对方改动。
+
+# 附录 F：第六批修复记录（P1，2026-12-05）
+
+后端提交 `f1d431461`（`fix(service): 限制房间清理批次并改用摘要计数`）。本批闭环 3 项存储类 P1，均补了可复现的隔离库回归测试（新增 `room/remediation_db_tests.rs`，避免继续膨胀既有 `db_tests.rs`）。
+
+## 删除房间的长事务（STO-03）
+
+- `delete_room` 原先在**一个事务**里循环删除整房事件（百万级房间会执行上千次批量 DELETE），事务长时间持锁、产生巨量 WAL，并阻塞 autovacuum；同时注释仍写「FK 为 NO ACTION」，而 baseline 早已是 `ON DELETE CASCADE`。
+- 现在每 1000 条事件一个独立事务并立即提交，房间行最后在单独事务中删除。任一批失败只影响该批，操作可重入：房间行尚在，重试会继续删剩余事件。注释与 baseline 对齐。
+- 测试：插入 3 条事件后删除，断言计数为 3、事件与房间均消失；再次删除返回 0（幂等）。
+
+## 异常数据清理的非原子与无界删除（STO-04）
+
+- `cleanup_abnormal_data` 原先「先删事件（池上自动提交）、再删房间」两步不在同一事务：第二步失败会让房间仍在但事件已永久丢失；`empty_room_ids` 也无上限。
+- 现在空房间集合每次最多 100 个（`ORDER BY created_ts LIMIT`），事件按 1000 条分批删除后删房间，全部在同一事务内完成，失败整体回滚。
+- 测试：构造一个超龄空房间（含 1 条事件）与一个超龄但有 join 成员的房间，断言仅前者被清理、其事件同步删除，后者保留。
+
+## 管理端房间列表的全量聚合（STO-05）
+
+- `get_all_rooms_with_members` 原先 `LEFT JOIN room_memberships ... COUNT(rm.user_id)` + `GROUP BY`，`LIMIT` 在聚合之后才生效，每翻一页都要扫描全部房间 × 全部 join 成员。
+- 现在直接读取 `room_summaries.joined_member_count`（由成员触发器与回填维护），去掉 JOIN 与 `GROUP BY`，分页可正常下推。
+- 测试：写入 2 条真实 join 成员，再把 summary 计数写成 5，断言列表返回 5 而不是 `COUNT(*)` 的 2。
+
+## 本批守门
+
+- `cargo check --workspace --all-features`；`cargo clippy -p synapse-storage --all-features -- -D warnings`；`rustfmt --check` 通过。
+- `cargo test -p synapse-storage --all-features --lib remediation_db_tests`：3 passed。
+- `.sqlx` 由 `scripts/ci/sqlx_prepare.sh` 重生成，净条目数仍为 1447（STO-04 的两条查询为同条改写，STO-05 用 `QueryBuilder` 无静态缓存）。
+- `file_size_baseline`：`room/admin.rs` 因事务化清理增长，显式上调 1068 → 1098；`room/mod.rs` 仍在基线内（1562 < 1583）。
+- 并行会话：工作区仍有另一会话的未提交改动（`beacon`、`membership`、`module`、`thread`、`background_update` 等）；本批只暂存自身路径，未包含对方改动。

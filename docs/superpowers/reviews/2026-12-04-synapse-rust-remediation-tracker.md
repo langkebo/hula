@@ -8,10 +8,10 @@
 | 优先级 | 等级 | 总数 | 已修复 | 修复中 | 待修复 |
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | P0 | 严重 | 6 | 4 | 0 | 2 |
-| P1 | 高危 | 30 | 17 | 1 | 12 |
+| P1 | 高危 | 30 | 20 | 1 | 9 |
 | P2 | 中危 | 64 | 10 | 0 | 54 |
 | P3 | 低危 | 34 | 0 | 0 | 34 |
-| **合计** | | **134** | **31** | **1** | **102** |
+| **合计** | | **134** | **34** | **1** | **99** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -52,9 +52,9 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | STO-01 | 推送队列 `FOR UPDATE SKIP LOCKED` 不在事务内，锁形同虚设 | P0 | push_notification | `synapse-storage/src/push_notification.rs:539` | 已修复 | 认领放入事务并写 300s 租约，保留原 SELECT 以兼容 offline cache | push_notification::db_tests 8 passed（含租约重复认领用例） | 5876140c6 |
 | STO-02 | 推送重试达到上限后静默 no-op，且不校验影响行数 | P1 | push_notification | `synapse-storage/src/push_notification.rs:572-576` | 已修复 | 重试 UPDATE 影响 0 行时置 failed，且只匹配 pending 行 | push_notification::db_tests 8 passed（含耗尽转 failed 用例） | 5876140c6 |
-| STO-03 | 删除房间在单个事务里跑完整房事件，且注释与 baseline 漂移 | P1 | room | `synapse-storage/src/room/mod.rs:940`（`let mut tx = self.pool.begin().await?;`）→ `:997` | 待修复 | - | - | - |
-| STO-04 | 异常数据清理跨表非原子且无界删除 | P1 | room/admin | `synapse-storage/src/room/admin.rs:64` | 待修复 | - | - | - |
-| STO-05 | 管理端房间列表对 room_memberships 做全量 JOIN + 聚合 | P1 | room | `synapse-storage/src/room/mod.rs:407-411` | 待修复 | - | - | - |
+| STO-03 | 删除房间在单个事务里跑完整房事件，且注释与 baseline 漂移 | P1 | room | `synapse-storage/src/room/mod.rs:940`（`let mut tx = self.pool.begin().await?;`）→ `:997` | 已修复 | 事件删除改为每 1000 条一个独立短事务并逐批提交，房间行最后在单独事务删除；中断可重试（可重入），并修正「FK 为 NO ACTION」的漂移注释 | `cargo test -p synapse-storage --all-features --lib remediation_db_tests`（3 passed，含批量删除与幂等重试） | f1d431461 |
+| STO-04 | 异常数据清理跨表非原子且无界删除 | P1 | room/admin | `synapse-storage/src/room/admin.rs:64` | 已修复 | 空房间集合每次最多 100 个（`LIMIT`），事件按 1000 条分批删除后删房间，两步同处一个事务，失败整体回滚 | `cargo test -p synapse-storage --all-features --lib remediation_db_tests`（含空房间清理与保留有成员房间用例） | f1d431461 |
+| STO-05 | 管理端房间列表对 room_memberships 做全量 JOIN + 聚合 | P1 | room | `synapse-storage/src/room/mod.rs:407-411` | 已修复 | 改用 `room_summaries.joined_member_count` 冗余计数，移除 `room_memberships` JOIN 与 `GROUP BY`，`LIMIT` 可正常下推 | `cargo test -p synapse-storage --all-features --lib remediation_db_tests`（计数取自 summary 而非成员行） | f1d431461 |
 | STO-06 | `get_joined_members` / `get_room_members_with_profiles` 一次性加载全房成员 | P1 | room_memberships | `synapse-storage/src/membership/mod.rs:670-675` | 待修复 | - | - | - |
 | STO-07 | 线程回复分页游标与排序键不一致，会漏/重复 | P1 | thread | `synapse-storage/src/thread/storage.rs:272-273` | 待修复 | - | - | - |
 | STO-08 | `event_receipts_stream` 与模块日志等追加表无保留期，无限增长 | P1 | room / module / beacon | `synapse-storage/src/room/mod.rs:1427` 每次回执都 `INSERT INTO event_receipts_stream`；全仓仅 `:1532` 按 user_id 删除，`src… | 待修复 | - | - | - |
