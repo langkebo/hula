@@ -9,6 +9,7 @@
 > **2026-12-05 审核批次（`746ec9669`）**：BUS-15 停用成员可被 ban/kick 修复。
 > **2026-12-05 收尾批次（`cf0d101e8`）**：P1 残余（BUS-03 事务化收口、MED-05 删除备份版本 UIA）与 P2/P3 主体（WEB/MED/BUS/STO/INF）共 57 条落地；同步更新生成基线（file_size / duplication / route handlers / doc metrics）与 SQLx 夹具。**最终：127 条已闭环（已修复/已验证），7 条需设计（SAML 3 + 迁移 4），0 条待修复/修复中。**
 > **2026-12-05 终验补丁（`55e45bb32` / `b97d3b94a`）**：全量门禁复核发现两处「仅在 `--tests` 目标暴露」的缺陷并修复 —— 房间摘要 upsert 的 `RETURNING` 使用 `join_rule` 别名与 `#[sqlx(rename = "join_rules")]` 不一致（运行时取列失败）、外部服务钉扎 client 的 `String` 错误未包装为 `StdError`（`internal_with_cause` 编译失败）。二者均不改变审计条目裁决，状态统计不变；`cargo check --workspace --all-features --tests`、clippy `-D warnings`、全量 lib 测试已复跑通过。
+> **2026-12-05 终验回归结果**：`nextest --workspace --all-features --lib` 执行 7432 项 —— 7431 passed / 1 failed（测试环境缺模板库，`bash scripts/test_db_template.sh ensure` 后单测复跑通过）/ 5 skipped；有效通过率 7432/7432。
 
 ## 统计
 

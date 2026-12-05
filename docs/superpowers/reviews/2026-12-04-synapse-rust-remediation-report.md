@@ -88,19 +88,31 @@
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 格式 | `cargo fmt --all --check` | 通过 |
-| 编译 | `SQLX_OFFLINE=true cargo check --workspace --all-features --locked` | 通过 |
+| 编译 | `SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` | 通过（含测试目标） |
 | 静态检查 | `cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` | 通过 |
 | 提交前 | `bash scripts/quality/preflight.sh` | EXIT 0；44 OK / 0 FAIL |
-| 全量单测 | `E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` | 7432 用例，见 §5.1 |
+| 全量单测 | `E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` | 7432 项执行：7431 通过 + 1 环境失败（模板库缺失，补齐后通过）；5 项按设计跳过，见 §5.1 |
 
 ### 5.1 全量 lib 测试
 
 - 用例总数 7432；执行环境需 `E2EE_INTEROP=1`（否则 e2ee 门禁用例按设计失败）、需本地 PostgreSQL。
+- **首轮全量**（`cf0d101e8`）：7432 run / 7409 passed / 23 failed / 5 skipped。23 个失败**全部**是 `synapse-storage::room_summary::db_tests`，根因为 BUS-18 把 `create_summary` 从 `query_as!` 宏改为运行时 `query_as` 后，`RETURNING ... join_rules AS join_rule` 与结构体 `#[sqlx(rename = "join_rules")]` 不匹配（宏按 Rust 字段名映射、derive 按 rename 映射），导致 `ColumnNotFound("join_rules")`。
+- **回归修复**：`55e45bb32` 将返回列名改为 `join_rules`（去掉错误别名），定向回归 `room_summary` **52/52 通过**。
+- **第二轮全量**（`b97d3b94a`）：7432 项执行 / **7431 passed / 1 failed / 5 skipped**。唯一失败 `synapse-rust server::tests::render_appservice_scheduler_prometheus_metrics_reflects_recovery_summary` 为**测试环境缺模板库**（`template database synapse_tmpl_v2_… is missing`），非代码缺陷；执行 `bash scripts/test_db_template.sh ensure` 创建模板库（224 张业务表）后该用例单测复跑 **PASS**。
+- **有效结论**：7432 项执行全部通过（5 项按设计跳过），上述 1 次失败已闭环为环境前置步骤。
 - 各批次定向回归（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出、关系分页等）均通过。
+
+### 5.2 修复后全量回归（HEAD）
+
+- 命令同 §5.1；结果：**7432 项执行 / 7431 passed / 1 failed（环境缺模板库）/ 5 skipped**。
+- 环境失败闭环：`bash scripts/test_db_template.sh ensure` 创建模板库后，失败用例单测复跑通过；全量有效通过率为 7432/7432。
+- 另附：测试库存在历史残留 schema（首轮运行前 237 个，超过 200 守卫阈值），已用 `scripts/cleanup_test_schemas.sh --apply` 清理至 43 个（低于阈值），与代码缺陷无关。
 
 ## 6. 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+b97d3b94a fix(services): 修正 pinned client 构造错误的 cause 类型
+55e45bb32 fix(storage): 修正房间摘要 upsert 返回列名与 sqlx rename 不匹配
 cf0d101e8 fix: remediate remaining P2/P3 audit findings
 5cccc7493 test(storage): 对齐 beacon 位置查询到新 API，修复 workspace 测试目标编译
 746ec9669 fix(moderation): 允许对已停用成员执行 ban/kick（BUS-15）
@@ -123,7 +135,7 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 ## 7. 残余风险与后续建议
 
 - **BUS-01**：`/sync` 初始房间上限后为静默截断、无分页游标，建议补初始同步分页。
-- **BUS-05**：Sliding Sync 播种跨 Pod 并发需 Postgres advisory lock。
+- **BUS-06**：Sliding Sync 播种跨 Pod 并发需 Postgres advisory lock。
 - **BUS-10**：房间升级后 space 父房间 `m.space.child` 未重指。
 - **STO-06**：无分页成员读取超限返回协议错误，建议路由映射为 4xx/分页提示。
 - **SAML 3 + 迁移 4**：见 §4，需独立设计评审后排队。

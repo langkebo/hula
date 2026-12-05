@@ -2501,7 +2501,7 @@ pnpm check:doc-coverage
 - **编译门禁**：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` 通过；终验复跑补充 `--tests` 目标：`SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` 通过。
 - **静态检查**：`cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` 通过；`cargo fmt --all --check` 通过。
 - **提交前门禁**：`bash scripts/quality/preflight.sh` 退出码 0，44 项 OK、0 项 FAIL（含 file_size / duplication / markdownlint / aspell / doc_metrics / route_handlers / API 响应快照等）。
-- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 用例）回归结论见整改完成报告；终验补丁后已定向复跑 `room_summary` 52 项与 `get_thread_replies_cursor_follows_timestamp_not_event_id`（均通过），全量复跑结果随最终报告给出；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
+- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 项执行）回归结论：**7431 passed / 1 failed（测试环境缺模板库）/ 5 skipped**；执行 `bash scripts/test_db_template.sh ensure` 后该失败用例单测复跑通过，有效通过率 7432/7432。终验补丁后另定向复跑 `room_summary` 52 项与 `get_thread_replies_cursor_follows_timestamp_not_event_id`（均通过）；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
 - **生成基线同步**：`scripts/ci/file_size_baseline`、`duplication_baseline`、`ROUTE_HANDLERS.json`、`ts_order_single_key_baseline`、`mock_stub_drift_baseline` 与文档度量（`.rs` 行数 558,173、索引 357、SQLx 缓存 1446）均已同步。
 
 ## J.5 提交记录（审计基线 `ae6e31ce4` 之后）
