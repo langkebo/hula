@@ -90,27 +90,30 @@
 | 格式 | `cargo fmt --all --check` | 通过 |
 | 编译 | `SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` | 通过（含测试目标） |
 | 静态检查 | `cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` | 通过 |
-| 提交前 | `bash scripts/quality/preflight.sh` | EXIT 0；44 OK / 0 FAIL |
-| 全量单测 | `E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` | 7432 项执行：7431 通过 + 1 环境失败（模板库缺失，补齐后通过）；5 项按设计跳过，见 §5.1 |
+| 提交前 | `bash scripts/quality/preflight.sh` | EXIT 0；0 FAIL（快档 35 项 OK） |
+| 全量单测 | `E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` | 7432 passed / 0 failed / 5 skipped（终验复跑；首轮 1 项环境失败经补齐模板库后消除），见 §5.1 |
 
 ### 5.1 全量 lib 测试
 
 - 用例总数 7432；执行环境需 `E2EE_INTEROP=1`（否则 e2ee 门禁用例按设计失败）、需本地 PostgreSQL。
 - **首轮全量**（`cf0d101e8`）：7432 run / 7409 passed / 23 failed / 5 skipped。23 个失败**全部**是 `synapse-storage::room_summary::db_tests`，根因为 BUS-18 把 `create_summary` 从 `query_as!` 宏改为运行时 `query_as` 后，`RETURNING ... join_rules AS join_rule` 与结构体 `#[sqlx(rename = "join_rules")]` 不匹配（宏按 Rust 字段名映射、derive 按 rename 映射），导致 `ColumnNotFound("join_rules")`。
 - **回归修复**：`55e45bb32` 将返回列名改为 `join_rules`（去掉错误别名），定向回归 `room_summary` **52/52 通过**。
-- **第二轮全量**（`b97d3b94a`）：7432 项执行 / **7431 passed / 1 failed / 5 skipped**。唯一失败 `synapse-rust server::tests::render_appservice_scheduler_prometheus_metrics_reflects_recovery_summary` 为**测试环境缺模板库**（`template database synapse_tmpl_v2_… is missing`），非代码缺陷；执行 `bash scripts/test_db_template.sh ensure` 创建模板库（224 张业务表）后该用例单测复跑 **PASS**。
+- **第二轮全量**（`b97d3b94a`，模板库补齐前）：7432 项执行 / **7431 passed / 1 failed / 5 skipped**。唯一失败 `synapse-rust server::tests::render_appservice_scheduler_prometheus_metrics_reflects_recovery_summary` 为**测试环境缺模板库**（`template database synapse_tmpl_v2_… is missing`），非代码缺陷；执行 `bash scripts/test_db_template.sh ensure` 创建模板库（224 张业务表）后该用例单测复跑 **PASS**。
 - **有效结论**：7432 项执行全部通过（5 项按设计跳过），上述 1 次失败已闭环为环境前置步骤。
 - 各批次定向回归（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出、关系分页等）均通过。
 
 ### 5.2 修复后全量回归（HEAD）
 
-- 命令同 §5.1；结果：**7432 项执行 / 7431 passed / 1 failed（环境缺模板库）/ 5 skipped**。
-- 环境失败闭环：`bash scripts/test_db_template.sh ensure` 创建模板库后，失败用例单测复跑通过；全量有效通过率为 7432/7432。
+- 命令同 §5.1，在 HEAD（`b97d3b94a`）上复跑：**7432 tests run / 7432 passed / 0 failed / 5 skipped**（耗时 3779s），全绿。
+- 过程记录：中途曾出现 1 次「环境缺模板库」失败（非代码缺陷），执行 `bash scripts/test_db_template.sh ensure` 后该用例单测即通过；随后完整复跑确认 0 失败。
 - 另附：测试库存在历史残留 schema（首轮运行前 237 个，超过 200 守卫阈值），已用 `scripts/cleanup_test_schemas.sh --apply` 清理至 43 个（低于阈值），与代码缺陷无关。
+- **回归后收尾**（`c48f1b234`）：重复率棘轮在 `cf0d101e8` 后实测 4.82 > 基线 4.81（新增 16 个克隆）。按规则 §18.4 抽取 `csrf_test_router` / `csrf_request` 两个测试装配 helper，消除 5 个中间件用例重复的 `ServiceContainer → AppState → Router` 与请求构造样板；13 项 csrf 测试全部通过，`cargo clippy -p synapse-web --all-targets --features test-utils --all-features --locked -- -D warnings` 通过。重复率降至 **4.80**（clones 1346 / 14165 行），`abbc6d3a9` 按「只许下降」收紧基线；`bash scripts/quality/preflight.sh` 复跑 EXIT 0、0 FAIL。
 
 ## 6. 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+abbc6d3a9 chore(ci): 收紧重复率基线至 4.80
+c48f1b234 refactor(web): 抽取 CSRF 中间件测试装配 helper 消除重复样板
 b97d3b94a fix(services): 修正 pinned client 构造错误的 cause 类型
 55e45bb32 fix(storage): 修正房间摘要 upsert 返回列名与 sqlx rename 不匹配
 cf0d101e8 fix: remediate remaining P2/P3 audit findings

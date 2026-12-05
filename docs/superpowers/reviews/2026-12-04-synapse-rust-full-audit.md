@@ -2500,13 +2500,16 @@ pnpm check:doc-coverage
 
 - **编译门禁**：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` 通过；终验复跑补充 `--tests` 目标：`SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` 通过。
 - **静态检查**：`cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` 通过；`cargo fmt --all --check` 通过。
-- **提交前门禁**：`bash scripts/quality/preflight.sh` 退出码 0，44 项 OK、0 项 FAIL（含 file_size / duplication / markdownlint / aspell / doc_metrics / route_handlers / API 响应快照等）。
-- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 项执行）回归结论：**7431 passed / 1 failed（测试环境缺模板库）/ 5 skipped**；执行 `bash scripts/test_db_template.sh ensure` 后该失败用例单测复跑通过，有效通过率 7432/7432。终验补丁后另定向复跑 `room_summary` 52 项与 `get_thread_replies_cursor_follows_timestamp_not_event_id`（均通过）；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
-- **生成基线同步**：`scripts/ci/file_size_baseline`、`duplication_baseline`、`ROUTE_HANDLERS.json`、`ts_order_single_key_baseline`、`mock_stub_drift_baseline` 与文档度量（`.rs` 行数 558,173、索引 357、SQLx 缓存 1446）均已同步。
+- **提交前门禁**：`bash scripts/quality/preflight.sh` 退出码 0，0 项 FAIL（快档 35 项 OK；含 file_size / duplication / markdownlint / aspell / doc_metrics / route_handlers / API 响应快照等）。
+- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 在 HEAD（`b97d3b94a`）全量复跑：**7432 tests run / 7432 passed / 0 failed / 5 skipped**（3779s）。首轮 `cf0d101e8` 的 23 个 `room_summary` 失败由 `55e45bb32` 修正返回列名后消除（定向 52/52 通过）；中途一次「测试环境缺模板库」失败经 `bash scripts/test_db_template.sh ensure` 修复后完整复跑 0 失败。回归后收尾 `c48f1b234` 为测试装配去重，13 项 csrf 测试全部通过。
+- **重复率棘轮**：`cf0d101e8` 后实测 4.82 > 基线 4.81；按规则 §18.4 抽取 CSRF 测试装配 helper 后降至 **4.80**（clones 1346 / 14165 行），`abbc6d3a9` 按「只许下降」收紧基线。
+- **生成基线同步**：`scripts/ci/file_size_baseline`、`duplication_baseline`、`ROUTE_HANDLERS.json`、`ts_order_single_key_baseline`、`mock_stub_drift_baseline` 与文档度量（`.rs` 行数 558,117、索引 357、SQLx 缓存 1446）均已同步。
 
 ## J.5 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+abbc6d3a9 chore(ci): 收紧重复率基线至 4.80
+c48f1b234 refactor(web): 抽取 CSRF 中间件测试装配 helper 消除重复样板
 b97d3b94a fix(services): 修正 pinned client 构造错误的 cause 类型
 55e45bb32 fix(storage): 修正房间摘要 upsert 返回列名与 sqlx rename 不匹配
 cf0d101e8 fix: remediate remaining P2/P3 audit findings

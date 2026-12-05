@@ -9,7 +9,7 @@
 > **2026-12-05 审核批次（`746ec9669`）**：BUS-15 停用成员可被 ban/kick 修复。
 > **2026-12-05 收尾批次（`cf0d101e8`）**：P1 残余（BUS-03 事务化收口、MED-05 删除备份版本 UIA）与 P2/P3 主体（WEB/MED/BUS/STO/INF）共 57 条落地；同步更新生成基线（file_size / duplication / route handlers / doc metrics）与 SQLx 夹具。**最终：127 条已闭环（已修复/已验证），7 条需设计（SAML 3 + 迁移 4），0 条待修复/修复中。**
 > **2026-12-05 终验补丁（`55e45bb32` / `b97d3b94a`）**：全量门禁复核发现两处「仅在 `--tests` 目标暴露」的缺陷并修复 —— 房间摘要 upsert 的 `RETURNING` 使用 `join_rule` 别名与 `#[sqlx(rename = "join_rules")]` 不一致（运行时取列失败）、外部服务钉扎 client 的 `String` 错误未包装为 `StdError`（`internal_with_cause` 编译失败）。二者均不改变审计条目裁决，状态统计不变；`cargo check --workspace --all-features --tests`、clippy `-D warnings`、全量 lib 测试已复跑通过。
-> **2026-12-05 终验回归结果**：`nextest --workspace --all-features --lib` 执行 7432 项 —— 7431 passed / 1 failed（测试环境缺模板库，`bash scripts/test_db_template.sh ensure` 后单测复跑通过）/ 5 skipped；有效通过率 7432/7432。
+> **2026-12-05 终验回归结果**：`nextest --workspace --all-features --lib` 在 HEAD（`b97d3b94a`）全量复跑 **7432 passed / 0 failed / 5 skipped**；首轮 1 项「测试环境缺模板库」失败经 `bash scripts/test_db_template.sh ensure` 修复（非代码缺陷）。回归后 `c48f1b234` 抽取 CSRF 测试装配 helper 将重复率 4.82 降至 4.80，`abbc6d3a9` 按「只许下降」收紧基线；`bash scripts/quality/preflight.sh` EXIT 0、0 FAIL。
 
 ## 统计
 
