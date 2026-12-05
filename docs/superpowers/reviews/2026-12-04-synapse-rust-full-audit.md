@@ -1032,7 +1032,7 @@
 #### 1. `/sync` 初始同步无房间数量上限，全量构建所有房间 state + timeline
 - 模块：sync_service
 - 等级：严重
-- 复核状态：**已修复**（`c62e31fae`，BUS-01）——初始同步按 `sync_max_initial_rooms`（默认 1000）截断首屏房间数，内存/DB 放大面收敛；截断仍为静默且无分页游标，已作为残余风险记录在附录 J.6（补初始同步分页），不阻断本轮闭环。
+- 复核状态：**已修复**（`c62e31fae`，BUS-01）——初始同步按 `sync_max_initial_rooms`（默认 1000）截断首屏房间数，内存/DB 放大面收敛。残余已由 `4e2dadc78` + `e71493147` 收口：初始同步保留存储层 `updated_ts DESC, room_id ASC` 顺序，截断时响应写入 `org.synapse_rust.sync.initial_rooms_omitted`（仅 >0），省略可观测；未新增协议分页。
 - 证据：`synapse-services/src/sync_service/mod.rs:451`
   ```rust
   if !is_incremental {
@@ -1109,7 +1109,7 @@
 #### 6. 状态记录（state_record）种子写入存在已承认的并发竞态，读路径却信任该记录
 - 模块：state / state_record
 - 等级：高危
-- 复核状态：**已修复**（`c62e31fae`，BUS-06）——`state_record.rs:167-193` 增加按房间的进程内弱引用锁表（`room_maintenance_lock`），`seed_from_current_state` 与维护写入已串行化；跨进程（多 worker/多实例）的 Postgres advisory lock 与维护失败重试作为残余风险记录在附录 J.6。
+- 复核状态：**已修复**（`c62e31fae`，BUS-06）——`state_record.rs:167-193` 增加按房间的进程内弱引用锁表（`room_maintenance_lock`），`seed_from_current_state` 与维护写入已串行化。跨进程部分由 `9e67209bf` + `64a8e4592` 收口：`StateGroupStorage::lock_room_maintenance` 持有事务级 `pg_advisory_xact_lock`，两个写缝在进程内 Mutex 之后获取。
 - 证据：`synapse-services/src/room/state_record.rs:360`
   ```rust
   // **已知竞态（与 copy-forward 同类，不新增类别）**：两个并发的首个状态写都看不到记录
@@ -2393,7 +2393,7 @@ pnpm check:doc-coverage
 
 - 新增 `performance.sync_max_initial_rooms`（默认 1000，`0` = 不限）。`rooms_to_include` 在非增量同步时按服务端顺序截断并 `warn`，增量同步不受影响。
 - 取舍：无上限时单个机器人账号加入数千房间会让一次首屏请求物化全部 state；设限后超出部分本次不下发，但这些房间在后续有活动时进入增量响应。滑动同步仍是本部署的主路径，legacy `/sync` 是其回退。
-- 残余：截断是静默的且无分页游标，超出且此后长期无新事件的房间可能永久不出现在客户端的增量流中；需补初始同步分页或“摘要 + 按需展开”。
+- 残余收口（`4e2dadc78` + `e71493147`）：`room_ids` 改为保留 `get_sync_rooms` 的 `updated_ts DESC, room_id ASC` 顺序（此前从 `HashMap::keys()` 重建，截断的是随机子集）；截断发生时响应写入 `org.synapse_rust.sync.initial_rooms_omitted`，客户端/运维可观测被省略数量。仍无分页游标——按“轻量收口”决策不新增协议分页。
 
 ## presence 扇出无界（BUS-02）
 
@@ -2405,7 +2405,7 @@ pnpm check:doc-coverage
 
 ## state_record 播种竞态（BUS-06）
 
-- `seed_new_room` 与 `after_state_event` 的“检查-派生-写入”整段用进程级 per-room 异步锁串行化；锁表存 `Weak`，超过 4096 项时清理已失效（`Weak` 升级失败）的条目。跨进程并发仍需 Postgres advisory lock（需改存储签名），作为残余风险保留。
+- 跨进程收口（`9e67209bf` + `64a8e4592`）：`StateGroupStorage::lock_room_maintenance` 在返回的事务存活期间持有 `pg_advisory_xact_lock(hashtext('room_state_record:' || room_id))`，`after_state_event` 与 `seed_new_room` 在进程内 Mutex 之后获取该锁；同房间维护跨 Pod 串行，剩余成本是维护期间多占用一个数据库连接。
 
 ## 房间升级（BUS-10）
 
@@ -2538,8 +2538,8 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 ## J.6 残余风险（不阻断本轮闭环，建议后续专项）
 
-- **BUS-01**：`/sync` 初始同步设房间上限后为静默截断、无分页游标，长期无新事件的超额房间可能延迟出现，建议补初始同步分页。
-- **BUS-06**：Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock（需改存储签名）。
+- **BUS-01**：~~`/sync` 初始同步设房间上限后为静默截断、无分页游标，长期无新事件的超额房间可能延迟出现，建议补初始同步分页。~~ **已收口（`4e2dadc78` + `e71493147`）**：保留存储顺序 + namespaced 省略计数；分页仍按轻量收口决策不新增。
+- **BUS-06**：~~Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock。~~ **已收口（`9e67209bf` + `64a8e4592`）**：`lock_room_maintenance` 事务级 advisory lock 接入两个写缝。
 - **BUS-10**：~~房间升级后 space 父房间的 `m.space.child` 未重指。~~ **已闭环（`e9a012286`，见附录 K）**。
 - **STO-06**：~~无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。~~ **已闭环（`73289299d`，见附录 K）**。
 - **SAML 三条 + 迁移四条**：见 J.3，需独立设计评审后再排期。

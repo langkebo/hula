@@ -159,8 +159,8 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 ## 7. 残余风险与后续建议
 
-- **BUS-01**：`/sync` 初始房间上限后为静默截断、无分页游标，建议补初始同步分页。
-- **BUS-06**：Sliding Sync 播种跨 Pod 并发需 Postgres advisory lock。
+- ~~**BUS-01**：`/sync` 初始房间上限后为静默截断、无分页游标，建议补初始同步分页。~~ **已闭环（`4e2dadc78` + `e71493147`）**：初始同步构造 `room_ids` 时保留存储层 `updated_ts DESC, room_id ASC` 顺序（不再经 `HashMap::keys()` 打乱）；发生截断时响应写入 `org.synapse_rust.sync.initial_rooms_omitted`（仅 `> 0`），省略可观测。按轻量收口处理，未新增协议分页。
+- ~~**BUS-06**：Sliding Sync 播种跨 Pod 并发需 Postgres advisory lock。~~ **已闭环（`9e67209bf` + `64a8e4592`）**：`StateGroupStorage::lock_room_maintenance` 在事务存活期间持有 `pg_advisory_xact_lock`，两个写缝在进程内 Mutex 之后获取，跨 Pod 串行化。
 - ~~**BUS-10**：房间升级后 space 父房间 `m.space.child` 未重指。~~ **已闭环（`e9a012286`）**：升级后按 `space_children` 反查父空间并重指到替换房，逐父空间 best-effort，新增 2 条集成用例。
 - ~~**STO-06**：无分页成员读取超限返回协议错误，建议路由映射为 4xx/分页提示。~~ **已闭环（`73289299d`）**：超限标记在服务层映射为 400 M_INVALID_PARAM + 分页提示，其他存储错误仍为 500。
 - ~~**5-R1**：`/metrics` Bearer token 非恒定时间比较。~~ **已闭环（`a1d60f6dd`）**：改用 `constant_time_eq` 并补充同长度错误 token 断言（5.3 复核补充项，不计入原 134 项）。
