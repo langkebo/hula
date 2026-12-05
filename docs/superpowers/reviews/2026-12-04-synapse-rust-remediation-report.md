@@ -112,6 +112,10 @@
 ## 6. 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+f27602263 style(space): 用 map_or 满足 clippy::map_unwrap_or
+a1d60f6dd fix(server): /metrics Bearer token 改为恒定时间比较（5-R1）
+e9a012286 fix(space): 房间升级后重指父 space 的 m.space.child（BUS-10）
+73289299d fix(membership): 无分页成员读取超限映射为 400 并提示分页（STO-06）
 abbc6d3a9 chore(ci): 收紧重复率基线至 4.80
 c48f1b234 refactor(web): 抽取 CSRF 中间件测试装配 helper 消除重复样板
 b97d3b94a fix(services): 修正 pinned client 构造错误的 cause 类型
@@ -139,10 +143,11 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 - **BUS-01**：`/sync` 初始房间上限后为静默截断、无分页游标，建议补初始同步分页。
 - **BUS-06**：Sliding Sync 播种跨 Pod 并发需 Postgres advisory lock。
-- **BUS-10**：房间升级后 space 父房间 `m.space.child` 未重指。
-- **STO-06**：无分页成员读取超限返回协议错误，建议路由映射为 4xx/分页提示。
+- ~~**BUS-10**：房间升级后 space 父房间 `m.space.child` 未重指。~~ **已闭环（`e9a012286`）**：升级后按 `space_children` 反查父空间并重指到替换房，逐父空间 best-effort，新增 2 条集成用例。
+- ~~**STO-06**：无分页成员读取超限返回协议错误，建议路由映射为 4xx/分页提示。~~ **已闭环（`73289299d`）**：超限标记在服务层映射为 400 M_INVALID_PARAM + 分页提示，其他存储错误仍为 500。
+- ~~**5-R1**：`/metrics` Bearer token 非恒定时间比较。~~ **已闭环（`a1d60f6dd`）**：改用 `constant_time_eq` 并补充同长度错误 token 断言（5.3 复核补充项，不计入原 134 项）。
 - **SAML 3 + 迁移 4**：见 §4，需独立设计评审后排队。
 
 ## 8. 结论
 
-审计报告 134 项已全部处置：**122 项修复、5 项经复核改判闭环、7 项明确列为需设计的架构级事项（0 项遗漏）**；严重与高危全部清零。代码 / 跟踪清单 / 审计文档三者终态一致，全量门禁绿。后续可按 §7 残余风险与 §4 需设计事项排期专项。
+审计报告 134 项已全部处置：**122 项修复、5 项经复核改判闭环、7 项明确列为需设计的架构级事项（0 项遗漏）**；严重与高危全部清零。阶段 1 另收口 J.6 中三项可代码化残余（STO-06 4xx 映射、BUS-10 space 子项重指、5-R1 恒定时间比较），定向 7 项测试与 `cargo check --workspace --all-features --tests` 通过。代码 / 跟踪清单 / 审计文档三者终态一致，全量门禁绿。后续可按 §7 残余风险与 §4 需设计事项排期专项。

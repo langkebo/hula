@@ -2059,6 +2059,7 @@
 ## 5.3 复核补充风险（2026-12-05，不计入原 134 项统计）
 
 - **R1（低危）`/metrics` Bearer token 使用非恒定时间比较**：`src/server/prometheus.rs:55-63` 的 `allows()` 以 `presented == expected` 直接比较 token 字符串。比较时长虽随首个不匹配字符位置变化，但该端点为内网监控路径、token 长且请求抖动大，远程时序攻击可行性低，故列为低危潜伏项。建议改用 `synapse_common::crypto::constant_time_eq`（工作区已随 WEB-25 新增）统一常量时间比较。
+  - **已修复（`a1d60f6dd`）**：`allows()` 改用 `constant_time_eq`，并补充「同长度错误 token」回归断言；`prometheus_auth` 3 条单测通过。
 
 # 第 6 章  修复路线图
 
@@ -2537,6 +2538,33 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 - **BUS-01**：`/sync` 初始同步设房间上限后为静默截断、无分页游标，长期无新事件的超额房间可能延迟出现，建议补初始同步分页。
 - **BUS-06**：Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock（需改存储签名）。
-- **BUS-10**：房间升级后 space 父房间的 `m.space.child` 未重指。
-- **STO-06**：无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。
+- **BUS-10**：~~房间升级后 space 父房间的 `m.space.child` 未重指。~~ **已闭环（`e9a012286`，见附录 K）**。
+- **STO-06**：~~无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。~~ **已闭环（`73289299d`，见附录 K）**。
 - **SAML 三条 + 迁移四条**：见 J.3，需独立设计评审后再排期。
+
+# 附录 K：阶段 1 残余风险收口（2026-12-05）
+
+本附录只收口 J.6 中可代码化的三项残余与 5.3 的复核补充项，不改变 134 项统计口径。
+
+## K.1 STO-06 超限映射为 4xx（`73289299d`）
+
+- 存储层超限错误带固定标记 `UNPAGINATED_MEMBERS_CAP_MARKER`，并新增 `is_unpaginated_members_cap_error` 判定；`MAX_UNPAGINATED_MEMBERS` 改为公开常量。
+- 服务层 `member_read_api_error` 在 `get_room_members` / `get_joined_members_with_profiles` 两个入口把该标记映射为 **400 M_INVALID_PARAM**，消息提示改用分页接口；其他存储错误继续走 `internal_with_cause`（500）。
+- 测试：`unpaginated_cap_maps_to_client_error`（400 + 分页提示）、`unrelated_storage_errors_stay_internal`（500）均通过。
+
+## K.2 BUS-10 父 space 子项重指（`e9a012286` / `f27602263`）
+
+- `SpaceService::repoint_child_references`：按 `space_children` 反查包含旧房的父空间；逐父空间校验空间创建者权限后，将子项改绑到替换房（保留 `suggested`，`via` 改为替换房所在服务器），删除旧行、重算摘要，并追加替换房的 `m.space.child` 状态事件与旧 `state_key` 的空内容移除事件。
+- 逐父空间 best-effort：无写权限或存储失败仅 `warn` 跳过，不影响已提交的升级；`/rooms/{id}/upgrade` 在升级成功后调用该逻辑。
+- 测试：`repoint_child_references_moves_link_to_replacement_room`（旧行被替换、`suggested` 保留）、`repoint_child_references_skips_spaces_without_write_access`（非创建者不改变空间）均通过。
+- `f27602263` 为同一改动的 clippy 修正（`map(...).unwrap_or(...)` → `map_or(...)`），行为不变。
+
+## K.3 5-R1 `/metrics` 恒定时间比较（`a1d60f6dd`）
+
+- `PrometheusAuth::allows` 改用 `synapse_common::crypto::constant_time_eq`；新增同长度错误 token 的断言，原有 `prometheus_auth_*` 三条单测全部通过。
+
+## K.4 守门
+
+- `SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` 通过；`cargo clippy -p synapse-rust -p synapse-storage -p synapse-services -p synapse-web --all-features --tests --locked -- -D warnings` 通过。
+- `cargo fmt --all` 后仅上述目标文件变更；定向 `nextest` 共 **7 passed**（`prometheus_auth` 3 + STO-06 映射 2 + BUS-10 2）。首轮 BUS-10 复跑遇到模板库缺失（`bash scripts/test_db_template.sh ensure` 后恢复），非代码缺陷。
+- 提交按文件隔离：`73289299d`（STO-06）、`e9a012286`（BUS-10）、`a1d60f6dd`（5-R1）、`f27602263`（BUS-10 clippy 修正）。
