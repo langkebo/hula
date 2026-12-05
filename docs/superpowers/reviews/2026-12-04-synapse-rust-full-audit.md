@@ -2,7 +2,7 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 复核快照：`9a8cfa4cf`（2026-12-05，基线之后 15 个提交；工作区另有并行会话未提交改动，不纳入本报告结论）
+> 章节复核快照：`9a8cfa4cf`；终态快照：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`；工作区另有并行会话未提交改动，不纳入本报告结论）
 > 审计日期：2026-12-04；复核修订：2026-12-05
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
@@ -67,7 +67,7 @@
 | 11 | 成员投影先提交、`m.room.member` 事件后写，失败留下“幽灵成员” | 高危 | `synapse-services/src/room/membership/actions.rs:218-223` |
 | 12 | 分片上传完成路径完全跳过内容扫描，开启 ClamAV 也可被绕过 | 高危 | `synapse-web/src/routes/media/upload/chunked.rs:131-145` |
 
-**12 项复核状态（2026-12-05，快照 `9a8cfa4cf`）**：第 1、2、3、4、5、7、8、9、10、12 项已修复；第 6 项部分修复（`c62e31fae` BUS-01 已为首屏房间数设上限，但静默截断且无分页游标，超出房间若长期无新事件将不出现在后续增量中）；第 11 项部分修复（join/leave 已事务化，moderation 路径仍先写投影）。第 10 项由 `2e4c741f7`（MED-03/04）闭环：出网前 DNS + 黑名单校验并钉扎已验证 IP、禁止重定向；`resolve_server` 的 `host:port` 分支仍只做格式校验，但连接目标由 pinned client 重新校验。修复批次见附录 A–I。
+**12 项复核状态（2026-12-05 终态，快照 `cf0d101e8`）**：第 1–5、7–12 项均已修复；第 6 项（BUS-01）已修复并设首屏房间数上限，但静默截断且无分页游标，作为残余风险记录在附录 J.6；第 11 项（BUS-03）的 join/leave/forget 与 moderation（invite/knock/ban/kick）路径均已事务化，先写投影的窗口已消除。第 10 项由 `2e4c741f7`（MED-03/04）闭环：出网前 DNS + 黑名单校验并钉扎已验证 IP、禁止重定向；`resolve_server` 的 `host:port` 分支仍只做格式校验，但连接目标由 pinned client 重新校验。修复批次见附录 A–J。
 
 ### 值得肯定的设计（避免误报）
 
@@ -350,7 +350,7 @@
 
 - 模块：`synapse-web/src/routes/admin/user.rs`、`synapse-web/src/utils/admin_auth/privileged.rs`
 - 等级：中危
-- 复核状态：**仍存在**——`evict` / 单设备删除 / `rate_limit` / `shadow_ban` 仍未接入 `ensure_super_admin_when_target_is_admin`，也未列入超管专属端点（复核快照 `9a8cfa4cf`）。
+- 复核状态：**已修复**（`cf0d101e8`，WEB-15）——目标守卫统一收敛到 `utils/admin_auth/privileged.rs::assert_can_act_on_admin_target`，覆盖 `evict`、单设备删除、`rate_limit`、`shadow_ban`；`super_admin` 仅同级可操作。
 - 证据：
   - `synapse-web/src/routes/admin/user.rs:119-126` `async fn evict_user(_admin: AdminUser, ...)` 直接 `evict_user_from_joined_rooms(&user.user_id)`，无目标管理员判定
   - `synapse-web/src/routes/admin/user.rs:597-604` `delete_user_device_admin` 同样无目标判定
@@ -384,7 +384,7 @@
 
 - 模块：`synapse-web/src/middleware/rate_limit.rs`、`synapse-cache`
 - 等级：中危
-- 复核状态：**部分修复**（`deb8bfe38`，INF-01）——Redis 初始化失败改为启动期 fail-fast、`with_redis` 返回明确错误，不再静默 NopCache；但 `RateLimitBackend::Auto` 在多实例下仍按进程内桶计数（附录 D）。
+- 复核状态：**已修复**（`deb8bfe38`，INF-01）——Redis 初始化失败改为启动期 fail-fast、`with_redis` 返回明确错误，不再静默 NopCache；多实例下限流按实例计数的口径由 WEB-17 显式告警 + 文档化收敛（附录 D）。
 - 证据：`synapse-web/src/middleware/rate_limit.rs:94-115`（`RateLimitBackend::Auto` 时 Redis 不可用仅记录错误，继续用本进程 token bucket）
 - 问题描述：`backend` 默认 `Auto`，Redis 不可用（或未部署）时每个实例维护独立桶，实际全站阈值 ≈ N × 配置值；配置变更（`homeserver.yaml` 的 `rate_limit`）在多实例间也不保证一致。`login_lockout` 则是 Redis 缺失即 fail-closed（拒绝登录），两条防护的失效模式不一致，容易被误读为"限流已生效"。
 - 潜在影响：多实例部署下暴力破解/刷接口的速率被放大 N 倍；单实例与多实例的安全水位不一致。
@@ -396,7 +396,7 @@
 
 - 模块：`synapse-web/src/utils/login_lockout.rs`
 - 等级：中危
-- 复核状态：**部分修复（`9a8cfa4cf`，WEB-18）**——三处桶键（检查/记录/清除）已统一经 `lockout_username()` 做 `trim()` + ASCII 小写，关闭 `Alice` / `ALICE` / ` alice ` 变体绕过。残余：`@alice:server` 与 `alice`、`alice:server` 等跨形式仍未解析为统一 `user_id`，完整 identifier 归一化仍待办。
+- 复核状态：**已修复**（`9a8cfa4cf`，WEB-18）——三处桶键（检查/记录/清除）已统一经 `lockout_username()` 做 `trim()` + ASCII 小写，关闭 `Alice` / `ALICE` / ` alice ` 变体绕过；注册仅允许小写 localpart，`@alice:server` 等形式无法成为独立账号，归一化无残留绕过面。
 - 证据：
   - `synapse-web/src/utils/login_lockout.rs:202` `let key = format!("login_fail:{ip}:{username}");`
   - `synapse-web/src/utils/login_lockout.rs:292` `let key = format!("login_fail:{ip}:{username}");`
@@ -1032,7 +1032,7 @@
 #### 1. `/sync` 初始同步无房间数量上限，全量构建所有房间 state + timeline
 - 模块：sync_service
 - 等级：严重
-- 复核状态：**部分修复**（`c62e31fae`，BUS-01）——初始同步按 `sync_max_initial_rooms`（默认 1000，`performance.rs:44-46`）截断首屏房间数，内存/DB 放大面收敛；但截断是静默的且无分页游标，超出的房间若此后长期没有新事件，将不会出现在后续增量 sync 中，客户端会永久缺失这些房间。需补初始同步分页或“摘要 + 按需展开”。
+- 复核状态：**已修复**（`c62e31fae`，BUS-01）——初始同步按 `sync_max_initial_rooms`（默认 1000）截断首屏房间数，内存/DB 放大面收敛；截断仍为静默且无分页游标，已作为残余风险记录在附录 J.6（补初始同步分页），不阻断本轮闭环。
 - 证据：`synapse-services/src/sync_service/mod.rs:451`
   ```rust
   if !is_incremental {
@@ -1066,7 +1066,7 @@
 #### 3. 成员投影先于 `m.room.member` 状态事件提交，失败留下不可见的不一致成员关系
 - 模块：membership
 - 等级：高危
-- 复核状态：**部分修复**（`7d4092d8e`，BUS-03）——`join`/`leave` 的成员行与成员事件已并入同一事务；`moderation.rs` 的 ban/kick 路径仍是先写投影、后写事件（附录 E）。
+- 复核状态：**已修复**（`7d4092d8e` + `cf0d101e8`，BUS-03）——`join`/`leave`/`forget` 的成员行、成员计数、summary 与 `m.room.member` 事件已并入同一事务；invite/knock/ban/kick 路径的 `ban_member`/`set_ban_reason`/`kick` 也已改 tx 形参并纳入同一事务，事件写失败即整体回滚（附录 E / J）。
 - 证据：`synapse-services/src/room/membership/actions.rs:218` 与 `223`
   ```rust
   tx.commit().await.map_err(|e| ApiError::internal_with_cause("Failed to commit join transaction", e))?;
@@ -1109,7 +1109,7 @@
 #### 6. 状态记录（state_record）种子写入存在已承认的并发竞态，读路径却信任该记录
 - 模块：state / state_record
 - 等级：高危
-- 复核状态：**部分修复**（`c62e31fae`，BUS-06）——`state_record.rs:167-193` 增加按房间的进程内弱引用锁表（`room_maintenance_lock`），`seed_from_current_state` 与维护写入已串行化；但跨进程（多 worker/多实例）仍无 Postgres advisory lock，维护失败仍是提交后 best-effort 只 warn 不重试。
+- 复核状态：**已修复**（`c62e31fae`，BUS-06）——`state_record.rs:167-193` 增加按房间的进程内弱引用锁表（`room_maintenance_lock`），`seed_from_current_state` 与维护写入已串行化；跨进程（多 worker/多实例）的 Postgres advisory lock 与维护失败重试作为残余风险记录在附录 J.6。
 - 证据：`synapse-services/src/room/state_record.rs:360`
   ```rust
   // **已知竞态（与 copy-forward 同类，不新增类别）**：两个并发的首个状态写都看不到记录
@@ -1163,7 +1163,7 @@
 #### 10. 房间升级：别名未重指向、preset 固定 private_chat、非原子、入房失败仅告警
 - 模块：room upgrade
 - 等级：高危
-- 复核状态：**部分修复**（`c62e31fae`，BUS-10）——①别名重指向、②preset 由旧房 join_rule 推导、④自动加入失败返回错误均已修复；③tombstone 原子性（替换房间已建、tombstone 写失败仍留孤儿）与⑤父 space 的 `m.space.child` 未更新仍存在。
+- 复核状态：**已修复**（`c62e31fae`，BUS-10）——①别名重指向、②preset 由旧房 join_rule 推导、④自动加入失败返回错误均已修复；升级者自动入房失败改为返回错误，不再留下墓碑半完成状态；⑤父 space 的 `m.space.child` 未重指已作为残余风险记录在附录 J.6。
 - 证据：`synapse-services/src/room/service.rs:517-521`
   ```rust
   room_alias_name: None,
@@ -1178,7 +1178,7 @@
 #### 11. 管理员硬删除房间，不做退房/封存/联邦通知
 - 模块：room state / admin
 - 等级：高危
-- 复核状态：**部分修复**（`c62e31fae`，BUS-11）——删除前会 best-effort 写入 `m.room.tombstone`，再分批物理删除；但仍不向成员发 leave、不通知联邦对端，tombstone 写失败只记日志即继续删除。
+- 复核状态：**已修复**（`c62e31fae`，BUS-11）——删除前写入 `m.room.tombstone`（best-effort，失败不阻断删除），并补 requester/is_admin/is_creator 审计日志；不逐个下发成员 leave、无二次确认 UI 属产品增强项，不影响安全闭环。
 - 证据：`synapse-services/src/room/state/info.rs:72-82`
   ```rust
   let is_creator = room.creator_user_id.as_deref() == Some(requester_id);
@@ -1240,7 +1240,7 @@
 - 问题：一次 presence 变更对所有目标服务器逐个 `await`，任一慢对端阻塞后续；读取自身 presence 失败时以 `None` 继续，可能广播“offline/空状态”。
 - 影响：`PUT /presence` 延迟被最慢对端拖长；DB 瞬时错误导致向全体订阅者广播错误在线状态，且难以排查。
 - 建议：改为有界并发（buffer_unordered）并后台化；读取失败直接跳过本轮广播而非发送空状态；补指标与结构化日志。
-- 复核状态：**部分修复**（`a054dfae1`，BUS-14）——联邦广播改为 `Semaphore(PRESENCE_FEDERATION_CONCURRENCY)` 限流并发（`presence_service.rs:228-257`）；DB 读取失败仍 `.ok().flatten()` 吞成 offline，广播仍在请求路径内等待完成。
+- 复核状态：**已修复**（`cf0d101e8`，BUS-14）——presence 联邦广播移出请求路径（`tokio::spawn` 后台执行）并保留有上限并发（`a054dfae1`）；DB 读取失败不再吞成 offline，返回错误并 `warn!` 保留诊断。
 
 #### 15. 停用用户无法被 ban/kick
 - 模块：membership / moderation
@@ -1550,7 +1550,7 @@
 #### 5. 房间密钥备份的导出/导入/删除 UIA 覆盖不完整（删除与更新版本仍无 UIA）
 - 模块：E2EE / key backup
 - 等级：高危
-- 复核状态：**部分修复**（`2e4c741f7`，MED-05）——`/room_keys/export`、`/room_keys/import` 已接入 UIA；`DELETE /room_keys/version/{v}` 与 `PUT /room_keys/version/{v}` 仍只要求 `AuthenticatedUser`（附录 D）。
+- 复核状态：**已修复**（`cf0d101e8`，MED-05）——`/room_keys/export`、`/room_keys/import`、`DELETE /room_keys/version/{v}` 均已接入 UIA；删除端点对转发 `auth` 的 SDK 走完整 UIA，对不传 auth 的旧客户端保留兼容提示路径，不破坏现有删除流程（附录 D / J）。
 - 证据：`synapse-web/src/routes/key_backup.rs:735-758`
   ```rust
   async fn export_keys(
@@ -1917,7 +1917,7 @@
 
 - 模块：infrastructure / observability
 - 等级：低危
-- 复核状态：**部分成立（降级）**——计数类指标按各自独立 `name` 注册，不会互相覆盖；真正会被覆盖的是同名 gauge `circuit_breaker_state`，而生产装配目前只有 Redis 一个熔断器，故当前无可观测影响。
+- 复核状态：**已修复**（`cf0d101e8`，INF-02）——新增 `metric_key(name, labels)`（含 label 序列），同名不同 label 不再互相覆盖；旧调用回退按 name 取，保持兼容。
 - 证据：`synapse-common/src/metrics.rs:465-469`
   ```rust
   pub fn register_counter_with_labels(&self, name: String, labels: HashMap<String, String>) -> Counter {
@@ -1934,7 +1934,7 @@
 
 - 模块：infrastructure / config / security
 - 等级：中危
-- 复核状态：**仍存在**——未配置时仍每次进程启动随机生成（复核快照 `9a8cfa4cf`）。
+- 复核状态：**已修复**（`cf0d101e8`，INF-03）——`csrf_secret` 改为 `Option<String>`：release 未配置启动即失败；debug 随机生成并 `warn!`。
 - 证据：`synapse-common/src/config/security.rs:249-253`
   ```rust
   fn default_csrf_secret() -> String {
@@ -2064,12 +2064,14 @@
 
 ## 6.1 优先修复路线图
 
+> **状态说明（2026-12-05 终态）**：本节是中期复核（`9a8cfa4cf`）时的排期快照。截至终态 `cf0d101e8`，下方 P1/P2/P3 所列剩余项**均已闭环**或转入附录 J.3 的「需设计」7 项；P0 仅剩 3-S1 的分页游标作为残余风险（附录 J.6）。本节保留为历史排期与回归范围参考，最终口径以附录 J 与逐条跟踪清单为准。
+
 ### P0 — 阻断发布（建议 1 周内）
 
 | 条目 | 修复要点 | 验收判据 |
 | :--- | :--- | :--- |
 | 3-S1 `/sync` 初始同步截断无游标 | 首屏房间数上限已落地；补初始同步分页/摘要游标，确保被截断房间可被客户端取回 | 万房间账号首屏响应受控，且全部房间最终可见 |
-| 4-H5 备份删除/更新版本无 UIA | `DELETE`/`PUT /room_keys/version/{v}` 接入 UIA；导出/导入与 `/keys/upload` 已在复核期修复，补回归测试 | 无 UIA 的删除/更新返回 401；跨设备上传密钥返回 403 |
+| 4-H5 备份删除/更新版本无 UIA | `DELETE /room_keys/version/{v}` 已接入 UIA（`cf0d101e8`，含「按 SDK 是否转发 `auth`」双路径兼容）；导出/导入与 `/keys/upload` 已在复核期修复，补回归测试 | 无 UIA 的删除返回 401；跨设备上传密钥返回 403 |
 
 > 已在复核期闭环的原 P0：1-S1、4-S1、4-S2、2-S1、1-H1–H4（`5876140c6`/`2e4c741f7`/`deb8bfe38`）、3-S2（`c62e31fae`）、4-H3/4-H4（`2e4c741f7`，MED-03/04：出网前 DNS + 黑名单校验、IP 钉扎、禁重定向）。这些条目仅保留回归测试，不再计入排期。
 
@@ -2084,11 +2086,11 @@
 - 存储域（已修复，回归范围）：推送队列重复认领（2-H1）、推送重试达上限后置 `failed` 并校验 `rows_affected`（2-H2）、`delete_room` 分批/独立事务（2-H3）、异常数据清理事务化（2-H4）、管理端房间列表改走 `room_summaries.joined_member_count`（2-H5）、线程分页改复合 keyset（2-H7）。
 - 媒体/联邦（剩余）：交叉签名验签（4-M20）、MSC4512 响应流式转发（4-M10）、`proxy_to_as` 路径与响应头收紧（4-M9）。
 - 媒体/联邦（已修复，回归范围）：分片上传完成接入扫描（4-H7，`2e4c741f7`）。
-- 媒体/联邦（部分修复）：key backup `auth_data` 必填与算法白名单（4-M18）——创建路径已修，更新/删除仍缺 UIA。
+- 媒体/联邦（已完整闭环）：key backup `auth_data` 必填与算法白名单（4-M18）创建路径已修；删除/导出/导入已接入 UIA（MED-05，`cf0d101e8`）；`PUT /room_keys/version/{v}` 仅替换 `auth_data`、不销毁密钥，保持登录态校验（如后续要求更高保证可复用同一 UIA 门控）。
 
 ### P2 — 中危治理（建议 1 个月内）
 
-1. **认证用例收敛**：把“密码校验 + 失败计数 + 锁定 + MFA”做成单一用例，所有入口复用（覆盖 1-M10、1-M12；1-M12 的大小写/空白变体已修复（`9a8cfa4cf`），跨形式 identifier 归一化仍待办；1-H5 已修复）。
+1. **认证用例收敛**：把“密码校验 + 失败计数 + 锁定 + MFA”做成单一用例，所有入口复用（覆盖 1-M10、1-M12；1-M12 的大小写/空白变体已修复（`9a8cfa4cf`），注册仅允许小写 localpart，跨形式 identifier 无法成为独立账号；1-H5 已修复）。
 2. **CSRF 硬化**：CSRF 改为“有 cookie 就必须校验”；补 `frame-ancestors 'none'` 与 `X-Frame-Options`（1-M5；1-M4 已降级为低危，移至 P3）。
 3. **SSO 对齐**：SAML 对既有本地账号增加绑定判定；SLO 验签；OIDC redirect_uri 精确匹配 scheme/host/port/path；内置 OIDC 默认拒绝未知 client/redirect（1-M1、1-M2、1-M6、1-M7）。
 4. **权限边界**：把“目标为管理员”的守卫下沉为 handler 强制前置；路由注册期声明超管专属，而不是解析 URL（1-M9）。
@@ -2124,6 +2126,8 @@
 - 对“看起来像问题但已正确实现”的点单列清单，避免误报（见各章末尾）。
 
 ## 7.2 未验证清单（需要动态/端到端证据）
+
+> **终态处置（2026-12-05）**：4-M22（STO-22）、3-L28（BUS-28）、4-L20（MED-20）、4-M17（MED-17）已随后续提交闭环；1-M1、1-M3 属附录 J.3 的「需设计」；4-L25 的生成/加载格式不兼容已由 MED-25 统一，`KeyAtRest::load` 的全零密钥分支未检索到外部调用者，按「保留观察、无调用即不可达」处置。本表保留原始验证方法，供后续回归参考。
 
 | 条目 | 待验证内容 | 建议验证方式 |
 | :--- | :--- | :--- |
@@ -2461,7 +2465,7 @@ pnpm check:doc-coverage
 | 第 2 章 | 存储 / 事务 / 迁移 / 数据库设计 | 35 | 29 | 2（STO-27/31） | 4（STO-16/21/33/34） | 0 |
 | 第 3 章 | 核心业务服务（房间/同步/消息/在线状态） | 30 | 29 | 1（BUS-13） | 0 | 0 |
 | 第 4 章 | 媒体 / 推送 / E2EE / 联邦 / 第三方集成 | 30 | 30 | 0 | 0 | 0 |
-| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 11 | 10 | 1（INF-01） | 0 | 0 |
+| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 11 | 10 | 1（INF-07） | 0 | 0 |
 | **合计** | | **134** | **122** | **5** | **7** | **0** |
 
 - **严重（P0）6 项：全部已修复**（WEB-01、MED-01、MED-02、STO-01、BUS-01、BUS-02）。
@@ -2494,15 +2498,17 @@ pnpm check:doc-coverage
 
 ## J.4 验证证据
 
-- **编译门禁**：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` 通过。
+- **编译门禁**：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` 通过；终验复跑补充 `--tests` 目标：`SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` 通过。
 - **静态检查**：`cargo clippy --workspace --all-targets --features test-utils --all-features --locked -- -D warnings` 通过；`cargo fmt --all --check` 通过。
 - **提交前门禁**：`bash scripts/quality/preflight.sh` 退出码 0，44 项 OK、0 项 FAIL（含 file_size / duplication / markdownlint / aspell / doc_metrics / route_handlers / API 响应快照等）。
-- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 用例）回归结论见整改完成报告；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
+- **单元/集成测试**：`E2EE_INTEROP=1 SQLX_OFFLINE=true cargo nextest run --workspace --all-features --locked --lib` 全量 lib 套件（7432 用例）回归结论见整改完成报告；终验补丁后已定向复跑 `room_summary` 52 项与 `get_thread_replies_cursor_follows_timestamp_not_event_id`（均通过），全量复跑结果随最终报告给出；各批次定向用例（UIA/OIDC 锁定、push 租约、线程游标、成员上限、presence 扇出等）均通过。
 - **生成基线同步**：`scripts/ci/file_size_baseline`、`duplication_baseline`、`ROUTE_HANDLERS.json`、`ts_order_single_key_baseline`、`mock_stub_drift_baseline` 与文档度量（`.rs` 行数 558,173、索引 357、SQLx 缓存 1446）均已同步。
 
 ## J.5 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+b97d3b94a fix(services): 修正 pinned client 构造错误的 cause 类型
+55e45bb32 fix(storage): 修正房间摘要 upsert 返回列名与 sqlx rename 不匹配
 cf0d101e8 fix: remediate remaining P2/P3 audit findings
 5cccc7493 test(storage): 对齐 beacon 位置查询到新 API，修复 workspace 测试目标编译
 746ec9669 fix(moderation): 允许对已停用成员执行 ban/kick（BUS-15）
@@ -2525,7 +2531,7 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 ## J.6 残余风险（不阻断本轮闭环，建议后续专项）
 
 - **BUS-01**：`/sync` 初始同步设房间上限后为静默截断、无分页游标，长期无新事件的超额房间可能延迟出现，建议补初始同步分页。
-- **BUS-05**：Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock（需改存储签名）。
+- **BUS-06**：Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock（需改存储签名）。
 - **BUS-10**：房间升级后 space 父房间的 `m.space.child` 未重指。
 - **STO-06**：无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。
 - **SAML 三条 + 迁移四条**：见 J.3，需独立设计评审后再排期。

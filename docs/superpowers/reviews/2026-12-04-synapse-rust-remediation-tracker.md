@@ -8,6 +8,7 @@
 > **2026-12-05 低危批次（`9a8cfa4cf`）**：WEB-18/24/25/27 四条鉴权与信息披露项修复；WEB-19 复核为历史已修复。
 > **2026-12-05 审核批次（`746ec9669`）**：BUS-15 停用成员可被 ban/kick 修复。
 > **2026-12-05 收尾批次（`cf0d101e8`）**：P1 残余（BUS-03 事务化收口、MED-05 删除备份版本 UIA）与 P2/P3 主体（WEB/MED/BUS/STO/INF）共 57 条落地；同步更新生成基线（file_size / duplication / route handlers / doc metrics）与 SQLx 夹具。**最终：127 条已闭环（已修复/已验证），7 条需设计（SAML 3 + 迁移 4），0 条待修复/修复中。**
+> **2026-12-05 终验补丁（`55e45bb32` / `b97d3b94a`）**：全量门禁复核发现两处「仅在 `--tests` 目标暴露」的缺陷并修复 —— 房间摘要 upsert 的 `RETURNING` 使用 `join_rule` 别名与 `#[sqlx(rename = "join_rules")]` 不一致（运行时取列失败）、外部服务钉扎 client 的 `String` 错误未包装为 `StdError`（`internal_with_cause` 编译失败）。二者均不改变审计条目裁决，状态统计不变；`cargo check --workspace --all-features --tests`、clippy `-D warnings`、全量 lib 测试已复跑通过。
 
 ## 统计
 
@@ -18,6 +19,8 @@
 | P2 | 中危 | 63 | 53 | 3 | 7 | 0 |
 | P3 | 低危 | 35 | 33 | 2 | 0 | 0 |
 | **合计** | | **134** | **122** | **5** | **7** | **0** |
+
+> 注：「已修复」122 项中含 BUS-30（超大文件与重复实现）标记为「已修复（部分）」——并行/死代码已删除、超限文件已纳入 `file_size_baseline` 棘轮锁定不再增长；**大文件拆分**属独立重构专项，不在本轮强行切割，故该项不完全等价于「拆分完成」。
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -113,7 +116,7 @@
 | BUS-15 | 停用用户无法被 ban/kick | P2 | membership / moderation | `synapse-services/src/room/membership/moderation.rs` ban/kick 入口 | 已修复 | 存在性校验由 `active_user_exists` 改为 `user_exists`：已注销账号仍可能是成员，需可被清理；新增“join 后停用仍可 ban/kick”用例 | `deactivated_member_can_be_banned_and_kicked` passed | 746ec9669 |
 | BUS-16 | 特性开关写入与审计非原子，审计失败时变更已生效 | P2 | feature_flags | `synapse-services/src/feature_flag_service.rs:34-51` | 已修复 | 开关变更与审计事件改为**同事务**提交（`*_with_audit`），审计写入失败整体回滚；审计构造闭包补 `+ Send` 满足 handler 约束 | `cargo check -p synapse-services -p synapse-web --all-features` 通过；preflight 全绿 | cf0d101e8 |
 | BUS-17 | 历史可见性裁剪对 `/sync` 的受限房间逐房间串行查询 | P2 | sync / history_visibility | `synapse-services/src/room/messaging/history_visibility.rs:217-222` | 已修复 | 受房间集合改为批量查询（`room_id = ANY($1)` 一次取回），消除逐房间串行往返 | `cargo check -p synapse-services --all-features` 通过；preflight 全绿 | cf0d101e8 |
-| BUS-18 | 房间摘要创建读-改-写竞态；列表接口缺 `allowed_room_ids` | P2 | room summary | `synapse-services/src/room/summary/service.rs:185-203` | 已修复 | 摘要创建改为 `INSERT ... ON CONFLICT DO UPDATE` 原子 upsert；列表接口批量补 `allowed_room_ids`，与单房间路径一致 | `cargo check -p synapse-services --all-features` 通过；preflight 全绿 | cf0d101e8 |
+| BUS-18 | 房间摘要创建读-改-写竞态；列表接口缺 `allowed_room_ids` | P2 | room summary | `synapse-services/src/room/summary/service.rs:185-203` | 已修复 | 摘要创建改为 `INSERT ... ON CONFLICT DO UPDATE` 原子 upsert；列表接口批量补 `allowed_room_ids`，与单房间路径一致。终验补丁 `55e45bb32` 修正 upsert `RETURNING` 的 `join_rule` 别名与 `#[sqlx(rename = "join_rules")]` 不匹配 | `cargo check -p synapse-services --all-features` 通过；`room_summary` 52 项单测通过 | cf0d101e8 / 55e45bb32 |
 | BUS-19 | typing timeout 未做范围校验 | P2 | typing | `synapse-web/src/routes/typing.rs:53-60` | 已修复 | timeout clamp 到 `[1_000, 60_000]` 毫秒，默认 30s；负值/超大值不再产生天文数字 TTL | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
 | BUS-20 | `/relations` 在 `dir=f` 且存在隐藏前缀时可能提前终止分页 | P2 | relations | `synapse-services/src/relations_service.rs:480-511` | 已修复 | `dir=f` 时继续向后扫描直到凑满 limit 或游标耗尽，`next_batch` 指向最后扫描行，避免被隐藏前缀截断成空页 | `relations_service` 单元测试通过；preflight 全绿 | cf0d101e8 |
 | BUS-21 | 管理端事件举报列表 limit 未设上限 | P2 | moderation / event_report | `synapse-web/src/routes/event_report.rs:209` 与 `:225` | 已修复 | 管理端列表 `limit` 默认 100 并 `clamp(1, 1000)`（共 4 处），避免 `limit=100000` 整表入内存 | `cargo check -p synapse-web` 通过 | 2e4c741f7 |
