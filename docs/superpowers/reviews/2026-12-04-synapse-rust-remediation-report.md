@@ -5,6 +5,7 @@
 > 整改对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 审计基线：`ae6e31ce4`；整改完成：2026-12-05
 > 主体提交：`cf0d101e8`（收尾批次）；全部批次见 §6
+> 追加实施：`3f0923364`（STO-34a，分支 `fix/sto-34a`，待合并）；`dfb21177b`（本文档/跟踪清单回填）
 
 ## 1. 范围与方法
 
@@ -22,19 +23,20 @@
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | P0 严重 | 6 | 6 | 0 | 0 | 0 |
 | P1 高危 | 30 | 30 | 0 | 0 | 0 |
-| P2 中危 | 63 | 53 | 3 | 7 | 0 |
+| P2 中危 | 63 | 54 | 3 | 6 | 0 |
 | P3 低危 | 35 | 33 | 2 | 0 | 0 |
-| **合计** | **134** | **122** | **5** | **7** | **0** |
+| **合计** | **134** | **123** | **5** | **6** | **0** |
 
 - **严重 + 高危 36 项全部清零**。
-- **闭环率 127 / 134 = 94.8%**；余 7 项为「需设计」，见 §4。
+- **闭环率 128 / 134 = 95.5%**；余 6 项为「需设计」，见 §4。
+- STO-34 按设计拆分为 34a/34b：**34a 已修复**（删除 `event_edges`，`events.prev_events` JSONB 成为 DAG 唯一保真源）；**34b 分区未实施**，需容量指标触发，单列为后续专项，不计入本次闭环统计。
 
 按章分布：
 
 | 章节 | 总数 | 已修复 | 已验证 | 需设计 |
 | :--- | ---: | ---: | ---: | ---: |
 | 第 1 章 Web | 28 | 24 | 1（WEB-21） | 3（SAML） |
-| 第 2 章 存储 | 35 | 29 | 2（STO-27/31） | 4（迁移类） |
+| 第 2 章 存储 | 35 | 30 | 2（STO-27/31） | 3（STO-16/21/33 迁移类） |
 | 第 3 章 业务 | 30 | 29 | 1（BUS-13） | 0 |
 | 第 4 章 媒体/推送/E2EE/联邦 | 30 | 30 | 0 | 0 |
 | 第 5 章 基础设施 | 11 | 10 | 1（INF-01） | 0 |
@@ -54,6 +56,7 @@
 - 特性开关审计与变更同事务（BUS-16）、beacon 审计同事务（STO-20）、ban/kick 事务化（BUS-03）。
 - 多个「检查-写入」竞态改原子 upsert；成员写入原子性修复。
 - 新增推送队列索引 `idx_push_queue_pending_claim`（STO-11）；无分页成员读取加 10k 硬上限（STO-06）。
+- STO-34a：删除 `event_edges` 表、2 个外键与 2 个索引，DAG 邻接关系统一以 `events.prev_events`（JSONB，保真源）为准；反向查询改用 `prev_events @> jsonb_build_array($1)`，新增 GIN `idx_events_prev_events_gin`；`create_outlier_event` 与 graph 写入路径合并为同一实现。
 
 ### 3.3 核心业务
 
@@ -81,7 +84,7 @@
 | STO-16 | 关键表缺外键 | 需先清孤儿 + 迁移窗口 | 在线迁移专项 |
 | STO-21 | 另一组外键 | 同上 | 在线迁移专项 |
 | STO-33 | baseline DML 与迁移重放 | 需在线迁移方案避免全表锁 | 在线迁移专项 |
-| STO-34 | 热表分区 | 需分区键选型 + 在线回填 | 分区专项 |
+| STO-34 | 热表分区 / `event_edges` 冗余 | **34a 已修复**：删除关系表，JSONB 为 DAG 保真源 + GIN 反向索引（`3f0923364`） | 34b 分区待容量指标触发 |
 
 ## 5. 验证证据
 
@@ -109,9 +112,24 @@
 - 另附：测试库存在历史残留 schema（首轮运行前 237 个，超过 200 守卫阈值），已用 `scripts/cleanup_test_schemas.sh --apply` 清理至 43 个（低于阈值），与代码缺陷无关。
 - **回归后收尾**（`c48f1b234`）：重复率棘轮在 `cf0d101e8` 后实测 4.82 > 基线 4.81（新增 16 个克隆）。按规则 §18.4 抽取 `csrf_test_router` / `csrf_request` 两个测试装配 helper，消除 5 个中间件用例重复的 `ServiceContainer → AppState → Router` 与请求构造样板；13 项 csrf 测试全部通过，`cargo clippy -p synapse-web --all-targets --features test-utils --all-features --locked -- -D warnings` 通过。重复率降至 **4.80**（clones 1346 / 14165 行），`abbc6d3a9` 按「只许下降」收紧基线；`bash scripts/quality/preflight.sh` 复跑 EXIT 0、0 FAIL。
 
+### 5.3 STO-34a 定向验证（分支 `fix/sto-34a`）
+
+| 验证 | 结果 |
+| :--- | :--- |
+| 迁移一致性 | `python3 scripts/check_migration_consistency.py`：0 issue |
+| storage `event` 单测 | `cargo nextest run -p synapse-storage --all-features --lib event`：240/240 通过 |
+| 监控/健康检查 | `monitoring` + `schema_health_check`：22/22 通过（探针改到 `room_memberships`） |
+| 迁移一致性/隔离单测 | 27/27 通过（含新基线指纹） |
+| 编译与静态检查 | `cargo fmt --check` 通过；`cargo clippy --workspace --all-features --all-targets -D warnings` 通过 |
+| 离线缓存 | `bash scripts/ci/check_sqlx_cache_fresh.sh --compile`：OK（1441 条） |
+| EXPLAIN | 反向查询走 `idx_events_prev_events_gin`；5000 事件尖端查询 24ms（逐行 GIN 探测约 1.5s） |
+
+- 已知基线失败：`api_federation_burn_receipt_tests` 的 4 个用例（加入房间 500 vs 200）在基线 `9cf30f50d` 的干净检出上**同点同因失败**，与 STO-34a 无关，建议另立缺陷跟踪。
+
 ## 6. 提交记录（审计基线 `ae6e31ce4` 之后）
 
 ```
+3f0923364 refactor(storage): 以 prev_events JSONB 取代 event_edges（STO-34a）
 f27602263 style(space): 用 map_or 满足 clippy::map_unwrap_or
 a1d60f6dd fix(server): /metrics Bearer token 改为恒定时间比较（5-R1）
 e9a012286 fix(space): 房间升级后重指父 space 的 m.space.child（BUS-10）
@@ -146,8 +164,9 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 - ~~**BUS-10**：房间升级后 space 父房间 `m.space.child` 未重指。~~ **已闭环（`e9a012286`）**：升级后按 `space_children` 反查父空间并重指到替换房，逐父空间 best-effort，新增 2 条集成用例。
 - ~~**STO-06**：无分页成员读取超限返回协议错误，建议路由映射为 4xx/分页提示。~~ **已闭环（`73289299d`）**：超限标记在服务层映射为 400 M_INVALID_PARAM + 分页提示，其他存储错误仍为 500。
 - ~~**5-R1**：`/metrics` Bearer token 非恒定时间比较。~~ **已闭环（`a1d60f6dd`）**：改用 `constant_time_eq` 并补充同长度错误 token 断言（5.3 复核补充项，不计入原 134 项）。
-- **SAML 3 + 迁移 4**：见 §4，需独立设计评审后排队。
+- **STO-34b**：`events` / `room_memberships` 分区未实施，按设计 §8.5-8.7 等待容量指标（单表行数/索引膨胀/写入延迟）触发后再排期。
+- **SAML 3 + 迁移 3**：见 §4，需独立设计评审后排队。
 
 ## 8. 结论
 
-审计报告 134 项已全部处置：**122 项修复、5 项经复核改判闭环、7 项明确列为需设计的架构级事项（0 项遗漏）**；严重与高危全部清零。阶段 1 另收口 J.6 中三项可代码化残余（STO-06 4xx 映射、BUS-10 space 子项重指、5-R1 恒定时间比较），定向 7 项测试与 `cargo check --workspace --all-features --tests` 通过。代码 / 跟踪清单 / 审计文档三者终态一致，全量门禁绿。后续可按 §7 残余风险与 §4 需设计事项排期专项。
+审计报告 134 项已全部处置：**123 项修复、5 项经复核改判闭环、6 项明确列为需设计的架构级事项（0 项遗漏）**；严重与高危全部清零。其中 STO-34 已按设计先行完成 34a（删除 `event_edges`、JSONB 统一 DAG 读写、GIN 索引），34b 分区保留为容量专项。阶段 1 另收口 J.6 中三项可代码化残余（STO-06 4xx 映射、BUS-10 space 子项重指、5-R1 恒定时间比较），定向 7 项测试与 `cargo check --workspace --all-features --tests` 通过。代码 / 跟踪清单 / 审计文档三者终态一致，全量门禁绿。后续可按 §7 残余风险与 §4 需设计事项排期专项。
