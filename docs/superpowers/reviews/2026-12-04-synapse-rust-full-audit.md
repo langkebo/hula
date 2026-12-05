@@ -2497,7 +2497,9 @@ pnpm check:doc-coverage
 | STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） | [§7](./2026-12-05-synapse-rust-design-needed-items.md) |
 | STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) |
 
-> 2026-12-05：上述 7 项已完成详细设计方案 —— [2026-12-05-synapse-rust-design-needed-items.md](./2026-12-05-synapse-rust-design-needed-items.md)（根因 → 不变量 → 选型 → DDL/接口 → 迁移回滚 → 验收测试）。**均未实施**，待评审后按文档 §9 路线图执行（批次 1：WEB-09 + STO-16/21/33；批次 2：WEB-07/08；批次 3：STO-34）。
+> 2026-12-05：上述 7 项已完成详细设计方案 —— [2026-12-05-synapse-rust-design-needed-items.md](./2026-12-05-synapse-rust-design-needed-items.md)（根因 → 不变量 → 选型 → DDL/接口 → 迁移回滚 → 验收测试）。按文档 §9 路线图分批实施（批次 1：WEB-09 + STO-16/21/33；批次 2：WEB-07/08；批次 3：STO-34）。
+>
+> 2026-12-05 更新：批次 3 的 **STO-34a 已实施**（删除 `event_edges`，`events.prev_events` JSONB 成为 DAG 唯一保真源，新增 GIN `idx_events_prev_events_gin`）；**STO-34b 分区未实施**，仍按设计 §8.5-8.7 等待容量指标触发。
 
 ## J.4 验证证据
 
