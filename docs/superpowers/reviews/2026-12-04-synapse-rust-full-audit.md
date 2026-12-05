@@ -2,24 +2,26 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 复核快照：`eb3639981`（2026-12-05，基线之后 12 个修复提交；工作区另有 presence 扇出上限的未提交改动）
+> 复核快照：`9a8cfa4cf`（2026-12-05，基线之后 15 个提交；工作区另有并行会话未提交改动，不纳入本报告结论）
 > 审计日期：2026-12-04；复核修订：2026-12-05
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
 
-### 修订说明与状态图例
+## 修订说明与状态图例
 
 本报告第 1–7 章保留 **2026-12-04 只读审计** 的原始编号与分级快照（共 134 项），以便与历史结论逐条对照；2026-12-05 复核时为每条补充了 **复核状态**，并修正了与基线代码不符的描述。状态图例：
 
 | 状态 | 含义 |
 | :--- | :--- |
-| **仍存在** | 复核快照 `eb3639981` 中问题仍可复现 |
+| **仍存在** | 复核快照 `9a8cfa4cf` 中问题仍可复现 |
 | **已修复** | 已有代码提交闭环，附提交号 |
 | **部分修复** | 主路径已修，残余分支、配置或端点仍未覆盖 |
 | **基线误报** | 原描述与基线代码不符，已改写或撤回 |
 | **待验证** | 依赖外部环境或部署配置，静态审计无法定论 |
 
-> 复核期间已落地的修复批次见附录 A–G。分级统计与第 6 章路线图已按复核结论同步：M4 由中危下调为低危，因此第 1 章中危 11→10、低危 11→12，全仓中危 64→63、低危 34→35（总数仍为 134）。
+> 复核期间已落地的修复批次见附录 A–I。分级统计与第 6 章路线图已按复核结论同步：M4（第 1 章）与 I2（第 5 章）由原始快照的中危下调为低危（M4 因默认配置已全锚定、非默认可利用而下调；I2 因同名 gauge 覆盖在当前生产装配下无可观测影响而下调）。按条目实测，第 1 章中危 12→11、低危 10→11，第 5 章中危 2→1、低危 8→9，全仓中危 65→63、低危 33→35（总数仍为 134）。
+>
+> 复核期间工作区并行会话又提交了 `9a8cfa4cf`（鉴权与信息披露低危收口），本报告快照随之推进到该提交：第 1 章 M12（WEB-18，部分）、L6（WEB-24）、L7（WEB-25）、L9（WEB-27）已闭环；L1（WEB-19）经复核改判为**不成立**（`Claims` 已含必填 `jti` 且默认 UUID 生成，原证据漏看该字段）。
 
 ## 执行摘要
 
@@ -27,7 +29,7 @@
 
 这是一套分层清晰、工程化程度较高的 Rust Matrix homeserver：`route → service → storage` 三层边界明确，CI 门禁覆盖格式、Clippy、SQLx 静态化、迁移一致性、路由账本、依赖审计、模糊测试容器安全扫描等，安全基线（CORS 生产通配符启动期 fatal、CSRF、限流、token 撤销语义、Argon2id 参数、联邦验签防重放）明显高于多数自研 homeserver。
 
-但本次全量排查仍发现 **134 项问题**，其中 **6 项严重、30 项高危**。风险并非集中在单点，而是呈现五个系统性模式：
+但基线排查共记录 **134 项问题**（**6 项严重、30 项高危**）。截至复核快照 `9a8cfa4cf`，严重项主路径均已闭环（3-S1 尚余初始同步分页游标）、多数高危已修复；已复核条目的进展见各章「复核状态」，未标注状态者表示复核期未改动。基线风险并非集中在单点，而是呈现五个系统性模式（下图为基线画像）：
 
 1. **认证旁路入口不一致**：`/login` 有锁定与管理员 MFA，但 CAS 登录、内置 OIDC 登录、UIA 密码阶段三个同样校验密码的入口未接入，形成一致的绕过路径。
 2. **“校验存在但未生效”**：`registration_token`、`enable_registration_captcha`、`admin_mfa_shared_secret`、UIA 邮箱阶段的 `sid/token`、schema 健康检查的约束覆盖，都存在配置或代码但实际不产生约束。
@@ -39,11 +41,11 @@
 
 | 章节 | 模块域 | 严重 | 高危 | 中危 | 低危 | 小计 |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| 第 1 章 | Web 边界与认证/会话/权限 | 1 | 5 | 10 | 12 | 28 |
+| 第 1 章 | Web 边界与认证/会话/权限 | 1 | 5 | 11 | 11 | 28 |
 | 第 2 章 | 存储 / 事务 / 迁移 / 数据库设计 | 1 | 9 | 24 | 1 | 35 |
 | 第 3 章 | 核心业务服务（房间/同步/消息/在线状态） | 2 | 10 | 11 | 7 | 30 |
 | 第 4 章 | 媒体 / 推送 / E2EE / 联邦 / 第三方集成 | 2 | 5 | 16 | 7 | 30 |
-| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 0 | 1 | 2 | 8 | 11 |
+| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 0 | 1 | 1 | 9 | 11 |
 | **合计** | | **6** | **30** | **63** | **35** | **134** |
 
 ### 最需要立即处理的 12 项（跨域）
@@ -52,16 +54,18 @@
 | :-- | :--- | :--- | :--- |
 | 1 | UIA `m.login.email.identity` 不校验 `sid/token`，持任意 access token 即可无密码删设备/换 cross-signing 密钥/注销账号 | 严重 | `synapse-services/src/uia_service.rs:400-437` |
 | 2 | WebPush “aes128gcm 加密”实为明文拷贝，通知正文交给第三方推送服务 | 严重 | `synapse-services/src/push/providers/webpush.rs:102-109` |
-| 3 | WebPush endpoint 任意 URL，未校验且跟随重定向，构成可外带消息内容的 SSRF | 严重 | `push/providers/webpush.rs:164-172` |
+| 3 | WebPush endpoint 任意 URL，未校验且跟随重定向，构成可外带消息内容的 SSRF | 严重 | `synapse-services/src/push/providers/webpush.rs:164-172` |
 | 4 | 推送队列 `FOR UPDATE SKIP LOCKED` 不在事务内，多 Pod 会取到同一批任务重复推送 | 严重 | `synapse-storage/src/push_notification.rs:539` |
 | 5 | presence 扇出全部共同房间成员，**初始同步扇出目标集无上限**（增量侧已按规范化状态去重） | 严重 | `synapse-services/src/sync_service/data_fetch.rs:253,284,294` |
 | 6 | `/sync` 初始同步无房间数量/字节上限，全量构建所有房间 state + timeline | 严重 | `synapse-services/src/sync_service/mod.rs:451` |
 | 7 | CAS 登录完全绕过登录锁定与管理员 MFA | 高危 | `synapse-web/src/routes/cas/login.rs:219-242` |
-| 8 | 管理员 MFA 在密码校验前执行且失败不计数，可枚举管理员并无限猜 TOTP | 高危 | `routes/auth_compat/login.rs:268-270`、`utils/admin_auth.rs:145-158` |
+| 8 | 管理员 MFA 在密码校验前执行且失败不计数，可枚举管理员并无限猜 TOTP | 高危 | `synapse-web/src/routes/auth_compat/login.rs:268-270`、`synapse-web/src/utils/admin_auth.rs:145-158` |
 | 9 | 刷新令牌复用检测按 `device_id` 跨用户撤销，任意用户可让全站同名设备掉线 | 高危 | `synapse-services/src/auth/session.rs:197-200`、`synapse-storage/src/token.rs:255-262` |
 | 10 | 联邦出站 `host:port` 分支不做 DNS/黑名单校验，且共享 client 跟随重定向，SSRF 可绕过 | 高危 | `synapse-federation/src/client.rs:666-674`、`:572` |
 | 11 | 成员投影先提交、`m.room.member` 事件后写，失败留下“幽灵成员” | 高危 | `synapse-services/src/room/membership/actions.rs:218-223` |
 | 12 | 分片上传完成路径完全跳过内容扫描，开启 ClamAV 也可被绕过 | 高危 | `synapse-web/src/routes/media/upload/chunked.rs:131-145` |
+
+**12 项复核状态（2026-12-05，快照 `9a8cfa4cf`）**：第 1、2、3、4、5、7、8、9、10、12 项已修复；第 6 项部分修复（`c62e31fae` BUS-01 已为首屏房间数设上限，但静默截断且无分页游标，超出房间若长期无新事件将不出现在后续增量中）；第 11 项部分修复（join/leave 已事务化，moderation 路径仍先写投影）。第 10 项由 `2e4c741f7`（MED-03/04）闭环：出网前 DNS + 黑名单校验并钉扎已验证 IP、禁止重定向；`resolve_server` 的 `host:port` 分支仍只做格式校验，但连接目标由 pinned client 重新校验。修复批次见附录 A–I。
 
 ### 值得肯定的设计（避免误报）
 
@@ -101,6 +105,7 @@
 
 - 模块：`synapse-services/src/uia_service.rs`（UIA 核心）
 - 等级：严重
+- 复核状态：**已修复**（`5876140c6`，2026-12-04）——`m.login.email.identity` 已从所有 UIA flow 移除，敏感操作只能走真实密码/SSO 阶段（附录 A）。
 - 证据：
   - `synapse-services/src/uia_service.rs:400` `let threepid_creds = auth.get("threepidCreds").or_else(|| auth.get("threepid_creds"));`
   - `synapse-services/src/uia_service.rs:408-421` 仅检查 `sid` / `client_secret` 是「非空字符串」，不查库、不校验 token、不校验归属
@@ -116,6 +121,7 @@
 
 - 模块：`synapse-web/src/routes/cas/login.rs`
 - 等级：高危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-02）——`/login` 与 CAS 共用 `authenticate_local_password` 用例，CAS 表单支持 `mfa_code`（附录 C）。
 - 证据：`synapse-web/src/routes/cas/login.rs:219-242`
   ```
   let user = match ctx.account_identity_service.get_user_by_identifier(form.username.trim()).await? { ... };
@@ -132,6 +138,7 @@
 
 - 模块：`synapse-web/src/routes/auth_compat/login.rs` + `synapse-web/src/utils/admin_auth.rs`
 - 等级：高危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-03）——顺序改为「锁定 → 密码 → 管理员 MFA」，MFA 失败计入锁定计数（附录 C）。
 - 证据：
   - `synapse-web/src/routes/auth_compat/login.rs:268-270`
     ```
@@ -150,6 +157,7 @@
 
 - 模块：`synapse-services/src/auth/session.rs` + `synapse-storage/src/token.rs`
 - 等级：高危
+- 复核状态：**已修复**（`5876140c6`）——改调 `delete_user_device_tokens(&t.user_id, device_id)`，SQL 同时按用户与设备过滤（附录 B）。
 - 证据：
   - `synapse-services/src/auth/session.rs:152-156` 注释声明"按 device 过滤，**只作废同一会话的 access token**"
   - `synapse-services/src/auth/session.rs:197-200`
@@ -173,6 +181,7 @@
 
 - 模块：`synapse-web/src/routes/auth_compat.rs`
 - 等级：高危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-05）——UIA flow 改为 dummy + registration_token（开启 captcha 时为 registration_captcha），token 校验后单次消费，密码阶段已移除；残余：尚无 `registration_requires_token` 全局强制开关（附录 C）。
 - 证据：
   - `synapse-web/src/routes/auth_compat.rs:95-101` 只做阶段名校验后直接进入注册
   - `synapse-web/src/routes/auth_compat.rs:169-184` `check_registration_auth` 只判断 `auth.type` 是否在广播的 stage 列表里，**不验证密码/任何凭证**
@@ -189,6 +198,7 @@
 
 - 模块：`synapse-web/src/routes/oidc/builtin.rs`、`synapse-services/src/builtin_oidc_provider.rs`、`synapse-services/src/uia_service.rs`
 - 等级：高危
+- 复核状态：**已修复**（`deb8bfe38`，WEB-06）——内置 OIDC 与 `/login` 共用锁定/计数；UIA 密码阶段新增 `PasswordLockoutPolicy` 按账号固定窗口限次（附录 D）。
 - 证据：
   - `synapse-web/src/routes/oidc/builtin.rs:53-93` `builtin_oidc_login` 为公开端点，直接把 `username/password` 交给 `provider.authorize(...)`
   - `synapse-services/src/builtin_oidc_provider.rs:541` `let user = self.verify_user(&request.username, &request.password)?;`（无锁定、无失败计数）
@@ -289,6 +299,7 @@
 
 - 模块：`synapse-web/src/routes/oidc/sso.rs`
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-12）——`redirect_uri` 改为比较完整 origin（scheme + host + port），禁止 scheme 降级（附录 C）。
 - 证据：`synapse-web/src/routes/oidc/sso.rs:72-82`
   ```
   let parsed_host = parsed.host_str().unwrap_or("");
@@ -307,6 +318,7 @@
 
 - 模块：`synapse-services/src/builtin_oidc_provider.rs`、`synapse-common/src/config/builtin_oidc.rs`
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-13）——空白名单改为同源校验，拆分 `builtin_oidc_provider/redirect.rs`（附录 C）。
 - 证据：
   - `synapse-common/src/config/builtin_oidc.rs:89-90` `allow_redirect_uris: vec![]` / `allow_client_ids: vec![]`
   - `synapse-services/src/builtin_oidc_provider.rs:544-553` 仅当名单非空时才校验 client_id / redirect_uri
@@ -322,6 +334,7 @@
 
 - 模块：`synapse-web/src/routes/captcha.rs`、`synapse-services/src/captcha_service.rs`
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-14）——发送端回传客户端 IP/UA，恢复 IP 级限流（附录 C）。
 - 证据：
   - `synapse-web/src/routes/captcha.rs:71` `ctx.captcha_service.send_captcha(request, None, None).await?`
   - `synapse-services/src/captcha_service.rs:130-135` `if let Some(ip) = ip_address { ... check_ip_rate_limit ... }`
@@ -335,6 +348,7 @@
 
 - 模块：`synapse-web/src/routes/admin/user.rs`、`synapse-web/src/utils/admin_auth/privileged.rs`
 - 等级：中危
+- 复核状态：**仍存在**——`evict` / 单设备删除 / `rate_limit` / `shadow_ban` 仍未接入 `ensure_super_admin_when_target_is_admin`，也未列入超管专属端点（复核快照 `9a8cfa4cf`）。
 - 证据：
   - `synapse-web/src/routes/admin/user.rs:119-126` `async fn evict_user(_admin: AdminUser, ...)` 直接 `evict_user_from_joined_rooms(&user.user_id)`，无目标管理员判定
   - `synapse-web/src/routes/admin/user.rs:597-604` `delete_user_device_admin` 同样无目标判定
@@ -349,6 +363,7 @@
 
 - 模块：`synapse-web/src/utils/admin_auth.rs`
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-16）——`admin_mfa_required=true` 且密钥缺失/非法时 fail-closed，不再静默跳过 MFA（附录 C）。
 - 证据：`synapse-web/src/utils/admin_auth.rs:190-194`
   ```
   pub(crate) fn should_require_admin_mfa(security: &SecurityConfig, method: &Method, path: &str) -> bool {
@@ -367,6 +382,7 @@
 
 - 模块：`synapse-web/src/middleware/rate_limit.rs`、`synapse-cache`
 - 等级：中危
+- 复核状态：**部分修复**（`deb8bfe38`，INF-01）——Redis 初始化失败改为启动期 fail-fast、`with_redis` 返回明确错误，不再静默 NopCache；但 `RateLimitBackend::Auto` 在多实例下仍按进程内桶计数（附录 D）。
 - 证据：`synapse-web/src/middleware/rate_limit.rs:94-115`（`RateLimitBackend::Auto` 时 Redis 不可用仅记录错误，继续用本进程 token bucket）
 - 问题描述：`backend` 默认 `Auto`，Redis 不可用（或未部署）时每个实例维护独立桶，实际全站阈值 ≈ N × 配置值；配置变更（`homeserver.yaml` 的 `rate_limit`）在多实例间也不保证一致。`login_lockout` 则是 Redis 缺失即 fail-closed（拒绝登录），两条防护的失效模式不一致，容易被误读为"限流已生效"。
 - 潜在影响：多实例部署下暴力破解/刷接口的速率被放大 N 倍；单实例与多实例的安全水位不一致。
@@ -378,6 +394,7 @@
 
 - 模块：`synapse-web/src/utils/login_lockout.rs`
 - 等级：中危
+- 复核状态：**部分修复（`9a8cfa4cf`，WEB-18）**——三处桶键（检查/记录/清除）已统一经 `lockout_username()` 做 `trim()` + ASCII 小写，关闭 `Alice` / `ALICE` / ` alice ` 变体绕过。残余：`@alice:server` 与 `alice`、`alice:server` 等跨形式仍未解析为统一 `user_id`，完整 identifier 归一化仍待办。
 - 证据：
   - `synapse-web/src/utils/login_lockout.rs:202` `let key = format!("login_fail:{ip}:{username}");`
   - `synapse-web/src/utils/login_lockout.rs:292` `let key = format!("login_fail:{ip}:{username}");`
@@ -392,12 +409,14 @@
 
 - 模块：`synapse-services/src/auth/token.rs`
 - 等级：低危
-- 证据：
-  - `synapse-services/src/auth/token.rs:286-297` claims 只有 `sub/user_id/is_admin/exp/iat/device_id/iss/aud`，无 `jti` 或随机段
-  - `synapse-services/src/auth/token.rs:113-136` `INSERT INTO access_tokens (token_hash, ...)` 无 `ON CONFLICT`
-- 问题描述：JWT 是确定性签名，同一秒内同一用户对同一 `device_id` 二次登录会生成**逐字节相同**的 token，触发 `token_hash` 唯一键冲突（对外表现为 500）；同时"一条 token 行"对应多个逻辑会话，撤销粒度不准确。
-- 潜在影响：客户端显式传 `device_id` 且快速重连时偶发登录失败（可靠性）；审计与按会话撤销出现歧义。
-- 优化建议：claims 增加 16 字节随机 `jti`（或 `sid`），确保 token 唯一；`create_token` 增加冲突重试。
+- 复核状态：**复核改判：不成立（`9a8cfa4cf` 登记，WEB-19）**——`Claims` 定义在 `synapse-common/src/claims.rs`，`jti: String` 为必填字段；`ClaimsBuilder::build` 在调用方未显式设置时以 `Uuid::new_v4()` 填充。因此同一秒内的两次登录不会生成逐字节相同的 token，原「token_hash 冲突导致 500」的推断不成立。原证据仅查看了 builder 链上显式设置的字段，漏看默认注入的 `jti`。
+- 证据（复核更正）：
+  - `synapse-services/src/auth/token.rs:286-297` 显式设置 `sub/user_id/is_admin/exp/iat/device_id/iss/aud`；`jti` 由 `ClaimsBuilder::build` 自动生成
+  - `synapse-common/src/claims.rs` `pub struct Claims { ... pub jti: String, ... }`；`build()` 中 `jti.filter(|s| !s.is_empty()).unwrap_or_else(|| Uuid::new_v4().to_string())`
+  - `synapse-services/src/auth/token.rs:113-136` `INSERT INTO access_tokens (token_hash, ...)` 无 `ON CONFLICT`（保留观察：若未来移除默认 `jti` 将重新暴露此问题）
+- 问题描述（基线记录，复核已推翻）：原判断认为 JWT 为确定性签名、同秒同用户同设备二次登录生成相同 token，触发 `token_hash` 唯一键冲突。复核确认 claims 必含随机 `jti`，该场景不会发生。
+- 潜在影响：无（改判不成立）；保留 `INSERT ... ON CONFLICT` 缺失作为防御性观察。
+- 优化建议：无需改动；若要进一步收紧，可为 `create_token` 增加唯一冲突重试，避免未来 claim 结构变化时回归。
 
 ---
 
@@ -444,6 +463,7 @@
 
 - 模块：`synapse-web/src/routes/cas/login.rs`
 - 等级：低危
+- 复核状态：**已修复**（`2e4c741f7`，WEB-02）——CAS 改用共享 `authenticate_local_password`，未知账号走 `CredentialAuth::login` 的 dummy 哈希分支（`synapse-web/src/utils/password_login.rs:15-16`）。
 - 证据：`synapse-web/src/routes/cas/login.rs:219-238`
   ```
   let user = match ctx.account_identity_service.get_user_by_identifier(form.username.trim()).await? {
@@ -462,13 +482,14 @@
 
 - 模块：`synapse-web/src/routes/account_compat.rs`
 - 等级：低危
-- 证据：`synapse-web/src/routes/account_compat.rs:483`、`:737`、`:797`
+- 复核状态：**已修复（`9a8cfa4cf`，WEB-24）**——三处 `ApiError::database(...)` 均改为中性文案 `"Database error"`，内部步骤名只保留在服务端日志。
+- 证据（修复前）：`synapse-web/src/routes/account_compat.rs:483`、`:737`、`:797`
   ```
   ApiError::database("Database error: Failed to claim verification token".to_string())
   ```
 - 问题描述：`ApiError::database`（`synapse-common/src/error/constructors.rs:309-311`）把字符串原样作为 `error` 返回（500 / `M_UNKNOWN`）。这里泄露了"verify 流程里存在 claim 步骤"、"add threepid 步骤"等内部实现细节，可辅助攻击者推断后端状态机。
 - 潜在影响：信息泄露（低）；便于构造探测性请求。
-- 优化建议：改用 `database_with_cause("claim verification token", e)`，对外只返回 `Database error: <步骤>` 的中性文案或统一 `M_UNKNOWN`。
+- 优化建议：改用 `database_with_cause("claim verification token", e)` 保留 cause 链供服务端诊断，对外统一返回中性文案或 `M_UNKNOWN`。
 
 ---
 
@@ -476,10 +497,11 @@
 
 - 模块：`synapse-web/src/routes/app_service.rs`
 - 等级：低危
-- 证据：`synapse-web/src/routes/app_service.rs:446` `if bearer_token != service.hs_token {`
+- 复核状态：**已修复（`9a8cfa4cf`，WEB-25）**——改用 `synapse_common::crypto::constant_time_eq` 逐字节比较，不再短路。
+- 证据（修复前）：`synapse-web/src/routes/app_service.rs:446` `if bearer_token != service.hs_token {`
 - 问题描述：`String` 的 `!=` 是短路的字节比较，存在理论上的计时侧信道。项目里其它 secret（admin registration HMAC、TOTP、CSRF）都用了 `secure_compare`，此处不一致。
 - 潜在影响：远程计时攻击逐字节恢复 `hs_token`（需要大量样本且受网络抖动影响，实际可行性低，但违反项目自身的常量时间约定）。
-- 优化建议：改用 `synapse_common::crypto::secure_compare`。
+- 优化建议：已按此落地——统一使用 `synapse_common::crypto::constant_time_eq`，避免各处重复实现。
 
 ---
 
@@ -501,7 +523,8 @@
 
 - 模块：`synapse-web/src/routes/captcha.rs`
 - 等级：低危
-- 证据：`synapse-web/src/routes/captcha.rs:93-113`（公开路由 `:143`，响应含 `"target": captcha.target`）
+- 复核状态：**已修复（`9a8cfa4cf`，WEB-27）**——公开 status 响应改经 `mask_captcha_target()` 输出掩码（邮箱保留前两位 + 域名，手机号保留末四位），不再回显完整 target。
+- 证据（修复前）：`synapse-web/src/routes/captcha.rs:93-113`（公开路由 `:143`，响应含 `"target": captcha.target`）
 - 问题描述：无鉴权即可用 `captcha_id` 查询 captcha 状态，响应包含明文 `target`（邮箱/手机号）与 `attempt_count`。`captcha_id` 为 UUIDv4，不可枚举，因此实际泄露风险取决于 `captcha_id` 的传播面（短信/邮件里可能带链接）。
 - 潜在影响：若 `captcha_id` 通过短信/邮件链接泄漏（例如被转发的验证链接），可反查绑定邮箱/手机号。
 - 优化建议：该端点不需要公开：改为返回 `status/expires_at` 而不返回 `target`，或要求本次 UIA session 绑定。
@@ -546,7 +569,7 @@
 ### 复核方法与局限
 
 - 本报告全部结论基于静态读码（`Read` / `Grep` 精确到行）；未运行服务、未发起请求、未修改仓库。
-- 标注「待验证」的两处：M3（SAML XSW/C14N 可利用性）、M1（`allow_existing_users` 是否为有意对齐上游）。建议分别用真实 IdP 响应 + 经典 XSW 样本、以及一次"IdP 断言非映射用户"的端到端登录做实证。
+- 标注「待验证」的条目共 7 项，完整清单与验证方式见第 7 章 7.2；其中 M3（SAML XSW/C14N 可利用性）与 M1（`allow_existing_users` 语义）建议优先用真实 IdP 响应 + 经典 XSW 样本、以及一次“IdP 断言非映射用户”的端到端登录做实证。
 
 # 第 2 章  存储 / 事务 / 迁移 / 数据库设计
 
@@ -564,6 +587,7 @@
 #### 1. 推送队列 `FOR UPDATE SKIP LOCKED` 不在事务内，锁形同虚设
 - 模块：push_notification
 - 等级：严重
+- 复核状态：**已修复**（`5876140c6`）——取任务与置 `processing` 收敛为单条 `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING *`，`mark_*` 增加 `status='processing'` 前置条件（附录 B）。
 - 证据：`synapse-storage/src/push_notification.rs:539`
   ```sql
   LIMIT $2
@@ -581,6 +605,7 @@
 #### 2. 推送重试达到上限后静默 no-op，且不校验影响行数
 - 模块：push_notification
 - 等级：高危
+- 复核状态：**已修复**（`5876140c6`）——重试改为单条 `UPDATE ... SET status = CASE WHEN attempts+1 >= max_attempts THEN 'failed' ELSE 'pending' END`，并校验影响行数（附录 B）。
 - 证据：`synapse-storage/src/push_notification.rs:572-576`
   ```sql
   UPDATE push_notification_queue
@@ -594,6 +619,7 @@
 #### 3. 删除房间在单个事务里跑完整房事件，且注释与 baseline 漂移
 - 模块：room
 - 等级：高危
+- 复核状态：**已修复**（`f1d431461`，STO-03）——改为分批独立事务删除，并修正「FK 为 NO ACTION」的漂移注释（附录 F）。
 - 证据：`synapse-storage/src/room/mod.rs:940`（`let mut tx = self.pool.begin().await?;`）→ `:997`
   ```rust
   let room_result = sqlx::query!(r"DELETE FROM rooms WHERE room_id = $1", room_id).execute(&mut *tx).await?;
@@ -606,6 +632,7 @@
 #### 4. 异常数据清理跨表非原子且无界删除
 - 模块：room/admin
 - 等级：高危
+- 复核状态：**已修复**（`f1d431461`，STO-04）——跨表删除收敛为单事务并分批处理（附录 F）。
 - 证据：`synapse-storage/src/room/admin.rs:64`
   ```rust
   sqlx::query!(r"DELETE FROM events WHERE room_id = ANY($1)", &empty_room_ids[..]).execute(&*self.pool)
@@ -618,6 +645,7 @@
 #### 5. 管理端房间列表对 room_memberships 做全量 JOIN + 聚合
 - 模块：room
 - 等级：高危
+- 复核状态：**已修复**（`f1d431461`，STO-05）——房间列表改用 `room_summaries.joined_member_count` 直接排序分页（附录 F）。
 - 证据：`synapse-storage/src/room/mod.rs:407-411`
   ```sql
   r.created_ts, COUNT(rm.user_id) as joined_members
@@ -654,6 +682,7 @@
 - 问题：游标按 `event_id` 字典序过滤，排序按 `origin_server_ts`；两者无单调关系。
 - 影响：翻页会跳过本应返回的回复、或重复返回已见回复（客户端出现重复消息/丢消息）。
 - 建议：统一为 `(origin_server_ts, event_id)` 复合 keyset（同文件 `get_thread_replies_page` 已实现，直接复用）。
+- 复核状态：**已修复**（`c62e31fae`，STO-07）——`get_thread_replies` 已复用复合键集分页，锚点缺失返回空页并翻译为 400；新增回归用例覆盖 event_id 字典序与时间戳相反的场景。
 
 #### 8. `event_receipts_stream` 与模块日志等追加表无保留期，无限增长
 - 模块：room / module / beacon
@@ -662,6 +691,7 @@
 - 问题：append-only 表只有写没有 TTL/分区/清理。
 - 影响：长期运行后单表膨胀到亿级，备份/查询/DDL 全部变慢（尤其 `module_execution_logs` 与 `spam_check_results` 是每事件写一行）。
 - 建议：为每张 append-only 表补 `prune_*`（按 created_ts/stream_id 分批），或改为按时间分区并 DROP PARTITION。
+- 复核状态：**已修复**（`c62e31fae`，STO-08）——三张表均新增 30 天保留期 `prune_*`（`ctid` 分批），并接入 `src/server/mod.rs` 周期任务；`beacon_locations`、`rendezvous_session` 等其余追加表仍见第 4 章 4-M17/4-M23。
 
 #### 9. schema 健康检查覆盖极窄，缺 FK/NOT NULL/CHECK 校验
 - 模块：schema_health_check
@@ -746,13 +776,13 @@
 - 影响：回复存在但根线程 `reply_count`/`last_reply_*`/participants 永远不更新，线程摘要错误。
 - 建议：检查 `rows_affected()==0` 回滚；或改用 `root_event_id` 定位并加 `COALESCE(thread_id, root_event_id)` 规范化。
 
-#### 16. thread_subscriptions / thread_relations 无房间、用户外键
+#### 16. thread_subscriptions 无房间/用户外键；thread_relations 无用户外键（已有 room FK）
 - 模块：migrations
 - 等级：中危
-- 证据：`migrations/...:2823-2834` 仅 `UNIQUE (room_id, thread_id, user_id)`，无 `REFERENCES rooms/users`；`thread_relations` 同理（`:2810-2821` 只有 room FK）。
-- 问题：删除房间/用户后订阅与回执残留（只有显式 `delete_all_subscriptions_for_user` 才清）。
+- 证据：`migrations/...:2823-2834` 仅 `UNIQUE (room_id, thread_id, user_id)`，无 `REFERENCES rooms/users`；`thread_relations`（`:2810-2821`）已有 `fk_thread_relations_room`，但缺 user FK。
+- 问题：删除房间/用户后订阅残留（只有显式 `delete_all_subscriptions_for_user` 才清）。
 - 影响：孤儿数据长期累积；`get_user_thread_subscriptions` 会返回已不存在房间的订阅。
-- 建议：补 `ON DELETE CASCADE` 外键（可 `NOT VALID` 后验证），或把订阅并入统一的用户/房间清理事务。
+- 建议：为 `thread_subscriptions` 补 room/user 的 `ON DELETE CASCADE` 外键、为 `thread_relations` 补 user 外键（可 `NOT VALID` 后验证），或把订阅并入统一的用户/房间清理事务。
 
 #### 17. presence 订阅接口静默截断 5000，反向查询无上限
 - 模块：presence
@@ -943,8 +973,8 @@
   DELETE FROM notifications a USING notifications b
   WHERE a.id > b.id AND a.user_id = b.user_id AND a.event_id = b.event_id ...
   ```
-- 问题：迁移文件本应是纯 DDL，但包含自连接全表 DELETE；每次重放（含生产升级核对）都会扫全表并持锁。
-- 影响：大表上重放迁移耗时且阻塞写入；删除操作不可逆（虽然目标是去重）。
+- 问题：迁移文件本应是纯 DDL，但包含自连接全表 DELETE。同一版本、同一 checksum 的重放会被 `docker/db_migrate.sh:551` 跳过；仅当 baseline 内容变更（checksum 变化）触发重放时才会扫全表并持锁。
+- 影响：baseline 变更后的重放会在 `notifications` 大表上长时间持锁并阻塞写入；删除操作不可逆（虽然目标是去重）。
 - 建议：把去重移到一次性数据迁移脚本/运维任务，baseline 只保留唯一索引创建。
 
 #### 34. events / room_memberships 无分区，且 events 冗余存储 prev/auth_events JSONB
@@ -969,7 +999,16 @@
 
 ---
 
-### 五、结论摘要
+### 五、复核补充风险（2026-12-05，不计入原 134 项统计）
+
+#### R1（中危）. `event_receipts` / `event_receipts_stream` / `notifications` 缺少房间或用户外键，删房后成孤儿
+- 模块：migrations + `synapse-storage/src/room/mod.rs`
+- 证据：上述三张表在 baseline 中均无 `REFERENCES rooms/users`；`delete_room`（`synapse-storage/src/room/mod.rs:997` 附近）只删 `events` 与 `rooms`。
+- 问题：房间删除后回执流与通知行不会被级联清理，也没有对应的显式 DELETE；仅 `event_receipts_stream` 存在按 `user_id` 的局部删除。
+- 影响：长期运行后孤儿行持续累积，回执/通知查询会命中已删除房间；与第 8 条（追加表无保留期）叠加放大存储与扫描成本。
+- 建议：补 `room_id` 外键 `ON DELETE CASCADE`（`NOT VALID` 后验证），或在 `delete_room` 的分批删除列表中显式清理；同时为 `event_receipts_stream` 增加保留期任务。
+
+### 六、结论摘要
 
 - 最需要立即处理：推送队列的 `SKIP LOCKED` 失效（重复推送）、重试状态机无法收敛、delete_room/清理路径的长事务与非原子删除、追加表无保留期。
 - 迁移侧最大风险：baseline 在热表上 DROP+ADD 外键并全表校验（每次重放阻塞写入），以及内置全表 DELETE。
@@ -991,6 +1030,7 @@
 #### 1. `/sync` 初始同步无房间数量上限，全量构建所有房间 state + timeline
 - 模块：sync_service
 - 等级：严重
+- 复核状态：**部分修复**（`c62e31fae`，BUS-01）——初始同步按 `sync_max_initial_rooms`（默认 1000，`performance.rs:44-46`）截断首屏房间数，内存/DB 放大面收敛；但截断是静默的且无分页游标，超出的房间若此后长期没有新事件，将不会出现在后续增量 sync 中，客户端会永久缺失这些房间。需补初始同步分页或“摘要 + 按需展开”。
 - 证据：`synapse-services/src/sync_service/mod.rs:451`
   ```rust
   if !is_incremental {
@@ -1013,8 +1053,9 @@
   ```
   以及 `data_fetch.rs:294-299`（初始 sync 全量下发并播种缓存）、`data_fetch.rs:202-235`（目标为 `get_shared_room_users` 的全部成员 + 订阅者）。
 - 问题：presence 目标 = 用户所有 join 房间的全部成员；初始同步（或缓存冷/过期时）对这些目标全部生成 `m.presence` 事件。
-- 影响：一个加入 5000 人公开房的用户，初始 `/sync` 会附带约 5000 条 presence；多个大房间叠加可达数十万条，直接顶爆响应体与 DB IN 查询；缓存 60s 过期后增量 sync 也会重放全量。
+- 影响：一个加入 5000 人公开房的用户，初始 `/sync` 会附带约 5000 条 presence；多个大房间叠加可达数十万条，直接顶爆响应体与 DB IN 查询。目标列表缓存 TTL 为 60s（`data_fetch.rs:251`），已发送去重缓存 TTL 为 1800s（`data_fetch.rs:304,313`）；目标列表过期或去重缓存未命中时，增量 sync 会重新全量扇出。
 - 建议：presence 只下发显式订阅 + 最近活跃的少量成员（或按需分页）；对共同成员数设阈值，超阈值时退化为“仅订阅者”；冷缓存时不要全量重放。
+- 复核状态：**已修复**（`c62e31fae`，BUS-02）——`data_fetch.rs` 的 `PRESENCE_FANOUT_LIMIT = 500` 已提交，冷缓存/缓存过期时最多扇出 500 个目标；目标缓存 60s、去重缓存 1800s 的 TTL 语义未调整，但已不再构成无界放大面。
 
 ---
 
@@ -1023,6 +1064,7 @@
 #### 3. 成员投影先于 `m.room.member` 状态事件提交，失败留下不可见的不一致成员关系
 - 模块：membership
 - 等级：高危
+- 复核状态：**部分修复**（`7d4092d8e`，BUS-03）——`join`/`leave` 的成员行与成员事件已并入同一事务；`moderation.rs` 的 ban/kick 路径仍是先写投影、后写事件（附录 E）。
 - 证据：`synapse-services/src/room/membership/actions.rs:218` 与 `223`
   ```rust
   tx.commit().await.map_err(|e| ApiError::internal_with_cause("Failed to commit join transaction", e))?;
@@ -1038,6 +1080,7 @@
 #### 4. Sliding Sync 水位线取快照失败时静默回落为 0
 - 模块：sliding_sync_service
 - 等级：高危
+- 复核状态：**已修复**（`5876140c6`）——改为 `?` 上抛 DB 错误，不再 `unwrap_or(0)` 参与 token 计算（附录 B）。
 - 证据：`synapse-services/src/sliding_sync_service/sync.rs:199`
   ```rust
   let stream_snapshot: i64 = self.event_reader.get_max_stream_ordering().await.unwrap_or(0);
@@ -1049,20 +1092,22 @@
 #### 5. 每次 Sliding Sync 请求都全量 reconcile + GC 连接
 - 模块：sliding_sync_service
 - 等级：高危
-- 证据：`sliding_sync_service/sync.rs:163`、`sync.rs:231`
+- 证据：`sliding_sync_service/sync.rs:168-171`、`sync.rs:253-255`（基线行号 `:163`、`:231`）
   ```rust
   self.gc_expired_connections(user_id, device_id).await;
   ...
   let newly_materialized = self.reconcile_materialized_rooms(user_id, device_id, conn_id).await;
   ```
   实现见 `sliding_sync_service/connections.rs:40`（`get_membership_room_ids` + `get_materialized_room_ids`）与 `connections.rs:266`（`get_lists` 拉取该设备全部连接）。
-- 问题：每次（含 250ms 长轮询的空轮询）同步都读全部成员房间、全部已物化房间并做 O(N) 差集，再做一次 `delete_departed_rooms`；GC 还要列出该设备所有连接。
+- 问题：每次（含长轮询的空轮询）同步都读全部成员房间、全部已物化房间并做 O(N) 差集，再做一次 `delete_departed_rooms`；GC 还要列出该设备所有连接。服务端长轮询默认 10s、上限 30s（`sliding_sync_service/mod.rs:54,57`）；`sync.rs` 注释中的 250ms 指客户端在空响应后的重发间隔，不是服务端空轮询周期。
 - 影响：大账号（上万房间）下每个 sync 请求固定 4 次以上全量查询，DB QPS 与延迟随房间数增长，热点明显；长轮询高频时尤甚。
 - 建议：reconcile 改为按变更事件驱动（成员变更时增量物化），GC 改为低频定时任务（如 30s/5min 一次、按 user/device 抽样），并把结果缓存。
+- 复核状态：**已修复**（`c62e31fae`，BUS-05）——`maintenance_due` 节流已落地：GC 30s、reconcile 5s（`sliding_sync_service/sync.rs:168-171,253-255`）。
 
 #### 6. 状态记录（state_record）种子写入存在已承认的并发竞态，读路径却信任该记录
 - 模块：state / state_record
 - 等级：高危
+- 复核状态：**部分修复**（`c62e31fae`，BUS-06）——`state_record.rs:167-193` 增加按房间的进程内弱引用锁表（`room_maintenance_lock`），`seed_from_current_state` 与维护写入已串行化；但跨进程（多 worker/多实例）仍无 Postgres advisory lock，维护失败仍是提交后 best-effort 只 warn 不重试。
 - 证据：`synapse-services/src/room/state_record.rs:360`
   ```rust
   // **已知竞态（与 copy-forward 同类，不新增类别）**：两个并发的首个状态写都看不到记录
@@ -1075,6 +1120,7 @@
 #### 7. `get_aggregations` 聚合无上限、无历史可见性裁剪
 - 模块：relations / reactions
 - 等级：高危
+- 复核状态：**已修复**（`7d4092d8e`，BUS-07）——聚合查询已加分组上限并接入历史可见性裁剪（附录 E）。
 - 证据：`synapse-services/src/relations_service.rs:556`
   ```rust
   let aggregations = self
@@ -1089,6 +1135,7 @@
 #### 8. typing 聚合事件被写成“只剩最后一个人”
 - 模块：typing / messaging
 - 等级：高危
+- 复核状态：**已修复**（`deb8bfe38`，BUS-08）——写入改为合并当前 typing 集合并整行写回，`/sync` 单条完整集合（附录 D）。
 - 证据：`synapse-web/src/routes/typing.rs:60`
   ```rust
   .set_typing_ephemeral_event(&room_id, &user_id, std::slice::from_ref(&user_id), timeout as i64)
@@ -1101,6 +1148,7 @@
 #### 9. 事件举报接受客户端自报 score，且 `report_event` 缺少举报限流
 - 模块：moderation / event_report
 - 等级：高危
+- 复核状态：**已修复**（`deb8bfe38`，BUS-09）——score 改为服务端计算并忽略客户端值，`report_event` 补 `take_rc_reports_token`（附录 D）。
 - 证据：`synapse-web/src/routes/directory_reporting.rs:279`
   ```rust
   let score = body.score.unwrap_or(-100) as i32;
@@ -1113,6 +1161,7 @@
 #### 10. 房间升级：别名未重指向、preset 固定 private_chat、非原子、入房失败仅告警
 - 模块：room upgrade
 - 等级：高危
+- 复核状态：**部分修复**（`c62e31fae`，BUS-10）——①别名重指向、②preset 由旧房 join_rule 推导、④自动加入失败返回错误均已修复；③tombstone 原子性（替换房间已建、tombstone 写失败仍留孤儿）与⑤父 space 的 `m.space.child` 未更新仍存在。
 - 证据：`synapse-services/src/room/service.rs:517-521`
   ```rust
   room_alias_name: None,
@@ -1127,6 +1176,7 @@
 #### 11. 管理员硬删除房间，不做退房/封存/联邦通知
 - 模块：room state / admin
 - 等级：高危
+- 复核状态：**部分修复**（`c62e31fae`，BUS-11）——删除前会 best-effort 写入 `m.room.tombstone`，再分批物理删除；但仍不向成员发 leave、不通知联邦对端，tombstone 写失败只记日志即继续删除。
 - 证据：`synapse-services/src/room/state/info.rs:72-82`
   ```rust
   let is_creator = room.creator_user_id.as_deref() == Some(requester_id);
@@ -1139,18 +1189,19 @@
 - 影响：本地留下指向不存在房间的成员/关系/客户端状态；联邦服务器仍认为房间存活；若清理不完整会出现幽灵房间与孤儿事件，且不可恢复。
 - 建议：改为“封存/停用”语义：先踢出全部成员（发 leave 事件）、写 tombstone 或标记 blocked，再异步 purge；至少限制为 super-admin 并要求二次确认。
 
-#### 12. Sliding Sync 的 E2EE 扩展为全部房间加载全部成员
+#### 12. Sliding Sync 的 presence 扩展为全部房间加载全部成员（E2EE 扩展已增量）
 - 模块：sliding_sync_service
 - 等级：高危
-- 证据：`synapse-services/src/sliding_sync_service/extensions.rs:205-216`
+- 复核状态：**已修复**（`7d4092d8e`，BUS-12）——目标成员集已加 `MAX_PRESENCE_TARGETS=500` 上限（附录 E）。
+- 证据：`synapse-services/src/sliding_sync_service/extensions.rs:205-216`（presence 扩展）；同文件 `:442` 的 E2EE 分支已按 `changed_members_by_room` 增量计算，不属于本条。
   ```rust
   let mut all_members = std::collections::HashSet::new();
   all_members.insert(user_id.to_string());
   if let Ok(batch) = self.member_storage.get_members_batch(&room_ids, "join").await {
   ```
-- 问题：每轮 sync 为响应中的**每个房间**取全部 join 成员，汇总成一个巨大的 HashSet，用于 device_lists 计算。
-- 影响：含大房间的账号每轮 sync 都要拉取数万成员行并做集合去重，DB 与内存开销随“房间数 × 成员数”增长；长轮询每分钟多次，热点显著。
-- 建议：device_lists 按增量变化用户（`changed_members_by_room`）计算，而非全量成员；对大房间设阈值并使用已缓存的用户-设备映射。
+- 问题：presence 扩展每轮 sync 为响应中的**每个房间**取全部 join 成员，汇总成一个巨大的 HashSet。
+- 影响：含大房间的账号每轮 sync 都要拉取数万成员行并做集合去重，DB 与内存开销随“房间数 × 成员数”增长；长轮询期间热点显著。
+- 建议：presence 目标按显式订阅 + 最近活跃成员生成，或对大房间设阈值；E2EE 的增量做法可直接复用。
 
 ---
 
@@ -1187,6 +1238,7 @@
 - 问题：一次 presence 变更对所有目标服务器逐个 `await`，任一慢对端阻塞后续；读取自身 presence 失败时以 `None` 继续，可能广播“offline/空状态”。
 - 影响：`PUT /presence` 延迟被最慢对端拖长；DB 瞬时错误导致向全体订阅者广播错误在线状态，且难以排查。
 - 建议：改为有界并发（buffer_unordered）并后台化；读取失败直接跳过本轮广播而非发送空状态；补指标与结构化日志。
+- 复核状态：**部分修复**（`a054dfae1`，BUS-14）——联邦广播改为 `Semaphore(PRESENCE_FEDERATION_CONCURRENCY)` 限流并发（`presence_service.rs:228-257`）；DB 读取失败仍 `.ok().flatten()` 吞成 offline，广播仍在请求路径内等待完成。
 
 #### 15. 停用用户无法被 ban/kick
 - 模块：membership / moderation
@@ -1247,6 +1299,7 @@
 #### 19. typing timeout 未做范围校验
 - 模块：typing
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，BUS-19）——`timeout` 已 clamp 到规范区间并拒绝越界值（附录 C）。
 - 证据：`synapse-web/src/routes/typing.rs:53-60`
   ```rust
   let is_typing = body.typing.unwrap_or(true);
@@ -1277,6 +1330,7 @@
 #### 21. 管理端事件举报列表 limit 未设上限
 - 模块：moderation / event_report
 - 等级：中危
+- 复核状态：**已修复**（`2e4c741f7`，BUS-21）——`limit` 统一走分页 clamp（附录 C）。
 - 证据：`synapse-web/src/routes/event_report.rs:209` 与 `:225`
   ```rust
   let limit = query.limit.unwrap_or(100);
@@ -1322,7 +1376,7 @@
 #### 24. `annotation_exists` 忽略 key，且仅测试使用
 - 模块：relations
 - 等级：低危
-- 证据：`synapse-services/src/relations_service.rs:599-609`
+- 证据：`synapse-services/src/relations_service.rs:614-621`
   ```rust
   pub async fn annotation_exists(&self, ..., sender: &str, _key: &str) -> Result<bool, ApiError> {
       self.storage.relation_exists(room_id, relates_to_event_id, "m.annotation", sender)
@@ -1397,14 +1451,21 @@
 #### 30. 超大文件与重复实现（维护性红线）
 - 模块：可维护性（多模块）
 - 等级：低危
-- 证据（行数）：`synapse-services/src/sync_service/filter.rs` 1375、`sync_service/response.rs` 1167、`synapse-web/src/routes/room_summary.rs` 922、`synapse-services/src/room/service.rs` 861、`sliding_sync_service/extensions.rs` 801、`room/lifecycle/create.rs` 800。
+- 证据（行数，复核快照 `9a8cfa4cf`）：`synapse-services/src/sync_service/filter.rs` 1371、`sync_service/response.rs` 1156、`synapse-web/src/routes/room_summary.rs` 922、`synapse-services/src/room/service.rs` 898、`sliding_sync_service/extensions.rs` 822、`room/lifecycle/create.rs` 800。
 - 问题：均达到或超过仓库自定的 800 行拆分红线；`sync` 的房间响应构建、状态组装、过滤、扩展混在同一文件。
 - 影响：理解与评审成本高、并发修改冲突多，容易在“同一逻辑的第二份实现”上继续分叉（如 public rooms 的两套实现）。
 - 建议：按职责拆分（timeline/state/ephemeral/presence 各自的 builder），并把扩展按 extension 名拆文件。
 
 ---
 
-### 五、附：核对过但不作为缺陷的点（避免误报）
+### 五、复核补充风险（2026-12-05，不计入原 134 项统计）
+
+- **R1（中危）presence 快照失败静默返回空集**：`sync_service/data_fetch.rs:274-279` 在快照读取失败时 `unwrap_or_default()`，本轮 presence 直接缺席且无错误/指标；客户端会把“读取失败”当成“所有人离线”。建议上抛错误或保留上一轮快照。
+- **R2（中危）presence 目标查询失败后降级为“仅自己”并缓存 60s**：目标列表查询失败时退化为单用户集合并写入 60s 缓存，故障期间持续下发错误 presence；应短 TTL 或不缓存错误结果。
+- **R3（中危）reconcile / GC 失败静默降级**：`sliding_sync_service/connections.rs:40-50` 成员房间读取失败返回空集，`sync.rs:163-175` GC 单连接失败仅 `continue`；一次 DB 抖动会被当成“无房间/无过期连接”，物化列表与真实成员关系漂移。
+- **R4（低危）typing 写入仍是“读集合 → 改 → 整行写回”无锁**：`synapse-web/src/routes/typing.rs:66-75` 并发 typing 仍可能互相覆盖（BUS-08 只保证单条事件是完整集合，未做原子性）。建议存储层用 `INSERT ... ON CONFLICT` 或行锁合并。
+
+### 六、附：核对过但不作为缺陷的点（避免误报）
 
 - `/messages`、`/members`、`/notifications` 的 limit 已在路由层 clamp（`1..=1000` 等），未发现越界分页。
 - `/search` 的 `filter.limit` 有 `MAX_SEARCH_LIMIT` 校验（`handlers/search/search.rs:139-143`），不构成无界查询。
@@ -1424,7 +1485,9 @@
 
 ---
 
-### 1. WebPush 推送「加密」是假的，通知正文明文发出
+### 问题清单
+
+#### 1. WebPush 推送「加密」是假的，通知正文明文发出
 - 模块：推送 / WebPush
 - 等级：严重
 - 证据：`synapse-services/src/push/providers/webpush.rs:102-109`
@@ -1438,7 +1501,7 @@
 - 影响：所有 WebPush 通知（含房间名、消息 body、`data`）以明文提交给第三方推送服务/任意 endpoint，E2EE 的“服务端不可见内容”承诺被绕过；同时生成的载荷不符合 RFC8291，正规推送服务会拒收并报错。
 - 建议：用 `p256dh`+`auth` 实现 RFC8291（或直接移除该 provider）；在单测中断言密文 ≠ 明文、解密可还原。
 
-### 2. WebPush endpoint 完全未校验，构成任意 URL SSRF / 数据外带
+#### 2. WebPush endpoint 完全未校验，构成任意 URL SSRF / 数据外带
 - 模块：推送 / WebPush
 - 等级：严重
 - 证据：`synapse-services/src/push/providers/webpush.rs:164-172`
@@ -1452,10 +1515,11 @@
 - 影响：任意登录用户在 `/pushers`（或 `register_device`）登记 `{"endpoint":"http://169.254.169.254/latest/meta-data/"}` 后，只要有人给他发消息，homeserver 就会带着 VAPID JWT 与消息正文向内网/元数据服务发 POST；也可把消息内容外带到攻击者服务器。属于可外带数据的 SSRF，比纯探测更严重。
 - 建议：对 endpoint 复用 `validate_push_gateway_url` + IP 钉扎 + 禁重定向；只允许 `https` 与已知推送域；注册时即校验。
 
-### 3. 联邦出站 `host:port` 分支不做 DNS/黑名单校验
+#### 3. 联邦出站 `host:port` 分支不做 DNS/黑名单校验
 - 模块：联邦出站
 - 等级：高危
-- 证据：`synapse-federation/src/client.rs:666-674`
+- 复核状态：**已修复**（`2e4c741f7`，MED-03）——出网入口 `send_signed_request_inner` 在构造请求前调用 `pinned_transport::pinned_client`，对最终 `host/port` 执行 `resolve_federation_destination` 的 DNS + 黑名单校验，并把验证过的 IP 钉扎进本次请求的 client（`synapse-federation/src/client.rs:783-786`、`client/pinned_transport.rs:17-26`）。`resolve_server` 的 `host:port` 分支本身仍只做格式校验，但已不再直接决定连接目标。
+- 证据（修复前）：`synapse-federation/src/client.rs:666-674`
   ```rust
   let resolved = if server_name.starts_with('[') || server_name.rfind(':').is_some() {
       ...
@@ -1464,25 +1528,27 @@
       ResolvedServer { server_name: server_name.to_string(), host, port }
   ```
   `validate_federation_destination`（`client.rs:522-537`）只做格式/端口校验，其注释明示“纯同步的目标格式校验（不做 DNS）”；只有 `.well-known` 分支调用 `resolve_federation_destination`（`client.rs:544-547`）。
-- 问题：`server_name = "attacker.example:8448"` 走 `host:port` 分支时，主机名从未解析、未比对 SSRF 黑名单；随后 `build_url` 直接用它拼 URL。
+- 问题（基线）：`server_name = "attacker.example:8448"` 走 `host:port` 分支时，主机名从未解析、未比对 SSRF 黑名单；随后 `build_url` 直接用它拼 URL。
 - 影响：攻击者只需让自己的 A 记录指向 `127.0.0.1` / `10.x` / `169.254.169.254`，即可让 homeserver 对任意内网主机发起带签名的联邦请求，形成 SSRF（端口限制在 443/8448）。
-- 建议：`host:port` 分支也调用 `resolve_federation_destination` 并保留返回 IP 用于钉扎；统一成“所有分支都必须 DNS 校验”。
+- 建议：保持“所有出网分支都经 DNS + 黑名单校验”的不变量；后续可把校验前移到 `resolve_server` 的 `host:port` 分支，使解析结果与连接目标在同一处产生。
 
-### 4. 联邦出站用未钉扎的共享 client 且跟随重定向（DNS rebinding / 302 绕过）
+#### 4. 联邦出站用未钉扎的共享 client 且跟随重定向（DNS rebinding / 302 绕过）
 - 模块：联邦出站
 - 等级：高危
-- 证据：`synapse-federation/src/client.rs:572`
+- 复核状态：**已修复**（`2e4c741f7`，MED-04）——共享 `default_client()` 已替换为 `pinned_transport::pinned_client`，按本次解析到的 IP 钉扎并禁止重定向（`synapse-federation/src/client.rs:785-786`、`client/pinned_transport.rs:24`）。
+- 证据（修复前）：`synapse-federation/src/client.rs:572`
   ```rust
   let http_client = http_client::default_client();
   ```
   `client.rs:786-787` 解析后仅取 `host/port`，`client.rs:797-805` 直接用 `http_client.get(&url)` 发送并手写 `Host` 头；该 client 未设置 redirect 策略（reqwest 默认跟随 10 次），也没有 `pinned_client_for_url`。
-- 问题：校验时解析的 IP 与连接时 reqwest 再次解析的 IP 不是同一份结果（TOCTOU），可被 DNS rebinding 绕过；对端返回 `302 Location: http://169.254.169.254/...` 时也会被跟随。
-- 影响：即使第 3 条修好，仍存在 DNS rebinding/重定向两条 SSRF 路径；`Host` 被手工覆盖，进一步削弱 TLS/SNI 与目标一致性。
-- 建议：使用 `resolve_host_checked` 返回的 IP 构造 `pinned_client_for_url(..., no_redirect=true)`；不要手写 `Host`；同一套逻辑复用 `routes/federation/keys.rs` 的 notary 实现（`keys.rs:372-387` 已钉扎）。
+- 问题（基线）：校验时解析的 IP 与连接时 reqwest 再次解析的 IP 不是同一份结果（TOCTOU），可被 DNS rebinding 绕过；对端返回 `302 Location: http://169.254.169.254/...` 时也会被跟随。
+- 影响：即使第 3 条修好，仍存在 DNS rebinding/重定向两条 SSRF 路径。需澄清：手写 `Host` 头只改变 HTTP Host，**不会**改变 TLS SNI（SNI 由 URL 主机名决定，见 `client.rs:797-799,805`），因此本条的实际风险是「校验 IP 与连接 IP 分离」+「跟随 302」，而非 TLS 与目标错配。
+- 建议：继续保证所有联邦出站都经 `pinned_client`（IP 钉扎 + 禁重定向）；不要手写 `Host`；同一套逻辑与 `routes/federation/keys.rs` 的 notary 实现保持一致（`keys.rs:372-387` 已钉扎）。
 
-### 5. 房间密钥备份的导出/导入/删除完全没有 UIA
+#### 5. 房间密钥备份的导出/导入/删除 UIA 覆盖不完整（删除与更新版本仍无 UIA）
 - 模块：E2EE / key backup
 - 等级：高危
+- 复核状态：**部分修复**（`2e4c741f7`，MED-05）——`/room_keys/export`、`/room_keys/import` 已接入 UIA；`DELETE /room_keys/version/{v}` 与 `PUT /room_keys/version/{v}` 仍只要求 `AuthenticatedUser`（附录 D）。
 - 证据：`synapse-web/src/routes/key_backup.rs:735-758`
   ```rust
   async fn export_keys(
@@ -1496,34 +1562,36 @@
 - 影响：一个被盗的 access token（或 XSS 窃取的 session）即可一次性导出用户全部 Megolm 房间密钥（转储即长期解密历史消息），也能删除/覆盖备份造成不可恢复的数据销毁。
 - 建议：三个端点接入既有 UIA 门（参考 `routes/e2ee/devices.rs:265` 交叉签名上传的 UIA 用法），并加审计日志与速率限制。
 
-### 6. `/keys/upload/{device_id}` 不校验 token 设备，可覆盖同账号其它设备的密钥
+#### 6. `/keys/upload/{device_id}` 不校验 token 设备，可覆盖同账号其它设备的密钥
 - 模块：E2EE / 设备密钥
 - 等级：高危
-- 证据：`synapse-web/src/routes/e2ee/keys.rs:75-78`
+- 复核状态：**已修复**（`5876140c6`，E2EE-01）——路径 `device_id` 必须等于令牌设备，路由构造 `DeviceKeys` 时 `user_id` 强制取 `auth_user.user_id`，请求体中的 id 不再决定落库归属（附录 B）。
+- 证据（基线 `ae6e31ce4`）：`synapse-web/src/routes/e2ee/keys.rs:75-78`
   ```rust
   let device_id: DeviceId = path_device_id
       .map(|MatrixPath(id)| id)
       .or(auth_user.device_id.as_ref().map(DeviceId::new_unchecked))
   ```
-  `keys.rs:148` 把该 `device_id` 传给服务；服务 `synapse-e2ee/src/device_keys/service.rs:250-252` 使用请求体里的 `device_keys.user_id/device_id` 落库，`auth_device_id` 只用于 OTK 计数（`service.rs:318/435/541`）。
+  `keys.rs:148` 把该 `device_id` 传给服务；服务 `synapse-e2ee/src/device_keys/service.rs:250-252` 使用请求体里的 `device_keys.user_id/device_id` 落库，`auth_device_id` 只用于 OTK 计数（`service.rs:318/435/541`）。复核快照中 `keys.rs:136-150` 已改为以 `auth_user.user_id` 构造 `DeviceKeys`，并在 `:148` 校验路径设备与令牌设备一致。
 - 问题：路径中的 `device_id` 优先于令牌绑定设备，且服务层不校验二者一致。持有设备 A 令牌者可对同账号设备 B 上传新的 curve25519/ed25519 密钥。
 - 影响：攻击者拿到低权限设备的访问令牌后，可“接管”账号下已验证/受信设备的密钥指纹，进而接收原本发给该设备的 to-device 房间密钥，解密 E2EE 会话；同时可让原设备密钥静默失效（客户端表现为密钥被替换）。
 - 建议：`path_device_id` 必须与 `auth_user.device_id` 相等，否则 403；服务层以鉴权得到的 user/device 为准，忽略请求体中的 id（纵深防御）。
 
-### 7. 分片上传完成路径跳过内容扫描（MSC3806 绕过）
+#### 7. 分片上传完成路径跳过内容扫描（MSC3806 绕过）
 - 模块：媒体上传
 - 等级：高危
-- 证据：`synapse-web/src/routes/media/upload/chunked.rs:131-145`
+- 复核状态：**已修复**（`2e4c741f7`，MED-07）——`chunked_upload_complete` 在落盘前先调用 `scan_completed_chunked_upload`，后者复用与普通上传相同的 `scan_when_enabled` fail-closed 路径（`synapse-web/src/routes/media/upload/chunked.rs:137-143`、`synapse-services/src/media/chunked_upload/scan.rs:23-33`）。
+- 证据（修复前）：`synapse-web/src/routes/media/upload/chunked.rs:131-145`
   ```rust
   pub(crate) async fn chunked_upload_complete(...) {
       let response = ctx.media_domain_service.complete_chunked_upload(upload_id, &auth_user.user_id).await?;
   ```
   对比普通上传 `routes/media/upload.rs:185-199` 会调用 `scan_when_enabled(...)`；`synapse-services/src/media/chunked_upload.rs` 全文无 `scan`/`scanner`（grep 无匹配）。
-- 问题：`POST /_matrix/media/v1/upload/chunk/complete` 直接把临时文件提交为媒体，未经过 ClamAV/Webhook 扫描，也未做 quarantine 判定。
-- 影响：当运维开启内容扫描（MSC3806）以为可拦截恶意文件时，攻击者改用分片上传即可完全绕过，扫描能力形同虚设（fail-open 的旁路）。
+- 问题（基线）：`POST /_matrix/media/v1/upload/chunk/complete` 直接把临时文件提交为媒体，未经过 ClamAV/Webhook 扫描，也未做 quarantine 判定。
+- 影响（基线）：当运维开启内容扫描（MSC3806）以为可拦截恶意文件时，攻击者改用分片上传即可完全绕过，扫描能力形同虚设（fail-open 的旁路）。
 - 建议：在 complete 时读取落盘文件并走同一 `scan_when_enabled` + hash 隔离判定，失败则 502 并清理分片。
 
-### 8. 联邦媒体下载/缩略图未做 quarantine 检查
+#### 8. 联邦媒体下载/缩略图未做 quarantine 检查
 - 模块：媒体 / 联邦
 - 等级：中危
 - 证据：`synapse-web/src/routes/federation/media.rs:35-45`
@@ -1535,7 +1603,7 @@
 - 影响：被隔离的恶意文件仍可被任意远端 homeserver 通过 `/_matrix/federation/v1/media/download/...` 拉取并在联盟内扩散，隔离策略可被绕过（且缩略图会重新解码恶意图片）。
 - 建议：在 `download_media_stream`/`get_thumbnail` 内部统一做 quarantine 判定（服务层强制），任何入口不可绕过。
 
-### 9. `proxy_to_as` 通配路径直接字符串拼接，且全量转发请求/响应头
+#### 9. `proxy_to_as` 通配路径直接字符串拼接，且全量转发请求/响应头
 - 模块：AppService 集成
 - 等级：中危
 - 证据：`synapse-web/src/routes/app_service.rs:458`
@@ -1547,7 +1615,7 @@
 - 影响：持有 hs_token 的一方（或 hs_token 泄漏后）可借 HS 作为跳板访问 AS 上任意路径；AS 可通过 `Set-Cookie`/`Location` 在 HS 域上注入 Cookie 或做开放重定向。
 - 建议：拒绝含 `.`/`..` 的 path、强制前缀匹配；只白名单透传必要的响应头（Content-Type），不转发 `Set-Cookie`/`Location`/CORS 头；不要把调用方 `Authorization` 再转给 AS（用独立 `Authorization: Bearer {hs_token}`）。
 
-### 10. MSC4512 代理把上游响应整体读入内存，无大小上限
+#### 10. MSC4512 代理把上游响应整体读入内存，无大小上限
 - 模块：第三方集成 / 代理
 - 等级：中危
 - 证据：`synapse-web/src/routes/msc4512_proxy.rs:182`
@@ -1559,7 +1627,7 @@
 - 影响：恶意/被攻陷的 AS（或开放代理目标）可让 homeserver OOM；并发请求放大后可直接打挂进程。
 - 建议：改用 `Body::from_stream(response.bytes_stream())` 流式转发，并设置最大响应字节数与总超时。
 
-### 11. 外部服务健康检查/事件下发使用可跟随重定向的 client，无 SSRF 校验
+#### 11. 外部服务健康检查/事件下发使用可跟随重定向的 client，无 SSRF 校验
 - 模块：第三方集成 / external_service
 - 等级：中危
 - 证据：`synapse-services/src/external_service_integration.rs:114-127` 用 `Client::builder().timeout(...)` 构建（未设 redirect 策略，reqwest 默认跟随）；`:401-403` 健康检查 `format!("{}/health", base_url)`；`:495-500` 事件下发 `post(base_url)` 无目标校验。
@@ -1567,7 +1635,7 @@
 - 影响：一个被攻陷或配置错误的 bridge 可将“健康检查/事件转发”变成对内网服务的带 Bearer(hs_token) 请求（`external_service_integration.rs:498`），形成 SSRF 与凭据外带。
 - 建议：注册/更新时校验 URL（拒绝私网/IP 字面量、仅 https），请求使用 `pinned_client_for_url(..., true)` 禁重定向。
 
-### 12. 上传时信任客户端声明的 Content-Type（嗅探失败即采用）
+#### 12. 上传时信任客户端声明的 Content-Type（嗅探失败即采用）
 - 模块：媒体上传
 - 等级：中危
 - 证据：`synapse-web/src/routes/media/upload.rs:146-154`
@@ -1579,7 +1647,7 @@
 - 影响：声明 `application/pdf`/`image/png` 可让任意字节以可内联展示的类型落库；结合浏览器对 PDF/图片解析器的历史漏洞，形成存储型攻击面，也绕过基于 content-type 的下游策略。
 - 建议：只允许服务端嗅探结果（unrecognized → `application/octet-stream`）；如需保留声明值，必须与嗅探结果取交集白名单。
 
-### 13. 内容扫描默认关闭，开启前无任何 AV 兜底
+#### 13. 内容扫描默认关闭，开启前无任何 AV 兜底
 - 模块：媒体上传
 - 等级：中危
 - 证据：`synapse-common/src/content_scanner/mod.rs:107-117`
@@ -1592,7 +1660,7 @@
 - 影响：默认部署下用户上传的恶意附件会被原样存储并分发给所有客户端（含联邦），与“已提供 MSC3806”形成安全预期落差。
 - 建议：至少在文档/启动日志中显式告警；对 `media` 相关生产配置做启动时校验（未启用扫描则 warn 并输出风险说明）。
 
-### 14. 缩略图解码只限制宽高，未限制总像素/内存
+#### 14. 缩略图解码只限制宽高，未限制总像素/内存
 - 模块：媒体 / 缩略图
 - 等级：中危
 - 证据：`synapse-services/src/media_service.rs:471` 与 `:490-493`
@@ -1606,7 +1674,7 @@
 - 影响：攻击者上传/共享一张 8192² 的高压缩图片后，用少量并发请求即可让 homeserver 内存暴涨（图片解码炸弹的放大版）。
 - 建议：设置 `max_image_pixels`（如 4096²）与 `max_alloc`；对同一媒体缩略图生成加单飞（single-flight）与并发上限。
 
-### 15. 推送网关 SSRF 校验漏掉 IPv4-mapped IPv6（注释与实现不符）
+#### 15. 推送网关 SSRF 校验漏掉 IPv4-mapped IPv6（注释与实现不符）
 - 模块：推送 / gateway
 - 等级：中危
 - 证据：`synapse-services/src/push/gateway.rs:183-193`
@@ -1617,11 +1685,11 @@
           // is_loopback() / is_unspecified() on Ipv6Addr already cover
           // IPv4-mapped forms (::ffff:127.0.0.1 / ::ffff:0.0.0.0) per stdlib.
   ```
-- 问题：Rust std 的 `Ipv6Addr::is_loopback()` 只对 `::1` 为真，不覆盖 `::ffff:127.0.0.1`；也未像 `synapse-common/src/security.rs:249-252` 那样调用 `to_ipv4_mapped()`。注释所述“已被覆盖”不成立。
-- 影响：攻击者控制 DNS 的 AAAA 记录为 `::ffff:169.254.169.254`/`::ffff:10.x`，解析结果通过 `is_blocked_ip` 检查后被钉扎并连接，绕过云元数据防护（第 1 步只拒绝 IP 字面量，不拦 DNS 解析出的映射地址）。
-- 建议：删除这段本地实现，复用 `synapse_common::security::is_ip_in_blacklist` + `ssrf_blacklist()`；补充 `::ffff:` 用例单测。
+- 问题：Rust std 的 `Ipv6Addr::is_loopback()` 只对 `::1` 为真，不覆盖 `::ffff:127.0.0.1`；也未像 `synapse-common/src/security.rs:249-252` 那样调用 `to_ipv4_mapped()`。注释所述“已被覆盖”不成立。复核另发现 `is_blocked_ipv4`（同文件 `:174-181`）漏掉 `100.64.0.0/10`（含 `100.100.100.200` 等云元数据地址）、`198.18.0.0/15`（基准测试网段）与 `0.0.0.0/8` 的非零段。
+- 影响：攻击者控制 DNS 的 AAAA 记录为 `::ffff:169.254.169.254`/`::ffff:10.x`，或 A 记录落在上述保留段，解析结果通过 `is_blocked_ip` 检查后被钉扎并连接，绕过云元数据防护（第 1 步只拒绝 IP 字面量，不拦 DNS 解析出的地址）。
+- 建议：删除这段本地实现，复用 `synapse_common::security::is_ip_in_blacklist` + `ssrf_blacklist()`；补充 `::ffff:`、`100.64/10`、`198.18/15`、`0.0.0.1` 用例单测。
 
-### 16. MSC4388：已认证会话绕过并发上限，可无界占用内存
+#### 16. MSC4388：已认证会话绕过并发上限，可无界占用内存
 - 模块：Rendezvous（MSC4388）
 - 等级：中危
 - 证据：`synapse-services/src/msc4388_rendezvous.rs:131-135`
@@ -1634,7 +1702,7 @@
 - 影响：单账号即可让同步锁（`Mutex`）保护的 store 膨胀至 OOM，进而阻塞所有 rendezvous 请求（登录二维码通道）。
 - 建议：对已认证会话同时设置总量上限（如 10k）与按用户配额；用计数器替代每次 O(n) 统计。
 
-### 17. MSC4108：匿名建会话无数量上限、过期行无清理调用者
+#### 17. MSC4108：匿名建会话无数量上限、过期行无清理调用者
 - 模块：Rendezvous（MSC4108）
 - 等级：中危
 - 证据：`synapse-web/src/routes/msc4108_rendezvous.rs:54-73`（`create_session` 无鉴权，仅限 4 KiB）；`synapse-storage/src/rendezvous.rs:261`
@@ -1646,21 +1714,23 @@
 - 影响：数据库表无界增长（每行含 4 KiB `transport_data`/`content`），可造成存储耗尽与查询变慢，属于匿名 DoS。
 - 建议：加匿名创建速率限制与全局上限；把 `cleanup_expired` 挂到后台任务（参考 `src/server/mod.rs` 的周期任务）；对 `expires_in_ms` 做上限收敛（旧 JSON 接口同问题）。
 
-### 18. 备份版本创建不要求 `auth_data`，也不校验算法
+#### 18. 备份版本创建不要求 `auth_data`，也不校验算法（创建路径已修，更新/删除仍无 UIA）
 - 模块：E2EE / key backup
 - 等级：中危
-- 证据：`synapse-web/src/routes/key_backup.rs:129-136`
+- 复核状态：**已修复**（`2e4c741f7`，MED-18）——创建时强制 `auth_data.public_key` 非空、算法白名单；`PUT/DELETE version` 仍无 UIA（见第 5 条残余，附录 C/D）。
+- 证据（基线 `ae6e31ce4`）：`synapse-web/src/routes/key_backup.rs:129-136`
   ```rust
   let algorithm = body.get("algorithm").and_then(|v| v.as_str()).unwrap_or("m.megolm_backup.v1.curve25519-aes-sha2");
   let auth_data = body.get("auth_data").cloned();
   if let Some(ref data) = auth_data {
       if data.get("public_key").is_none() { ... }
   ```
-- 问题：`auth_data` 缺失时直接创建空 `auth_data` 的备份版本（服务层 `synapse-e2ee/src/backup/service.rs:71-83` 仅在有值时校验 public_key）；`algorithm` 任意字符串都接受。
+  复核时确认，服务层 `synapse-e2ee/src/backup/service.rs:71-74` 是**无条件**要求 `public_key` 非空，而非原文所述“仅在有值时校验”；基线的问题在于路由层允许缺失 `auth_data`，并把兜底默认算法直接透传。
+- 问题（基线）：`auth_data` 缺失时直接创建空 `auth_data` 的备份版本；`algorithm` 任意字符串都接受。
 - 影响：可创建无公钥、算法任意的备份版本，客户端无法验证备份来源与完整性；导入/恢复路径会把这些版本当作合法目标，削弱备份的端到端可信性。
 - 建议：`auth_data.public_key` 必填且算法白名单（仅 `m.megolm_backup.v1.curve25519-aes-sha2`）；创建/删除/更新 auth_data 统一要求 UIA。
 
-### 19. `upload_session` 对备份密钥对象不做 schema/大小校验
+#### 19. `upload_session` 对备份密钥对象不做 schema/大小校验
 - 模块：E2EE / key backup
 - 等级：中危
 - 证据：`synapse-e2ee/src/backup/service.rs:238-267`
@@ -1674,7 +1744,7 @@
 - 影响：可写入超大 JSON/异常结构，造成存储膨胀、导出接口把畸形对象再次分发给所有其他设备；客户端恢复时可能崩溃或拒绝整份备份。
 - 建议：按规范定义强类型结构并校验 `session_data` 为非空字符串、`room_id`/`session_id` 长度上限，加每版本 key 数上限。
 
-### 20. 交叉签名 upload_signatures 只存不验签
+#### 20. 交叉签名 upload_signatures 只存不验签
 - 模块：E2EE / 交叉签名
 - 等级：中危
 - 证据：`synapse-e2ee/src/device_keys/service.rs:744-758`
@@ -1687,7 +1757,7 @@
 - 影响：服务端会保存伪造签名；任何信任服务端“已验证设备”结论的路径（如 `get_verified_devices_batch`）可能把伪造/无效签名当成有效交叉签名，破坏设备验证状态机的可信性（客户端若二次验签可缓解，待验证 `get_verified_devices_batch` 是否验签）。
 - 建议：入库前用 `verify_signed_json` 对每条签名做真实验签；失败写入 `failures` 并返回；禁止静默吞错。
 
-### 21. alert-handler webhook 无认证且把完整告警原文写入日志
+#### 21. alert-handler webhook 无认证且把完整告警原文写入日志
 - 模块：告警集成 / synapse-alert-handler
 - 等级：中危
 - 证据：`synapse-alert-handler/src/main.rs:50-57`（`/api/v1/alerts*`、`/webhook` 全部无鉴权 handler）与 `:83-89`
@@ -1699,7 +1769,7 @@
 - 影响：告警被污染/轰炸下游（可诱导运维误操作）；日志成为敏感信息泄漏面。
 - 建议：加共享密钥（`X-Alertmanager-Token`/HMAC）校验；日志只记录 severity/count/alertname，不打印原始 payload；限制 body 大小。
 
-### 22. Rendezvous 会话密钥使用非常量时间比较
+#### 22. Rendezvous 会话密钥使用非常量时间比较
 - 模块：Rendezvous
 - 等级：中危
 - 证据：`synapse-services/src/rendezvous_service.rs:115-121`
@@ -1711,7 +1781,7 @@
 - 影响：结合无速率限制的 `GET /rendezvous/{id}`，理论上可从网络时序恢复密钥并劫持 QR 登录会话（实际可利用性受网络抖动影响，但属明确缺陷；密钥为 32 字节 base64，攻击成本高，待验证）。
 - 建议：改用 `synapse_common::crypto::secure_compare`；加请求速率限制与失败计数。
 
-### 23. 旧版 rendezvous 会话 TTL/内容长度由客户端决定，无上限
+#### 23. 旧版 rendezvous 会话 TTL/内容长度由客户端决定，无上限
 - 模块：Rendezvous（legacy JSON 接口）
 - 等级：中危
 - 证据：`synapse-web/src/routes/rendezvous.rs:74-77` 直接透传 `expires_in_ms` 与任意 `transport_data`；`synapse-storage/src/rendezvous.rs:261` 直接 `now + params.expires_in_ms`（无 clamp）。
@@ -1719,7 +1789,7 @@
 - 影响：匿名创建永不过期的会话记录并写入任意大 JSON，形成持久化存储膨胀；负值则产生立即过期的死行。
 - 建议：TTL 收敛到 [30s, 10min]；`transport_data` 限制 4 KiB 并限定对象类型；匿名创建加速率限制。
 
-### 24. FCM 错误响应体进入错误消息并落日志
+#### 24. FCM 错误响应体进入错误消息并落日志
 - 模块：推送 / FCM
 - 等级：低危
 - 证据：`synapse-services/src/push/providers/fcm.rs:145-160`
@@ -1733,15 +1803,15 @@
 - 影响：设备推送 token 等标识落入集中日志，扩大泄漏面（token 本身不是长期凭据，但可用于向该设备发推送）。
 - 建议：错误消息只保留 status 与固定错误码，body 仅记录长度/摘要哈希。
 
-### 25. `KeyAtRest::generate_and_persist` 生成的 `v1:` 密文文件无法被 `load_plaintext` 读取
+#### 25. `KeyAtRest::generate_and_persist` 生成的 `v1:` 密文文件无法被 `load_plaintext` 读取
 - 模块：E2EE / 静态加密
 - 等级：低危
 - 证据：`synapse-e2ee/src/crypto/key_at_rest.rs:146-163` 用派生密钥加密后写 `v1:` 前缀内容；而生产加载路径 `synapse-services/src/wiring/e2ee.rs:147` 调用 `load_plaintext`，其 `key_at_rest.rs:112-122` 要求文件内容为**明文 base64**；`KeyAtRest::load`（`:95-108`）却用全零密钥 `Self::new([0u8; 32])` 解密，同样无法解开自身产物。
 - 问题：生成工具与加载器格式互不兼容，三条路径（generate/load/load_plaintext）不一致；`load` 使用全零密钥属于错误的加密用法。
-- 影响：运维用该函数生成 `megolm_encryption_key_path` 后启动会 fail-closed 失败；若有人误用 `load` 则不具备任何保护（当前 `load` 无调用者，待验证是否被外部工具使用）。
-- 建议：统一为“生成即写明文 base64（0600）”或“生成即写 v1 密文并由同一加载器解密”；删除零密钥 `load` 或改为正确密钥派生。
+- 影响：**仅限测试/工具链**——`generate_and_persist` 只在 `key_at_rest.rs:288,294` 的单测中调用，生产装配走 `load_plaintext`（`wiring/e2ee.rs:147`）；因此不会直接导致生产启动失败。但若运维据此函数生成密钥文件，仍会 fail-closed；若有人误用 `load` 则不具备任何保护（当前 `load` 无生产调用者）。
+- 建议：统一为“生成即写明文 base64（0600）”或“生成即写 v1 密文并由同一加载器解密”；删除零密钥 `load` 或改为正确密钥派生；若保留测试用途，加 `#[cfg(test)]` 或明确文档标注。
 
-### 26. 入站联邦事务先处理 EDU，后校验 PDU 数量上限
+#### 26. 入站联邦事务先处理 EDU，后校验 PDU 数量上限
 - 模块：联邦入站
 - 等级：低危
 - 证据：`synapse-web/src/routes/federation/transaction.rs:77-96`（`process_edus` 在 `:97` 的 `max_pdus` 检查之前执行）
@@ -1755,7 +1825,7 @@
 - 影响：攻击者可在超限事务里塞入大量 EDU 做 CPU/DB 放大，绕过 PDU 闸门的成本控制（EDU 另有上限，故为低危）。
 - 建议：先执行 PDU 数量校验再处理 EDU；把事务级总预算前置。
 
-### 27. 联邦媒体响应头缺少 nosniff/CSP/Content-Disposition
+#### 27. 联邦媒体响应头缺少 nosniff/CSP/Content-Disposition
 - 模块：媒体 / 联邦
 - 等级：低危
 - 证据：`synapse-web/src/routes/federation/media.rs:79-81`
@@ -1768,7 +1838,7 @@
 - 影响：远端客户端/浏览器若直接渲染该响应，可能触发 MIME 混淆型 XSS/内容嗅探。
 - 建议：复用 `build_media_response_headers`，至少补 `nosniff` + `Content-Disposition: attachment`（SVG/HTML 场景）。
 
-### 28. `/thirdparty/protocols` 向任意登录用户暴露全部桥接协议与配置
+#### 28. `/thirdparty/protocols` 向任意登录用户暴露全部桥接协议与配置
 - 模块：第三方集成
 - 等级：低危
 - 证据：`synapse-web/src/routes/thirdparty.rs:41-51`
@@ -1781,7 +1851,7 @@
 - 影响：信息泄漏，便于攻击者绘制部署拓扑（哪些 bridge、哪些服务在跑），为后续针对性攻击做侦察。
 - 建议：`protocols` 仅返回公开字段白名单，剔除实例/内部 URL/凭据类配置；必要时限制为管理员或共享房间用户。
 
-### 29. AppService token 以明文等值比较
+#### 29. AppService token 以明文等值比较
 - 模块：AppService
 - 等级：低危
 - 证据：`synapse-services/src/application_service/mod.rs:241-245`
@@ -1793,7 +1863,7 @@
 - 影响：理论上可通过时序差异枚举 as_token（熵较高，实际风险低，但违反凭据比较基线）。
 - 建议：加载候选后使用 `secure_compare`；或至少对 token 做哈希后比较并加失败速率限制。
 
-### 30. 联邦 notary 的 `skip_ssrf_check` 为默认关闭的逃生开关，启用时无启动告警
+#### 30. 联邦 notary 的 `skip_ssrf_check` 为默认关闭的逃生开关，启用时无启动告警
 - 模块：联邦 / notary
 - 等级：低危
 - 证据：`synapse-web/src/routes/federation/keys.rs:386`
@@ -1807,6 +1877,10 @@
 - 建议：删除该开关或改为显式 `allow_private_notary_targets` 并强制启动告警；至少在启用时打印高优先级安全告警。
 
 ---
+
+### 复核补充风险（2026-12-05，不计入原 134 项统计）
+
+- **R1（高危）`PUT /room_keys/version/{v}` 无 UIA，且允许替换 `auth_data.public_key`**：`synapse-web/src/routes/key_backup.rs:228-240` 的更新端点只要求 `AuthenticatedUser`；`synapse-e2ee/src/backup/service.rs:112-140` 的 `validate_auth_data_update` 只校验结构，不要求新 `public_key` 与旧值一致。被盗令牌可把备份公钥换成攻击者密钥，后续客户端上传的新房间密钥将被加密到攻击者可控公钥（并可用于阻断恢复）。建议：更新/删除版本统一接入 UIA，并禁止 `public_key` 变更（变更必须新建版本）。
 
 ### 附：本次已核实为“不是问题”的高风险点（避免误报）
 - 媒体下载路径穿越：`synapse-services/src/media_service.rs:103-112` 的 `validate_media_id` 只允许 `[A-Za-z0-9_\-+=]`，`get_media_file_path`（`:286-292`）在 join 前强制校验，`%2F` 解码后会被拦截。
@@ -1824,7 +1898,8 @@
 
 - 模块：infrastructure / cache
 - 等级：高危
-- 证据：`synapse-cache/src/manager.rs:102-116`
+- 复核状态：**已修复**（`deb8bfe38`，INF-01）——`synapse-cache/src/manager.rs:102-108` 已改为 `tracing::error!` 并返回 `Err(e)`，`with_redis` 不再静默降级（附录 D）。
+- 证据（基线 `ae6e31ce4`）：`synapse-cache/src/manager.rs:102-116`
   ```rust
   Err(e) => {
       tracing::warn!("Failed to connect to Redis: {}, using local cache only", e);
@@ -1836,10 +1911,11 @@
 - 影响：多实例部署下各实例缓存互相不可见（最长 300s TTL），限流阈值被放大 N 倍，登出/权限/房间状态变更可能在其他实例上长时间不生效；运维从“启动成功”看不出架构已退化。
 - 建议：区分 `redis.enabled=false`（允许本地模式）与“已启用但连接失败”（fail-fast 或标记 degraded 并周期性重连）；将缓存后端的实际模式暴露为 health/metric，并在多实例（`worker.enabled` / `instance_map` 非空）时禁止静默降级。
 
-### 【中危】I2. 指标注册表按 name 覆盖，带 label 的多实例指标只剩最后一个
+### 【低危】I2. 指标注册表以 name 为键：同名 gauge 会被覆盖（当前生产仅 Redis 一个熔断器，属潜伏项）
 
 - 模块：infrastructure / observability
-- 等级：中危
+- 等级：低危
+- 复核状态：**部分成立（降级）**——计数类指标按各自独立 `name` 注册，不会互相覆盖；真正会被覆盖的是同名 gauge `circuit_breaker_state`，而生产装配目前只有 Redis 一个熔断器，故当前无可观测影响。
 - 证据：`synapse-common/src/metrics.rs:465-469`
   ```rust
   pub fn register_counter_with_labels(&self, name: String, labels: HashMap<String, String>) -> Counter {
@@ -1848,14 +1924,15 @@
       counters.insert(name, counter.clone());   // key 只有 name，labels 不参与
   ```
   调用方：`synapse-cache/src/circuit_breaker.rs:235-243` 用 `name` label 区分多个熔断器。
-- 问题：注册表以指标名为唯一键；同名指标第二次注册会覆盖第一次。多个熔断器（不同 `name` label）注册同名 `circuit_breaker_state` 时，registry 只保留最后一个，先前熔断器的计数不再被导出。`circuit_breaker.rs:237-239` 的注释已经承认这一限制。
-- 影响：监控面板只能看到“最后一个 attach 的熔断器”，其他熔断器长期静默；故障时误判为健康。
+- 问题：注册表以指标名为唯一键；同名指标第二次注册会覆盖第一次。多个熔断器（不同 `name` label）注册同名 `circuit_breaker_state` 时，registry 只保留最后一个，先前熔断器的状态不再被导出。`circuit_breaker.rs:237-239` 的注释已经承认这一限制。
+- 影响：一旦新增第二个熔断器，监控面板只能看到“最后一个 attach 的熔断器”，其他熔断器长期静默；当前单熔断器场景下无实际影响。
 - 建议：注册表改为以 `(name, sorted labels)` 为键；或直接接入 `prometheus`/`opentelemetry` 的官方 registry。在修复前，至少让每个熔断器使用包含实例名的独立指标名。
 
 ### 【中危】I3. CSRF 密钥未显式配置时按进程随机生成，多实例/重启后 token 全部失效
 
 - 模块：infrastructure / config / security
 - 等级：中危
+- 复核状态：**仍存在**——未配置时仍每次进程启动随机生成（复核快照 `9a8cfa4cf`）。
 - 证据：`synapse-common/src/config/security.rs:249-253`
   ```rust
   fn default_csrf_secret() -> String {
@@ -1873,7 +1950,7 @@
 
 - 模块：infrastructure / cache
 - 等级：低危
-- 证据：`synapse-cache/src/manager.rs:50`（`tombstones: Arc<RwLock<HashSet<String>>>`）、`:544`（删除失败时 `tombstones.insert(key)`）；仅在后续成功 `set`/`delete` 时移除（`:435-438`、`:533`）。
+- 证据：`synapse-cache/src/manager.rs:50`（`tombstones: Arc<RwLock<HashSet<String>>>`）、`:536`（删除失败时 `tombstones.insert(key)`）；仅在后续成功 `set`/`delete` 时移除（`:442-445`、`:525`、`:559`）。
 - 问题：墓碑没有 TTL，唯一摘除条件是同一 key 的 L2 写/删成功。若 Redis 长期不可用且流量持续，所有失败删除的 key 都会累积。
 - 影响：长尾内存增长；key 数量大的实例可能达到数百万条。属于慢速泄漏，不立即致命。
 - 建议：为墓碑增加容量上限（LRU）或按时间淘汰，并暴露 tombstone 数量指标。
@@ -1924,11 +2001,12 @@
 - 影响：到期后 CI 供应链门禁会红；长期使用无维护库存在未修复漏洞风险。
 - 建议：评估 `time` crate 或 chrono 的维护分支；至少把复审动作排入 12 月迭代，并记录迁移阻塞点。
 
-### 【低危】I9. Worker 负载统计大部分字段恒为 `None`，调度决策缺少真实指标
+### 【低危】I9. Worker 负载统计大部分字段恒为 `None`（按设计，当前调度只依赖队列深度）
 
 - 模块：infrastructure / worker / observability
 - 等级：低危
-- 证据：`src/worker/heartbeat.rs:50-65`
+- 复核状态：**基线误报（按设计）**——`src/worker/heartbeat.rs:43-49` 明确注释这些字段暂不采集、避免引入 `sysinfo` 依赖；心跳协议保留字段是为了向前兼容。
+- 证据：`src/worker/heartbeat.rs:43-49`
   ```rust
   WorkerLoadStatsUpdate {
       cpu_usage: None,
@@ -1939,20 +2017,20 @@
       queue_depth: queue_length...,
   }
   ```
-- 问题：心跳协议已经存在，但 CPU/内存/连接数/延迟均无采集来源，只有队列深度可用。
-- 影响：负载均衡与容量判断只能依赖队列深度；worker 过载无法从心跳侧发现。
-- 建议：引入轻量采集（`sysinfo` 或 `/proc`）并补齐字段；在此之前，调度器不要把缺失字段当作 0 参与打分。
+- 问题（基线表述）：CPU/内存/连接数/延迟均无采集来源，只有队列深度可用。
+- 影响：负载均衡与容量判断只能依赖队列深度；worker 过载无法从心跳侧发现。该限制是有意取舍，不计为缺陷。
+- 建议：如未来需要按负载调度，再引入轻量采集；在此之前，调度器不要把缺失字段当作 0 参与打分。
 
 ### 【低危】I10. 配置环境变量命名存在双下划线与单下划线两套规则
 
 - 模块：infrastructure / config
 - 等级：低危
 - 证据：`synapse-common/src/config/loader.rs:21` 使用 `Environment::with_prefix("SYNAPSE").separator("__")`；而运行时开关使用单下划线，如 `src/server/database.rs:116-121` 的 `SYNAPSE_ENABLE_RUNTIME_DB_INIT`、`SYNAPSE_SKIP_DB_INIT`。
-- 问题：同一前缀下两套命名约定；`SYNAPSE_REDIS__HOST` 与 `SYNAPSE_SKIP_DB_INIT` 混用，运维容易写成 `SYNAPSE_SECURITY__SECRET` / `SYNAPSE_SECURITY_SECRET` 而其中一种静默无效。`loader.rs:348-383` 的测试甚至专门锁定“单下划线不生效”。
+- 问题：同一前缀下两套命名约定；嵌套配置必须用双下划线（`SYNAPSE__REDIS__HOST`、`SYNAPSE__SECURITY__SECRET`），运行时开关用单下划线（`SYNAPSE_SKIP_DB_INIT`）。运维把嵌套项误写成 `SYNAPSE_REDIS__HOST` 或 `SYNAPSE_SECURITY_SECRET` 时会静默无效。`loader.rs:367-382,390` 的测试专门锁定“单下划线不生效”。
 - 影响：配置看似设置成功但未生效，属于难以发现的部署错误。
 - 建议：在文档与启动日志中显式打印“已生效的覆盖项”；或统一为单一约定（运行时开关也走 `SYNAPSE__RUNTIME__...`）。至少对未识别的 `SYNAPSE_*` 变量打印一次 warn。
 
-### 【低危】I11. 全局 panic hook 无条件打印完整 backtrace 到 stderr
+### 【低危】I11. 全局 panic hook 在 `RUST_BACKTRACE` 开启时向 stderr 打印完整 backtrace
 
 - 模块：infrastructure / observability
 - 等级：低危
@@ -1964,9 +2042,9 @@
       eprintln!("Backtrace: {:?}", std::backtrace::Backtrace::capture());
   }));
   ```
-- 问题：`Backtrace::capture()` 在 `RUST_BACKTRACE` 未设置时通常为空，但在生产开启后会向 stderr 输出完整调用栈；同时 panic 消息可能包含用户输入或内部路径。
-- 影响：日志噪声与潜在信息泄露；与结构化日志/脱敏策略不一致。
-- 建议：仅在显式开启调试时输出 backtrace；生产环境记录 `location` + 稳定错误码，并对 panic payload 做长度截断。
+- 问题：`Backtrace::capture()` 的输出受 `RUST_BACKTRACE` 门控——未设置时仅返回 `BacktraceStatus::Disabled` 的占位文本；设置 `RUST_BACKTRACE=1` / `full` 后才向 stderr 输出完整调用栈。该路径绕过 tracing 的日志级别与脱敏，且 `panic_info.payload()` 被原样打印，可能包含用户输入或服务器内部路径。
+- 影响：一旦生产实例为排障打开 `RUST_BACKTRACE`，日志会持续输出噪声调用栈，并与结构化日志/脱敏策略不一致，存在信息泄露面。
+- 建议：默认不输出 backtrace（仅保留 `location` + panic 摘要）；需要时通过独立开关（如 `SYNAPSE_PANIC_BACKTRACE=1`）显式开启，并对 panic payload 做长度截断与换行转义。
 
 ## 5.2 已核对但不构成缺陷的点
 
@@ -1976,6 +2054,10 @@
 - Docker 运行时使用非 root UID 1000、HEALTHCHECK、基础镜像 digest pin，符合基线。
 - `deny.toml` 的 advisory 例外均有复审日期与理由，且与 `.cargo/audit.toml` 分工明确。
 
+## 5.3 复核补充风险（2026-12-05，不计入原 134 项统计）
+
+- **R1（低危）`/metrics` Bearer token 使用非恒定时间比较**：`src/server/prometheus.rs:55-63` 的 `allows()` 以 `presented == expected` 直接比较 token 字符串。比较时长虽随首个不匹配字符位置变化，但该端点为内网监控路径、token 长且请求抖动大，远程时序攻击可行性低，故列为低危潜伏项。建议改用 `synapse_common::crypto::constant_time_eq`（工作区已随 WEB-25 新增）统一常量时间比较。
+
 # 第 6 章  修复路线图
 
 ## 6.1 优先修复路线图
@@ -1984,43 +2066,43 @@
 
 | 条目 | 修复要点 | 验收判据 |
 | :--- | :--- | :--- |
-| 1-S1 UIA 邮箱阶段可伪造 | 移除 `m.login.email.identity` 作为敏感流程的替代阶段，或强制校验 `sid/client_secret` 对应的验证会话、归属与单次消费 | 仅持 access token、提交伪造 `threepidCreds` 必须返回 401；真实邮箱验证可完成；新增回归测试 |
-| 4-S1 WebPush 假加密 | 按 RFC8291 用 `p256dh` + `auth` 实现 ECDH/HKDF/AES-GCM，或直接下线该 provider | 单测断言密文 ≠ 明文且可解密还原；非法订阅被拒绝 |
-| 4-S2 WebPush endpoint SSRF | 注册与投递均校验：仅 https、公网 IP、禁重定向、复用 `validate_push_gateway_url` | 私网/环回/`169.254.169.254` endpoint 注册失败；302 不被跟随 |
-| 2-S1 推送队列锁失效 | 取任务与置 `processing` 合并为单条 `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING *`，事务提交后再推送 | 并发两个 worker 不重复取到同一行；新增并发集成测试 |
-| 2-S2 重试上限静默 no-op | `WHERE attempts < max_attempts` 影响 0 行时置 `failed`，并检查 `rows_affected` | 毒消息最终进入 `failed`，不再被取出 |
-| 3-S1 `/sync` 初始同步无上限 | 首屏房间数/state 字节数上限，超出部分走后续增量或分页；`include_leave` 默认收紧 | 万房间账号首屏响应受控；新增压测基线 |
-| 1-H1 CAS 绕过锁定与 MFA | 抽出共享 `authenticate_local_password`（锁定 → 密码 → 管理员 MFA → 计数），CAS/OIDC/UIA 全部复用 | CAS 连续失败触发锁定；管理员无 TOTP 无法登录 |
-| 1-H2 MFA 顺序与计数 | 密码校验通过后再判 MFA；MFA 失败计入锁定；错误响应与密码失败无差别 | 无法在无密码情况下枚举管理员；TOTP 失败进入退避 |
-| 1-H3 刷新令牌跨用户撤销 | `delete_device_tokens` 改为 `delete_user_device_tokens(user_id, device_id)`，或强制签名带 `user_id` | 重放 refresh token 只影响本人设备；跨用户同名设备不受影响 |
-| 1-H4 注册门禁失效 | 注册接入 UIA 会话状态机；消费 `registration_tokens`；强制 captcha；删除不校验密码的 `m.login.password` stage | 未携带 token/captcha 的注册被拒；token 单次有效 |
-| 4-H3 联邦 `host:port` SSRF | 所有分支统一 `resolve_federation_destination` + IP 钉扎；共享 client 禁重定向 | A 记录指向 127.0.0.1 的 server_name 被拒绝；302 不被跟随 |
-| 4-H5 E2EE 备份无 UIA / 设备密钥越权 | 导出/导入/删除备份接入 UIA；`/keys/upload/{device_id}` 的路径设备必须等于令牌设备 | 伪造设备 ID 返回 403；无 UIA 的导出返回 401 |
+| 3-S1 `/sync` 初始同步截断无游标 | 首屏房间数上限已落地；补初始同步分页/摘要游标，确保被截断房间可被客户端取回 | 万房间账号首屏响应受控，且全部房间最终可见 |
+| 4-H5 备份删除/更新版本无 UIA | `DELETE`/`PUT /room_keys/version/{v}` 接入 UIA；导出/导入与 `/keys/upload` 已在复核期修复，补回归测试 | 无 UIA 的删除/更新返回 401；跨设备上传密钥返回 403 |
+
+> 已在复核期闭环的原 P0：1-S1、4-S1、4-S2、2-S1、1-H1–H4（`5876140c6`/`2e4c741f7`/`deb8bfe38`）、3-S2（`c62e31fae`）、4-H3/4-H4（`2e4c741f7`，MED-03/04：出网前 DNS + 黑名单校验、IP 钉扎、禁重定向）。这些条目仅保留回归测试，不再计入排期。
+
+> 本路线图以基线 `ae6e31ce4` 为底稿、按复核后的**剩余风险**排序；复核期间已修复的条目以「（已修复）」标注，仅保留为回归测试范围，不再计入排期工作量。
 
 ### P1 — 高危收敛（建议 2 周内）
 
-- 业务域：成员投影与 `m.room.member` 事件同事务（3-H3）、Sliding Sync 水位线错误传播（3-H4）、reconcile/GC 改为事件驱动或低频（3-H5）、状态记录写入按房间串行化（3-H6）、`get_aggregations` 加分页与可见性裁剪（3-H7）、typing 集合语义统一（3-H8）、举报 score 服务端计算并补限流（3-H9）、房间升级事务化与别名迁移（3-H10）、管理员删房改为封存+踢出（3-H11）、Sliding Sync E2EE 扩展按增量计算（3-H12）。
-- 存储域：`delete_room` 分批/独立事务并修正注释（2-H3）、异常数据清理事务化（2-H4）、管理端房间列表改走 `room_summaries.joined_member_count`（2-H5）、成员加载统一分页（2-H6）、线程分页改复合 keyset（2-H7）、追加表补保留期（2-H8）、schema 健康检查补约束校验（2-H9）、baseline 外键 `NOT VALID` + `VALIDATE`（2-H10）。
-- 媒体/联邦：分片上传完成接入扫描（4-H7）、key backup `auth_data` 必填与算法白名单（4-M18）、交叉签名验签（4-M20）、MSC4512 响应流式转发（4-M10）、`proxy_to_as` 路径与响应头收紧（4-M9）。
+- 认证域：以共享 `PasswordAuthGuard` 统一 `/login`、CAS、内置 OIDC、UIA 密码阶段的“锁定 + 校验 + 计数 + MFA”（1-H5 已由 `deb8bfe38` 修复，保留跨入口回归测试防退化）。
+- 业务域（剩余）：成员投影与 `m.room.member` 事件同事务，覆盖 moderation 的 ban/kick（3-H3）、状态记录写入按房间串行化（3-H6）、房间升级事务化与别名迁移（3-H10）、管理员删房改为封存 + 踢出（3-H11）。
+- 业务域（已修复，回归范围）：Sliding Sync 水位线错误传播（3-H4）、reconcile/GC 节流（3-H5）、`get_aggregations` 分页与可见性裁剪（3-H7）、typing 集合语义（3-H8）、举报 score 服务端计算（3-H9）、Sliding Sync E2EE 扩展增量计算（3-H12）。
+- 存储域（剩余）：成员加载统一分页（2-H6）、追加表补保留期（2-H8）、schema 健康检查补约束校验（2-H9）、baseline 外键 `NOT VALID` + `VALIDATE`（2-H10）。
+- 存储域（已修复，回归范围）：推送队列重复认领（2-H1）、推送重试达上限后置 `failed` 并校验 `rows_affected`（2-H2）、`delete_room` 分批/独立事务（2-H3）、异常数据清理事务化（2-H4）、管理端房间列表改走 `room_summaries.joined_member_count`（2-H5）、线程分页改复合 keyset（2-H7）。
+- 媒体/联邦（剩余）：交叉签名验签（4-M20）、MSC4512 响应流式转发（4-M10）、`proxy_to_as` 路径与响应头收紧（4-M9）。
+- 媒体/联邦（已修复，回归范围）：分片上传完成接入扫描（4-H7，`2e4c741f7`）。
+- 媒体/联邦（部分修复）：key backup `auth_data` 必填与算法白名单（4-M18）——创建路径已修，更新/删除仍缺 UIA。
 
 ### P2 — 中危治理（建议 1 个月内）
 
-1. **认证用例收敛**：把“密码校验 + 失败计数 + 锁定 + MFA”做成单一用例，所有入口复用（覆盖 1-H5、1-M10、1-M12）。
-2. **CORS/CSRF 硬化**：`CORS_ORIGIN_PATTERN` 自动锚定；CSRF 改为“有 cookie 就必须校验”；补 `frame-ancestors 'none'` 与 `X-Frame-Options`（1-M4、1-M5）。
+1. **认证用例收敛**：把“密码校验 + 失败计数 + 锁定 + MFA”做成单一用例，所有入口复用（覆盖 1-M10、1-M12；1-M12 的大小写/空白变体已修复（`9a8cfa4cf`），跨形式 identifier 归一化仍待办；1-H5 已修复）。
+2. **CSRF 硬化**：CSRF 改为“有 cookie 就必须校验”；补 `frame-ancestors 'none'` 与 `X-Frame-Options`（1-M5；1-M4 已降级为低危，移至 P3）。
 3. **SSO 对齐**：SAML 对既有本地账号增加绑定判定；SLO 验签；OIDC redirect_uri 精确匹配 scheme/host/port/path；内置 OIDC 默认拒绝未知 client/redirect（1-M1、1-M2、1-M6、1-M7）。
-4. **权限边界**：把“目标为管理员”的守卫下沉为 handler 强制前置；路由注册期声明超管专属，而不是解析 URL（1-M9、1-L8）。
+4. **权限边界**：把“目标为管理员”的守卫下沉为 handler 强制前置；路由注册期声明超管专属，而不是解析 URL（1-M9）。
 5. **事务一致性专项**：特性开关 + 审计、黑名单 + 审计、beacon 写入 + 过期、房间摘要 upsert、pinned 原子更新（3-M13、3-M16、2-M19、2-M20、2-M24）。
-6. **无界放大专项**：成员/聚合/状态查询/订阅统一 clamp 与游标；DAG 递归加深度上限；代理响应流式化（2-M29、2-M32、3-M7、4-M10）。
-7. **保留期与分区专项**：为 `events`、`room_memberships` 设计声明式分区；为 `event_receipts_stream`、`module_execution_logs`、`spam_check_results`、`beacon_locations`、`rendezvous_session` 增加后台清理任务（2-M8、2-M21、4-M17、4-M23）。
-8. **可观测性修复**：指标注册表按 `(name, labels)` 索引；补齐 worker 负载字段；Redis 降级暴露为 health 状态（5-I1、5-I2、5-I9）。
+6. **无界放大专项**：成员/聚合/状态查询/订阅统一 clamp 与游标；DAG 递归加深度上限（2-M29、2-M32；3-H7 已修复，4-M10 见 P1）。
+7. **保留期与分区专项**：为 `events`、`room_memberships` 设计声明式分区；为 `beacon_locations`、`rendezvous_session` 增加后台清理任务（2-M21、4-M17、4-M23；追加表清理见 2-H8）。
 
 ### P3 — 低危与加固（季度排期）
 
 - 移除死代码与重复实现（3-L24、3-L25、3-L27、1-L8）。
-- 常量时间比较统一（4-L29、1-L7）；token 增加 `jti`（1-L1）。
+- CORS 模式自动锚定（1-M4，已由中危下调为低危）。
+- 常量时间比较统一（4-L29、5-R1；1-L7 已修复 `9a8cfa4cf`）。
 - 超大文件拆分（3-L30，>800 行）。
-- 信息泄露收敛：错误信息、captcha target、`/thirdparty/protocols`、FCM 错误体、alert-handler payload（1-L6、1-L9、4-L24、4-L28）。
+- 信息泄露收敛：错误信息、captcha target、`/thirdparty/protocols`、FCM 错误体、alert-handler payload（4-L24、4-L28；1-L6、1-L9 已修复 `9a8cfa4cf`）。
 - 依赖与供应链：`sha2` 版本统一、`chrono` 替换评估、`:latest` tag 清理（5-I7、5-I8、5-I6）。
+- 可观测性：指标注册表按 `(name, labels)` 索引（5-I2，已降级为低危）；worker 负载字段补齐（5-I9，按设计，可选）。
 
 ## 6.2 横向工程建议（一次性投入，长期收益）
 
@@ -2049,7 +2131,6 @@
 | 3-L28 `com.hula.privacy` 状态事件 | v1/v2 房间是否仍允许该 event_id 形状 | 在 v1/v2 房间执行写入并检查 CHECK 约束 |
 | 4-L25 `KeyAtRest::load` 全零密钥 | 是否有外部工具调用 | 全局检索与部署脚本核查；建议直接删除 |
 | 4-L20 交叉签名“只存不验签” | `get_verified_devices_batch` 是否在客户端侧二次验签 | 端到端设备验证测试 |
-| 5-I1 Redis 降级 | 生产部署是否实际依赖 Redis 多实例 | 检查部署配置与 `instance_map`；建议直接改为 fail-fast |
 | 4-M17 MSC4108 过期行清理 | 是否存在外部 cron 调用 `cleanup_expired` | 检索部署脚本；无则必须挂后台任务 |
 
 ## 7.3 覆盖边界
@@ -2071,11 +2152,11 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」「附录 F：第六批修复记录（P1，2026-12-05）」「附录 G：第七批修复记录（P1，2026-12-05）」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照，各条「复核状态」标注截至快照 `9a8cfa4cf` 的闭环情况。审计后已按用户要求分批整改，修复记录见文末「附录 A：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」「附录 F：第六批修复记录（P1，2026-12-05）」「附录 G：第七批修复记录（P1，2026-12-05）」「附录 H：第八批修复记录（P0/P1，2026-12-05）」「附录 I：第九批修复记录（鉴权与信息披露低危收口，2026-12-05）」。附录 A–I 合计记录 50 项修复（A+B 8、C 16、D 5、E 3、F 3、G 2、H 9、I 4，含部分闭环；I 中的 WEB-19 为误报不计入），未修复项以正文「复核状态」为准。
 
-# 附录：P0 修复记录（2026-12-04）
+# 附录 A：P0 修复记录（2026-12-04）
 
-本次修复仅覆盖报告「最需要立即处理的 12 项」中的前 3 项严重问题，后端工作区已改动但未提交 git。
+本次修复仅覆盖报告「最需要立即处理的 12 项」中的前 3 项严重问题；当时工作区为未提交状态，随后由提交 `5876140c6` 落地（见附录 B）。
 
 ## 1. UIA `m.login.email.identity` 无证明绕过
 
@@ -2111,7 +2192,7 @@ pnpm check:doc-coverage
 | `cargo test --test unit security_critical` | 26 passed |
 | `cargo test --test integration uia_service_tests` | 43 passed |
 
-> 已修复 8 项（P0 4 / P1 4），剩余 2 个严重问题（`/sync` 初始同步上限、presence 扇出）及其余高危/中低危项按第 6 章路线图继续推进。逐项状态见 [整改跟踪清单](./2026-12-04-synapse-rust-remediation-tracker.md)。
+> 已修复 8 项（P0 4 / P1 4）。当时剩余 2 个严重问题（`/sync` 初始同步上限、presence 扇出）后由 `c62e31fae`（BUS-01/02，见附录 H）闭环；其余高危/中低危项按第 6 章路线图继续推进。逐项状态见 [整改跟踪清单](./2026-12-04-synapse-rust-remediation-tracker.md)。
 
 # 附录 B：第二批修复记录（P0/P1）
 
@@ -2161,6 +2242,7 @@ pnpm check:doc-coverage
 
 - **MED-03 / MED-04**：出网前对最终 host/port 再做 DNS + 黑名单校验，并把验证过的 IP 钉扎进本次请求的 client、禁用重定向（`synapse-federation/src/client/pinned_transport.rs`）。
   - 验证：`cargo test -p synapse-federation client::` 通过。
+  - 残余：`resolve_server` 的 `host:port` 分支仍只做格式校验；实际连接目标由 pinned client 在发送前重新解析并校验，校验口径已统一，但校验点尚未前移到 `resolve_server`。
 
 ## 媒体与密钥备份
 
@@ -2295,3 +2377,70 @@ pnpm check:doc-coverage
 - `file_size_baseline`：`schema_health_check.rs` 因约束/NOT NULL 检查与回归增长，显式上调 864 → 1180。
 - 重复率：并行批次 `1f2eaa944` 已把 HEAD 推到 4.77 但未同步基线；本批实测 `clones=1333`（低于该批的 1334），未新增克隆，基线按实测同步至 4.78。
 - 并行会话：本批只暂存自身 7 个路径；对方的 P2 批次已并入 `1f2eaa944`，本批未包含其改动。
+
+# 附录 H：第八批修复记录（P0/P1 收口，2026-12-05）
+
+后端提交 `c62e31fae`（`fix(storage,services): 收口 P0/P1 同步与房间生命周期问题`）。本批闭环 9 项 P0/P1（BUS-01/02/05/06/10/11、STO-06/07/08），P0 清零；同批恢复上一提交误删的 `.sqlx` 离线缓存。
+
+## 初始 /sync 无房间上限（BUS-01）
+
+- 新增 `performance.sync_max_initial_rooms`（默认 1000，`0` = 不限）。`rooms_to_include` 在非增量同步时按服务端顺序截断并 `warn`，增量同步不受影响。
+- 取舍：无上限时单个机器人账号加入数千房间会让一次首屏请求物化全部 state；设限后超出部分本次不下发，但这些房间在后续有活动时进入增量响应。滑动同步仍是本部署的主路径，legacy `/sync` 是其回退。
+- 残余：截断是静默的且无分页游标，超出且此后长期无新事件的房间可能永久不出现在客户端的增量流中；需补初始同步分页或“摘要 + 按需展开”。
+
+## presence 扇出无界（BUS-02）
+
+- `presence_fanout_targets` 引入 `PRESENCE_FANOUT_LIMIT = 500`（与滑动同步 `MAX_PRESENCE_TARGETS` 对齐）。选择顺序为本⼈ → 显式订阅 → 共享房间用户；超限丢弃数打 `warn`。presence 是 best-effort 扩展，订阅关系优先保证联系人列表的在线态。
+
+## Sliding Sync 每请求全量维护（BUS-05）
+
+- 连接 GC 按 `user+device` 30s、房间集 reconcile 按 `user+device+conn` 5s 节流（cache marker；cache 故障时退回每次都跑，保持原行为）。空轮询不再每轮读取全部房间集；新加入房间最迟 5s 后出现。说明：代码注释中的 250ms 指客户端在空响应后的重发间隔，服务端单次长轮询默认 10s、上限 30s（`sliding_sync_service/mod.rs:54,57`）。
+
+## state_record 播种竞态（BUS-06）
+
+- `seed_new_room` 与 `after_state_event` 的“检查-派生-写入”整段用进程级 per-room 异步锁串行化；锁表存 `Weak`，超过 4096 项时清理已失效（`Weak` 升级失败）的条目。跨进程并发仍需 Postgres advisory lock（需改存储签名），作为残余风险保留。
+
+## 房间升级（BUS-10）
+
+- preset 由 `old_room.is_public` 推导（public_chat / private_chat），不再固定 private_chat。
+- 升级者自动入房改为在写墓碑前执行，失败直接返回错误，避免“旧房已墓碑、创建者不在新房”的半完成状态。
+- 旧房本地别名逐条迁移到替换房：先释放再绑定，绑定失败回滚到旧房；单个别名冲突不阻断升级。残余：space 父房间的 `m.space.child` 仍未重指。
+
+## 管理员硬删除房间（BUS-11）
+
+- 物理删除前先写 `m.room.tombstone`（无 replacement，best-effort，失败只告警不阻断），并补齐 requester / is_admin / is_creator 审计日志。残余：不逐个向成员下发 leave，二次确认仍属前端职责。
+
+## 无分页成员读取（STO-06）
+
+- `get_joined_members` / `get_room_members_with_profiles` 增加 `LIMIT 10001` 与 `MAX_UNPAGINATED_MEMBERS = 10_000` 硬上限；超限返回 `sqlx::Error::Protocol`，调用方应改用分页接口。测试用 `generate_series` 批量写入 10001 行触发上限。残余：该错误在 `GET /rooms/{id}/joined_members` 等路由上会落成 500，建议映射为明确的 4xx/分页提示。
+
+## 线程回复游标（STO-07）
+
+- `get_thread_replies` 改为复用 `get_thread_replies_page` 的 `(origin_server_ts, event_id)` 复合键集；游标锚点缺失返回空页。新增回归用例构造“event_id 字典序与时间戳相反”的两条回复，旧实现第二页为空。
+
+## 追加表保留期（STO-08）
+
+- 新增 `prune_old_event_receipts_stream` / `prune_old_module_execution_logs` / `prune_old_spam_check_results`（保留 30 天，`ctid` 分批），接入 `src/server/mod.rs` 的周期 prune。DB 用例验证过期行删除、窗口内行保留。
+
+## 本批守门
+
+- `cargo nextest -p synapse-storage --lib --all-features -E 'test(sto08) | test(unpaginated_member_readers) | test(thread_replies)'`：6 passed。
+- `cargo nextest -p synapse-services --lib --all-features -E 'test(sliding_sync) or test(presence_fanout)'`：81 passed。
+- `cargo nextest -p synapse-common -p synapse-services --all-features -E 'test(performance_config) or test(rooms_to_include)'`：3 passed。
+- `cargo check --workspace --all-features`、`cargo clippy -p synapse-common -p synapse-storage -p synapse-services --all-features -- -D warnings`、`rustfmt --check` 通过（见批末门禁记录）。
+- `.sqlx`：恢复被 `eb3639981` 误删的全部离线缓存（1462 个文件），并以 `scripts/ci/sqlx_prepare.sh --all-features` 重生成；本批新增查询均已入缓存。
+- 并行会话：工作区仍有另一会话的未提交改动（`beacon.rs`、`src/server/database.rs` 等），本批只暂存自身路径与 `.sqlx`，未包含对方改动。
+
+# 附录 I：第九批修复记录（鉴权与信息披露低危收口，2026-12-05）
+
+后端提交 `9a8cfa4cf`（`fix(web,common): 收口鉴权与信息披露低危项`）。
+
+- **WEB-18**：登录锁定 bucket key 归一化（trim + ASCII 小写），修复大小写/空白变体绕过；新增变体共享预算用例。残余：`@alice:server` 与 `alice` 等跨形式 identifier 未统一解析为 `user_id`。
+- **WEB-24**：`account_compat` 三处数据库错误不再回显内部步骤名，客户端只见 `Database error`。
+- **WEB-25**：新增 `synapse_common::crypto::constant_time_eq`，AppService `hs_token` 改用常量时间比较；新增单测。
+- **WEB-27**：公开的 `/register/captcha/status` 对 target 掩码（邮箱 `al***@example.com`、手机 `***5678`），不再回显完整邮箱/手机号；新增单测。
+- **WEB-19（复核改判）**：`Claims` 已含必填 `jti` 且默认 `Uuid::new_v4()` 生成，原“同秒登录 token 冲突”结论不成立，条目标记为**误报**（保留防御性观察）。
+
+守门：`cargo check -p synapse-web -p synapse-common --all-features`；三条新增单测全过；`cargo clippy -p synapse-common -p synapse-services -p synapse-web --all-features -- -D warnings` 通过；`rustfmt --check` 通过。
+
+> 说明：工作区同时存在另一会话的未提交改动（beacon / 连接池等）。本批仍按文件隔离暂存与提交，未包含对方改动。
