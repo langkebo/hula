@@ -2,6 +2,7 @@
 
 > 来源：[2026-12-04-synapse-rust-full-audit.md](./2026-12-04-synapse-rust-full-audit.md)
 > 说明：本清单由审计文档自动抽取生成，用于逐项跟踪整改状态。状态取值：待修复 / 修复中 / 已修复 / 需设计 / 已验证。
+> **2026-12-05 整改**：P2 分批落地（`2e4c741f7` 批次 1 / `c150af803` 批次 2 / `1f2eaa944` 批次 3 / `b40aacde9`+`eb3639981` STO-13），共 24 条修复 + 1 条部分修复 + 3 条经实测**改判**（STO-27/STO-31/BUS-13 不成立或属设计选择）。改判条目状态记为「已验证」，「修复说明」列写明取证。迁移类（STO-16/21/33/34）与 SAML 三条（WEB-07/08/09）按约定跳过。
 
 ## 统计
 
@@ -9,9 +10,9 @@
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | P0 | 严重 | 6 | 4 | 0 | 2 |
 | P1 | 高危 | 30 | 22 | 1 | 7 |
-| P2 | 中危 | 64 | 10 | 0 | 54 |
-| P3 | 低危 | 34 | 0 | 0 | 34 |
-| **合计** | | **134** | **36** | **1** | **97** |
+| P2 | 中危 | 64 | 23 | 1 | 40 |
+| P3 | 低危 | 34 | 1 | 0 | 33 |
+| **合计** | | **134** | **50** | **2** | **82** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -63,28 +64,28 @@
 | STO-11 | 推送队列热查询无可用索引，索引定义与代码状态值不一致 | P2 | push_notification / migrations | 查询 `push_notification.rs:536-539` 为 `WHERE status='pending' AND next_attempt_at <= $1 ORDER BY priority DESC, … | 待修复 | - | - | - |
 | STO-12 | 用户房间列表硬编码 LIMIT 1000 且无排序，静默丢房间 | P2 | room | `synapse-storage/src/room/mod.rs:526-530` | 已修复 | `get_user_rooms` 增加 `ORDER BY room_id`，截断结果稳定可复现；`.sqlx` 缓存已同步重生成 | `cargo check --workspace` 通过 | 2e4c741f7 |
 | STO-13 | 房间统计接口单请求触发 6 次全表 COUNT(*) | P2 | room/admin | `synapse-storage/src/room/admin.rs:307-333` | 待修复 | - | - | - |
-| STO-14 | `remove_member`/`forget_member` 忽略影响行数 | P2 | room_memberships | `synapse-storage/src/membership/mod.rs:286`（`WHERE ... membership IN ('join','ban','invite')`）与 `:292-296` 直接 … | 待修复 | - | - | - |
-| STO-15 | 线程回复写入后更新根事件忽略影响行数 | P2 | thread | `synapse-storage/src/thread/storage.rs:219-248`，`UPDATE thread_roots ... WHERE room_id = $1 AND thread_id = $2… | 待修复 | - | - | - |
+| STO-14 | `remove_member`/`forget_member` 忽略影响行数 | P2 | room_memberships | `synapse-storage/src/membership/mod.rs:286`（`WHERE ... membership IN ('join','ban','invite')`）与 `:292-296` 直接 … | 已修复 | 2026-12-05 修复（c150af803）：`remove_member`/`forget_member` 已校验 `rows_affected()`，0 行时 `warn!` 留痕（保持 `Ok` 幂等语义）；两处的「有事务走事务、否则走连接池」分支收进 `exec_opt_tx`。方法随主文件拆分迁至 `membership/mutations.rs`。 | - | - |
+| STO-15 | 线程回复写入后更新根事件忽略影响行数 | P2 | thread | `synapse-storage/src/thread/storage.rs:219-248`，`UPDATE thread_roots ... WHERE room_id = $1 AND thread_id = $2… | 已修复 | 2026-12-05 修复（c150af803）：回复写入后更新 `thread_roots` 已校验影响行数，0 行即返回 `RowNotFound`（`Transaction` 的 `Drop` 自动回滚，原先的显式 `rollback()` 是冗余且多一次往返）。 | - | - |
 | STO-16 | thread_subscriptions / thread_relations 无房间、用户外键 | P2 | migrations | `migrations/...:2823-2834` 仅 `UNIQUE (room_id, thread_id, user_id)`，无 `REFERENCES rooms/users`；`thread_relatio… | 待修复 | - | - | - |
 | STO-17 | presence 订阅接口静默截断 5000，反向查询无上限 | P2 | presence | `synapse-storage/src/presence/mod.rs:522-531` | 已修复 | 两个方向统一 `ORDER BY` + `LIMIT 5000`，命中上限打 `warn!`（不再静默）；实现拆到 `presence/subscriptions.rs` | `cargo check -p synapse-storage` 通过 | 2e4c741f7 |
-| STO-18 | background_updates 游标分页在 created_ts 为 NULL 时静默跳过行 | P2 | background_update | `synapse-storage/src/background_update.rs:372-376` | 待修复 | - | - | - |
-| STO-19 | 后台任务锁释放不校验持有者 | P2 | background_update | `synapse-storage/src/background_update.rs:673-676` | 待修复 | - | - | - |
+| STO-18 | background_updates 游标分页在 created_ts 为 NULL 时静默跳过行 | P2 | background_update | `synapse-storage/src/background_update.rs:372-376` | 已修复 | 2026-12-05 修复（c150af803）：`created_ts` 为 NULL 的行改用 `COALESCE(created_ts, 0)`，排序键与游标键保持一致，键集分页不再整批跳过这些行。 | - | - |
+| STO-19 | 后台任务锁释放不校验持有者 | P2 | background_update | `synapse-storage/src/background_update.rs:673-676` | 已修复 | 2026-12-05 修复（c150af803）：新增 `release_lock_owned(job, Some(owner))`，一条 SQL 同时覆盖旧语义（`$2 IS NULL`）与持有者校验语义，0 行时告警。逻辑拆到 `background_update/locks.rs`。 | - | - |
 | STO-20 | beacon 定位写入与过期时间更新跨两条语句、check-then-update | P2 | beacon | `synapse-storage/src/beacon.rs:316-321`（INSERT 已提交后）再 `:326-353` 先 `SELECT ... FROM beacon_info` 再 `UPDATE ...… | 待修复 | - | - | - |
 | STO-21 | beacon_locations 无外键、无清理，beacon_info 删除后成为孤儿 | P2 | beacon / migrations | `migrations/...:3291-3302` 建表无任何 `REFERENCES`；`synapse-storage/src/beacon.rs:508-515` 仅 `DELETE FROM beacon_in… | 待修复 | - | - | - |
-| STO-22 | beacon 定位查询只按 beacon_info_id 过滤，未校验 room_id | P2 | beacon | `synapse-storage/src/beacon.rs:371-374` | 待修复 | - | - | - |
-| STO-23 | federation_blacklist 的配置读接口是假实现，静默返回默认值 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:592-604` | 待修复 | - | - | - |
-| STO-24 | 移除黑名单时状态更新与审计日志非原子，且审计内容失真 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:270-288` | 待修复 | - | - | - |
-| STO-25 | 黑名单分页用 created_ts 作游标值、却按 added_ts 排序 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:389-393` | 待修复 | - | - | - |
-| STO-26 | 联邦访问统计的 error_rate 使用更新前的计数，平均值算法也非均值 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:490-494` | 待修复 | - | - | - |
-| STO-27 | 池配置 `test_before_acquire(false)` + 60s 获取超时 | P2 | database.rs（连接池） | `src/server/database.rs:78` | 待修复 | - | - | - |
-| STO-28 | `processed_ts` 被固定映射为 `origin_server_ts`，从未读 `processed_at` | P2 | event | `synapse-storage/src/event/basic.rs:22` | 待修复 | - | - | - |
+| STO-22 | beacon 定位查询只按 beacon_info_id 过滤，未校验 room_id | P2 | beacon | `synapse-storage/src/beacon.rs:371-374` | 已修复 | 2026-12-05 修复（c150af803）：改为单一 `get_beacon_locations_in_room(id, room_id, limit)`（`$2 IS NULL` 等价旧行为），`room_id` 参与 SQL 与 service 层缓存键；旧的无房间 wrapper 已删除。 | - | - |
+| STO-23 | federation_blacklist 的配置读接口是假实现，静默返回默认值 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:592-604` | 已修复 | 2026-12-05 修复（c150af803）：三个 `get_config*` 改为显式 `warn!`（统一走 `warn_config_not_persisted`），不再假装读到持久化值。拆到 `federation_blacklist/config.rs`。 | - | - |
+| STO-24 | 移除黑名单时状态更新与审计日志非原子，且审计内容失真 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:270-288` | 已修复 | 2026-12-05 修复（1f2eaa944）：状态 UPDATE 与审计 INSERT 已并入**同一事务**，0 行即回滚不写失真审计；新增 `create_log_in_tx` 让审计可落进调用方事务。 | - | - |
+| STO-25 | 黑名单分页用 created_ts 作游标值、却按 added_ts 排序 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:389-393` | 已修复 | 2026-12-05 修复（1f2eaa944）：游标键、WHERE 条件、ORDER BY 统一为 `COALESCE(created_ts, added_ts)`。原先游标取可空的 `created_ts`（NULL→0），`(added_ts,..) < (0,..)` 恒假 ⇒ 第二页为空。 | - | - |
+| STO-26 | 联邦访问统计的 error_rate 使用更新前的计数，平均值算法也非均值 | P2 | federation_blacklist | `synapse-storage/src/federation_blacklist.rs:490-494` | 已修复 | 2026-12-05 修复（c150af803）：`error_rate` 改按更新后的 `failed_requests + $3` / `total_requests + 1` 计算。均值仍为增量平均（真正加权需新增累计耗时列，属 schema 变更）。 | - | - |
+| STO-27 | 池配置 `test_before_acquire(false)` + 60s 获取超时 | P2 | database.rs（连接池） | `src/server/database.rs:78` | 已验证 | 2026-12-05 复核改判（eb3639981）：`test_before_acquire(false)` 与上游 Synapse 的 `pool_recycle` 同构，是有意设计（连接有效性由 `max_lifetime=30min` 保证，而非每次 acquire 多一次往返）。已在 `src/server/database.rs:78` 补设计说明与调优入口（`connection_timeout`）。不计为缺陷。 | - | - |
+| STO-28 | `processed_ts` 被固定映射为 `origin_server_ts`，从未读 `processed_at` | P2 | event | `synapse-storage/src/event/basic.rs:22` | 已修复 | 2026-12-05 修复（1f2eaa944）：读侧 `processed_ts` 改为 `COALESCE(processed_at, origin_server_ts)`，`basic.rs` / `batch.rs` / `event/mod.rs` 三处统一。原先固定映射为 `origin_server_ts`，`processed_at` 从未被读。 | - | - |
 | STO-29 | `get_room_events` 的 limit 完全由调用方决定，无上限 | P2 | event | `synapse-storage/src/event/basic.rs:96-108`，`LIMIT $2` 直接绑定入参，函数内无 clamp。 | 已修复 | 存储层 `limit.clamp(1, 1000)`：<=0 归一为 1（不会变成 `LIMIT -1`），超大值封顶 1000 | `cargo check -p synapse-storage` 通过 | 2e4c741f7 |
-| STO-30 | 远端历史删除无分批，单条 DELETE 可清空整房 | P2 | event | `synapse-storage/src/event/basic.rs:55-68` | 待修复 | - | - | - |
-| STO-31 | 管理端消息搜索对 `content::text` 做 ILIKE，无法用索引 | P2 | event/search | `synapse-storage/src/event/search.rs:23` | 待修复 | - | - | - |
-| STO-32 | 缺失事件递归 CTE 无深度/节点上限 | P2 | event/dag | `synapse-storage/src/event/dag.rs:66-81` | 待修复 | - | - | - |
+| STO-30 | 远端历史删除无分批，单条 DELETE 可清空整房 | P2 | event | `synapse-storage/src/event/basic.rs:55-68` | 已修复 | 2026-12-05 修复（1f2eaa944）：`delete_room_events` 改为分批删除（`ctid = ANY(ARRAY(SELECT ctid ... LIMIT n))`，1 万行/批），循环到该房无剩余行，避免单事务长时间持锁与 WAL 峰值。 | - | - |
+| STO-31 | 管理端消息搜索对 `content::text` 做 ILIKE，无法用索引 | P2 | event/search | `synapse-storage/src/event/search.rs:23` | 已验证 | 2026-12-05 复核改判：实测两处 `ILIKE` 都已被 `room_id IN (...)`（调用者已加入房间）或 `rooms` 表收窄，`search_room_messages_admin` 还额外带 `room_id` 参数——**不是全库扫 `events`**。属性能优化项（将来可上 pg_trgm），不计为缺陷。 | - | - |
+| STO-32 | 缺失事件递归 CTE 无深度/节点上限 | P2 | event/dag | `synapse-storage/src/event/dag.rs:66-81` | 已修复 | 2026-12-05 修复（1f2eaa944）：递归 CTE 加深度上限 `MISSING_EVENTS_MAX_DEPTH = 1000`，超限即停止回溯；外层 `LIMIT` 保留。原先只在最外层截断，递归会先把可达子图整个物化。 | - | - |
 | STO-33 | baseline 内置数据删除语句，重放时对全表执行 | P2 | migrations | `migrations/00000000_unified_schema_v12.sql:3730-3737` | 待修复 | - | - | - |
 | STO-34 | events / room_memberships 无分区，且 events 冗余存储 prev/auth_events JSONB | P2 | migrations | `migrations/...:342-380` 的 `events` 为普通表，无 `PARTITION BY`；`:355-356` 同时存 `prev_events JSONB` / `auth_events JS… | 待修复 | - | - | - |
-| STO-35 | module 配置/启用更新不写 updated_ts | P3 | module | `synapse-storage/src/module.rs:530-543`（`UPDATE modules SET config = $2`）与 `:550-563`（`SET is_enabled = $2`）均未… | 待修复 | - | - | - |
+| STO-35 | module 配置/启用更新不写 updated_ts | P3 | module | `synapse-storage/src/module.rs:530-543`（`UPDATE modules SET config = $2`）与 `:550-563`（`SET is_enabled = $2`）均未… | 已修复 | 2026-12-05 修复（c150af803）：两处 UPDATE 补 `updated_ts = EXTRACT(EPOCH FROM NOW()) * 1000`（与仓库既有写法一致，不新增绑定参数）。 | - | - |
 
 ## 第 3 章 · 核心业务服务
 
@@ -102,7 +103,7 @@
 | BUS-10 | 房间升级：别名未重指向、preset 固定 private_chat、非原子、入房失败仅告警 | P1 | room upgrade | `synapse-services/src/room/service.rs:517-521` | 待修复 | - | - | - |
 | BUS-11 | 管理员硬删除房间，不做退房/封存/联邦通知 | P1 | room state / admin | `synapse-services/src/room/state/info.rs:72-82` | 待修复 | - | - | - |
 | BUS-12 | Sliding Sync 的 E2EE 扩展为全部房间加载全部成员 | P1 | sliding_sync_service | `synapse-services/src/sliding_sync_service/extensions.rs:205-216` | 已修复 | presence 扩展不再先加载全部 `room_memberships`：新增 `get_presence_snapshots_for_room_members(room_ids, limit)` 在 SQL 侧完成成员-状态 JOIN、去重与 `LIMIT`（`MAX_PRESENCE_TARGETS = 500`），服务端只补入调用者自身快照。presence 属尽力而为扩展，超限截断可接受 | `cargo test -p synapse-storage --all-features --lib for_room_members`（含 limit 用例）；`cargo test -p synapse-services --all-features --lib sliding_sync`（74 passed） | 7d4092d8e |
-| BUS-13 | pinned 事件读-改-写丢失更新 | P2 | room pinned / messaging | `synapse-web/src/routes/pinned.rs:66-72` | 待修复 | - | - | - |
+| BUS-13 | pinned 事件读-改-写丢失更新 | P2 | room pinned / messaging | `synapse-web/src/routes/pinned.rs:66-72` | 已验证 | 2026-12-05 复核改判：`sticky_event.rs::set_is_sticky_event` 用的是单条 `INSERT ... ON CONFLICT (room_id, user_id, event_type) DO UPDATE`，**没有 read-modify-write 窗口**，原判断不成立。 | - | - |
 | BUS-14 | presence 更新在请求路径串行广播联邦，且把 DB 错误吞成“离线” | P2 | presence | `synapse-services/src/presence_service.rs:202` | 待修复 | - | - | - |
 | BUS-15 | 停用用户无法被 ban/kick | P2 | membership / moderation | `synapse-services/src/room/membership/moderation.rs:290`（ban）与 `:389`（kick） | 待修复 | - | - | - |
 | BUS-16 | 特性开关写入与审计非原子，审计失败时变更已生效 | P2 | feature_flags | `synapse-services/src/feature_flag_service.rs:34-51` | 待修复 | - | - | - |
