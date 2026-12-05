@@ -8,10 +8,10 @@
 | 优先级 | 等级 | 总数 | 已修复 | 修复中 | 待修复 |
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | P0 | 严重 | 6 | 4 | 0 | 2 |
-| P1 | 高危 | 30 | 20 | 1 | 9 |
+| P1 | 高危 | 30 | 22 | 1 | 7 |
 | P2 | 中危 | 64 | 10 | 0 | 54 |
 | P3 | 低危 | 34 | 0 | 0 | 34 |
-| **合计** | | **134** | **34** | **1** | **99** |
+| **合计** | | **134** | **36** | **1** | **97** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -58,8 +58,8 @@
 | STO-06 | `get_joined_members` / `get_room_members_with_profiles` 一次性加载全房成员 | P1 | room_memberships | `synapse-storage/src/membership/mod.rs:670-675` | 待修复 | - | - | - |
 | STO-07 | 线程回复分页游标与排序键不一致，会漏/重复 | P1 | thread | `synapse-storage/src/thread/storage.rs:272-273` | 待修复 | - | - | - |
 | STO-08 | `event_receipts_stream` 与模块日志等追加表无保留期，无限增长 | P1 | room / module / beacon | `synapse-storage/src/room/mod.rs:1427` 每次回执都 `INSERT INTO event_receipts_stream`；全仓仅 `:1532` 按 user_id 删除，`src… | 待修复 | - | - | - |
-| STO-09 | schema 健康检查覆盖极窄，缺 FK/NOT NULL/CHECK 校验 | P1 | schema_health_check | `synapse-storage/src/schema_health_check.rs:296` | 待修复 | - | - | - |
-| STO-10 | baseline 每次重放都 DROP+ADD event_edges 外键，全表校验并加锁 | P1 | migrations | `migrations/00000000_unified_schema_v12.sql:5528-5534` | 待修复 | - | - | - |
+| STO-09 | schema 健康检查覆盖极窄，缺 FK/NOT NULL/CHECK 校验 | P1 | schema_health_check | `synapse-storage/src/schema_health_check.rs:296` | 已修复 | 新增 `CORE_CONSTRAINTS`（28 条：8 主键 / 5 唯一 / 9 外键 / 6 CHECK）与 `CORE_NOT_NULL_COLUMNS`（30 列）；`check_missing_constraints` 从 `pg_constraint` 做差集（存在但 `contype` 不符同样算缺失），`check_nullable_core_columns` 用 `information_schema` LEFT JOIN 同时识别可空与缺列；两类问题均 `passed=false`（fail-closed），报告新增两节与 metrics | `cargo test -p synapse-storage --all-features --lib schema_health_check`（20 passed，含真 baseline 往返与缺失/类型不符/可空/缺列反向自证）；clippy 通过 | 938d5d977 |
+| STO-10 | baseline 每次重放都 DROP+ADD event_edges 外键，全表校验并加锁 | P1 | migrations | `migrations/00000000_unified_schema_v12.sql:5528-5534` | 已修复 | 先读 `pg_constraint` 的 `confdeltype`/`confrelid`/`convalidated`：定义已正确时只按需 `VALIDATE`、不重建；需换定义才 DROP，并改为 `ADD ... NOT VALID`（不扫表、锁窗口≈0）+ 独立 `VALIDATE`（`ShareUpdateExclusiveLock`，不挡读写） | 隔离库完整应用 baseline 通过（`schema_health_check` 20 passed）；`monitoring` 依赖的约束有效性由 `VALIDATE` 保证 | 938d5d977 |
 | STO-11 | 推送队列热查询无可用索引，索引定义与代码状态值不一致 | P2 | push_notification / migrations | 查询 `push_notification.rs:536-539` 为 `WHERE status='pending' AND next_attempt_at <= $1 ORDER BY priority DESC, … | 待修复 | - | - | - |
 | STO-12 | 用户房间列表硬编码 LIMIT 1000 且无排序，静默丢房间 | P2 | room | `synapse-storage/src/room/mod.rs:526-530` | 已修复 | `get_user_rooms` 增加 `ORDER BY room_id`，截断结果稳定可复现；`.sqlx` 缓存已同步重生成 | `cargo check --workspace` 通过 | 2e4c741f7 |
 | STO-13 | 房间统计接口单请求触发 6 次全表 COUNT(*) | P2 | room/admin | `synapse-storage/src/room/admin.rs:307-333` | 待修复 | - | - | - |

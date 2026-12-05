@@ -2056,7 +2056,7 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」「附录 F：第六批修复记录（P1，2026-12-05）」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」「附录 F：第六批修复记录（P1，2026-12-05）」「附录 G：第七批修复记录（P1，2026-12-05）」。
 
 # 附录：P0 修复记录（2026-12-04）
 
@@ -2254,3 +2254,29 @@ pnpm check:doc-coverage
 - `.sqlx` 由 `scripts/ci/sqlx_prepare.sh` 重生成，净条目数仍为 1447（STO-04 的两条查询为同条改写，STO-05 用 `QueryBuilder` 无静态缓存）。
 - `file_size_baseline`：`room/admin.rs` 因事务化清理增长，显式上调 1068 → 1098；`room/mod.rs` 仍在基线内（1562 < 1583）。
 - 并行会话：工作区仍有另一会话的未提交改动（`beacon`、`membership`、`module`、`thread`、`background_update` 等）；本批只暂存自身路径，未包含对方改动。
+
+# 附录 G：第七批修复记录（P1，2026-12-05）
+
+后端提交 `938d5d977`（`fix(service): 补全 schema 约束健康检查并消除迁移重放全表锁`）。本批闭环 2 项存储类 P1（STO-09、STO-10），补了真 baseline 往返与四类反向自证。
+
+## schema 健康检查覆盖极窄（STO-09）
+
+- 原 `run_schema_health_check` 只校验表、列、索引与字段命名：半迁移库（列在，但外键/唯一/CHECK 已被删）会被判 PASSED。完整性约束缺失的后果不是"慢"，而是"能写脏"（重复账号、孤儿成员、越界 membership），因此必须与缺表/缺列同级。
+- 新增 `CORE_CONSTRAINTS`（28 条：8 主键 / 5 唯一 / 9 外键 / 6 CHECK）与 `CORE_NOT_NULL_COLUMNS`（30 列）。`check_missing_constraints` 从 `pg_constraint` 取目标表上的具名约束做差集——约束存在但 `contype` 不符（例如主键位置被外键占用）与完全不存在同型；`check_nullable_core_columns` 用 `information_schema.columns` 做 `LEFT JOIN`，同时识别"被 ALTER 放宽为可空"与"整列缺失"。
+- 两类问题都置 `passed = false`（fail-closed），详细报告新增 `Missing constraints` / `Nullable core columns` 两节与对应 metrics。
+- 测试：真 baseline 往返断言两份清单全部满足；反向自证覆盖缺失约束、类型不符、可空列、缺列四种形态（否则上面的"全部满足"断言可能只是空转）。清单中的名字另有基线文本守卫，防止拼错导致永久误报。
+
+## baseline 每次重放都 DROP+ADD event_edges 外键（STO-10）
+
+- 原迁移对 `fk_event_edges_prev` **无条件** DROP+ADD：每次重放都对 `event_edges`（最大的表之一）做全表校验扫描，并在 DROP 与 ADD 之间留下无约束窗口。
+- 现在先读 `pg_constraint` 的 `confdeltype` / `confrelid` / `convalidated`：定义已正确（`ON DELETE CASCADE` 且指向本 schema 的 `events`）时只按需 `VALIDATE`，不再重建；确实需要换定义时才 DROP，并以 `ADD ... NOT VALID`（不扫表、AccessExclusiveLock 窗口≈0）+ 独立 `VALIDATE`（`ShareUpdateExclusiveLock`，不挡读写）完成。定义已正确的库重放时这两步都不执行。
+- 测试：隔离库完整应用 baseline 后，schema 健康检查断言约束存在、核心列 NOT NULL 全部满足；孤儿 `prev_event_id` 会让 `VALIDATE` 如实失败，而不是静默留下违规数据。
+
+## 本批守门
+
+- `cargo clippy -p synapse-storage --all-features -- -D warnings` 通过；`rustfmt` 通过。
+- `cargo test -p synapse-storage --all-features --lib schema_health_check`：20 passed（含真 baseline 往返与四类反向自证）。
+- `.sqlx`：新增 2 条静态查询（`pg_constraint` 差集、`information_schema` LEFT JOIN），全量重生成后磁盘实数 1449；`SQLX_CACHE_ENTRIES` 同步。
+- `file_size_baseline`：`schema_health_check.rs` 因约束/NOT NULL 检查与回归增长，显式上调 864 → 1180。
+- 重复率：并行批次 `1f2eaa944` 已把 HEAD 推到 4.77 但未同步基线；本批实测 `clones=1333`（低于该批的 1334），未新增克隆，基线按实测同步至 4.78。
+- 并行会话：本批只暂存自身 7 个路径；对方的 P2 批次已并入 `1f2eaa944`，本批未包含其改动。
