@@ -2486,15 +2486,17 @@ pnpm check:doc-coverage
 
 以下 7 项**不是遗漏**，而是需要独立设计评审的架构级变更，本轮明确不静默跳过：
 
-| ID | 问题 | 裁决理由 |
-| :--- | :--- | :--- |
-| WEB-07 | SAML 断言可登录同名既有本地账号 | 需「NameID ↔ 本地账号」显式绑定模型 + 账号迁移方案，属架构级变更；当前建议保持 `allow_existing_users=false` |
-| WEB-08 | SAML SLO 回调不验签 | 需引入 XML-DSig 证书链校验与时序偏移策略，属架构级变更 |
-| WEB-09 | SAML 断言正则解析 + 自实现 C14N（XSW 风险） | 需替换为成熟 SAML/XML-DSig 库，消除正则解析与自实现规范化 |
-| STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 |
-| STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 |
-| STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） |
-| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 |
+| ID | 问题 | 裁决理由 | 设计方案 |
+| :--- | :--- | :--- | :--- |
+| WEB-07 | SAML 断言可登录同名既有本地账号 | 需「NameID ↔ 本地账号」显式绑定模型 + 账号迁移方案，属架构级变更；当前建议保持 `allow_existing_users=false` | [§2](./2026-12-05-synapse-rust-design-needed-items.md) |
+| WEB-08 | SAML SLO 回调不验签 | 需引入 XML-DSig 证书链校验与时序偏移策略，属架构级变更 | [§3](./2026-12-05-synapse-rust-design-needed-items.md) |
+| WEB-09 | SAML 断言正则解析 + 自实现 C14N（XSW 风险） | 需替换为成熟 SAML/XML-DSig 库，消除正则解析与自实现规范化 | [§4](./2026-12-05-synapse-rust-design-needed-items.md) |
+| STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 | [§5](./2026-12-05-synapse-rust-design-needed-items.md) |
+| STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 | [§6](./2026-12-05-synapse-rust-design-needed-items.md) |
+| STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） | [§7](./2026-12-05-synapse-rust-design-needed-items.md) |
+| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) |
+
+> 2026-12-05：上述 7 项已完成详细设计方案 —— [2026-12-05-synapse-rust-design-needed-items.md](./2026-12-05-synapse-rust-design-needed-items.md)（根因 → 不变量 → 选型 → DDL/接口 → 迁移回滚 → 验收测试）。**均未实施**，待评审后按文档 §9 路线图执行（批次 1：WEB-09 + STO-16/21/33；批次 2：WEB-07/08；批次 3：STO-34）。
 
 ## J.4 验证证据
 
