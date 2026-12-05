@@ -8,10 +8,10 @@
 | 优先级 | 等级 | 总数 | 已修复 | 修复中 | 待修复 |
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | P0 | 严重 | 6 | 4 | 0 | 2 |
-| P1 | 高危 | 30 | 14 | 1 | 15 |
+| P1 | 高危 | 30 | 17 | 1 | 12 |
 | P2 | 中危 | 64 | 10 | 0 | 54 |
 | P3 | 低危 | 34 | 0 | 0 | 34 |
-| **合计** | | **134** | **28** | **1** | **105** |
+| **合计** | | **134** | **31** | **1** | **102** |
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -92,16 +92,16 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | BUS-01 | `/sync` 初始同步无房间数量上限，全量构建所有房间 state + timeline | P0 | sync_service | `synapse-services/src/sync_service/mod.rs:451` | 待修复 | - | - | - |
 | BUS-02 | presence 扇出到全部共同房间成员，初始同步全量下发 | P0 | sync / presence | `synapse-services/src/sync_service/data_fetch.rs:253` + `284` | 待修复 | - | - | - |
-| BUS-03 | 成员投影先于 `m.room.member` 状态事件提交，失败留下不可见的不一致成员关系 | P1 | membership | `synapse-services/src/room/membership/actions.rs:218` 与 `223` | 待修复 | - | - | - |
+| BUS-03 | 成员投影先于 `m.room.member` 状态事件提交，失败留下不可见的不一致成员关系 | P1 | membership | `synapse-services/src/room/membership/actions.rs:218` 与 `223` | 已修复 | join / leave / leave+forget 的成员投影、成员计数、summary 与 `m.room.member` 状态事件合并进同一事务（`create_event(..., tx.as_mut())` 后统一 commit 并调用 `on_event_committed`）；事件写失败即整体回滚。无 pool 的 mock 场景仍退化为逐条自动提交。残余：invite/knock/ban/kick 走 `moderation.rs`，其 `ban_member`/`set_ban_reason` 存储接口尚无 tx 形参，需与存储层签名调整一并收口 | `cargo test -p synapse-services --all-features --lib rolls_back`（2 个真实库用例：注入 `CHECK (false)` 后 join 不落成员行、leave 保持 join）；clippy 通过 | 7d4092d8e |
 | BUS-04 | Sliding Sync 水位线取快照失败时静默回落为 0 | P1 | sliding_sync_service | `synapse-services/src/sliding_sync_service/sync.rs:199` | 已修复 | 水位线读取失败改为 500，不再回落 0 导致重复下发 | 编译通过；待补错误路径用例 | 5876140c6 |
 | BUS-05 | 每次 Sliding Sync 请求都全量 reconcile + GC 连接 | P1 | sliding_sync_service | `sliding_sync_service/sync.rs:163`、`sync.rs:231` | 待修复 | - | - | - |
 | BUS-06 | 状态记录（state_record）种子写入存在已承认的并发竞态，读路径却信任该记录 | P1 | state / state_record | `synapse-services/src/room/state_record.rs:360` | 待修复 | - | - | - |
-| BUS-07 | `get_aggregations` 聚合无上限、无历史可见性裁剪 | P1 | relations / reactions | `synapse-services/src/relations_service.rs:556` | 待修复 | - | - | - |
+| BUS-07 | `get_aggregations` 聚合无上限、无历史可见性裁剪 | P1 | relations / reactions | `synapse-services/src/relations_service.rs:556` | 已修复 | 聚合改走服务端 `history_cut(room_id, user_id).unread_floor_ts()`（与未读数同一计数面口径），SQL 增加 `origin_server_ts >= 下界` 过滤；distinct annotation key 增加 `LIMIT 1000`（`AGGREGATION_KEY_LIMIT`）。路由把 `auth_user.user_id` 传入服务；存储接口与 mock 同步扩展 | `cargo test -p synapse-storage --all-features --lib aggregate_annotations`（4 passed，含可见性下界与 key 上限新用例）；`cargo test --test integration --all-features relations_service`（35 passed）；`relations_service::tests` 14 passed | 7d4092d8e |
 | BUS-08 | typing 聚合事件被写成“只剩最后一个人” | P1 | typing / messaging | `synapse-web/src/routes/typing.rs:60` | 已修复 | 写入侧把当前 typing 集合合并成单行完整 `content.user_ids`（清掉其他用户遗留的单元素行；停止输入时以剩余集合重写，未清空）；`/sync` 聚合侧对多行 `m.typing` 取并集只下发一条，兼容历史多行数据 | `cargo test -p synapse-services --all-features --lib aggregate_ephemeral`（11 passed，含新增并集用例）；`cargo check --workspace --all-features` | deb8bfe38 |
 | BUS-09 | 事件举报接受客户端自报 score，且 `report_event` 缺少举报限流 | P1 | moderation / event_report | `synapse-web/src/routes/directory_reporting.rs:279` | 已修复 | `report_event` 固定服务端分值 `-100`，客户端 `score` 只记审计日志（同时消除 `i64 as i32` 静默截断）；补 `take_rc_reports_token`，与 report_room/report_user 同口径 per-user 限流 | `cargo test -p synapse-web --all-features --lib directory_reporting`（10 passed）；`cargo check --workspace --all-features` | deb8bfe38 |
 | BUS-10 | 房间升级：别名未重指向、preset 固定 private_chat、非原子、入房失败仅告警 | P1 | room upgrade | `synapse-services/src/room/service.rs:517-521` | 待修复 | - | - | - |
 | BUS-11 | 管理员硬删除房间，不做退房/封存/联邦通知 | P1 | room state / admin | `synapse-services/src/room/state/info.rs:72-82` | 待修复 | - | - | - |
-| BUS-12 | Sliding Sync 的 E2EE 扩展为全部房间加载全部成员 | P1 | sliding_sync_service | `synapse-services/src/sliding_sync_service/extensions.rs:205-216` | 待修复 | - | - | - |
+| BUS-12 | Sliding Sync 的 E2EE 扩展为全部房间加载全部成员 | P1 | sliding_sync_service | `synapse-services/src/sliding_sync_service/extensions.rs:205-216` | 已修复 | presence 扩展不再先加载全部 `room_memberships`：新增 `get_presence_snapshots_for_room_members(room_ids, limit)` 在 SQL 侧完成成员-状态 JOIN、去重与 `LIMIT`（`MAX_PRESENCE_TARGETS = 500`），服务端只补入调用者自身快照。presence 属尽力而为扩展，超限截断可接受 | `cargo test -p synapse-storage --all-features --lib for_room_members`（含 limit 用例）；`cargo test -p synapse-services --all-features --lib sliding_sync`（74 passed） | 7d4092d8e |
 | BUS-13 | pinned 事件读-改-写丢失更新 | P2 | room pinned / messaging | `synapse-web/src/routes/pinned.rs:66-72` | 待修复 | - | - | - |
 | BUS-14 | presence 更新在请求路径串行广播联邦，且把 DB 错误吞成“离线” | P2 | presence | `synapse-services/src/presence_service.rs:202` | 待修复 | - | - | - |
 | BUS-15 | 停用用户无法被 ban/kick | P2 | membership / moderation | `synapse-services/src/room/membership/moderation.rs:290`（ban）与 `:389`（kick） | 待修复 | - | - | - |

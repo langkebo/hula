@@ -2056,7 +2056,7 @@ pnpm check:doc-paths
 pnpm check:doc-coverage
 ```
 
-> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」。
+> 说明：第 1–7 章为 2026-12-04 的只读审计快照。审计后已按用户要求分批整改，修复记录见文末「附录：P0 修复记录」「附录 B：第二批修复记录（P0/P1）」「附录 C：第三批修复记录（P1/P2，2026-12-05）」「附录 D：第四批修复记录（P1，2026-12-05）」「附录 E：第五批修复记录（P1，2026-12-05）」。
 
 # 附录：P0 修复记录（2026-12-04）
 
@@ -2194,3 +2194,33 @@ pnpm check:doc-coverage
 - 守门：`bash scripts/quality/preflight.sh` 通过（含 `check_file_size_ratchet.py --staged`、`check_doc_metrics.py`、`gen_route_handlers.py --check`、`gates.py fast`）。
 - 棘轮说明：本批安全改动使 6 个既有超 600 行文件增长（`uia_service.rs`、`key_backup.rs`、`directory_reporting.rs`、`data_fetch.rs`、`sync_service/tests.rs`、`routes/context.rs`），按「显式评审才可上调」的约定同步了 `scripts/ci/file_size_baseline`；重复率基线按上一批已进入 HEAD 的 4.80（clones=1337）重设，本批未新增克隆。
 - 并行会话：提交期间工作区存在另一个会话的存储层未提交改动；本批仅暂存自身路径，未包含对方的 `.sqlx` 与 `synapse-storage` 变更。
+
+# 附录 E：第五批修复记录（P1，2026-12-05）
+
+后端提交 `7d4092d8e`（`fix(service): 修复成员写入原子性、聚合无界与 presence 全量加载`）。本批闭环 3 项 P1，均补了可复现的回归测试。
+
+## 成员写入（BUS-03）
+
+- `join_room` / `leave_room` / `leave_and_forget` 原先「先提交成员投影，再写 `m.room.member`」：事件写失败时 `room_memberships` 已落库，留下无状态事件支撑的幽灵成员（且 summary 已刷新）。
+- 现在成员投影、成员计数、`room_summary_members` 与状态事件同处一个事务：事件 `create_event(params, tx.as_mut())` 成功后才 `commit`，随后统一 `on_event_committed` 触发提交后装饰。任一步失败整体回滚。无连接池的 mock 场景按原语义逐条自动提交。
+- 测试：新增 `actions_db_tests.rs`（拆出以守住 600 行红线），在隔离 Postgres schema 上注入 `CHECK (false)` 阻断 events 写入，断言「join 后无成员行」「leave 后成员仍为 join」。
+
+## 关系聚合（BUS-07）
+
+- `get_aggregations` 原先把该事件的全部 annotation 聚合一次性取回，既无 key 上限，也不看 `m.room.history_visibility`。现在：
+  - 先按 `history_cut(room_id, user_id).unread_floor_ts()` 求计数下界（与未读数同一计数面口径），SQL 过滤 `origin_server_ts`；
+  - distinct annotation key 增加 `LIMIT 1000`，路由分页上限与之对齐；
+  - 路由把已认证用户传入服务，存储 trait / 实现 / mock 同步加参。
+- 测试：`aggregate_annotations` 新增可见性下界与 key 上限用例；relations 服务单测 14 passed、集成测试 35 passed。
+
+## Sliding Sync presence（BUS-12）
+
+- presence 扩展此前先 `get_members_batch` 拉取响应中**全部房间的全部 join 成员**，再查状态；大账号单次同步即可把成员表整体载入内存。
+- 新增 `PresenceStorage::get_presence_snapshots_for_room_members(room_ids, limit)`：成员-状态 JOIN、`DISTINCT ON` 去重与 `LIMIT` 全部下推 SQL，单请求最多 500 个不同用户（`MAX_PRESENCE_TARGETS`）；调用者自身快照始终补入。presence 为尽力而为扩展，超限截断是可接受取舍。
+- 测试：隔离库用例覆盖 JOIN、`limit` 截断；`sliding_sync` 相关 74 个测试通过。
+
+## 本批守门
+
+- `cargo check --workspace --all-features`、`cargo clippy -p synapse-storage -p synapse-services -p synapse-web --all-features -- -D warnings` 通过。
+- `bash scripts/quality/preflight.sh` 通过；`.sqlx` 由 `scripts/ci/sqlx_prepare.sh` 全量重生成（1446 → 1447，净 +1，BUS-12 新查询；BUS-07 为同条改写）。重复率基线收紧至 4.76（clones=1323），文档度量与 `file_size_baseline` 同步更新（4 个既有超限文件显式上调，新增测试拆出独立文件）。
+- 并行会话：工作区仍存在另一会话的存储层未提交改动（`background_update`、`beacon`、`membership`、`module`、`thread` 等）；本批只暂存自身路径，未包含对方改动。
