@@ -2,7 +2,7 @@
 
 > 日期: 2026-12-05
 > 范围: WEB-07 / WEB-08 / WEB-09 / STO-16 / STO-21 / STO-33 / STO-34
-> 状态: 设计方案（未实施；实施需另行评审）
+> 状态: **2026-12-06 复核更新** —— WEB-07/08/09、STO-16/21/33 已实施（提交 `df29a0136`/`2e2436175`/`703d079a4`/`d01b8a0da`），STO-34a 已实施（`f54378fb3`）；仅 STO-34b 分区未实施（待容量指标触发）。未完成任务清单见审计报告附录 L。
 > 关联: `2026-12-04-synapse-rust-full-audit.md`（J.3 裁决表）、`2026-12-04-synapse-rust-remediation-tracker.md`（第 36-38、78、83、95、96 行）
 
 ## 0. 共同前提（决定方案取舍）
@@ -762,14 +762,16 @@ docker/db_migrate.sh migrate && docker/db_migrate.sh migrate   # 连续两次重
 
 ## 8. STO-34：事件表冗余存储与分区演进
 
-> 状态（2026-12-05）：**34a 已实施**（分支 `fix/sto-34a`，提交 `44af88d5e`：删除 `event_edges`，JSONB 为 DAG 唯一保真源，新增 GIN 索引；验收证据见跟踪清单第 98 行）。**34b 未实施**：§8.5-8.7 的分区方案仍以容量指标为前提，当前无触发性数据。
+> 状态（2026-12-06 复核更新）：**34a 已实施**（main 提交 `f54378fb3`，其来源为分支 `fix/sto-34a` 的 `44af88d5e`：删除 `event_edges`，JSONB 为 DAG 唯一保真源，新增 GIN 索引；验收证据见跟踪清单第 100 行）。**34b 未实施**：§8.5-8.7 的分区方案仍以容量指标为前提，当前无触发性数据。
 
 本项包含两个独立子问题，必须拆开决策：
 
 - **34a 冗余**：`events.prev_events` / `events.auth_events`（JSONB）与 `event_edges`（关系表）重复表达同一事实。
 - **34b 分区**：`events` / `room_memberships` 无分区，单表无限增长。
 
-### 8.1 34a 现状
+### 8.1 34a 实施前现状
+
+> 下表及其行号描述的是 **34a 实施前**的基线状态，用于说明问题成因；实施后这些行号已随删表失效。
 
 | 事实 | 证据 |
 |---|---|
@@ -819,23 +821,23 @@ FROM events e, jsonb_array_elements_text(e.prev_events) AS p(prev_id)
 WHERE e.event_id = $1;
 ```
 
-同步修改其余引用（实测：`synapse-storage/src/monitoring.rs` 12 行、`schema_health_check.rs` 9 行，另有 `create.rs`/`writer.rs`/`dag.rs`/`graph_metadata`/联邦成员与事件路由等）。
+同步修改其余引用（实施前实测：`synapse-storage/src/monitoring.rs` 12 行、`schema_health_check.rs` 9 行，另有 `create.rs`/`writer.rs`/`dag.rs`/`graph_metadata`/联邦成员与事件路由等）。
 
 3. **停止写入并删除表**：
 
 - 删除 `create.rs`/`writer.rs` 中对 `event_edges` 的 INSERT；
-- 基线删除 `CREATE TABLE event_edges`（L1812-1818）、`fk_event_edges_prev` 的 DO 块（L5496-5564）与 `idx_event_edges_prev_room`（L5567），即两个 FK 一并消失；
-- 删除 `event_edges` 上的孤儿清理/对账脚本与相关守卫（`grep -rn "event_edges" scripts/ monitoring/` 仅剩 0 处；当前 scripts 侧 3 个文件 7 行需同步清理：`ci/sqlx_dynamic_ratio_baseline`、`ci/test_ddl_allowlist`、`db_capacity_assessment.sql`）；
+- 基线删除 `CREATE TABLE event_edges`（原 L1812-1818）、`fk_event_edges_prev` 的 DO 块（原 L5496-5564）与 `idx_event_edges_prev_room`（原 L5567），即两个 FK 一并消失；
+- 删除 `event_edges` 上的孤儿清理/对账脚本与相关守卫。实施时 scripts 侧需清理的是 `ci/test_ddl_allowlist`、`db_capacity_assessment.sql`（2 个文件已清理）；`ci/sqlx_dynamic_ratio_baseline` 属**变更日志类**文件，保留记录基线变更原因的历史注释不算残留。本仓库**不存在** `monitoring/` 目录，该项不适用；
 - 删除相关测试夹具与 SQLx 缓存条目（`cargo sqlx prepare`）。
 
 ### 8.4 34a 验证
 
 | 用例 | 断言 |
 |---|---|
-| 建事件后反向查子事件 | 与旧 `event_edges` 结果逐条一致（对拍测试） |
+| 建事件后反向查子事件 | 表删除后无法与旧 `event_edges` 并行对拍；改由 `db_tests::test_create_event_with_graph_with_prev_events` 断言 `prev_events` 顺序保真、且每个父事件反向查询恰好命中该子事件，并以 `test_get_missing_events_between_walks_dag` 覆盖 DAG 回溯 |
 | 深度/状态回溯 | `depth.rs`/`state.rs` 回归通过 |
 | 联邦入站事件（多 prev） | prev 顺序保持，事件 ID 复算一致 |
-| 查询计划 | 反向查询走 `idx_events_prev_events_gin`（`EXPLAIN` 记录） |
+| 查询计划 | 反向查询走 `idx_events_prev_events_gin`（`EXPLAIN` 记录见修复报告 L125；未固化为可复跑脚本） |
 
 ```bash
 SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib event
