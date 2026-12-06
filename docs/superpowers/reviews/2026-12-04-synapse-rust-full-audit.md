@@ -2,7 +2,7 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`ab0a88981`（2026-12-06 二次复核，工作区干净）**
+> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`5a94993d4`（2026-12-06 四次复核；P1 门禁与测试夹具修复已提交，工作区干净）**
 > 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06（两次）
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
@@ -23,7 +23,7 @@
 >
 > 复核期间工作区并行会话又提交了 `9a8cfa4cf`（鉴权与信息披露低危收口），本报告快照随之推进到该提交：第 1 章 M12（WEB-18，部分）、L6（WEB-24）、L7（WEB-25）、L9（WEB-27）已闭环；L1（WEB-19）经复核改判为**不成立**（`Claims` 已含必填 `jti` 且默认 UUID 生成，原证据漏看该字段）。
 >
-> **整改最终状态（2026-12-06 二次复核，快照 `ab0a88981`）**：原 134 项中 **128 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 1 项（STO-34）已完成阶段 1（`room_memberships` HASH 分区，`35548ee27`）并保留阶段 2（`events` 分区）按容量门禁延期**；安全类问题 **0 项待修复/修复中**，严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3`、STO-34b 阶段 1 以 `35548ee27` 并入 main。收尾主体提交为 `cf0d101e8`，完整闭环明细见 **附录 J**，最新未完成任务清单见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项 **4-R1/2-R1**（`32c8c5af7`）、**3-R1/3-R2/3-R3/3-R4**（`d55050ad2`）与 2026-12-05 后新增链路安全复审（`142d04060`/`4d6408674`/`ab0a88981`）均已闭环。**但本轮二次复核发现整改自身引入 3 个新的工程阻塞：2 条 CI 门禁红（文件体积棘轮、clippy allow 棘轮）与 12 项 `synapse-storage` lib 测试红（2-R1 新外键与旧夹具冲突）；分区计数漂移 16 已于 2026-12-06 修复并转绿，详见 L.3 第 1–4 行。**
+> **整改最终状态（2026-12-06 三次复核，快照 `570846d7c`）**：原 134 项中 **128 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 1 项（STO-34）已完成阶段 1（`room_memberships` HASH 分区，`35548ee27`）并保留阶段 2（`events` 分区）按容量门禁延期**；安全类问题 **0 项待修复/修复中**，严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3`、STO-34b 阶段 1 以 `35548ee27` 并入 main，本地全流程演练记录与 staging runbook 已补（`391caab0c`/`e89eae76e`/`906f6ae55`），容量/EXPLAIN 脚本已适配分区（`82b8a904e`）。收尾主体提交为 `cf0d101e8`，完整闭环明细见 **附录 J**，最新未完成任务清单见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项 **4-R1/2-R1**（`32c8c5af7`）、**3-R1/3-R2/3-R3/3-R4**（`d55050ad2`）与 2026-12-05 后新增链路安全复审（`142d04060`/`4d6408674`/`ab0a88981`）均已闭环。**原 3 个工程阻塞已于 `5a94993d4` 全部清零**：文件体积棘轮 PASS（183/183）、clippy allow 棘轮 PASS（0 未说明）、`synapse-storage` lib 全量 **1964 run / 1964 passed / 2 skipped**（`--test-threads 4`，1910s）；分区计数漂移 16 已随 `570846d7c` 修复。本轮之前的状态记录见 L.3 第 1–4 行历史列。
 
 ## 执行摘要
 
@@ -2575,14 +2575,15 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 # 附录 L：2026-12-06 复核与未完成任务清单
 
-> 复核快照：`ab0a88981`（main，工作区干净）。本节不改变第 1–7 章原始编号，只更新闭环状态并列出**当前仍未完成的任务**；数字口径与跟踪清单同步。
+> 复核快照：`5a94993d4`（main；工作区干净）。本节不改变第 1–7 章原始编号，只更新闭环状态并列出**当前仍未完成的任务**；数字口径与跟踪清单同步。
 
 ## L.1 复核范围与方式
 
-- 复核快照：`ab0a88981`（main，工作区干净）；对比区间 `f54378fb3..ab0a88981`，共 14 个提交、71 个文件变更（+3125 / -1372）。
-- 方式：只读静态复核（逐文件读码 + 迁移 DDL + 守卫脚本 + 提交记录）、门禁实跑、定向测试；未修改后端仓库。
-- 本轮新增验证：`check_file_size_ratchet.py`、`check_clippy_allow_ratchet.py`、`check_doc_metrics.py`、`check_migration_consistency.py`、`check_baseline_consolidation.py`、`check_duplication_ratchet.py`、`check_config_sections_wired.py`、`check_deploy_privacy.sh`、`check_sleep_ratchet.py`、`check_shape_only_tests.py`；以及 `cargo nextest run -p synapse-storage --all-features --lib -E 'test(/schema_health|receipt|notification|push/)'`。
-- 局限：未复跑全量 `nextest`（`synapse-storage` 共 1964 项）与 workspace 级 clippy；未做生产库实测。
+- 复核快照：`5a94993d4`（main）；相对 `570846d7c` 的对比区间为 `570846d7c..5a94993d4`，1 个提交、35 个文件（+3001 / -2893），内容为 BUS-30 拆分 9 个越界文件、2-R1 外键夹具修复、SAML `too_many_arguments` 的 `reason` 补充、`scheduler.rs` 改用 tokio 时钟，以及 `file_size_baseline`/`sleep_baseline` 同步。
+- 方式：只读静态复核（逐文件读码 + 迁移 DDL + 守卫脚本 + 提交记录）、门禁实跑、定向测试；审计快照用 `git archive HEAD` 导出到临时目录，避免工作区未提交改动污染结论。
+- 本轮新增验证：`check_file_size_ratchet.py`、`check_clippy_allow_ratchet.py`、`check_migration_consistency.py`、`check_baseline_consolidation.py`；`check_doc_metrics.py` 以提交前 preflight 结果为准；定向测试与全量 `synapse-storage` lib 测试均在 `5a94993d4` 上实跑。
+- 工作区状态：`5a94993d4` 之后 `git status` 干净，L.3 第 2–4、9 行的修复均已入库。
+- 局限：未复跑 workspace 全量 `nextest`（仅 `synapse-storage` lib 1964 项）与 workspace 级 clippy；未做生产库实测。
 
 ## L.2 原「需设计」7 项与 STO-34 复核结果
 
@@ -2602,39 +2603,43 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 | # | 任务 | 类别 | 当前状态与证据 | 建议 |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | ~~storage lib 测试红：分区计数漂移 16~~ **已修复** | P1（回归，已闭环） | **2026-12-06 修复（后端工作区改动，未提交）**：漂移期望值改为「逻辑表 + 基线分区子表」——新增 `BASELINE_PARTITION_CHILD_TABLES = 16`（`synapse-storage/src/migration_checks.rs`），`schema_health_check` 用 `expected_tables.len() + 16` 计算 drift，报告与测试同步；`tests/integration/database_integrity_tests.rs` 增加 `partition_child_constant_matches_baseline`，断言基线仍是 `FOR part_no IN 0..15` + `MODULUS 16`。验证：`baseline_satisfies_the_schema_health_checks` PASS；`database_integrity_tests` 6/6 PASS | — |
-| 2 | **storage lib 测试红：2-R1 新外键与旧夹具冲突** | P1（回归，阻塞发布） | 2-R1 新增外键后旧夹具直接插入不存在的房间，报 23503：`fk_event_receipts_room`（`synapse-storage/src/room/db_tests.rs:861`、`:882`）、`fk_notifications_room`（`synapse-storage/src/push/db_tests/notifications.rs:166`）。定向实跑：123 run / **111 passed / 12 failed**（receipts 3、notifications 9；schema_health 已转绿） | 在相关 `db_tests` 夹具中先建 `rooms`/`users` 行（或抽公共 helper）再写 receipt/notification；修后跑全量 storage lib 确认无同因失败 |
-| 3 | **CI 门禁红：文件体积棘轮** | P1（门禁，阻塞合并） | `python3 scripts/ci/check_file_size_ratchet.py` EXIT=1：`synapse-services/src/sync_service/mod.rs` 607 行未登记（BUS-01 `4e2dadc78`/`e71493147`）；9 个已登记文件越界：`src/bin/synapse_worker.rs` 677→710（`2377c4314`）、`state_groups.rs` 954→1015（`9e67209bf`）、`sync_service/response.rs` 1168→1191 与 `tests.rs` 2548→2571（`e71493147`）、`membership/mod.rs` 1245→1258（`73289299d`）、`room/state_record.rs` 748→762（`168ff172e`）、`push_notification.rs` 1196→1198、`feature_flags.rs` 824→826、`src/server/mod.rs` 1745→1748（`9ddd1eee3`）。CI 在 `.github/workflows/ci.yml:373` 跑全量；preflight 只跑 `--staged`（`scripts/quality/preflight.sh:112`），提交时未拦住 | 拆文件或将确属合理的增长连理由写入 `scripts/ci/file_size_baseline`（`--update`）；补跑一次全量棘轮 |
-| 4 | **CI 门禁红：clippy allow 棘轮** | P1（门禁，阻塞合并） | `python3 scripts/ci/check_clippy_allow_ratchet.py` EXIT=1：`synapse-services/src/saml_service/login.rs` 3 处 `#[allow(clippy::too_many_arguments)]`（`:275`、`:337`、`:374`）无 `reason`，基线为 0；由 SAML 绑定提交 `2e2436175` 引入。CI 在 `.github/workflows/ci.yml:406` | 为三处 allow 补 `reason = "..."`（或把参数收敛为结构体），再按脚本提示更新基线 |
-| 5 | **STO-34b 阶段 2：`events` 分区** | P2（延期，容量触发） | `events` 仍为普通表（基线 `migrations/00000000_unified_schema_v12.sql:375` 无 `PARTITION BY`）。设计明确阶段 2 本轮不做，由容量门禁在 `events` 总字节 ≥ 50 GiB 时触发评审（`synapse-storage/src/maintenance/capacity.rs:15-18`；`migrations/README.md:470-472`） | 等待 `synapse_db_table_capacity` 指标；触发后按设计 §8.5-8.7 评审 `RANGE(stream_ordering)` 分区 |
-| 6 | 存量库迁移与清理脚本 | P2（运维，发布前） | 分区：`partition_room_memberships.sql` + `verify_room_memberships_partitioning.sql`（`migrations/README.md:436-437,448-469`）；孤儿清理与去重：`cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`、`cleanup_receipt_notifications_orphans.sql`、`dedupe_notifications.sql`（同文件 `:431-435`）。均需在真实库执行并 `VALIDATE CONSTRAINT` | staging 全量副本先演练（记录 `ACCESS EXCLUSIVE` 锁等待与 DDL 耗时），再按发布窗口执行；执行后跑分区验收脚本 |
+| 1 | ~~storage lib 测试红：分区计数漂移 16~~ **已修复** | P1（回归，已闭环） | **2026-12-06 已提交（`570846d7c`）**：漂移期望值改为「逻辑表 + 基线分区子表」——新增 `BASELINE_PARTITION_CHILD_TABLES = 16`（`synapse-storage/src/migration_checks.rs`），`schema_health_check` 用 `expected_tables.len() + 16` 计算 drift，报告与测试同步；`tests/integration/database_integrity_tests.rs` 增加 `partition_child_constant_matches_baseline`，断言基线仍是 `FOR part_no IN 0..15` + `MODULUS 16`。验证：`baseline_satisfies_the_schema_health_checks` PASS；`database_integrity_tests` 6/6 PASS | — |
+| 2 | ~~storage lib 测试红：2-R1 新外键与旧夹具冲突~~ **已修复** | P1（回归，已闭环） | 夹具先补 `users`/`rooms` 父行再写 receipt/notification：`room/db_tests/receipt_tests.rs`（`ensure_test_user` + `ensure_test_room`）、`push/db_tests/notifications.rs`（`seed_user`/`seed_room`）、`sliding_sync/db_tests/token_sync_and_account_data.rs`（内联 seed）；提交 `5a94993d4`。定向实跑：**123 run / 123 passed / 0 failed**；全量 lib：**1964 run / 1964 passed / 2 skipped**（2026-12-06） | — |
+| 3 | ~~CI 门禁红：文件体积棘轮~~ **已恢复绿** | P1（门禁，已闭环） | 提交 `5a94993d4` 完成 BUS-30 拆分（`synapse_worker/tests.rs`、`server/tuning.rs`、`state_record/resolution_helpers.rs`、`sync_service/response/`、`feature_flags/tests.rs`、`pruning/db_tests.rs`、`push_notification/tests.rs`、`state_groups/db_tests.rs` 等）并调整 `scripts/ci/file_size_baseline`；`scheduler.rs` 的 tokio 时钟改动曾使 1447→1450 越界，已合并 `tokio::time` 导入回到 1447。实测 `check_file_size_ratchet.py` ⇒ **OK: file sizes at baseline（183/183）**，EXIT=0 | 后续新增长继续拆分，不再抬基线 |
+| 4 | ~~CI 门禁红：clippy allow 棘轮~~ **已恢复绿** | P1（门禁，已闭环） | `synapse-services/src/saml_service/login.rs` 三处 `too_many_arguments` 已补 `reason = "..."`，随 `5a94993d4` 提交；`check_clippy_allow_ratchet.py` ⇒ **OK: clippy allow suppression at baseline**，EXIT=0 | — |
+| 5 | **STO-34b 阶段 2：`events` 分区** | P2（延期，容量触发） | `events` 仍为普通表（基线 `migrations/00000000_unified_schema_v12.sql:375` 无 `PARTITION BY`）。设计明确阶段 2 本轮不做，由容量门禁在 `events` 总字节 ≥ 50 GiB 时触发评审（`synapse-storage/src/maintenance/capacity.rs:15-18`；`migrations/README.md:470-472`）；容量报表与 EXPLAIN 断言已适配分区（`82b8a904e`） | 等待 `synapse_db_table_capacity` 指标；触发后按设计 §8.5-8.7 评审 `RANGE(stream_ordering)` 分区 |
+| 6 | 存量库迁移与清理脚本 | P2（运维，发布前） | 分区：`partition_room_memberships.sql` + `verify_room_memberships_partitioning.sql`（`migrations/README.md:436-437,448-469`）；孤儿清理与去重：`cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`、`cleanup_receipt_notifications_orphans.sql`、`dedupe_notifications.sql`（同文件 `:431-435`）。均需在真实库执行并 `VALIDATE CONSTRAINT`。staging runbook（`docs/runbook/STO34B_PARTITION_STAGING_DRILL.md`）与本地全流程演练记录已补（`e89eae76e`/`391caab0c`/`906f6ae55`），但文档明确不能替代 staging 全量副本演练 | staging 全量副本先演练（记录 `ACCESS EXCLUSIVE` 锁等待与 DDL 耗时），再按发布窗口执行；执行后跑分区验收脚本 |
 | 7 | 依赖分裂 BE-21 | P2（等上游） | 31 组重复依赖被上游硬锁，本地已加棘轮防止新增（`docs/audit/BACKEND_REMAINING_ISSUES_2026-12-02.md` §0） | 无本地可动项，随上游升级复核 |
 | 8 | BUS-01 初始同步分页游标 | P3（已决策不实施） | 首屏房间上限 + 存储顺序 + `initial_rooms_omitted` 计数已落地；仍无分页游标（附录 J.6） | 若要求「超额房间最终可达」，补分页/摘要游标；否则在客户端文档写明首屏截断语义 |
-| 9 | BUS-30 超大文件拆分 | P3（部分） | 并行/死代码已删；超限文件原由棘轮锁定。当前棘轮已红（见第 3 行），说明「锁定不再增长」的前提被打破 | 并入第 3 行一起处理；实际拆分仍作为独立重构专项 |
+| 9 | BUS-30 超大文件拆分 | P3（部分） | 拆分已在工作区完成，文件体积棘轮恢复绿（见第 3 行），「锁定不再增长」前提重新成立；剩余超大文件仍按基线锁定 | 后续新增功能继续走拆分，不再抬高基线 |
 | 10 | 远端成员入房未写 `device_list` 变更 | P3（E2EE 覆盖缺口） | 本地 join 已写 device list（P2-3），但文档明确「远程成员入房的等效写入尚无单一入口，未覆盖」（`docs/synapse-rust-vs-synapse-comparison.md:344`） | 若存在远端成员入房路径，补单一写入入口与测试；否则在该文档标注为已知限制 |
-| 11 | 全量 `nextest` / workspace clippy 未复跑 | P3（验证缺口） | 本轮只跑定向 123 项；全量 `synapse-storage` lib 共 1964 项，其余 crate 与 workspace clippy 未跑 | 发布前跑 `cargo nextest run --workspace` 与 workspace clippy；红项按第 1–2 行同类处理 |
+| 11 | 全量 `nextest` / workspace clippy 未复跑 | P3（验证缺口，部分收窄） | `synapse-storage` lib 已全量实跑：**1964 run / 1964 passed / 2 skipped**（`--test-threads 4`，1910s，`5a94993d4`）；`synapse-storage`/`synapse-services` 的 lib+lib tests clippy 均 `-D warnings` 通过。工作区其余 crate 与 workspace 级 clippy 仍未复跑 | 发布前跑 `cargo nextest run --workspace` 与 workspace clippy |
 | 12 | 仓储卫生：worktree 残留 | P3（低） | `git worktree list` 显示 `.worktrees/gate-test`、`.worktrees/sto-34a`、`.worktrees/w6b5` 与 `/private/tmp/hcheck`、`/private/tmp/synapse-head-check` 仍注册 | 确认无未提交改动后 `git worktree remove`，避免全仓扫描与棘轮口径被干扰 |
+
+> **2026-12-06 收口（`5a94993d4`）**：BUS-30 拆分、2-R1 夹具修复、SAML allow-reason、`scheduler.rs` tokio 时钟等约 35 个文件已提交，工作区干净；L.3 第 2、3、4、9 行随该提交闭环，第 11 行的 `synapse-storage` 部分已补齐。
 
 ## L.4 验证与回归建议
 
-**本轮（快照 `ab0a88981`，工作区干净）门禁实跑：**
+**本轮（快照 `5a94993d4`，工作区干净）门禁实跑**：
 
 | 命令 | 结果 |
 | :--- | :--- |
-| `python3 scripts/ci/check_file_size_ratchet.py` | **FAIL**（1 个新超限 + 9 个越界，见 L.3 第 3 行） |
-| `python3 scripts/ci/check_clippy_allow_ratchet.py` | **FAIL**（3 处无理由 allow，见 L.3 第 4 行） |
-| `python3 scripts/ci/check_doc_metrics.py` | PASS |
-| `python3 scripts/check_migration_consistency.py` | PASS |
-| `python3 scripts/check_baseline_consolidation.py` | PASS |
-| `python3 scripts/ci/check_duplication_ratchet.py` | PASS（4.71 / 基线 4.71） |
-| `python3 scripts/ci/check_config_sections_wired.py` | PASS |
-| `bash scripts/check_deploy_privacy.sh` | PASS |
-| `python3 scripts/ci/check_sleep_ratchet.py` | PASS |
-| `python3 scripts/ci/check_shape_only_tests.py` | PASS |
+| `python3 scripts/ci/check_file_size_ratchet.py` | **PASS（工作区，2026-12-06 复跑）**：`OK: file sizes at baseline`（183/183） |
+| `python3 scripts/ci/check_clippy_allow_ratchet.py` | **PASS（工作区，2026-12-06 复跑）**：`OK: clippy allow suppression at baseline` |
+| `python3 scripts/ci/check_doc_metrics.py` | PASS（`570846d7c` 提交前 preflight 实测） |
+| `python3 scripts/check_migration_consistency.py` | PASS（HEAD 快照复验） |
+| `python3 scripts/check_baseline_consolidation.py` | PASS（HEAD 快照复验） |
+| `python3 scripts/ci/check_duplication_ratchet.py` | PASS（4.71 / 基线 4.71，上轮实测，无相关改动） |
+| `python3 scripts/ci/check_config_sections_wired.py` | PASS（上轮实测，无相关改动） |
+| `bash scripts/check_deploy_privacy.sh` | PASS（上轮实测，无相关改动） |
+| `python3 scripts/ci/check_sleep_ratchet.py` | PASS（上轮实测，无相关改动） |
+| `python3 scripts/ci/check_shape_only_tests.py` | PASS（上轮实测，无相关改动） |
 
-- 定向测试实跑：`SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib --no-fail-fast -E 'test(/schema_health|receipt|notification|push/)'` ⇒ **123 run / 111 passed / 12 failed**；分区计数漂移用例已转绿（L.3 第 1 行），剩余 12 项均为 2-R1 外键夹具问题（L.3 第 2 行）。
-- 复核阶段本身为只读；随后针对 L.3 第 1 行的修复已落在后端工作区（尚未提交）：`migration_checks.rs`、`schema_health_check.rs`、`tests/integration/database_integrity_tests.rs`。上一版 L.4 关于「文件体积棘轮通过」的结论已被本轮实跑推翻，以本节为准。建议顺序：先修 L.3 第 2 行恢复测试绿，再补第 3–4 行门禁，随后在 staging 执行第 6 行运维脚本，最后复跑全量门禁与 `nextest`。
-- 2026-12-06 复核实测：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` **通过**（9 个 crate，2m03s，EXIT=0）；未复跑全量 `nextest`。
+- 定向测试实跑（2026-12-06，工作区修复后）：`SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib --no-fail-fast --test-threads 4 -E 'test(/schema_health|receipt|notification|push/)'` ⇒ **123 run / 123 passed / 0 failed**（138s）。2-R1 外键夹具问题已消除（L.3 第 2 行）；分区计数漂移用例此前已转绿（L.3 第 1 行）。
+- 同日门禁复跑（`5a94993d4`，工作区干净）：`python3 scripts/ci/check_file_size_ratchet.py` PASS（183/183）、`python3 scripts/ci/check_clippy_allow_ratchet.py` PASS、`cargo fmt --check` PASS、`cargo clippy -p synapse-storage --all-features --lib --tests -- -D warnings` PASS、`cargo clippy -p synapse-services --all-features --lib -- -D warnings` PASS。
+- 全量 `synapse-storage` lib 实跑（2026-12-06，`5a94993d4`）：`SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib --no-fail-fast --test-threads 4` ⇒ **1964 run / 1964 passed / 2 skipped，EXIT=0**（1910s）。2-R1 外键夹具与分区计数漂移均无回归。
+- 本次复核本身为只读；L.3 第 1 行的修复已提交 `570846d7c`（`migration_checks.rs`、`schema_health_check.rs`、`tests/integration/database_integrity_tests.rs`，并同步代码规模度量）。`570846d7c` 快照上第 2–4 行确为红；2026-12-06 工作区修复后四项均已转绿，切换口径以本节最新实测为准。建议顺序：先提交工作区的夹具/拆分/allow-reason 改动，随后在 staging 执行第 6 行运维脚本，最后复跑全量门禁与 `nextest`（第 11 行）。
+- 2026-12-06 复核实测：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` **通过**（9 个 crate，2m03s，EXIT=0）；`synapse-storage` lib 全量 `nextest` 已于 `5a94993d4` 复跑通过（见上），workspace 级 `nextest` 仍未复跑。
 - 4-R1/2-R1 修复验证（提交 `32c8c5af7`）：`cleanup_tests` 2 passed、`test_e02` 5 passed、`update_validation_tests` 2 passed、基线指纹测试 1 passed；`cargo check -p synapse-web -p synapse-e2ee --all-features`、`cargo clippy -p synapse-e2ee -p synapse-storage -p synapse-web --lib -- -D warnings`、`check_migration_consistency.py`、`check_file_size_ratchet.py`、`cargo fmt --check`、pre-commit preflight 通过。全量 `nextest` 仍未复跑。
 - 2026-12-05 后新增改动安全复审（2026-12-06，只读，未改代码）：范围 `2377c4314`/`502cc235c`（邮箱验证/SMTP）、`9cf30f50d`（identity SSRF）。已验证安全项包括：identity scheme 固定 `https`、多 A 记录逐条校验、DNS 失败 fail-closed；STARTTLS 为 `Required` 不降级、证书校验未关闭、SMTP 日志不含口令、Mailbox 拒绝 CRLF；worker 失败进死信不无界重试；compose 无硬编码口令且管理端口仅绑回环。复审发现的 2 个条件高危与 3 个低危已在 `142d04060`/`4d6408674`/`ab0a88981` 全部闭环。
 - 安全复审问题修复验证（2026-12-06，提交 `142d04060`）：identity `validate_id_server` 拒绝 `@` / `?` / `#` 与空白、控制字符；`validated_client` 用 `resolve_host_checked` 的 IP 钉扎 client 并禁重定向；解析失败统一 400 且细节只记日志；`BackgroundJob` 日志改用 `Display` 仅输出类型名。验证：identity 39 项、background_job 8 项、task_queue 3 项测试通过；`clippy -p synapse-services -p synapse-common --all-features --lib --tests -D warnings`、`rustfmt`、文件体积棘轮、`preflight.sh` 均通过。
