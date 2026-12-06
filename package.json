@@ -194,7 +194,7 @@
     "vant": "^4.10.2",
     "vue": "^3.5.42",
     "vue-cropper": "1.1.4",
-    "vue-i18n": "^11.4.14",
+    "vue-i18n": "^11.4.25",
     "vue-router": "^5.3.1",
     "vue-virtual-scroller": "3.0.4"
   },
