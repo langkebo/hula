@@ -23,9 +23,9 @@
 | P3 | 低危 | 35 | 33 | 2 | 0 | 0 |
 | **合计** | | **134** | **129** | **5** | **0** | **0** |
 
-> **2026-12-06 复核（`f54378fb3`）**：7 项「需设计」中 6 项已落地（WEB-07/08/09、STO-16/21/33），STO-34a 已并入 main；仅 STO-34b（分区）未实施。统计更新为 **129 已修复（含 STO-34/BUS-30 的部分项）+ 5 已验证 + 0 需设计 + 0 待修复**。未完成任务清单见审计报告 [附录 L](./2026-12-04-synapse-rust-full-audit.md#附录-l2026-12-06-复核与未完成任务清单)。
+> **2026-12-06 复核（`f54378fb3`）**：7 项「需设计」中 6 项已落地（WEB-07/08/09、STO-16/21/33），STO-34a 已并入 main；仅 STO-34b（分区）未实施。统计更新为 **129 已修复（含 STO-34 的部分项；BUS-30 已于 2026-12-06 关闭）+ 5 已验证 + 0 需设计 + 0 待修复**。未完成任务清单见审计报告 [附录 L](./2026-12-04-synapse-rust-full-audit.md#附录-l2026-12-06-复核与未完成任务清单)。
 
-> 注：「已修复」129 项中含 BUS-30（超大文件与重复实现）与 STO-34（34a 已落地、34b 待容量触发）两项标记为部分完成 —— 并行/死代码已删除、超限文件已纳入 `file_size_baseline` 棘轮锁定不再增长；**大文件拆分**与**表分区**属独立重构/容量专项，不在本轮强行实施。
+> 注：「已修复」129 项中 STO-34（34a 已落地、34b 待容量触发）仍标记为部分完成；BUS-30（超大文件与重复实现）已于 2026-12-06 按方案 1 关闭（拆分完成、其余超限文件由 `file_size_baseline` 棘轮锁定不再增长）。**表分区**属容量专项，不在本轮强行实施。
 
 ## 第 1 章 · Web 边界与认证/会话/权限
 
@@ -133,7 +133,7 @@
 | BUS-27 | `is_room_upgrade_allowed` 仅允许创建者，且生产未使用 | P3 | room upgrade | `synapse-services/src/room/lifecycle/upgrade.rs:45-51` | 已修复 | 删除无生产调用者的 `is_room_upgrade_allowed` 及其测试（反冗余铁律 1：同一职责不保留两份实现） | `cargo check -p synapse-services --all-features` 通过；preflight 全绿 | cf0d101e8 |
 | BUS-28 | `com.hula.privacy` 状态事件绕过规范状态写入路径（UUID 形状 event_id） | P3 | room routes | `synapse-web/src/routes/room.rs:262-280` | 已修复 | 改用 `synapse_common::crypto::generate_event_id` 生成规范 `$…` 事件 ID，与状态写入路径一致 | `cargo check -p synapse-web --all-features` 通过；preflight 全绿 | cf0d101e8 |
 | BUS-29 | `send_message` 用“max ts + 1”改写 origin_server_ts | P3 | messaging | `synapse-services/src/room/messaging/messages.rs:73-74` | 已修复 | 使用真实当前时间，不再用「max ts + 1」改写 `origin_server_ts`（与联邦/客户端语义一致） | `cargo check -p synapse-services --all-features` 通过；preflight 全绿 | cf0d101e8 |
-| BUS-30 | 超大文件与重复实现（维护性红线） | P3 | 可维护性（多模块） | （行数）：`synapse-services/src/sync_service/filter.rs` 1375、`sync_service/response.rs` 1167、`synapse-web/src/route… | 已修复（部分） | 删除并行实现（BUS-25）、删除无调用者代码（BUS-27）；超限文件无增长并统一登记进 `file_size_baseline` 棘轮（187 文件），新增超限即红。**大文件拆分**属独立重构，不在本轮强行切割（避免一次性大面积改动） | `check_file_size_ratchet.py` 全量通过；preflight 全绿 | cf0d101e8 |
+| BUS-30 | 超大文件与重复实现（维护性红线） | P3 | 可维护性（多模块） | （行数）：`synapse-services/src/sync_service/filter.rs` 1375、`sync_service/response.rs` 1167、`synapse-web/src/route… | 已关闭（2026-12-06 方案 1） | 删除并行实现（BUS-25）、删除无调用者代码（BUS-27）；2026-12-06 已在 `5a94993d4` 完成拆分（12 父文件 → 13 新文件；3 个降到 600 行以下移出基线、9 个 ceiling 收紧后不再增长），超限文件统一登记 `file_size_baseline` 棘轮并锁定不再增长。按**方案 1 保持现状**，剩余超大文件不继续拆 | `check_file_size_ratchet.py` 全量通过；preflight 全绿 | cf0d101e8 |
 
 ## 第 4 章 · 媒体/推送/E2EE/联邦/第三方集成
 

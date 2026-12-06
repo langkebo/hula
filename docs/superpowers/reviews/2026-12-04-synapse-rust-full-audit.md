@@ -2599,7 +2599,7 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 ## L.3 未完成任务清单
 
-> 分类说明：**P1 回归/门禁（阻塞合并）** / **P2 延期与运维** / **P3 已决策与验证缺口**。原 L.3 中的 4-R1、2-R1、3-R1/R2/R3/R4 与 2026-12-05 后新增链路安全复审均已闭环，本轮不再列为待办。
+> 分类说明：**P1 回归/门禁（阻塞合并）** / **P2 延期与运维** / **P3 已决策与验证缺口**。原 L.3 中的 4-R1、2-R1、3-R1/R2/R3/R4 与 2026-12-05 后新增链路安全复审均已闭环，本轮不再列为待办；BUS-30 于 2026-12-06 按方案 1（保持现状）标记完成。
 
 | # | 任务 | 类别 | 当前状态与证据 | 建议 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -2611,12 +2611,12 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 | 6 | 存量库迁移与清理脚本 | P2（运维，发布前） | 分区：`partition_room_memberships.sql` + `verify_room_memberships_partitioning.sql`（`migrations/README.md:436-437,448-469`）；孤儿清理与去重：`cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`、`cleanup_receipt_notifications_orphans.sql`、`dedupe_notifications.sql`（同文件 `:431-435`）。均需在真实库执行并 `VALIDATE CONSTRAINT`。staging runbook（`docs/runbook/STO34B_PARTITION_STAGING_DRILL.md`）与本地全流程演练记录已补（`e89eae76e`/`391caab0c`/`906f6ae55`），但文档明确不能替代 staging 全量副本演练 | staging 全量副本先演练（记录 `ACCESS EXCLUSIVE` 锁等待与 DDL 耗时），再按发布窗口执行；执行后跑分区验收脚本 |
 | 7 | 依赖分裂 BE-21 | P2（等上游） | 31 组重复依赖被上游硬锁，本地已加棘轮防止新增（`docs/audit/BACKEND_REMAINING_ISSUES_2026-12-02.md` §0） | 无本地可动项，随上游升级复核 |
 | 8 | BUS-01 初始同步分页游标 | P3（已决策不实施） | 首屏房间上限 + 存储顺序 + `initial_rooms_omitted` 计数已落地；仍无分页游标（附录 J.6） | 若要求「超额房间最终可达」，补分页/摘要游标；否则在客户端文档写明首屏截断语义 |
-| 9 | BUS-30 超大文件拆分 | P3（部分） | 拆分已在工作区完成，文件体积棘轮恢复绿（见第 3 行），「锁定不再增长」前提重新成立；剩余超大文件仍按基线锁定 | 后续新增功能继续走拆分，不再抬高基线 |
+| 9 | ~~BUS-30 超大文件拆分~~ **已关闭（2026-12-06 按方案 1 保持现状）** | P3（已决策，已闭环） | 拆分已在工作区完成（12 父文件 → 13 新文件；3 个降到 600 行以下移出基线，9 个 ceiling 收紧后不再增长），文件体积棘轮恢复绿（见第 3 行）。按**方案 1 保持现状**：剩余超大文件按基线锁定、不再继续拆，「锁定不再增长」前提成立 | 后续新增功能继续走拆分，不再抬高基线 |
 | 10 | 远端成员入房未写 `device_list` 变更 | P3（E2EE 覆盖缺口） | 本地 join 已写 device list（P2-3），但文档明确「远程成员入房的等效写入尚无单一入口，未覆盖」（`docs/synapse-rust-vs-synapse-comparison.md:344`） | 若存在远端成员入房路径，补单一写入入口与测试；否则在该文档标注为已知限制 |
 | 11 | 全量 `nextest` / workspace clippy 未复跑 | P3（验证缺口，部分收窄） | `synapse-storage` lib 已全量实跑：**1964 run / 1964 passed / 2 skipped**（`--test-threads 4`，1910s，`5a94993d4`）；`synapse-storage`/`synapse-services` 的 lib+lib tests clippy 均 `-D warnings` 通过。工作区其余 crate 与 workspace 级 clippy 仍未复跑 | 发布前跑 `cargo nextest run --workspace` 与 workspace clippy |
 | 12 | 仓储卫生：worktree 残留 | P3（低） | `git worktree list` 显示 `.worktrees/gate-test`、`.worktrees/sto-34a`、`.worktrees/w6b5` 与 `/private/tmp/hcheck`、`/private/tmp/synapse-head-check` 仍注册 | 确认无未提交改动后 `git worktree remove`，避免全仓扫描与棘轮口径被干扰 |
 
-> **2026-12-06 收口（`5a94993d4`）**：BUS-30 拆分、2-R1 夹具修复、SAML allow-reason、`scheduler.rs` tokio 时钟等约 35 个文件已提交，工作区干净；L.3 第 2、3、4、9 行随该提交闭环，第 11 行的 `synapse-storage` 部分已补齐。
+> **2026-12-06 收口（`5a94993d4`）**：BUS-30 拆分、2-R1 夹具修复、SAML allow-reason、`scheduler.rs` tokio 时钟等约 35 个文件已提交，工作区干净；L.3 第 2、3、4 行随该提交闭环，第 9 行（BUS-30）于 2026-12-06 按方案 1「保持现状」正式关闭；第 11 行的 `synapse-storage` 部分已补齐。
 
 ## L.4 验证与回归建议
 
