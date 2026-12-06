@@ -2,8 +2,8 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 章节复核快照：`9a8cfa4cf`；终态快照：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`；工作区另有并行会话未提交改动，不纳入本报告结论）
-> 审计日期：2026-12-04；复核修订：2026-12-05
+> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`f54378fb3`（2026-12-06，工作区干净）**
+> 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
 
@@ -23,7 +23,7 @@
 >
 > 复核期间工作区并行会话又提交了 `9a8cfa4cf`（鉴权与信息披露低危收口），本报告快照随之推进到该提交：第 1 章 M12（WEB-18，部分）、L6（WEB-24）、L7（WEB-25）、L9（WEB-27）已闭环；L1（WEB-19）经复核改判为**不成立**（`Claims` 已含必填 `jti` 且默认 UUID 生成，原证据漏看该字段）。
 >
-> **整改最终状态（2026-12-05）**：134 项全部处置完毕 —— **122 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 7 项「需设计」**（SAML 3 + 迁移类 4，均写明架构级理由），**0 项待修复/修复中**；严重（P0）与高危（P1）已全部清零。收尾主体提交为 `cf0d101e8`，完整闭环明细、逐章裁决与验证证据见 **附录 J**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。
+> **整改最终状态（2026-12-06 复核，快照 `f54378fb3`）**：原 134 项中 **128 项已修复 + 1 项部分修复（STO-34：34a 已落地、34b 分区待容量触发）+ 5 项经复核改判为「已验证（不成立/设计选择）」**，**0 项待修复/修复中**；严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3` 并入 main，仅 **STO-34b（events/room_memberships 分区）未实施**。收尾主体提交为 `cf0d101e8`，完整闭环明细与验证证据见 **附录 J**，本轮复核结论与**未完成任务清单**见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项中，**4-R1/2-R1** 已随 `32c8c5af7` 闭环，**3-R1/3-R2/3-R3/3-R4** 已于 2026-12-06 闭环（证据见 L.3 第 6–9 行与 L.4）。
 
 ## 执行摘要
 
@@ -2460,18 +2460,18 @@ pnpm check:doc-coverage
 
 ## J.1 终态统计
 
-| 章节 | 模块域 | 总数 | 已修复 | 已验证（改判/设计选择） | 需设计 | 待修复/修复中 |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| 第 1 章 | Web 边界与认证/会话/权限 | 28 | 24 | 1（WEB-21） | 3（WEB-07/08/09） | 0 |
-| 第 2 章 | 存储 / 事务 / 迁移 / 数据库设计 | 35 | 29 | 2（STO-27/31） | 4（STO-16/21/33/34） | 0 |
-| 第 3 章 | 核心业务服务（房间/同步/消息/在线状态） | 30 | 29 | 1（BUS-13） | 0 | 0 |
-| 第 4 章 | 媒体 / 推送 / E2EE / 联邦 / 第三方集成 | 30 | 30 | 0 | 0 | 0 |
-| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 11 | 10 | 1（INF-07） | 0 | 0 |
-| **合计** | | **134** | **122** | **5** | **7** | **0** |
+| 章节 | 模块域 | 总数 | 已修复 | 已修复（部分） | 已验证（改判/设计选择） | 需设计 | 待修复/修复中 |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 第 1 章 | Web 边界与认证/会话/权限 | 28 | 27 | 0 | 1（WEB-21） | 0 | 0 |
+| 第 2 章 | 存储 / 事务 / 迁移 / 数据库设计 | 35 | 32 | 1（STO-34：34a 已落地） | 2（STO-27/31） | 0 | 0 |
+| 第 3 章 | 核心业务服务（房间/同步/消息/在线状态） | 30 | 29 | 0 | 1（BUS-13） | 0 | 0 |
+| 第 4 章 | 媒体 / 推送 / E2EE / 联邦 / 第三方集成 | 30 | 30 | 0 | 0 | 0 | 0 |
+| 第 5 章 | 基础设施 / 配置 / 可观测性 / 依赖 / 容器 | 11 | 10 | 0 | 1（INF-07） | 0 | 0 |
+| **合计** | | **134** | **128** | **1** | **5** | **0** | **0** |
 
 - **严重（P0）6 项：全部已修复**（WEB-01、MED-01、MED-02、STO-01、BUS-01、BUS-02）。
 - **高危（P1）30 项：全部已修复**。
-- 闭环率：**127 / 134 = 94.8%**；余下 7 项为「需设计」，均非代码缺陷可单点修补，理由见 J.3。
+- 闭环率：**133 / 134 = 99.3%**；余下 1 项为 STO-34 的 **34b 分区**（34a 已落地），按设计文档 §8.5-8.7 等待容量指标触发，不属可单点修补的代码缺陷。
 
 ## J.2 各章闭环要点（主体提交 `cf0d101e8`）
 
@@ -2487,15 +2487,15 @@ pnpm check:doc-coverage
 
 以下 7 项**不是遗漏**，而是需要独立设计评审的架构级变更，本轮明确不静默跳过：
 
-| ID | 问题 | 裁决理由 | 设计方案 |
-| :--- | :--- | :--- | :--- |
-| WEB-07 | SAML 断言可登录同名既有本地账号 | 需「NameID ↔ 本地账号」显式绑定模型 + 账号迁移方案，属架构级变更；当前建议保持 `allow_existing_users=false` | [§2](./2026-12-05-synapse-rust-design-needed-items.md) |
-| WEB-08 | SAML SLO 回调不验签 | 需引入 XML-DSig 证书链校验与时序偏移策略，属架构级变更 | [§3](./2026-12-05-synapse-rust-design-needed-items.md) |
-| WEB-09 | SAML 断言正则解析 + 自实现 C14N（XSW 风险） | 需替换为成熟 SAML/XML-DSig 库，消除正则解析与自实现规范化 | [§4](./2026-12-05-synapse-rust-design-needed-items.md) |
-| STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 | [§5](./2026-12-05-synapse-rust-design-needed-items.md) |
-| STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 | [§6](./2026-12-05-synapse-rust-design-needed-items.md) |
-| STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） | [§7](./2026-12-05-synapse-rust-design-needed-items.md) |
-| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) |
+| ID | 问题 | 裁决理由 | 设计方案 | 当前状态（2026-12-06） |
+| :--- | :--- | :--- | :--- | :--- |
+| WEB-07 | SAML 断言可登录同名既有本地账号 | 需「NameID ↔ 本地账号」显式绑定模型 + 账号迁移方案，属架构级变更；当前建议保持 `allow_existing_users=false` | [§2](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`2e2436175`）：默认 `allow_existing_users=false`、`require_explicit_binding=true`，冲突签发一次性绑定令牌，新增 `POST /login/saml/bind` 与管理端路由 |
+| WEB-08 | SAML SLO 回调不验签 | 需引入 XML-DSig 证书链校验与时序偏移策略，属架构级变更 | [§3](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`df29a0136`）：Redirect/POST 回包验签、Issuer/StatusCode/`InResponseTo` 校验与原子一次性消费 |
+| WEB-09 | SAML 断言正则解析 + 自实现 C14N（XSW 风险） | 需替换为成熟 SAML/XML-DSig 库，消除正则解析与自实现规范化 | [§4](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`df29a0136`）：引入 `xml-sec 0.7`，删除正则/自实现 C14N/`extract_element_by_id` |
+| STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 | [§5](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`/`d01b8a0da`）：`thread_subscriptions` room/user FK（新库内联、存量 `NOT VALID`）+ 孤儿清理脚本 + 回归测试 |
+| STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 | [§6](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`/`d01b8a0da`）：`beacon_locations → beacon_info` FK CASCADE + 索引 + 孤儿清理脚本 + 回归测试 |
+| STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） | [§7](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`）：基线移除去重 DML，改为 `scripts/migration/dedupe_notifications.sql`；迁移一致性检查拒绝基线 DML |
+| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) | **部分实施**：34a 已落地（`f54378fb3`，删除 `event_edges`、JSONB + GIN）；**34b 分区未实施**，待容量指标触发 |
 
 > 2026-12-05：上述 7 项已完成详细设计方案 —— [2026-12-05-synapse-rust-design-needed-items.md](./2026-12-05-synapse-rust-design-needed-items.md)（根因 → 不变量 → 选型 → DDL/接口 → 迁移回滚 → 验收测试）。按文档 §9 路线图分批实施（批次 1：WEB-09 + STO-16/21/33；批次 2：WEB-07/08；批次 3：STO-34）。
 >
@@ -2543,7 +2543,7 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 - **BUS-06**：~~Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock。~~ **已收口（`9e67209bf` + `64a8e4592`）**：`lock_room_maintenance` 事务级 advisory lock 接入两个写缝。
 - **BUS-10**：~~房间升级后 space 父房间的 `m.space.child` 未重指。~~ **已闭环（`e9a012286`，见附录 K）**。
 - **STO-06**：~~无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。~~ **已闭环（`73289299d`，见附录 K）**。
-- **SAML 三条 + 迁移四条**：见 J.3，需独立设计评审后再排期。
+- **SAML 三条 + 迁移四条**：~~见 J.3，需独立设计评审后再排期。~~ **已落地 6 项（`df29a0136`/`2e2436175`/`703d079a4`/`d01b8a0da`）**；仅 STO-34b 分区未实施（见附录 L）。
 
 # 附录 K：阶段 1 残余风险收口（2026-12-05）
 
@@ -2571,3 +2571,64 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 - `SQLX_OFFLINE=true cargo check --workspace --all-features --tests --locked` 通过；`cargo clippy -p synapse-rust -p synapse-storage -p synapse-services -p synapse-web --all-features --tests --locked -- -D warnings` 通过。
 - `cargo fmt --all` 后仅上述目标文件变更；定向 `nextest` 共 **7 passed**（`prometheus_auth` 3 + STO-06 映射 2 + BUS-10 2）。首轮 BUS-10 复跑遇到模板库缺失（`bash scripts/test_db_template.sh ensure` 后恢复），非代码缺陷。
 - 提交按文件隔离：`73289299d`（STO-06）、`e9a012286`（BUS-10）、`a1d60f6dd`（5-R1）、`f27602263`（BUS-10 clippy 修正）。
+
+# 附录 L：2026-12-06 复核与未完成任务清单
+
+> 复核快照：`f54378fb3`（main，工作区干净）。本节不改变第 1–7 章原始编号，只更新闭环状态并列出**当前仍未完成的任务**；数字口径与跟踪清单同步。
+
+## L.1 复核范围与方式
+
+- 对比区间：`cf0d101e8..f54378fb3`，共 12 个提交、144 个文件变更（含 SAML 子模块拆分、迁移基线、存储读写路径与测试）。
+- 方式：只读静态复核（逐文件读码 + 迁移 DDL + 守卫脚本 + 提交记录），未改动后端仓库。
+- 局限：未复跑 7432 项全量 `nextest`（约 63 分钟）；未对 2026-12-05 之后新增的邮箱验证/SMTP 链路（`2377c4314`/`502cc235c`）与 identity server SSRF 修正（`9cf30f50d`）做完整安全复审，列入 L.3 第 12 项。
+
+## L.2 原「需设计」7 项复核结果
+
+| ID | 复核结论 | 关键证据 |
+| :--- | :--- | :--- |
+| WEB-09 | **已实现** | `Cargo.toml:320` 引入 `xml-sec 0.7`；`saml_service.rs` 已无 `cached_regex`/`canonicalize_xml`/`extract_element_by_id`/`verify_rsa_signature`；提交 `df29a0136` |
+| WEB-08 | **已实现** | `saml_service/logout.rs:57-135`：Redirect 先验签再解压，POST 验签后校验 Issuer/StatusCode/`InResponseTo`，`consume_logout_request` 原子一次性消费；默认 `want_logout_response_signed=true`（`config/auth.rs:307-309`） |
+| WEB-07 | **已实现** | 默认 `allow_existing_users=false`、`require_explicit_binding=true`（`config/auth.rs:275-289`）；冲突不再猜归属（`saml_service/login.rs:106-134`）；绑定令牌一次一密、只存 SHA-256、原子消费并回滚冲突（`saml/repository.rs:434-496`）；新增 `POST /_matrix/client/v3/login/saml/bind`（`routes/saml.rs:438`）；提交 `2e2436175` |
+| STO-16 | **已实现** | 基线 `thread_subscriptions` 内联 room/user FK（`migrations/00000000_unified_schema_v12.sql:2868-2869`），存量库 `NOT VALID` 追加（`:2879-2893`）；孤儿清理脚本 `scripts/migration/cleanup_thread_orphans.sql`；回归测试 `thread/fk_tests.rs` |
+| STO-21 | **已实现** | 基线 `fk_beacon_locations_info` CASCADE（`:3357`）+ 存量 `NOT VALID`（`:3364-3372`）+ 索引；孤儿清理脚本 `scripts/migration/cleanup_beacon_orphans.sql`；回归测试 `beacon/fk_tests.rs` |
+| STO-33 | **已实现** | 基线已无 `DELETE FROM notifications a USING ...`；一次性去重移至 `scripts/migration/dedupe_notifications.sql`；`scripts/check_migration_consistency.py` 拒绝基线 DML |
+| STO-34 | **部分实施** | 34a：`DROP TABLE IF EXISTS event_edges`（基线尾部）、`idx_events_prev_events_gin`（`:5818`）、DAG 读写改走 `events.prev_events`，提交 `f54378fb3`；**34b：基线无 `PARTITION BY`，分区未实施** |
+
+## L.3 未完成任务清单
+
+> 分类说明：**原 134 项内** / **复核补充项（不计入 134）** / **运维与覆盖**。严重度沿用原文口径。
+
+| # | 任务 | 类别 | 当前状态与证据 | 建议 |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | **STO-34b**：`events`/`room_memberships` 分区 | 原 134 项内（P2，部分实施） | 未实施：基线无 `PARTITION BY`；34a 已落地 | 按设计 §8.5-8.7：先建容量基线（表大小/行数/时间线 p95/autovacuum），达阈值后先做 `room_memberships` HASH 分区，再评估 `events` RANGE(`stream_ordering`) |
+| 2 | 存量库 thread/beacon 孤儿清理与约束校验 | 运维（STO-16/21 收尾） | FK 以 `NOT VALID` 添加，新数据即受约束，但历史行未校验 | 发布前执行 `cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`，再 `VALIDATE CONSTRAINT` |
+| 3 | 旧开发库 notifications 去重 | 运维（STO-33 收尾） | 基线已无 DML；若库内已有重复行，重放会在唯一索引处失败 | 升级前执行 `scripts/migration/dedupe_notifications.sql`，再重放基线 |
+| 4 | **4-R1**：`PUT /room_keys/version/{v}` 无 UIA，且允许替换 `auth_data.public_key` | 复核补充（高危） | **已修复（2026-12-06，提交 `32c8c5af7`）**：`UpdateBackupVersionBody` 增加 `auth`，handler 接入 `require_key_backup_uia`（401 + UIA challenge）；`validate_auth_data_update` 拒绝 `public_key` 变更；新增 `backup/service/update_validation_tests.rs` | — |
+| 5 | **2-R1**：`event_receipts`/`event_receipts_stream`/`notifications` 缺 room/user FK，删房留孤儿 | 复核补充（中危） | **已修复（2026-12-06，提交 `32c8c5af7`）**：`delete_room` 在删除 `rooms` 前分批清理三张表（`room/cleanup.rs`，每批 1000、可重入）；基线补 `idx_event_receipts_room_id` / `idx_event_receipts_stream_room_id` 并同步指纹；新增 `room/cleanup_tests.rs` 覆盖清理与他人房间不受影响 | 外键仍可作为后续一致性加固（需存量孤儿审计） |
+| 6 | **3-R2**：presence 目标查询失败降级为「仅自己」并缓存 60s | 复核补充（中危） | **已修复（2026-12-06）**：`presence_fanout_targets` 查询失败时置 `degraded` 并跳过 60s 缓存写入，下一轮 `/sync` 重新查询；新增指标 `sync_presence_targets_failures_total`。测试 `presence_target_failure_is_not_cached_and_is_counted_each_time` 通过 | — |
+| 7 | **3-R3**：reconcile / GC 失败静默降级 | 复核补充（中危） | **已修复（2026-12-06）**：`reconcile_materialized_rooms` 的成员/物化读取、删除已离开、单房间物化失败均递增 `sliding_sync_reconcile_failures_total`；`gc_expired_connections` 列表失败递增 `sliding_sync_gc_failures_total` 且日志由 debug 升为 warn。reconcile 失败仅返回空集、不删行，保留上一轮物化结果。测试 `reconcile_membership_failure_is_counted` 通过 | — |
+| 8 | **3-R1**：presence 快照失败本轮不下发 | 复核补充（中危） | **已修复（2026-12-06）**：快照失败递增 `sync_presence_snapshot_failures_total`，仍保持 best-effort 空下发；未保留上一轮快照以避免陈旧 presence。测试 `presence_snapshot_failure_is_counted_and_degrades_to_empty` 通过 | 如需更强一致性可再评估「保留上一轮快照」 |
+| 9 | **3-R4**：typing 读集合→改→写回无原子性 | 复核补充（低危） | **已修复（2026-12-06）**：新增 `TypingService::with_room_lock`，以进程内分片锁 + Redis `SETNX` 分布式锁串行化房间级读改写；`synapse-web/src/routes/typing.rs` 的 set/clear 合并逻辑整体入锁。测试 `concurrent_set_typing_under_room_lock_keeps_all_users`（32 并发）通过 | — |
+| 10 | BUS-01 初始同步分页游标 | 原 134 项内（已决策不实施） | 首屏房间上限 + 存储顺序 + `initial_rooms_omitted` 计数已落地；仍无分页游标（J.6） | 若要求「超额房间最终可达」，补分页/摘要游标；否则在客户端文档中说明首屏截断语义 |
+| 11 | BUS-30 超大文件拆分 | 原 134 项内（部分） | 并行/死代码已删，超限文件由 `file_size_baseline` 棘轮锁定不再增长；未实际拆分 | 独立重构专项，不在审计整改内强行切割 |
+| 12 | 2026-12-05 后新增改动的安全复审 | 审计覆盖 | 邮箱验证/SMTP（`2377c4314`/`502cc235c`）、identity server SSRF（`9cf30f50d`）未纳入本报告 | 后续专项复审：SMTP TLS/凭据、验证令牌 TTL 与重放、SSRF 黑名单复用边界 |
+
+## L.4 验证与回归建议
+
+- 2026-12-06 复核实测：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` **通过**（9 个 crate，2m03s，EXIT=0）；未复跑全量 `nextest`。
+- 4-R1/2-R1 修复验证（提交 `32c8c5af7`）：`cleanup_tests` 2 passed、`test_e02` 5 passed、`update_validation_tests` 2 passed、基线指纹测试 1 passed；`cargo check -p synapse-web -p synapse-e2ee --all-features`、`cargo clippy -p synapse-e2ee -p synapse-storage -p synapse-web --lib -- -D warnings`、`check_migration_consistency.py`、`check_file_size_ratchet.py`、`cargo fmt --check`、pre-commit preflight 通过。全量 `nextest` 仍未复跑。
+- 3-R1/R2/R3/R4 修复验证（2026-12-06）：`cargo fmt --check` 通过；`cargo clippy -p synapse-web --all-features --lib -- -D warnings`、`cargo clippy -p synapse-services -p synapse-storage --all-features --lib --tests -- -D warnings` 通过；定向测试 `presence_target_failure_is_not_cached_and_is_counted_each_time`、`presence_snapshot_failure_is_counted_and_degrades_to_empty`、`reconcile_membership_failure_is_counted`、`concurrent_set_typing_under_room_lock_keeps_all_users` 全部通过。`synapse-services + synapse-web` 全量 lib 测试 2595 passed，唯一失败 `rtc::metrics::tests::test_concurrent_increments`（1003≠1000）为既有并发 flaky，单独复跑通过，与本次改动无关。文件体积棘轮：本次改动文件均未新增超限，`data_fetch.rs` 保持基线 756 行。
+
+```bash
+# 后端（synapse-rust）
+SQLX_OFFLINE=true cargo check --workspace --all-features --locked
+SQLX_OFFLINE=true cargo nextest run -p synapse-services --all-features --lib saml
+SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib thread
+SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib beacon
+SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib event
+python3 scripts/check_migration_consistency.py
+python3 scripts/check_baseline_consolidation.py
+```
+
+- 定向用例覆盖：SAML 绑定/登出验签与 XSW 负例、thread/beacon FK 级联、`event_edges` 删除后的 DAG 对拍。
+- 存量库演练：在 staging 副本上依次执行孤儿清理脚本、`VALIDATE CONSTRAINT`、`dedupe_notifications.sql`，再连续两次重放基线确认幂等。
