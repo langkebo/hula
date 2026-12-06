@@ -2,8 +2,8 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`f54378fb3`（2026-12-06，工作区干净）**
-> 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06
+> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`ab0a88981`（2026-12-06 二次复核，工作区干净）**
+> 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06（两次）
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
 
@@ -23,7 +23,7 @@
 >
 > 复核期间工作区并行会话又提交了 `9a8cfa4cf`（鉴权与信息披露低危收口），本报告快照随之推进到该提交：第 1 章 M12（WEB-18，部分）、L6（WEB-24）、L7（WEB-25）、L9（WEB-27）已闭环；L1（WEB-19）经复核改判为**不成立**（`Claims` 已含必填 `jti` 且默认 UUID 生成，原证据漏看该字段）。
 >
-> **整改最终状态（2026-12-06 复核，快照 `f54378fb3`）**：原 134 项中 **128 项已修复 + 1 项部分修复（STO-34：34a 已落地、34b 分区待容量触发）+ 5 项经复核改判为「已验证（不成立/设计选择）」**，**0 项待修复/修复中**；严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3` 并入 main，仅 **STO-34b（events/room_memberships 分区）未实施**。收尾主体提交为 `cf0d101e8`，完整闭环明细与验证证据见 **附录 J**，本轮复核结论与**未完成任务清单**见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项中，**4-R1/2-R1** 已随 `32c8c5af7` 闭环，**3-R1/3-R2/3-R3/3-R4** 已于 2026-12-06 闭环（提交 `d55050ad2`；证据见 L.3 第 6–9 行与 L.4）。
+> **整改最终状态（2026-12-06 二次复核，快照 `ab0a88981`）**：原 134 项中 **128 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 1 项（STO-34）已完成阶段 1（`room_memberships` HASH 分区，`35548ee27`）并保留阶段 2（`events` 分区）按容量门禁延期**；安全类问题 **0 项待修复/修复中**，严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3`、STO-34b 阶段 1 以 `35548ee27` 并入 main。收尾主体提交为 `cf0d101e8`，完整闭环明细见 **附录 J**，最新未完成任务清单见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项 **4-R1/2-R1**（`32c8c5af7`）、**3-R1/3-R2/3-R3/3-R4**（`d55050ad2`）与 2026-12-05 后新增链路安全复审（`142d04060`/`4d6408674`/`ab0a88981`）均已闭环。**但本轮二次复核发现整改自身引入 3 个新的工程阻塞：2 条 CI 门禁红（文件体积棘轮、clippy allow 棘轮）与 12 项 `synapse-storage` lib 测试红（2-R1 新外键与旧夹具冲突）；分区计数漂移 16 已于 2026-12-06 修复并转绿，详见 L.3 第 1–4 行。**
 
 ## 执行摘要
 
@@ -2495,12 +2495,13 @@ pnpm check:doc-coverage
 | STO-16 | 关键表缺外键约束 | 需先清理历史孤儿行并在迁移窗口内加约束，属在线迁移工程 | [§5](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`/`d01b8a0da`）：`thread_subscriptions` room/user FK（新库内联、存量 `NOT VALID`）+ 孤儿清理脚本 + 回归测试 |
 | STO-21 | 同上（另一组外键） | 同上，需孤儿数据审计 + 迁移窗口 | [§6](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`/`d01b8a0da`）：`beacon_locations → beacon_info` FK CASCADE + 索引 + 孤儿清理脚本 + 回归测试 |
 | STO-33 | baseline DML 与迁移重放 | 需在线迁移方案（避免全表锁/重复写入） | [§7](./2026-12-05-synapse-rust-design-needed-items.md) | **已实现**（`703d079a4`）：基线移除去重 DML，改为 `scripts/migration/dedupe_notifications.sql`；迁移一致性检查拒绝基线 DML |
-| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) | **部分实施**：34a 已落地（`f54378fb3`，删除 `event_edges`、JSONB + GIN）；**34b 分区未实施**，待容量指标触发 |
+| STO-34 | 热表分区 | 需分区键选型、在线切换与回填方案 | [§8](./2026-12-05-synapse-rust-design-needed-items.md) | **阶段 1 已实施**：34a 已落地（`f54378fb3`，删除 `event_edges`、JSONB + GIN）；34b `room_memberships` HASH 分区已落地（`35548ee27`，16 分区 + 存量迁移脚本 + CI 验收）；阶段 2 `events` 分区按容量门禁（50 GiB）延期 |
 
 > 2026-12-05：上述 7 项已完成详细设计方案 —— [2026-12-05-synapse-rust-design-needed-items.md](./2026-12-05-synapse-rust-design-needed-items.md)（根因 → 不变量 → 选型 → DDL/接口 → 迁移回滚 → 验收测试）。按文档 §9 路线图分批实施（批次 1：WEB-09 + STO-16/21/33；批次 2：WEB-07/08；批次 3：STO-34）。
 >
 > 2026-12-05 批次 1/2 落地（main `ce11c7f11`）：批次 1 —— **WEB-09** `df29a0136`（引入 `xml-sec` 替换正则解析/自实现 C14N）、**STO-16/21/33** `703d079a4`（thread/beacon 外键 + `NOT VALID` 存量补约束 + 孤儿清理脚本；baseline 去重 DML 移出）与 `d01b8a0da`（存储约束回归测试）；批次 2 —— **WEB-08** `df29a0136`（SLO Redirect/元素验签）、**WEB-07** `2e2436175`（显式账号绑定挑战 + 管理端路由）。`.sqlx` 离线缓存同步于 `f5d731492`。至此 J.3 七项中 6 项已实现。
-> 2026-12-05 更新：批次 3 的 **STO-34a 已实施**（删除 `event_edges`，`events.prev_events` JSONB 成为 DAG 唯一保真源，新增 GIN `idx_events_prev_events_gin`；已以 `f54378fb3` 并入 main，原分支 `fix/sto-34a` 可清理）；**STO-34b 分区未实施**，仍按设计 §8.5-8.7 等待容量指标触发。
+> 2026-12-05 更新：批次 3 的 **STO-34a 已实施**（删除 `event_edges`，`events.prev_events` JSONB 成为 DAG 唯一保真源，新增 GIN `idx_events_prev_events_gin`；已以 `f54378fb3` 并入 main，原分支 `fix/sto-34a` 可清理）。
+> 2026-12-06 更新：**STO-34b 阶段 1 已实施**（`35548ee27`）：基线 `room_memberships` 改 `PARTITION BY HASH (room_id)` + 16 分区，存量库脚本与只读验收脚本落地，CI 在 `db-migration-gate.yml` 真回放验收；阶段 2 `events` 分区仍按设计 §8.5-8.7 等待 50 GiB 容量指标触发。
 
 ## J.4 验证证据
 
@@ -2543,7 +2544,7 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 - **BUS-06**：~~Sliding Sync state_record 播种跨进程仍依赖进程级锁，跨 Pod 并发需 Postgres advisory lock。~~ **已收口（`9e67209bf` + `64a8e4592`）**：`lock_room_maintenance` 事务级 advisory lock 接入两个写缝。
 - **BUS-10**：~~房间升级后 space 父房间的 `m.space.child` 未重指。~~ **已闭环（`e9a012286`，见附录 K）**。
 - **STO-06**：~~无分页成员读取超限返回 `sqlx::Error::Protocol`，部分路由会落成 500，建议映射为明确 4xx/分页提示。~~ **已闭环（`73289299d`，见附录 K）**。
-- **SAML 三条 + 迁移四条**：~~见 J.3，需独立设计评审后再排期。~~ **已落地 6 项（`df29a0136`/`2e2436175`/`703d079a4`/`d01b8a0da`）**；仅 STO-34b 分区未实施（见附录 L）。
+- **SAML 三条 + 迁移四条**：~~见 J.3，需独立设计评审后再排期。~~ **已落地 6 项（`df29a0136`/`2e2436175`/`703d079a4`/`d01b8a0da`）**；STO-34b 阶段 1 已落地（`35548ee27`），阶段 2 `events` 分区按容量门禁延期（见附录 L）。
 
 # 附录 K：阶段 1 残余风险收口（2026-12-05）
 
@@ -2574,15 +2575,16 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 
 # 附录 L：2026-12-06 复核与未完成任务清单
 
-> 复核快照：`f54378fb3`（main，工作区干净）。本节不改变第 1–7 章原始编号，只更新闭环状态并列出**当前仍未完成的任务**；数字口径与跟踪清单同步。
+> 复核快照：`ab0a88981`（main，工作区干净）。本节不改变第 1–7 章原始编号，只更新闭环状态并列出**当前仍未完成的任务**；数字口径与跟踪清单同步。
 
 ## L.1 复核范围与方式
 
-- 对比区间：`cf0d101e8..f54378fb3`，共 12 个提交、144 个文件变更（含 SAML 子模块拆分、迁移基线、存储读写路径与测试）。
-- 方式：只读静态复核（逐文件读码 + 迁移 DDL + 守卫脚本 + 提交记录），未改动后端仓库。
-- 局限：未复跑 7432 项全量 `nextest`（约 63 分钟）；未对 2026-12-05 之后新增的邮箱验证/SMTP 链路（`2377c4314`/`502cc235c`）与 identity server SSRF 修正（`9cf30f50d`）做完整安全复审，列入 L.3 第 12 项。
+- 复核快照：`ab0a88981`（main，工作区干净）；对比区间 `f54378fb3..ab0a88981`，共 14 个提交、71 个文件变更（+3125 / -1372）。
+- 方式：只读静态复核（逐文件读码 + 迁移 DDL + 守卫脚本 + 提交记录）、门禁实跑、定向测试；未修改后端仓库。
+- 本轮新增验证：`check_file_size_ratchet.py`、`check_clippy_allow_ratchet.py`、`check_doc_metrics.py`、`check_migration_consistency.py`、`check_baseline_consolidation.py`、`check_duplication_ratchet.py`、`check_config_sections_wired.py`、`check_deploy_privacy.sh`、`check_sleep_ratchet.py`、`check_shape_only_tests.py`；以及 `cargo nextest run -p synapse-storage --all-features --lib -E 'test(/schema_health|receipt|notification|push/)'`。
+- 局限：未复跑全量 `nextest`（`synapse-storage` 共 1964 项）与 workspace 级 clippy；未做生产库实测。
 
-## L.2 原「需设计」7 项复核结果
+## L.2 原「需设计」7 项与 STO-34 复核结果
 
 | ID | 复核结论 | 关键证据 |
 | :--- | :--- | :--- |
@@ -2592,32 +2594,49 @@ a5727864a chore(lint): 消除 test_mocks 重复 cfg 与未使用绑定，恢复�
 | STO-16 | **已实现** | 基线 `thread_subscriptions` 内联 room/user FK（`migrations/00000000_unified_schema_v12.sql:2868-2869`），存量库 `NOT VALID` 追加（`:2879-2893`）；孤儿清理脚本 `scripts/migration/cleanup_thread_orphans.sql`；回归测试 `thread/fk_tests.rs` |
 | STO-21 | **已实现** | 基线 `fk_beacon_locations_info` CASCADE（`:3357`）+ 存量 `NOT VALID`（`:3364-3372`）+ 索引；孤儿清理脚本 `scripts/migration/cleanup_beacon_orphans.sql`；回归测试 `beacon/fk_tests.rs` |
 | STO-33 | **已实现** | 基线已无 `DELETE FROM notifications a USING ...`；一次性去重移至 `scripts/migration/dedupe_notifications.sql`；`scripts/check_migration_consistency.py` 拒绝基线 DML |
-| STO-34 | **部分实施** | 34a：`DROP TABLE IF EXISTS event_edges`（基线尾部）、`idx_events_prev_events_gin`（`:5818`）、DAG 读写改走 `events.prev_events`，提交 `f54378fb3`；**34b：基线无 `PARTITION BY`，分区未实施** |
+| STO-34 | **阶段 1 已完成，阶段 2 延期** | 34a：`DROP TABLE IF EXISTS event_edges`（基线尾部）、`idx_events_prev_events_gin`（`:5818`）、DAG 读写改走 `events.prev_events`（`f54378fb3`）。34b 阶段 1：基线 `room_memberships` 改为 `PARTITION BY HASH (room_id)` 并建 16 个分区（`migrations/00000000_unified_schema_v12.sql:347` 起）；存量库脚本 `scripts/migration/partition_room_memberships.sql` 与只读验收 `verify_room_memberships_partitioning.sql`；CI 在 `db-migration-gate.yml:141-146` 真回放验收（`35548ee27`/`0160fa4b3`/`b33ee9dc6`）。阶段 2 `events` 分区按容量门禁延期（`synapse-storage/src/maintenance/capacity.rs:15-18`，总字节 ≥ 50 GiB 触发） |
 
 ## L.3 未完成任务清单
 
-> 分类说明：**原 134 项内** / **复核补充项（不计入 134）** / **运维与覆盖**。严重度沿用原文口径。
+> 分类说明：**P1 回归/门禁（阻塞合并）** / **P2 延期与运维** / **P3 已决策与验证缺口**。原 L.3 中的 4-R1、2-R1、3-R1/R2/R3/R4 与 2026-12-05 后新增链路安全复审均已闭环，本轮不再列为待办。
 
 | # | 任务 | 类别 | 当前状态与证据 | 建议 |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **STO-34b**：`events`/`room_memberships` 分区 | 原 134 项内（P2，部分实施） | 未实施：基线无 `PARTITION BY`；34a 已落地 | 按设计 §8.5-8.7：先建容量基线（表大小/行数/时间线 p95/autovacuum），达阈值后先做 `room_memberships` HASH 分区，再评估 `events` RANGE(`stream_ordering`) |
-| 2 | 存量库 thread/beacon 孤儿清理与约束校验 | 运维（STO-16/21 收尾） | FK 以 `NOT VALID` 添加，新数据即受约束，但历史行未校验 | 发布前执行 `cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`，再 `VALIDATE CONSTRAINT` |
-| 3 | 旧开发库 notifications 去重 | 运维（STO-33 收尾） | 基线已无 DML；若库内已有重复行，重放会在唯一索引处失败 | 升级前执行 `scripts/migration/dedupe_notifications.sql`，再重放基线 |
-| 4 | **4-R1**：`PUT /room_keys/version/{v}` 无 UIA，且允许替换 `auth_data.public_key` | 复核补充（高危） | **已修复（2026-12-06，提交 `32c8c5af7`）**：`UpdateBackupVersionBody` 增加 `auth`，handler 接入 `require_key_backup_uia`（401 + UIA challenge）；`validate_auth_data_update` 拒绝 `public_key` 变更；新增 `backup/service/update_validation_tests.rs` | — |
-| 5 | **2-R1**：`event_receipts`/`event_receipts_stream`/`notifications` 缺 room/user FK，删房留孤儿 | 复核补充（中危） | **已修复（2026-12-06）**：`delete_room` 在删除 `rooms` 前分批清理三张表（`32c8c5af7`，`room/cleanup.rs` 每批 1000、可重入）；基线为该三表补 `ON DELETE CASCADE` 外键（NOT VALID）与两个 user_id 索引并同步指纹（`b19e0cc40`）；新增存量库清理脚本 `scripts/migration/cleanup_receipt_notifications_orphans.sql`（`f59ee2c1d`）；测试覆盖删房清理与他人房间不受影响 | 发布前对存量库执行新脚本并 `VALIDATE CONSTRAINT` |
-| 6 | **3-R2**：presence 目标查询失败降级为「仅自己」并缓存 60s | 复核补充（中危） | **已修复（2026-12-06，`d55050ad2`）**：`presence_fanout_targets` 查询失败时置 `degraded` 并跳过 60s 缓存写入，下一轮 `/sync` 重新查询；新增指标 `sync_presence_targets_failures_total`。测试 `presence_target_failure_is_not_cached_and_is_counted_each_time` 通过 | — |
-| 7 | **3-R3**：reconcile / GC 失败静默降级 | 复核补充（中危） | **已修复（2026-12-06，`d55050ad2`）**：`reconcile_materialized_rooms` 的成员/物化读取、删除已离开、单房间物化失败均递增 `sliding_sync_reconcile_failures_total`；`gc_expired_connections` 列表失败递增 `sliding_sync_gc_failures_total` 且日志由 debug 升为 warn。reconcile 失败仅返回空集、不删行，保留上一轮物化结果。测试 `reconcile_membership_failure_is_counted` 通过 | — |
-| 8 | **3-R1**：presence 快照失败本轮不下发 | 复核补充（中危） | **已修复（2026-12-06，`d55050ad2`）**：快照失败递增 `sync_presence_snapshot_failures_total`，仍保持 best-effort 空下发；未保留上一轮快照以避免陈旧 presence。测试 `presence_snapshot_failure_is_counted_and_degrades_to_empty` 通过 | 如需更强一致性可再评估「保留上一轮快照」 |
-| 9 | **3-R4**：typing 读集合→改→写回无原子性 | 复核补充（低危） | **已修复（2026-12-06，`d55050ad2`）**：新增 `TypingService::with_room_lock`，以进程内分片锁 + Redis `SETNX` 分布式锁串行化房间级读改写；`synapse-web/src/routes/typing.rs` 的 set/clear 合并逻辑整体入锁。测试 `concurrent_set_typing_under_room_lock_keeps_all_users`（32 并发）通过 | — |
-| 10 | BUS-01 初始同步分页游标 | 原 134 项内（已决策不实施） | 首屏房间上限 + 存储顺序 + `initial_rooms_omitted` 计数已落地；仍无分页游标（J.6） | 若要求「超额房间最终可达」，补分页/摘要游标；否则在客户端文档中说明首屏截断语义 |
-| 11 | BUS-30 超大文件拆分 | 原 134 项内（部分） | 并行/死代码已删，超限文件由 `file_size_baseline` 棘轮锁定不再增长；未实际拆分 | 独立重构专项，不在审计整改内强行切割 |
-| 12 | 2026-12-05 后新增改动的安全复审 | 审计覆盖 | **已复审（2026-12-06，只读）**：三轮代码复审已覆盖 SMTP TLS/凭据、验证令牌 TTL/一次性/绑定、SMTP 头注入、worker 重试，以及 identity SSRF 的 scheme/IPv6-mapped/黑名单/重定向。发现 **2 个条件高危**：identity `host_of` 按首个 `:` 切分可被 userinfo 混淆（`x@127.0.0.1:8448`）绕过校验（空 `trusted_servers` 时可利用）；校验未钉扎解析 IP 且复用默认跟随重定向的 client（可 DNS rebinding / 302 到元数据地址）。另有：错误信息回显内网解析结果（中）、验证码/收件人完整 payload 入日志（中）、验证令牌与验证码明文/非原子消费（低）、deploy 文档的 SMTP 变量未被 compose 引用（低）、注册欢迎信发往 mxid（低） | **已修复（2026-12-06，提交 `142d04060`）**：userinfo/分隔符混淆、未钉扎 IP 且跟随重定向、错误回显内网 IP、后台任务日志泄露验证码/收件人四项已闭环；两条 SSRF 均按“解析一次 → 校验 → 钉扎 IP → 禁重定向”实现。剩余低危：验证码/验证 token 明文与并发消费、deploy SMTP 变量未透传、欢迎信收件人错误 |
+| 1 | ~~storage lib 测试红：分区计数漂移 16~~ **已修复** | P1（回归，已闭环） | **2026-12-06 修复（后端工作区改动，未提交）**：漂移期望值改为「逻辑表 + 基线分区子表」——新增 `BASELINE_PARTITION_CHILD_TABLES = 16`（`synapse-storage/src/migration_checks.rs`），`schema_health_check` 用 `expected_tables.len() + 16` 计算 drift，报告与测试同步；`tests/integration/database_integrity_tests.rs` 增加 `partition_child_constant_matches_baseline`，断言基线仍是 `FOR part_no IN 0..15` + `MODULUS 16`。验证：`baseline_satisfies_the_schema_health_checks` PASS；`database_integrity_tests` 6/6 PASS | — |
+| 2 | **storage lib 测试红：2-R1 新外键与旧夹具冲突** | P1（回归，阻塞发布） | 2-R1 新增外键后旧夹具直接插入不存在的房间，报 23503：`fk_event_receipts_room`（`synapse-storage/src/room/db_tests.rs:861`、`:882`）、`fk_notifications_room`（`synapse-storage/src/push/db_tests/notifications.rs:166`）。定向实跑：123 run / **111 passed / 12 failed**（receipts 3、notifications 9；schema_health 已转绿） | 在相关 `db_tests` 夹具中先建 `rooms`/`users` 行（或抽公共 helper）再写 receipt/notification；修后跑全量 storage lib 确认无同因失败 |
+| 3 | **CI 门禁红：文件体积棘轮** | P1（门禁，阻塞合并） | `python3 scripts/ci/check_file_size_ratchet.py` EXIT=1：`synapse-services/src/sync_service/mod.rs` 607 行未登记（BUS-01 `4e2dadc78`/`e71493147`）；9 个已登记文件越界：`src/bin/synapse_worker.rs` 677→710（`2377c4314`）、`state_groups.rs` 954→1015（`9e67209bf`）、`sync_service/response.rs` 1168→1191 与 `tests.rs` 2548→2571（`e71493147`）、`membership/mod.rs` 1245→1258（`73289299d`）、`room/state_record.rs` 748→762（`168ff172e`）、`push_notification.rs` 1196→1198、`feature_flags.rs` 824→826、`src/server/mod.rs` 1745→1748（`9ddd1eee3`）。CI 在 `.github/workflows/ci.yml:373` 跑全量；preflight 只跑 `--staged`（`scripts/quality/preflight.sh:112`），提交时未拦住 | 拆文件或将确属合理的增长连理由写入 `scripts/ci/file_size_baseline`（`--update`）；补跑一次全量棘轮 |
+| 4 | **CI 门禁红：clippy allow 棘轮** | P1（门禁，阻塞合并） | `python3 scripts/ci/check_clippy_allow_ratchet.py` EXIT=1：`synapse-services/src/saml_service/login.rs` 3 处 `#[allow(clippy::too_many_arguments)]`（`:275`、`:337`、`:374`）无 `reason`，基线为 0；由 SAML 绑定提交 `2e2436175` 引入。CI 在 `.github/workflows/ci.yml:406` | 为三处 allow 补 `reason = "..."`（或把参数收敛为结构体），再按脚本提示更新基线 |
+| 5 | **STO-34b 阶段 2：`events` 分区** | P2（延期，容量触发） | `events` 仍为普通表（基线 `migrations/00000000_unified_schema_v12.sql:375` 无 `PARTITION BY`）。设计明确阶段 2 本轮不做，由容量门禁在 `events` 总字节 ≥ 50 GiB 时触发评审（`synapse-storage/src/maintenance/capacity.rs:15-18`；`migrations/README.md:470-472`） | 等待 `synapse_db_table_capacity` 指标；触发后按设计 §8.5-8.7 评审 `RANGE(stream_ordering)` 分区 |
+| 6 | 存量库迁移与清理脚本 | P2（运维，发布前） | 分区：`partition_room_memberships.sql` + `verify_room_memberships_partitioning.sql`（`migrations/README.md:436-437,448-469`）；孤儿清理与去重：`cleanup_thread_orphans.sql`、`cleanup_beacon_orphans.sql`、`cleanup_receipt_notifications_orphans.sql`、`dedupe_notifications.sql`（同文件 `:431-435`）。均需在真实库执行并 `VALIDATE CONSTRAINT` | staging 全量副本先演练（记录 `ACCESS EXCLUSIVE` 锁等待与 DDL 耗时），再按发布窗口执行；执行后跑分区验收脚本 |
+| 7 | 依赖分裂 BE-21 | P2（等上游） | 31 组重复依赖被上游硬锁，本地已加棘轮防止新增（`docs/audit/BACKEND_REMAINING_ISSUES_2026-12-02.md` §0） | 无本地可动项，随上游升级复核 |
+| 8 | BUS-01 初始同步分页游标 | P3（已决策不实施） | 首屏房间上限 + 存储顺序 + `initial_rooms_omitted` 计数已落地；仍无分页游标（附录 J.6） | 若要求「超额房间最终可达」，补分页/摘要游标；否则在客户端文档写明首屏截断语义 |
+| 9 | BUS-30 超大文件拆分 | P3（部分） | 并行/死代码已删；超限文件原由棘轮锁定。当前棘轮已红（见第 3 行），说明「锁定不再增长」的前提被打破 | 并入第 3 行一起处理；实际拆分仍作为独立重构专项 |
+| 10 | 远端成员入房未写 `device_list` 变更 | P3（E2EE 覆盖缺口） | 本地 join 已写 device list（P2-3），但文档明确「远程成员入房的等效写入尚无单一入口，未覆盖」（`docs/synapse-rust-vs-synapse-comparison.md:344`） | 若存在远端成员入房路径，补单一写入入口与测试；否则在该文档标注为已知限制 |
+| 11 | 全量 `nextest` / workspace clippy 未复跑 | P3（验证缺口） | 本轮只跑定向 123 项；全量 `synapse-storage` lib 共 1964 项，其余 crate 与 workspace clippy 未跑 | 发布前跑 `cargo nextest run --workspace` 与 workspace clippy；红项按第 1–2 行同类处理 |
+| 12 | 仓储卫生：worktree 残留 | P3（低） | `git worktree list` 显示 `.worktrees/gate-test`、`.worktrees/sto-34a`、`.worktrees/w6b5` 与 `/private/tmp/hcheck`、`/private/tmp/synapse-head-check` 仍注册 | 确认无未提交改动后 `git worktree remove`，避免全仓扫描与棘轮口径被干扰 |
 
 ## L.4 验证与回归建议
 
+**本轮（快照 `ab0a88981`，工作区干净）门禁实跑：**
+
+| 命令 | 结果 |
+| :--- | :--- |
+| `python3 scripts/ci/check_file_size_ratchet.py` | **FAIL**（1 个新超限 + 9 个越界，见 L.3 第 3 行） |
+| `python3 scripts/ci/check_clippy_allow_ratchet.py` | **FAIL**（3 处无理由 allow，见 L.3 第 4 行） |
+| `python3 scripts/ci/check_doc_metrics.py` | PASS |
+| `python3 scripts/check_migration_consistency.py` | PASS |
+| `python3 scripts/check_baseline_consolidation.py` | PASS |
+| `python3 scripts/ci/check_duplication_ratchet.py` | PASS（4.71 / 基线 4.71） |
+| `python3 scripts/ci/check_config_sections_wired.py` | PASS |
+| `bash scripts/check_deploy_privacy.sh` | PASS |
+| `python3 scripts/ci/check_sleep_ratchet.py` | PASS |
+| `python3 scripts/ci/check_shape_only_tests.py` | PASS |
+
+- 定向测试实跑：`SQLX_OFFLINE=true cargo nextest run -p synapse-storage --all-features --lib --no-fail-fast -E 'test(/schema_health|receipt|notification|push/)'` ⇒ **123 run / 111 passed / 12 failed**；分区计数漂移用例已转绿（L.3 第 1 行），剩余 12 项均为 2-R1 外键夹具问题（L.3 第 2 行）。
+- 复核阶段本身为只读；随后针对 L.3 第 1 行的修复已落在后端工作区（尚未提交）：`migration_checks.rs`、`schema_health_check.rs`、`tests/integration/database_integrity_tests.rs`。上一版 L.4 关于「文件体积棘轮通过」的结论已被本轮实跑推翻，以本节为准。建议顺序：先修 L.3 第 2 行恢复测试绿，再补第 3–4 行门禁，随后在 staging 执行第 6 行运维脚本，最后复跑全量门禁与 `nextest`。
 - 2026-12-06 复核实测：`SQLX_OFFLINE=true cargo check --workspace --all-features --locked` **通过**（9 个 crate，2m03s，EXIT=0）；未复跑全量 `nextest`。
 - 4-R1/2-R1 修复验证（提交 `32c8c5af7`）：`cleanup_tests` 2 passed、`test_e02` 5 passed、`update_validation_tests` 2 passed、基线指纹测试 1 passed；`cargo check -p synapse-web -p synapse-e2ee --all-features`、`cargo clippy -p synapse-e2ee -p synapse-storage -p synapse-web --lib -- -D warnings`、`check_migration_consistency.py`、`check_file_size_ratchet.py`、`cargo fmt --check`、pre-commit preflight 通过。全量 `nextest` 仍未复跑。
-- 2026-12-05 后新增改动安全复审（2026-12-06，只读，未改代码）：范围 `2377c4314`/`502cc235c`（邮箱验证/SMTP）、`9cf30f50d`（identity SSRF）。已验证安全项包括：identity scheme 固定 `https`、多 A 记录逐条校验、DNS 失败 fail-closed；STARTTLS 为 `Required` 不降级、证书校验未关闭、SMTP 日志不含口令、Mailbox 拒绝 CRLF；worker 失败进死信不无界重试；compose 无硬编码口令且管理端口仅绑回环。待修项见 L.3 第 12 行。
+- 2026-12-05 后新增改动安全复审（2026-12-06，只读，未改代码）：范围 `2377c4314`/`502cc235c`（邮箱验证/SMTP）、`9cf30f50d`（identity SSRF）。已验证安全项包括：identity scheme 固定 `https`、多 A 记录逐条校验、DNS 失败 fail-closed；STARTTLS 为 `Required` 不降级、证书校验未关闭、SMTP 日志不含口令、Mailbox 拒绝 CRLF；worker 失败进死信不无界重试；compose 无硬编码口令且管理端口仅绑回环。复审发现的 2 个条件高危与 3 个低危已在 `142d04060`/`4d6408674`/`ab0a88981` 全部闭环。
 - 安全复审问题修复验证（2026-12-06，提交 `142d04060`）：identity `validate_id_server` 拒绝 `@` / `?` / `#` 与空白、控制字符；`validated_client` 用 `resolve_host_checked` 的 IP 钉扎 client 并禁重定向；解析失败统一 400 且细节只记日志；`BackgroundJob` 日志改用 `Display` 仅输出类型名。验证：identity 39 项、background_job 8 项、task_queue 3 项测试通过；`clippy -p synapse-services -p synapse-common --all-features --lib --tests -D warnings`、`rustfmt`、文件体积棘轮、`preflight.sh` 均通过。
 - STO-23/STO-26 修复验证（2026-12-06，提交 `51dd20eb6`）：`federation_blacklist_config` 持久化 `get_config*`（改为 async 真读库），`federation_access_stats` 增加 `total_response_time_ms`/`timed_requests` 并改用真实加权均值；`cargo fmt --check`、`cargo clippy -p synapse-storage -p synapse-services --all-features --lib --tests -D warnings` 通过；加权均值测试、配置持久化 6 项集成测试、基线指纹测试通过；`check_doc_metrics.py` 与 `preflight` 通过。本地 `public` 测试 schema 已用 `scripts/init_test_public_schema.sh` 幂等重放基线（227 表），配置集成测试不再依赖 `TEST_DB_TEMPLATE_SCHEMA` 临时切换。
 - 3-R1/R2/R3/R4 修复验证（2026-12-06，提交 `d55050ad2`）：`cargo fmt --check` 通过；`cargo clippy -p synapse-web --all-features --lib -- -D warnings`、`cargo clippy -p synapse-services -p synapse-storage --all-features --lib --tests -- -D warnings` 通过；定向测试 `presence_target_failure_is_not_cached_and_is_counted_each_time`、`presence_snapshot_failure_is_counted_and_degrades_to_empty`、`reconcile_membership_failure_is_counted`、`concurrent_set_typing_under_room_lock_keeps_all_users` 全部通过。`synapse-services + synapse-web` 全量 lib 测试 2595 passed，唯一失败 `rtc::metrics::tests::test_concurrent_increments`（1003≠1000）为既有并发 flaky，单独复跑通过，与本次改动无关。文件体积棘轮：本次改动文件均未新增超限，`data_fetch.rs` 保持基线 756 行。
