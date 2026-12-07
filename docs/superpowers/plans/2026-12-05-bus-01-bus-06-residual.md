@@ -8,6 +8,13 @@
 
 **Tech Stack:** Rust、PostgreSQL（`pg_advisory_xact_lock`）、sqlx（编译期宏 + `.sqlx` 离线缓存）、nextest。
 
+> **状态（2026-12-07 复核，synapse-rust `d11575cd2`）：四个实现任务均已完成，计划内复选框为历史 TDD 记录未回勾。**
+> - Task 2（顺序保真）：`synapse-services/src/sync_service/selection.rs:101` `ordered_room_ids`，`mod.rs:230` 使用；测试 `sync_service/tests.rs:824`。提交 `4e2dadc78`。
+> - Task 3（省略计数）：`selection.rs:14` `initial_rooms_omitted`、`response.rs:84,330`；测试 `tests.rs:838`、`response/tests.rs:26`。提交 `e71493147`。
+> - Task 4（跨连接 advisory lock）：`synapse-storage/src/state_groups.rs:92` `lock_room_maintenance`（`pg_advisory_xact_lock` + `hashtext('room_state_record:' || room_id)`）；测试 `state_groups/db_tests.rs:537`。提交 `9e67209bf`。
+> - Task 5（StateRecord 两个写缝）：`synapse-services/src/room/state_record.rs:204` 取锁，`:415` 注释说明覆盖 `after_state_event` / `seed_new_room`。提交 `64a8e4592`。
+> - Task 6（文档回填）：整改报告 §7 与跟踪清单已更新（`2026-12-04-synapse-rust-remediation-report.md:162-163`）。Task 1（隔离 worktree）已随 worktree 清理失效。
+
 ## Global Constraints
 
 - 仓库：`/Users/ljf/Desktop/hu_ts/synapse-rust`；隔离工作区：`.worktrees/bus-residual`，分支 `fix/bus-01-06`。

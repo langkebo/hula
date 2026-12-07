@@ -866,6 +866,15 @@ PostgreSQL 声明式分区的三条硬约束决定了可行方案：
 | `events` | HASH(room_id) | 按房间裁剪好 | 无法按时间删分区；PK 需含 room_id，FK 同样不可用 | 不推荐 |
 | `events` | 不分区 + 归档表 | 零 FK/唯一键破坏；可先落地 | 热表仍增长；归档需处理依赖表 | **当前推荐** |
 
+> **实施修订（2026-12-07，提交 `4f720316f`）**：`events` 已直接落地为 `PARTITION BY HASH (event_id)`（16 分区），未采用上表「若必须分区选 RANGE(stream_ordering)」的建议，也未等待 §8.7 的 50 GiB 容量门禁。决策理由（以实现为准）：
+>
+> 1. `pk_events (event_id)` 天然包含分区键，HASH(event_id) 下主键合法；RANGE(stream_ordering) 需改主键并引入 `event_ids` 旁路表。
+> 2. 4 个入向外键（`event_search` / `event_to_state_groups` / `state_group_state` / `state_groups`）与自引用 `fk_events_redacted_by` 保持有效；RANGE 方案需删除这 5 个 FK 并改为应用层校验。
+> 3. 生产侧 `INSERT … ON CONFLICT (event_id)` 语义不变；RANGE 方案需改写写入协议（旁路表判重）。
+> 4. 代价：按 `room_id` 的时间线查询会跨 16 分区 `MergeAppend`，依赖各分区 `idx_events_room_ts` 的有序合并；已由 `EXPLAIN`/验收脚本与容量报表观测。
+>
+> 因此本文 §8.6 的 RANGE 结论与 §8.7 阶段 2 方案**已被上述实现取代**；RANGE 方案保留为历史备选，不再作为待实施路线。转换脚本与验收：`scripts/migration/partition_events.sql`、`verify_events_partitioning.sql`；staging 演练口径见 `docs/runbook/STO34B_PARTITION_STAGING_DRILL.md` §11。
+
 ### 8.7 推荐路线（分三阶段，按度量触发）
 
 **阶段 0：先做 34a**（删 `event_edges`、加 GIN），并建立基线指标：`events` 表大小、行数、p95 时间线查询延迟、autovacuum 频率。**未达到阈值不做分区。**
@@ -897,7 +906,7 @@ CREATE TABLE room_memberships_p0 PARTITION OF room_memberships
 - `id` 改为独立 sequence + 默认值（分区表上的 `BIGSERIAL` 行为依赖版本，显式 sequence 更稳）。
 - 统计/健康检查 SQL 按分区聚合。
 
-**阶段 2：`events` 分区（仅当阈值触发）**
+**阶段 2：`events` 分区（已于 2026-12-07 以 HASH(event_id) 直接落地，见 §8.6 实施修订；以下 RANGE 方案仅作历史备选，不再执行）**
 
 采用 `RANGE(stream_ordering)`，并做三件事：
 
@@ -938,7 +947,7 @@ CREATE TABLE events_p2026_12 PARTITION OF events
 
 | 指标 | 阈值/动作 |
 |---|---|
-| `events` 表大小 / 行数 | 超过约定阈值（如 50 GB）启动阶段 2 评审 |
+| `events` 表大小 / 行数 | 阶段 2 已落地（HASH(event_id)）；该指标改为**容量观测**，不再作为分区触发条件 |
 | 时间线分页 p95 | 超过 150 ms 连续 7 天 → 检查索引/分区 |
 | autovacuum 单轮时长 | 超过 5 min → 考虑分区 |
 | 分区数量 | 超过 36 个月分区 → 归档/清理策略 |
