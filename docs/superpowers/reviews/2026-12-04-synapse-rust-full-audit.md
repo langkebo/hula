@@ -2,8 +2,8 @@
 
 > 审计对象：`/Users/ljf/Desktop/hu_ts/synapse-rust`
 > 代码基线：`ae6e31ce4`（审计时工作区无未提交改动）
-> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`d11575cd2`（2026-12-07 五次复核；STO-34b 阶段 2、BE-21 降组、部署 csrf 等 5 个提交已入库，工作区干净）**
-> 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06（两次）、2026-12-07
+> 章节复核快照：`9a8cfa4cf`；整改终态：`cf0d101e8`（2026-12-05，含终验补丁 `55e45bb32` / `b97d3b94a`）；**最新复核快照：`4aa8cd3a1`（2026-12-11 七次复核；`de13a253b..4aa8cd3a1` 共 90 个提交，工作区有 `client_push_service` 拆分 WIP）**
+> 审计日期：2026-12-04；复核修订：2026-12-05、2026-12-06（两次）、2026-12-07（两次）、2026-12-11
 > 审计方式：只读静态审计（逐文件读码 + 与迁移 DDL 比对），未修改仓库、未执行 git 写操作；复核阶段对照后续提交逐条验证修复状态
 > 排除范围：阅后即焚（burn-after-read）模块及其 admin 死信路由、媒体清理与 sweep 逻辑（已在既有专项文档中审过）
 
@@ -26,6 +26,8 @@
 > **整改最终状态（2026-12-06 三次复核，快照 `570846d7c`）**：原 134 项中 **128 项已修复 + 5 项经复核改判为「已验证（不成立/设计选择）」+ 1 项（STO-34）已完成阶段 1（`room_memberships` HASH 分区，`35548ee27`）并保留阶段 2（`events` 分区）按容量门禁延期**；安全类问题 **0 项待修复/修复中**，严重（P0）与高危（P1）仍全部清零。2026-12-05 设计方案的 7 项「需设计」已有 6 项落地 —— WEB-09/WEB-08（`df29a0136`）、WEB-07（`2e2436175`）、STO-16/21/33（`703d079a4`）及约束回归测试（`d01b8a0da`）；STO-34a 以 `f54378fb3`、STO-34b 阶段 1 以 `35548ee27` 并入 main，本地全流程演练记录与 staging runbook 已补（`391caab0c`/`e89eae76e`/`906f6ae55`），容量/EXPLAIN 脚本已适配分区（`82b8a904e`）。收尾主体提交为 `cf0d101e8`，完整闭环明细见 **附录 J**，最新未完成任务清单见 **附录 L**，逐条跟踪见 [2026-12-04-synapse-rust-remediation-tracker.md](./2026-12-04-synapse-rust-remediation-tracker.md)。复核补充项 **4-R1/2-R1**（`32c8c5af7`）、**3-R1/3-R2/3-R3/3-R4**（`d55050ad2`）与 2026-12-05 后新增链路安全复审（`142d04060`/`4d6408674`/`ab0a88981`）均已闭环。**原 3 个工程阻塞已于 `5a94993d4` 全部清零**：文件体积棘轮 PASS（183/183）、clippy allow 棘轮 PASS（0 未说明）、`synapse-storage` lib 全量 **1964 run / 1964 passed / 2 skipped**（`--test-threads 4`，1910s）；分区计数漂移 16 已随 `570846d7c` 修复。本轮之前的状态记录见 L.3 第 1–4 行历史列。
 
 **2026-12-07 五次复核（`d11575cd2`）增量**：`5a94993d4..d11575cd2` 共 5 个提交 —— `8ad14e1cf` 依赖升级使重复版本组 31→25（BE-21 部分改善）、`4f720316f` 将 `events` 落地为 HASH(event_id) 16 分区（STO-34b 阶段 2 完成，与原设计 §8.6/§8.7 的 RANGE 建议不一致，已在设计文档回填决策）、`322845f1f` 落地 FULL_REVIEW §7 跟进项、`05ef45558` 同步路由台账派生产物、`d11575cd2` 为 release 部署补 `security.csrf_secret`（INF-03）。门禁脚本 8 项复跑全绿，`cargo check --workspace --all-features`、`cargo clippy --workspace --all-targets --all-features -D warnings`、`cargo fmt --check` 通过；定向测试（BUS-01/06 9/9、storage 分区/健康/锁 23/23、`database_integrity_tests` 6/6）全绿；全量 workspace `nextest` 仍未复跑（附表 L.3 第 11 行）。
+
+**六次复核（`ac68f194c`，2026-12-07）**：仅文档/注释增量（3 文件，+25/−14），无行为变更；门禁 8 项复跑全绿。当前仍存在的问题与未完成任务见 **L.5**（staging 分区演练、远端成员 device_list、workspace 全量 nextest、真实 E2E 未进 CI、25 组上游重复依赖等）；preflight 响应快照漂移已于 2026-12-07 修复。
 
 ## 执行摘要
 
@@ -2665,3 +2667,41 @@ python3 scripts/check_baseline_consolidation.py
 
 - 定向用例覆盖：SAML 绑定/登出验签与 XSW 负例、thread/beacon FK 级联、`event_edges` 删除后的 DAG 对拍。
 - 存量库演练：在 staging 副本上依次执行孤儿清理脚本、`VALIDATE CONSTRAINT`、`dedupe_notifications.sql`，再连续两次重放基线确认幂等。
+
+## L.5 2026-12-07 六次复核（`ac68f194c`）：当前问题与未完成任务
+
+- 增量范围：`d11575cd2..ac68f194c` 仅 3 个文件（+25/−14），全部是文档/注释（`docs/sdk/sync.md`、`src/tasks/mod.rs`、`synapse-storage/src/maintenance/capacity.rs`），无运行时行为变化；实质代码基线仍是 `d11575cd2`。
+- 本轮复跑：门禁脚本 8 项全 PASS（文件体积、clippy allow、依赖重复、配置接线、sleep、shape-only、迁移一致性、基线归并）；前一轮已实测 `cargo check --workspace --all-features`、`cargo clippy --workspace --all-targets --all-features -D warnings`、`cargo fmt --check` 与定向测试 9/9、23/23、6/6。
+- 结论：原 134 项审计结论不变，安全类 0 项待修；下表是**当前仍存在的问题/未完成任务**（含已知限制与外部依赖，不是新增审计漏报）。
+
+| # | 级别 | 问题 / 未完成任务 | 证据与建议 |
+| :-- | :-- | :--- | :--- |
+| R-1 | P2 运维 | `room_memberships` / `events` 分区转换未在 staging 全量副本演练 | 脚本 `partition_room_memberships.sql`、`partition_events.sql` 与两个验收脚本已就绪；需记录 `ACCESS EXCLUSIVE` 锁等待与 DDL 耗时后再按发布窗口执行（详见 L.3 第 6 行） |
+| R-2 | ~~P2 门禁~~ **已修复（2026-12-07）** | preflight 的 `probe_responses.py --check` 曾因 `GET /_matrix/client/v3/register` 快照过期而红 | 根因：HEAD 的 `get_register_flows` 返回 `flows: [{"stages": [...]}]`，存档与 OpenAPI 仍是旧结构 `{"type": ...}`。已用 `python3 scripts/api_test/probe_responses.py --anonymous` 对镜像 `synapse-rust:6.3.0-d11575cd2` 重采，`response_schemas.json` 的 register 改为 `stages`；`--check` 复验 51/51 一致。重采同时暴露 `check_doc_metrics.py` 的 `.rs` 行数漂移（562,667→562,672，由 `ac68f194c` 注释新增导致），已同步；`bash scripts/quality/preflight.sh` 整体 EXIT=0 |
+| R-3 | P3 E2EE | 远端成员入房仍不写 `device_list` 变更 | `docs/synapse-rust-vs-synapse-comparison.md:339-344` 明确「远程成员入房的等效写入尚无单一入口，未覆盖」；`synapse-services/src/room/membership/` 无 `device_list` 写入 |
+| R-4 | P3 验证 | workspace 全量 `nextest` 未跑 | 发布前必须执行 `cargo nextest run --workspace`；当前仅有 `synapse-storage` 全量（1964 项）与定向测试证据 |
+| R-5 | P3 验证 | 真实 HTTP E2E 未进 CI | `tests/e2e/user_flow_tests.rs` 全部 `#[ignore]`（需 `E2E_RUN=1` + 运行中的 homeserver），CI 仅执行模拟 e2e（`.github/workflows/ci.yml:1395-1418`）；建议增加 nightly job 启真实 homeserver 跑端到端用户流程 |
+| R-6 | P3 供应链 | BE-21 剩余 25 组重复依赖被上游硬锁 | `8ad14e1cf` 已由 31 降到 25 并同步棘轮；其余随上游升级复核（`docs/audit/BACKEND_REMAINING_ISSUES_2026-12-02.md` §0） |
+| R-7 | P3 仓储卫生 | `scripts/ci/file_size_baseline` 有未提交改动（并行会话将 `builtin_oidc_provider.rs` ceiling 1573→1566） | 提交前确认归属并与棘轮口径一并复核，避免与本次审计改动混淆 |
+| R-8 | P3 文档 | `2026-12-05-bus-01-bus-06-residual.md` 的 28 个复选框仍未回勾 | 实际 Task 2/3/4/5 均已实现并核实（计划顶部已加状态块），仅历史 TDD 记录未勾选，无功能风险 |
+
+已在本轮确认关闭、无需再列入任务的项：`capacity.rs` 与 `src/tasks/mod.rs` 的「阶段 2 待触发 / schedule partition review」过期口径已统一为容量观测；`events` 分区计数 16→32 已由测试固定；`git worktree list` 仅主工作区；preflight 的 API 响应快照与文档度量已修复，`preflight.sh` EXIT=0。
+
+## L.6 2026-12-11 七次复核（`4aa8cd3a1`，90 个提交增量）
+
+- 增量范围：`de13a253b..4aa8cd3a1` 共 **90 个提交**。主要批次：P3-1 死代码清理（6 批，删无路由实现/零引用 pub/poison 机制/SAML IdP CRUD）、E2EE P2-1/2/3（新成员转发历史 megolm 密钥、`key_rotation_pending` 不再累积、`e2ee_key_requests` 周期清理）、可观测性 P2-5（接通 11 个安全/容量指标）、契约 P1-1/2/3/4/5（注册令牌白名单生效、媒体下载真验签、CAS/线程回复包裹结构、复合游标）、ARCH-06（42 处可空 `updated_ts` 收敛 NOT NULL DEFAULT）、CQ-04 大规模文件拆分、依赖安全升级（`serde_json` 1.0.157、`libsqlite3-sys` 0.40、`lettre`/`p521`/`ecdsa`）。
+- 工作区：9 个文件未提交（`client_push_service.rs` 拆为 4 个新文件 + `tests.rs`，`file_size_baseline` 删除旧条目）；`cargo fmt --check` 与 `cargo check -p synapse-services --all-features` 通过。本报告按 HEAD 记录，未把 WIP 计入结论。
+- 本轮复跑门禁：文件体积、clippy allow、代码重复率（5.30 与基线一致）、配置接线、sleep、shape-only、doc metrics、ts_order、依赖版本分裂（16 组）全部 PASS。
+- ARCH-06 核实：统一基线内先 `UPDATE` 回填再 `SET NOT NULL`（如 `e2ee_audit_log.operation`），`check_schema_timestamp_convention.py` 同步；`migrations/README.md` 说明项目未发布、无存量兼容义务，故未新增增量迁移。
+
+| # | 级别 | 问题 / 未完成任务 | 证据与建议 |
+| :-- | :-- | :--- | :--- |
+| R-1 | ~~P2 运维~~ **已关闭（2026-12-11）** | 分区演练判据统一 + 阶段 2 等规模演练完成 | 判据统一为「有存量部署用生产全量副本；当前未发布无存量部署时，用等规模合成数据（≥100 万行）+ `pg_dump -Fc`/`pg_restore` 副本作等效判据」。阶段 2 实测：100 万 events / 100 万 event_search / 100 万 ETGS / 10 万 SGS；dump 133.8 MB/5.75 s、restore 32.85 s、转换 **35.66 s**（自身锁等待 7.77 s，读请求排队最长 32.19 s、峰值 11）、16 分区且 `ONLY events`=0、行数守恒、索引 1202→970 MB（368 子索引）、验收退出 0、幂等 `nothing to do`、基线重放 7.31 s/0 ERROR、RTO 34.35 s/RPO 0。记录已回填 runbook §9 与 `migrations/README.md`；出现存量部署后须用生产副本重做 |
+| R-4 | P3 验证 | 缺一次性全量 `nextest --workspace`（全部 target）记录 | CI 已覆盖 `--workspace --lib --all-features`（`.github/workflows/ci.yml:1010`）与 unit/integration 分片（`:793`、`:1208`、`:1387`），但没有覆盖全部 target 的单次发布前记录；90 个提交后应补跑一次 |
+| R-5 | P3 验证 | 真实 HTTP E2E 仍未进 CI | `.github/workflows/ci.yml:1476` 仅注释「需 `E2E_RUN=1` + 运行中的 homeserver」，无 job 设置；CI 只跑模拟 e2e |
+| R-9 | P2 发布 | 68 个提交与 9 个 WIP 文件未推送/未提交 | `origin/main` 停在 `a405350d6`，本地领先 68；`client_push_service` 拆分仍在工作区。发布前需收尾、提交并推送 |
+| R-10 | P3 回归保护 | 契约变更未被响应快照覆盖 | 快照仅 51 条路由、7 条 2xx；P1-2/3/4/5 涉及的媒体下载、CAS 服务列表、线程回复均不在 archive 中，探针不会报警。建议在按 HEAD 构建的服务器上重采并扩展探针路由，或补契约单测 |
+| R-11 | P3 跨仓 | 契约包裹结构变更需同步前端契约产物 | P1-3/4/5 改了 CAS/线程回复响应结构；Tjg 的 `scripts/contract-*.json` 与 `matrix-js-sdk` pin 需同步核对，否则前端解析落空 |
+| R-8 | P3 文档 | BUS-01/06 计划 28 个复选框未回勾 | 同前，Task 2/3/4/5 已实现并核实，仅历史 TDD 记录未勾选 |
+
+本轮确认已关闭的既有项：**R-1 分区演练**（口径统一 + 阶段 1/2 等规模演练与记录回填）；**R-3 远端成员 device_list**（`synapse-services/src/room/membership/actions.rs:240-260`，join 提交后写 `record_device_list_change(..., "changed")`，失败记 error 但不回滚入房）；**R-6 BE-21 依赖版本分裂**由 25 组降至 **16 组**（`check_duplicate_deps_ratchet.py` 与基线一致）；依赖侧 6 条 RUSTSEC 与 1 条 yanked（ecdsa）已随升级消除；R-2 探针与文档度量保持绿。
