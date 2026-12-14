@@ -17,7 +17,7 @@ test.describe('Login Flow', () => {
       await page.waitForSelector('#app', { state: 'visible' })
 
       // Verify login form container exists
-      const loginBox = page.locator('.login-box')
+      const loginBox = page.locator('.login-box-container')
       await expect(loginBox).toBeVisible({ timeout: 15000 })
 
       // Verify account input is present
@@ -26,7 +26,7 @@ test.describe('Login Flow', () => {
 
       // Verify password input is present（限定在登录卡片内：解锁门禁弹窗里也有一个
       // `input[type=password]`，全局选择器会命中 2 个而触发 strict mode violation）
-      const passwordInput = page.locator('.login-box input[type="password"]')
+      const passwordInput = page.locator('#login-password')
       await expect(passwordInput).toBeVisible()
 
       // Verify login button is present

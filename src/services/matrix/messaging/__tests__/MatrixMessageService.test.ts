@@ -50,9 +50,16 @@ vi.mock('@/services/offline/OfflineQueueService', () => ({
   }
 }))
 
+vi.mock('../../crypto/MatrixCryptoService', () => ({
+  matrixCryptoService: {
+    createRoomKeyRequest: vi.fn()
+  }
+}))
+
 import { MsgEnum } from '@/enums'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createMockMatrixClient, createMockMatrixEvent, createMockRoom } from '@/test-helpers/matrixMocks'
+import { matrixCryptoService } from '../../crypto/MatrixCryptoService'
 import { matrixClientService } from '../../MatrixClientService'
 import { matrixEventService } from '../../MatrixEventService'
 import { matrixMessageRelationService } from '../MatrixMessageRelationService'
@@ -520,6 +527,99 @@ describe('MatrixMessageService', () => {
       setClient(event)
 
       await expect(matrixMessageService.retryDecryptMessage('!room:id', '$bad')).resolves.toBe(false)
+    })
+  })
+
+  describe('retryDecryptAndRequestKey', () => {
+    const ALGORITHM = 'm.megolm.v1.aes-sha2'
+    const crypto = { decryptEvent: vi.fn() }
+    const UTD_WIRE = {
+      algorithm: ALGORITHM,
+      session_id: 'SESSION_1',
+      sender_key: 'SENDER_KEY_1'
+    }
+
+    const setClientWithEvent = (event: unknown | null) => {
+      const room = createMockRoom('!room:id', { findEventById: vi.fn(() => event) })
+      const client = createMockMatrixClient({
+        getCrypto: vi.fn(() => crypto),
+        getRoom: vi.fn(() => room)
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(client)
+      return client
+    }
+
+    const setUtdEvent = (wireContent: Record<string, unknown>, decryptSucceeds: boolean) => {
+      let failure = true
+      const event = createMockMatrixEvent(wireContent, {
+        isEncrypted: vi.fn(() => true),
+        isDecryptionFailure: vi.fn(() => failure),
+        attemptDecryption: vi.fn(async () => {
+          failure = !decryptSucceeds
+        }),
+        getWireContent: vi.fn(() => wireContent)
+      })
+      setClientWithEvent(event)
+      return event
+    }
+
+    it('重试解密成功后返回 true 且不发起密钥请求', async () => {
+      setUtdEvent(UTD_WIRE, true)
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$bad')).resolves.toBe(true)
+      expect(matrixCryptoService.createRoomKeyRequest).not.toHaveBeenCalled()
+    })
+
+    it('重试解密仍失败时使用 wire content 发起标准密钥请求并返回 false', async () => {
+      setUtdEvent(UTD_WIRE, false)
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$bad')).resolves.toBe(false)
+      expect(matrixCryptoService.createRoomKeyRequest).toHaveBeenCalledWith(
+        '!room:id',
+        'SESSION_1',
+        ALGORITHM,
+        'SENDER_KEY_1'
+      )
+    })
+
+    it('wire content 缺少 algorithm 时回退到 m.megolm.v1.aes-sha2', async () => {
+      setUtdEvent({ session_id: 'SESSION_1', sender_key: 'SENDER_KEY_1' }, false)
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$bad')).resolves.toBe(false)
+      expect(matrixCryptoService.createRoomKeyRequest).toHaveBeenCalledWith(
+        '!room:id',
+        'SESSION_1',
+        ALGORITHM,
+        'SENDER_KEY_1'
+      )
+    })
+
+    it('wire content 缺少 sender_key 时不发起密钥请求并返回 false', async () => {
+      setUtdEvent({ algorithm: ALGORITHM, session_id: 'SESSION_1' }, false)
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$bad')).resolves.toBe(false)
+      expect(matrixCryptoService.createRoomKeyRequest).not.toHaveBeenCalled()
+    })
+
+    it('事件不是解密失败状态时不发起密钥请求', async () => {
+      const event = createMockMatrixEvent(UTD_WIRE, {
+        isEncrypted: vi.fn(() => true),
+        isDecryptionFailure: vi.fn(() => false),
+        attemptDecryption: vi.fn(async () => undefined),
+        getWireContent: vi.fn(() => UTD_WIRE)
+      })
+      setClientWithEvent(event)
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$ok')).resolves.toBe(false)
+      expect(matrixCryptoService.createRoomKeyRequest).not.toHaveBeenCalled()
+    })
+
+    it('密钥请求失败时记录日志并返回 false', async () => {
+      setUtdEvent(UTD_WIRE, false)
+      vi.mocked(matrixCryptoService.createRoomKeyRequest).mockRejectedValueOnce(new Error('to-device failed'))
+
+      await expect(matrixMessageService.retryDecryptAndRequestKey('!room:id', '$bad')).resolves.toBe(false)
+      expect(matrixCryptoService.createRoomKeyRequest).toHaveBeenCalledTimes(1)
     })
   })
 

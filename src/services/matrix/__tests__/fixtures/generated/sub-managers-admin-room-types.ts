@@ -172,8 +172,8 @@ export const AdminEventContextFixture = {
 
 /** `sub-managers/admin-room-types` 的 `AdminRoomForwardExtremities` */
 export const AdminRoomForwardExtremitiesFixture = {
-  room_id: 'x',
-  forward_extremities: 0
+  count: 0,
+  results: []
 } satisfies T.AdminRoomForwardExtremities
 
 /** `sub-managers/admin-room-types` 的 `AdminTokenSyncEntry` */

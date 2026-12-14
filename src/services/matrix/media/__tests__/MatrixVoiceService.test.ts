@@ -19,10 +19,6 @@ setupMswServer(
       duration_ms: 3000,
       size: 1024
     })
-  }),
-  http.post(`${TEST_BASE_URL}/_matrix/vendor/v1/voice/transcription`, async ({ request }) => {
-    const body = await request.json()
-    return HttpResponse.json({ text: 'hello world', language: 'en', ...(body as Record<string, unknown>) })
   })
 )
 

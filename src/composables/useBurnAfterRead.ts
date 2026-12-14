@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { burnScheduler } from '@/services/matrix/messaging/BurnScheduler'
+import { burnScheduler } from '@/services/matrix/messaging/burnTrackRetry'
 import {
   type BurnPendingEvent,
   type BurnStats,

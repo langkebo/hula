@@ -1,7 +1,5 @@
 import { type BurnLedgerEntry, getDueBurns, loadBurnLedger } from '@/utils/burnLedger'
-import { matrixClientService } from '../MatrixClientService'
-import { type BurnPurgeReason, burnPurgeService } from './BurnPurgeService'
-import { flushBurnTrackRetries } from './burnTrackRetry'
+import type { BurnPurgeReason } from './burnPurge'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 
@@ -9,7 +7,7 @@ export interface BurnSchedulerDeps {
   getUserId: () => string | null
   purge: (userId: string, entries: BurnLedgerEntry[], reason: BurnPurgeReason) => Promise<boolean>
   now?: () => number
-  /** 重试离线期间未登记成功的服务端 track，默认走 {@link flushBurnTrackRetries}。 */
+  /** 重试离线期间未登记成功的服务端 track（由 singleton 注入 {@link flushBurnTrackRetries}）。 */
   flushTrackRetries?: (userId: string) => Promise<void>
 }
 
@@ -106,9 +104,3 @@ export class BurnScheduler {
     }, delay)
   }
 }
-
-export const burnScheduler = new BurnScheduler({
-  getUserId: () => matrixClientService.getClient()?.getUserId() ?? null,
-  purge: (userId, entries, reason) => burnPurgeService.purge(userId, entries, reason),
-  flushTrackRetries: (userId) => flushBurnTrackRetries(userId)
-})

@@ -30,6 +30,7 @@ describe('MatrixCryptoService', () => {
 
   const mockDeviceKeysManager = (methodOverrides: Record<string, unknown> = {}) => ({
     sendToDevice: vi.fn(() => Promise.resolve()),
+    getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {}, DEV2: {} })),
     ...methodOverrides
   })
 
@@ -167,8 +168,10 @@ describe('MatrixCryptoService', () => {
      * P0-① 回归：必须是标准 `m.room_key_request`（to-device 广播），而不是自建的
      * `POST /room_keys/request`。只有标准消息才会被其它设备的 rust-crypto 响应。
      */
-    it('发送标准 m.room_key_request（to-device，广播给本账号所有设备）', async () => {
-      const manager = mockDeviceKeysManager()
+    it('发送标准 m.room_key_request（to-device，按显式设备 ID 投递给本账号其它设备）', async () => {
+      const manager = mockDeviceKeysManager({
+        getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {}, DEV2: {}, DEV3: {} }))
+      })
       vi.mocked(matrixClientService.getClient).mockReturnValue(
         createClient({
           getUserId: vi.fn(() => '@me:server'),
@@ -184,10 +187,21 @@ describe('MatrixCryptoService', () => {
       expect(manager.sendToDevice).toHaveBeenCalledTimes(1)
       const call = manager.sendToDevice.mock.calls[0] as unknown as [string, string, unknown]
       expect(call[0]).toBe('m.room_key_request')
-      // 广播给本账号所有设备（'*'），同一 session 复用同一 request_id 以便去重
+      // 按显式设备 ID 投递，排除本机（请求方自身无法兑现）；同一 session 复用同一 request_id 以便去重
       expect(call[2]).toEqual({
         '@me:server': {
-          '*': {
+          DEV2: {
+            action: 'request',
+            requesting_device_id: 'DEV1',
+            request_id: 'mkr_session1',
+            body: {
+              algorithm: 'm.megolm.v1.aes-sha2',
+              room_id: '!room:server',
+              session_id: 'session1',
+              sender_key: 'SENDERKEY'
+            }
+          },
+          DEV3: {
             action: 'request',
             requesting_device_id: 'DEV1',
             request_id: 'mkr_session1',
@@ -202,6 +216,140 @@ describe('MatrixCryptoService', () => {
       })
     })
 
+    it('除本机外没有其它设备时不发送（无人可兑现，且通配符会被服务端静默丢弃）', async () => {
+      const manager = mockDeviceKeysManager({
+        getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {} }))
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createClient({
+          getUserId: vi.fn(() => '@me:server'),
+          getDeviceId: vi.fn(() => 'DEV1'),
+          getDeviceKeysManager: vi.fn(() => manager)
+        })
+      )
+      await expect(
+        matrixCryptoService.createRoomKeyRequest('!room:server', 's1', 'algo', 'SENDERKEY')
+      ).resolves.toBeUndefined()
+      expect(manager.sendToDevice).not.toHaveBeenCalled()
+    })
+
+    it('发送前先对同 session 的 UTD 事件重试解密，促使 rust-crypto 登记 outgoing request', async () => {
+      const crypto = { kind: 'crypto' }
+      const attemptDecryption = vi.fn(() => Promise.resolve())
+      const targetEvent = {
+        getWireContent: vi.fn(() => ({ session_id: 'session1' })),
+        isEncrypted: vi.fn(() => true),
+        isDecryptionFailure: vi.fn(() => true),
+        attemptDecryption
+      }
+      const otherEvent = {
+        getWireContent: vi.fn(() => ({ session_id: 'session2' })),
+        isEncrypted: vi.fn(() => true),
+        isDecryptionFailure: vi.fn(() => true),
+        attemptDecryption: vi.fn(() => Promise.resolve())
+      }
+      const manager = mockDeviceKeysManager({
+        getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {}, DEV2: {} }))
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createClient({
+          getUserId: vi.fn(() => '@me:server'),
+          getDeviceId: vi.fn(() => 'DEV1'),
+          getCrypto: vi.fn(() => crypto),
+          getRoom: vi.fn(() => ({
+            getLiveTimeline: vi.fn(() => ({
+              getEvents: vi.fn(() => [otherEvent, targetEvent])
+            }))
+          })),
+          getDeviceKeysManager: vi.fn(() => manager)
+        })
+      )
+
+      await expect(
+        matrixCryptoService.createRoomKeyRequest('!room:server', 'session1', 'm.megolm.v1.aes-sha2', 'SENDERKEY')
+      ).resolves.toBeUndefined()
+
+      expect(attemptDecryption).toHaveBeenCalledTimes(1)
+      expect(attemptDecryption).toHaveBeenCalledWith(crypto, { isRetry: true })
+      expect(otherEvent.attemptDecryption).not.toHaveBeenCalled()
+      expect(manager.sendToDevice).toHaveBeenCalledTimes(1)
+    })
+
+    it('UTD 事件位于线程时间线时也会登记 outgoing request', async () => {
+      const crypto = { kind: 'crypto' }
+      const attemptDecryption = vi.fn(() => Promise.resolve())
+      const threadEvent = {
+        getWireContent: vi.fn(() => ({ session_id: 'thread-session' })),
+        isEncrypted: vi.fn(() => true),
+        isDecryptionFailure: vi.fn(() => true),
+        attemptDecryption
+      }
+      const manager = mockDeviceKeysManager({
+        getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {}, DEV2: {} }))
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createClient({
+          getUserId: vi.fn(() => '@me:server'),
+          getDeviceId: vi.fn(() => 'DEV1'),
+          getCrypto: vi.fn(() => crypto),
+          getRoom: vi.fn(() => ({
+            timeline: [],
+            getUnfilteredTimelineSet: vi.fn(() => ({
+              getTimelines: vi.fn(() => [{ getEvents: vi.fn(() => []) }]),
+              getLiveTimeline: vi.fn(() => ({ getEvents: vi.fn(() => []) }))
+            })),
+            getThreads: vi.fn(() => [
+              {
+                timelineSet: {
+                  getTimelines: vi.fn(() => [{ getEvents: vi.fn(() => [threadEvent]) }])
+                }
+              }
+            ])
+          })),
+          getDeviceKeysManager: vi.fn(() => manager)
+        })
+      )
+
+      await expect(
+        matrixCryptoService.createRoomKeyRequest('!room:server', 'thread-session', 'm.megolm.v1.aes-sha2', 'SENDERKEY')
+      ).resolves.toBeUndefined()
+
+      expect(attemptDecryption).toHaveBeenCalledTimes(1)
+      expect(attemptDecryption).toHaveBeenCalledWith(crypto, { isRetry: true })
+      expect(manager.sendToDevice).toHaveBeenCalledTimes(1)
+    })
+
+    it('本地重试解密失败不阻断标准密钥请求发送', async () => {
+      const manager = mockDeviceKeysManager({
+        getUserDevices: vi.fn(() => Promise.resolve({ DEV1: {}, DEV2: {} }))
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createClient({
+          getUserId: vi.fn(() => '@me:server'),
+          getDeviceId: vi.fn(() => 'DEV1'),
+          getCrypto: vi.fn(() => ({ kind: 'crypto' })),
+          getRoom: vi.fn(() => ({
+            getLiveTimeline: vi.fn(() => ({
+              getEvents: vi.fn(() => [
+                {
+                  getWireContent: vi.fn(() => ({ session_id: 'session1' })),
+                  isEncrypted: vi.fn(() => true),
+                  isDecryptionFailure: vi.fn(() => true),
+                  attemptDecryption: vi.fn(() => Promise.reject(new Error('decrypt boom')))
+                }
+              ])
+            }))
+          })),
+          getDeviceKeysManager: vi.fn(() => manager)
+        })
+      )
+
+      await expect(
+        matrixCryptoService.createRoomKeyRequest('!room:server', 'session1', 'm.megolm.v1.aes-sha2', 'SENDERKEY')
+      ).resolves.toBeUndefined()
+      expect(manager.sendToDevice).toHaveBeenCalledTimes(1)
+    })
+
     it('should throw on error', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue(
         createClient({
@@ -214,7 +362,24 @@ describe('MatrixCryptoService', () => {
           )
         })
       )
-      await expect(matrixCryptoService.createRoomKeyRequest('!room:server', 's1', 'algo')).rejects.toThrow('fail')
+      await expect(matrixCryptoService.createRoomKeyRequest('!room:server', 's1', 'algo', 'SENDERKEY')).rejects.toThrow(
+        'fail'
+      )
+    })
+
+    it('缺少 sender_key 时拒绝发送（否则对端 rust-crypto 会忽略请求）', async () => {
+      const manager = mockDeviceKeysManager()
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createClient({
+          getUserId: vi.fn(() => '@me:server'),
+          getDeviceId: vi.fn(() => 'DEV1'),
+          getDeviceKeysManager: vi.fn(() => manager)
+        })
+      )
+      await expect(matrixCryptoService.createRoomKeyRequest('!room:server', 's1', 'algo', '')).rejects.toThrow(
+        'sender_key'
+      )
+      expect(manager.sendToDevice).not.toHaveBeenCalled()
     })
   })
 })

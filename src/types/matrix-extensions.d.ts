@@ -312,10 +312,6 @@ export interface SecureBackupRestoreResponse {
   total_keys: number
 }
 
-export interface SecureBackupVerifyResponse {
-  valid: boolean
-}
-
 export interface SecureBackupManager {
   createSecureBackup(passphrase: string): Promise<SecureBackupInfo>
   getSecureBackup(backupId: string, forceRefresh?: boolean): Promise<SecureBackupInfo>
@@ -327,7 +323,6 @@ export interface SecureBackupManager {
     sessionKeys: Array<{ room_id: string; session_id: string; session_key: string }>
   ): Promise<SecureBackupKeysResponse>
   restoreFromSecureBackup(backupId: string, passphrase: string): Promise<SecureBackupRestoreResponse>
-  verifySecureBackup(backupId: string, passphrase: string): Promise<SecureBackupVerifyResponse>
   clearCache(): void
 }
 

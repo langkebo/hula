@@ -8,6 +8,9 @@ import {
 } from '@/utils/burnLedger'
 import { createLogger } from '@/utils/Logger'
 import { clearPendingBurnRead, getPendingBurnRead } from '@/utils/pendingBurnReads'
+import { matrixClientService } from '../MatrixClientService'
+import { BurnScheduler } from './BurnScheduler'
+import { burnPurgeService } from './burnPurge'
 import { matrixBurnAfterReadService } from './MatrixBurnAfterReadService'
 
 const logger = createLogger('BurnTrackRetry')
@@ -74,6 +77,13 @@ export async function flushBurnTrackRetries(userId: string): Promise<void> {
     })
   }
 }
+
+/** 客户端焚毁调度器单例：到期清理走 burnPurge，track 补偿走 {@link flushBurnTrackRetries}。 */
+export const burnScheduler = new BurnScheduler({
+  getUserId: () => matrixClientService.getClient()?.getUserId() ?? null,
+  purge: (userId, entries, reason) => burnPurgeService.purge(userId, entries, reason),
+  flushTrackRetries: (userId) => flushBurnTrackRetries(userId)
+})
 
 function backfillDeleteAtFromPendingRead(userId: string, eventId: string, ttlMs: number): void {
   const readAt = getPendingBurnRead(eventId)

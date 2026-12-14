@@ -83,16 +83,16 @@ type VoiceListPage = { messages: VoiceMessageRow[]; next_batch: number | null }
  * 因此保留索引签名；这是唯一允许 `unknown` 值的位置。
  */
 interface RtcTransportConfig {
-  transport: string
-  version?: string
+  type: string
   [key: string]: unknown
 }
 
 /**
- * `GET /org.matrix.msc4143/rtc/transports` 的响应。
+ * `GET /rtc/transports` 的归一响应。
  *
- * 标准字段是 `transports` 数组；服务端可能附加其他能力/策略字段，
- * 故保留索引签名。失败时服务返回空对象，`transports` 因此可选。
+ * SDK `VoiceManager.getRtcTransports()` 已把 v1 稳定信封（`transports`）与
+ * MSC4143 unstable 信封（`rtc_transports`）归一为数组，这里包回对象以保持
+ * 设置页按 key/value 展示的既有契约。失败时服务返回空对象，`transports` 因此可选。
  */
 interface RtcTransportsResponse {
   transports?: RtcTransportConfig[]
@@ -364,8 +364,8 @@ class MatrixVoiceService extends BaseMatrixService {
   async getRtcTransports(): Promise<RtcTransportsResponse> {
     try {
       const client = this.getClient()
-      const result = await client.getVoiceManager().getRtcTransports()
-      return result as RtcTransportsResponse
+      const transports = await client.getVoiceManager().getRtcTransports()
+      return { transports }
     } catch (err) {
       logger.warn(`[MatrixVoiceService] getRtcTransports failed: ${err}`)
       return {}

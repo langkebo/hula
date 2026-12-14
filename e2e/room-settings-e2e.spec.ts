@@ -93,15 +93,15 @@ test.describe('Login to Room Settings E2E', () => {
     await page.waitForSelector('#app', { state: 'visible' })
 
     // 验证登录表单核心元素
-    const loginBox = page.locator('.login-box')
+    const loginBox = page.locator('.login-box-container')
     await expect(loginBox).toBeVisible({ timeout: 15000 })
 
     // 验证账号输入框
-    const accountInput = page.locator('.login-box input').first()
+    const accountInput = page.locator('#login-account')
     await expect(accountInput).toBeVisible()
 
     // 验证密码输入框（限定登录卡片内：解锁门禁弹窗也有一个 password input）
-    const passwordInput = page.locator('.login-box input[type="password"]')
+    const passwordInput = page.locator('#login-password')
     await expect(passwordInput).toBeVisible()
 
     // 验证登录按钮

@@ -442,7 +442,8 @@ export class AdminRoomService extends RoomSpaceMethods {
   /**
    * 前向极点数（`GET /_synapse/admin/v1/rooms/{room_id}/forward_extremities`）。
    *
-   * 后端响应是 `{room_id, forward_extremities: number}`（整数），不是极点对象数组。
+   * SDK 响应为上游形状 `{count, results}`（`results` 是极点 event_id 列表，后端上限 100），
+   * 这里只归一为调用方需要的点数。
    * 失败返回 `null`，让调用方能区分「读取失败」与「0 个极点」。
    */
   async getRoomForwardExtremities(roomId: string): Promise<AdminRoomForwardExtremitiesInfo | null> {
@@ -450,8 +451,8 @@ export class AdminRoomService extends RoomSpaceMethods {
       const admin = await this.sdkAdmin()
       const result = await admin.getRoomForwardExtremities(roomId)
       return {
-        roomId: result?.room_id ?? roomId,
-        forwardExtremities: result?.forward_extremities ?? 0
+        roomId,
+        forwardExtremities: result?.count ?? 0
       }
     } catch (err) {
       logger.error(`[Admin] 获取房间前向极值失败: ${err}`)

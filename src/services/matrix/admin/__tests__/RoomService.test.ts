@@ -141,7 +141,7 @@ describe('AdminRoomService', () => {
 
   it('getRoomForwardExtremities 把真实的极点数响应归一为 camelCase', async () => {
     ;(admin as any).getRoomForwardExtremities.mockResolvedValueOnce(
-      makeRoomForwardExtremitiesRaw({ room_id: '!room:server.com', forward_extremities: 3 })
+      makeRoomForwardExtremitiesRaw({ count: 3, results: ['$e1:server.com', '$e2:server.com', '$e3:server.com'] })
     )
     expect(await service.getRoomForwardExtremities('!room:server.com')).toEqual({
       roomId: '!room:server.com',

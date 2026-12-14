@@ -22,11 +22,15 @@ import { registerStrictDevicePolicyPreferences } from '@/services/matrix/crypto/
 import { registerExtensionHealthReporter } from '@/services/matrix/extensionHealthSink'
 import { matrixCapabilityService, registerCapabilityStoreResolver } from '@/services/matrix/MatrixCapabilityService'
 import { registerVoipCapabilityResolver } from '@/services/matrix/media/voipHelpers'
+import { registerBurnPurgeStoreHooks } from '@/services/matrix/messaging/burnPurge'
 import { registerPrivacyPreferenceHooks } from '@/services/matrix/privacyPreferences'
 import { pinia } from '@/stores'
 import { useCapabilityStore } from '@/stores/domains/chat/capability'
+import { useChatStore } from '@/stores/domains/chat/chat'
+import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import { useGlassEffectStore } from '@/stores/domains/settings/glassEffect'
 import { useSettingStore } from '@/stores/domains/settings/setting'
+import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { errorTracker } from '@/utils/ErrorTracker'
 import { initializePlatform, isIOS } from '@/utils/PlatformConstants'
@@ -137,6 +141,21 @@ registerStrictDevicePolicyPreferences({
 // 注入扩展健康状态接收器，打破 service → capability store 的循环依赖
 // （MatrixConnectionManager 只上报状态，不直接 import Pinia）
 registerExtensionHealthReporter((statuses) => useCapabilityStore(pinia).setExtensionHealthBatch(statuses))
+
+// 注入阅后即焚清理的 UI 侧钩子，打破 BurnPurgeService → Pinia store 的直接依赖
+registerBurnPurgeStoreHooks({
+  removeFromMemory: (entries) => {
+    const chatStore = useChatStore(pinia)
+    for (const e of entries) chatStore.deleteMsg(e.eventId, e.roomId)
+  },
+  purgeMedia: async (urls) => {
+    await useThumbnailCacheStore(pinia).purgeMediaUrls(urls)
+  },
+  settleConsumed: (userId, roomId, count) => {
+    useChatStore(pinia).settleNewMsgCount(roomId, count)
+    useSessionUnreadStore(pinia).settle(userId, roomId, count)
+  }
+})
 performance.mark('tjg-plugin-install-end')
 
 performance.mark('tjg-mount-start')

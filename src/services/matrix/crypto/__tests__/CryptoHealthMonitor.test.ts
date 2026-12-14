@@ -131,18 +131,23 @@ describe('CryptoHealthMonitor', () => {
           ]
         }
       ],
-      getDeviceKeysManager: vi.fn(() => ({ sendToDevice }))
+      getDeviceKeysManager: vi.fn(() => ({
+        sendToDevice,
+        getUserDevices: vi.fn().mockResolvedValue({ TESTDEV: {}, OTHERDEV: {} })
+      }))
     } as never)
 
     const onKeyRequestTriggered = vi.fn()
     monitor.registerCallbacks({ onKeyRequestTriggered })
     await monitor.performCheck()
     expect(onKeyRequestTriggered).toHaveBeenCalledWith('!room1:example.com', 'sess123')
-    // 走标准 to-device 通道，而不是自建 HTTP 端点
+    // 走标准 to-device 通道，按显式设备 ID 投递（排除本机，见 K-01 修复）
     expect(sendToDevice).toHaveBeenCalledWith(
       'm.room_key_request',
       expect.any(String),
-      expect.objectContaining({ '@test:example.com': expect.anything() })
+      expect.objectContaining({
+        '@test:example.com': expect.objectContaining({ OTHERDEV: expect.anything() })
+      })
     )
   })
 
@@ -213,6 +218,232 @@ describe('CryptoHealthMonitor', () => {
       const status = await monitor.performCheck()
       expect(status.undecryptableMessageCount).toBe(0)
       expect(loggerSpy.error).toHaveBeenCalled()
+    })
+  })
+
+  describe('UTD 密钥请求链路补全', () => {
+    const createUndecryptableEvent = (
+      sessionId: string,
+      senderKey: string | undefined,
+      decryptionFailure = true,
+      eventId = `$evt-${sessionId}`
+    ) => ({
+      getId: () => eventId,
+      isEncrypted: () => true,
+      isDecryptionFailure: () => decryptionFailure,
+      getContent: () => ({ msgtype: 'm.bad.encrypted' }),
+      getWireContent: () => ({
+        session_id: sessionId,
+        ...(senderKey === undefined ? {} : { sender_key: senderKey })
+      })
+    })
+
+    const createKeyRequestClient = (rooms: unknown[], sendToDevice = vi.fn().mockResolvedValue(undefined)) => ({
+      getUserId: () => '@test:example.com',
+      getDeviceId: () => 'TESTDEV',
+      getRooms: () => rooms,
+      getDeviceKeysManager: vi.fn(() => ({
+        sendToDevice,
+        getUserDevices: vi.fn().mockResolvedValue({ TESTDEV: {}, OTHERDEV: {} })
+      }))
+    })
+
+    beforeEach(() => {
+      loggerSpy.warn.mockClear()
+    })
+
+    it('扫描线程时间线中的 UTD 并触发密钥请求', async () => {
+      const sendToDevice = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createKeyRequestClient(
+          [
+            {
+              roomId: '!thread-room:example.com',
+              timeline: [],
+              getThreads: () => [
+                {
+                  timelineSet: {
+                    getTimelines: () => [{ getEvents: () => [createUndecryptableEvent('thread-sess', 'SENDERKEY')] }]
+                  }
+                }
+              ]
+            }
+          ],
+          sendToDevice
+        ) as never
+      )
+      const onKeyRequestTriggered = vi.fn()
+      monitor.registerCallbacks({ onKeyRequestTriggered })
+
+      const status = await monitor.performCheck()
+
+      expect(status.undecryptableMessageCount).toBe(1)
+      expect(onKeyRequestTriggered).toHaveBeenCalledWith('!thread-room:example.com', 'thread-sess')
+      expect(sendToDevice).toHaveBeenCalledWith(
+        'm.room_key_request',
+        expect.any(String),
+        expect.objectContaining({ '@test:example.com': expect.objectContaining({ OTHERDEV: expect.anything() }) })
+      )
+    })
+
+    it('扫描主时间线历史分页时间线中的 UTD', async () => {
+      const sendToDevice = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createKeyRequestClient(
+          [
+            {
+              roomId: '!history-room:example.com',
+              timeline: [],
+              getUnfilteredTimelineSet: () => ({
+                getTimelines: () => [
+                  { getEvents: () => [] },
+                  { getEvents: () => [createUndecryptableEvent('history-sess', 'SENDERKEY')] }
+                ],
+                getLiveTimeline: () => ({ getEvents: () => [] })
+              })
+            }
+          ],
+          sendToDevice
+        ) as never
+      )
+      const onKeyRequestTriggered = vi.fn()
+      monitor.registerCallbacks({ onKeyRequestTriggered })
+
+      await monitor.performCheck()
+
+      expect(onKeyRequestTriggered).toHaveBeenCalledWith('!history-room:example.com', 'history-sess')
+      expect(sendToDevice).toHaveBeenCalled()
+    })
+
+    it('UTD 事件缺少 sender_key 时跳过并记录 warn', async () => {
+      const sendToDevice = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createKeyRequestClient(
+          [
+            {
+              roomId: '!room1:example.com',
+              timeline: [createUndecryptableEvent('sess-no-key', undefined)]
+            }
+          ],
+          sendToDevice
+        ) as never
+      )
+      const onKeyRequestTriggered = vi.fn()
+      monitor.registerCallbacks({ onKeyRequestTriggered })
+
+      await monitor.performCheck()
+
+      expect(onKeyRequestTriggered).not.toHaveBeenCalled()
+      expect(sendToDevice).not.toHaveBeenCalled()
+      expect(loggerSpy.warn).toHaveBeenCalled()
+    })
+
+    it('事件未被 SDK 标记为解密失败时不触发密钥请求', async () => {
+      const sendToDevice = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createKeyRequestClient(
+          [
+            {
+              roomId: '!room1:example.com',
+              timeline: [createUndecryptableEvent('sess-not-failed', 'SENDERKEY', false)]
+            }
+          ],
+          sendToDevice
+        ) as never
+      )
+      const onKeyRequestTriggered = vi.fn()
+      monitor.registerCallbacks({ onKeyRequestTriggered })
+
+      const status = await monitor.performCheck()
+
+      expect(status.undecryptableMessageCount).toBe(0)
+      expect(onKeyRequestTriggered).not.toHaveBeenCalled()
+      expect(sendToDevice).not.toHaveBeenCalled()
+    })
+
+    it('同一 session 的多个 UTD 事件每轮巡检只发送一次密钥请求', async () => {
+      const sendToDevice = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createKeyRequestClient(
+          [
+            {
+              roomId: '!room1:example.com',
+              timeline: [
+                createUndecryptableEvent('sess-dup', 'SENDERKEY', true, '$evt-1'),
+                createUndecryptableEvent('sess-dup', 'SENDERKEY', true, '$evt-2')
+              ]
+            }
+          ],
+          sendToDevice
+        ) as never
+      )
+      const onKeyRequestTriggered = vi.fn()
+      monitor.registerCallbacks({ onKeyRequestTriggered })
+
+      await monitor.performCheck()
+
+      expect(sendToDevice).toHaveBeenCalledTimes(1)
+      expect(onKeyRequestTriggered).toHaveBeenCalledTimes(1)
+    })
+
+    it('同一 session 在退避窗口内不重复请求，窗口结束后重试', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      try {
+        const sendToDevice = vi.fn().mockResolvedValue(undefined)
+        vi.mocked(matrixClientService.getClient).mockReturnValue(
+          createKeyRequestClient(
+            [
+              {
+                roomId: '!room1:example.com',
+                timeline: [createUndecryptableEvent('sess-backoff', 'SENDERKEY')]
+              }
+            ],
+            sendToDevice
+          ) as never
+        )
+
+        await monitor.performCheck()
+        expect(sendToDevice).toHaveBeenCalledTimes(1)
+
+        nowSpy.mockReturnValue(1_000_000 + 60_000)
+        await monitor.performCheck()
+        expect(sendToDevice).toHaveBeenCalledTimes(1)
+
+        nowSpy.mockReturnValue(1_000_000 + 5 * 60_000)
+        await monitor.performCheck()
+        expect(sendToDevice).toHaveBeenCalledTimes(2)
+      } finally {
+        nowSpy.mockRestore()
+      }
+    })
+
+    it('密钥请求失败时记录 warn 并进入退避窗口', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      const requestSpy = vi.spyOn(matrixCryptoService, 'createRoomKeyRequest').mockRejectedValue(new Error('send boom'))
+      try {
+        vi.mocked(matrixClientService.getClient).mockReturnValue(
+          createKeyRequestClient([
+            {
+              roomId: '!room1:example.com',
+              timeline: [createUndecryptableEvent('sess-fail', 'SENDERKEY')]
+            }
+          ]) as never
+        )
+        const onKeyRequestTriggered = vi.fn()
+        monitor.registerCallbacks({ onKeyRequestTriggered })
+
+        await monitor.performCheck()
+
+        expect(requestSpy).toHaveBeenCalledTimes(1)
+        expect(onKeyRequestTriggered).not.toHaveBeenCalled()
+        expect(loggerSpy.warn).toHaveBeenCalled()
+
+        await monitor.performCheck()
+        expect(requestSpy).toHaveBeenCalledTimes(1)
+      } finally {
+        requestSpy.mockRestore()
+        nowSpy.mockRestore()
+      }
     })
   })
 })

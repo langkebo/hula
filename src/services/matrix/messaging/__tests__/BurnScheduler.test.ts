@@ -8,8 +8,8 @@ import {
   resetBurnLedgerCache,
   upsertBurnEntry
 } from '@/utils/burnLedger'
-import { type BurnPurgeReason, BurnPurgeService } from '../BurnPurgeService'
 import { BurnScheduler } from '../BurnScheduler'
+import { type BurnPurgeReason, BurnPurgeService } from '../burnPurge'
 
 const baseEntry = (eventId: string, deleteAt: number) => ({
   eventId,

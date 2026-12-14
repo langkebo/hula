@@ -1,6 +1,6 @@
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
-import { matrixCryptoService } from './MatrixCryptoService'
+import { collectRoomTimelineEvents, matrixCryptoService } from './MatrixCryptoService'
 import { matrixKeyBackupService } from './MatrixKeyBackupService'
 
 const logger = createLogger('CryptoHealthMonitor')
@@ -20,6 +20,10 @@ export interface CryptoHealthCallbacks {
 }
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000
+/** 同一 session 首次密钥请求后的退避基数，随后按 2 倍递增。 */
+const KEY_REQUEST_BACKOFF_BASE_MS = 5 * 60 * 1000
+/** 同一 session 密钥请求退避上限。 */
+const KEY_REQUEST_BACKOFF_MAX_MS = 60 * 60 * 1000
 
 export class CryptoHealthMonitor {
   private status: CryptoHealthStatus = {
@@ -32,6 +36,8 @@ export class CryptoHealthMonitor {
   private callbacks: CryptoHealthCallbacks = {}
   private checkTimer: ReturnType<typeof setInterval> | null = null
   private running = false
+  /** 按 sessionId 记录已请求次数与下次允许请求时间，避免巡检重复刷请求。 */
+  private keyRequestAttempts = new Map<string, { attempts: number; nextAttemptAt: number }>()
 
   /** 注册健康状态变更等回调 */
   registerCallbacks(callbacks: CryptoHealthCallbacks): void {
@@ -154,6 +160,16 @@ export class CryptoHealthMonitor {
     }
   }
 
+  /** UTD 判定：优先使用 SDK 的解密失败标记，兼容未实现该方法的测试桩。 */
+  private isUndecryptableEvent(event: {
+    isDecryptionFailure?: () => boolean
+    getContent?: () => { msgtype?: string }
+  }): boolean {
+    const failureFlag = event.isDecryptionFailure?.()
+    if (typeof failureFlag === 'boolean') return failureFlag
+    return event.getContent?.()?.msgtype === 'm.bad.encrypted'
+  }
+
   private countUndecryptableMessages(): number {
     try {
       const client = matrixClientService.getClient()
@@ -161,9 +177,8 @@ export class CryptoHealthMonitor {
       const rooms = client.getRooms()
       let count = 0
       for (const room of rooms) {
-        for (const event of room.timeline) {
-          const content = event.getContent()
-          if (content && content.msgtype === 'm.bad.encrypted') {
+        for (const event of collectRoomTimelineEvents(room)) {
+          if (this.isUndecryptableEvent(event)) {
             count++
           }
         }
@@ -181,25 +196,45 @@ export class CryptoHealthMonitor {
       const client = matrixClientService.getClient()
       if (!client) return
       const rooms = client.getRooms()
+      const activeSessions = new Set<string>()
       for (const room of rooms) {
-        for (const event of room.timeline) {
-          const content = event.getContent()
-          if (content && content.msgtype === 'm.bad.encrypted') {
-            const wireContent = event.getWireContent()
-            const sessionId = typeof wireContent.session_id === 'string' ? wireContent.session_id : undefined
-            // 标准 m.room_key_request 的 body 需要 sender_key 才能定位到具体设备会话；
-            // 缺失时仍可发送，但对端可能无法匹配。
-            const senderKey = typeof wireContent.sender_key === 'string' ? wireContent.sender_key : undefined
-            const roomId = (room as { roomId?: string }).roomId
-            if (sessionId && roomId) {
-              try {
-                await matrixCryptoService.createRoomKeyRequest(roomId, sessionId, 'm.megolm.v1.aes-sha2', senderKey)
-                this.callbacks.onKeyRequestTriggered?.(roomId, sessionId)
-              } catch {
-                // silently continue to next
-              }
-            }
+        const roomId = (room as { roomId?: string }).roomId
+        for (const event of collectRoomTimelineEvents(room)) {
+          if (!this.isUndecryptableEvent(event)) continue
+          const wireContent = event.getWireContent()
+          const sessionId = typeof wireContent.session_id === 'string' ? wireContent.session_id : undefined
+          // 标准 m.room_key_request 的 body 必须携带 sender_key，否则对端 rust-crypto 会忽略请求
+          const senderKey = typeof wireContent.sender_key === 'string' ? wireContent.sender_key : undefined
+          if (!roomId || !sessionId || !senderKey) {
+            logger.warn(
+              `UTD 事件缺少发起密钥请求所需字段，跳过: room=${roomId ?? 'unknown'}, event=${event.getId?.() ?? 'unknown'}, sessionId=${sessionId ?? 'none'}, hasSenderKey=${Boolean(senderKey)}`
+            )
+            continue
           }
+          activeSessions.add(sessionId)
+          const now = Date.now()
+          const state = this.keyRequestAttempts.get(sessionId)
+          if (state && now < state.nextAttemptAt) {
+            // 同一 session 仍在退避窗口内（含同轮多个 UTD 事件复用同一 session）
+            continue
+          }
+          const attempts = (state?.attempts ?? 0) + 1
+          const backoff = Math.min(KEY_REQUEST_BACKOFF_BASE_MS * 2 ** (attempts - 1), KEY_REQUEST_BACKOFF_MAX_MS)
+          this.keyRequestAttempts.set(sessionId, { attempts, nextAttemptAt: now + backoff })
+          try {
+            await matrixCryptoService.createRoomKeyRequest(roomId, sessionId, 'm.megolm.v1.aes-sha2', senderKey)
+            this.callbacks.onKeyRequestTriggered?.(roomId, sessionId)
+          } catch (err) {
+            logger.warn(
+              `发起密钥请求失败: room=${roomId}, sessionId=${sessionId}, error=${err instanceof Error ? err.message : String(err)}`
+            )
+          }
+        }
+      }
+      // 已不再出现 UTD 的 session 清理退避状态，避免长期运行下 Map 无限增长
+      for (const sessionId of [...this.keyRequestAttempts.keys()]) {
+        if (!activeSessions.has(sessionId)) {
+          this.keyRequestAttempts.delete(sessionId)
         }
       }
     } catch (err) {

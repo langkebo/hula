@@ -13,9 +13,6 @@ setupMswServer(
   http.post(`${TEST_BASE_URL}/_matrix/client/v3/rooms/:roomId/report`, () => {
     return HttpResponse.json({ report_id: 'rep-1' })
   }),
-  http.put(`${TEST_BASE_URL}/_matrix/client/v3/rooms/:roomId/report/:eventId/score`, () => {
-    return HttpResponse.json({})
-  }),
   http.get(`${TEST_BASE_URL}/_synapse/admin/v1/reports`, () => {
     return HttpResponse.json({
       reports: [{ id: 'rep-1' }],

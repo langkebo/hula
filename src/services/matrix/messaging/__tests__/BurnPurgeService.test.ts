@@ -3,7 +3,7 @@ import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum } from '@/enums'
 import type { BurnLedgerEntry } from '@/utils/burnLedger'
 import { resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
-import { type BurnPurgePorts, BurnPurgeService, purgeIfBurnTarget, purgeLocalDeadline } from '../BurnPurgeService'
+import { type BurnPurgePorts, BurnPurgeService, purgeIfBurnTarget, purgeLocalDeadline } from '../burnPurge'
 
 vi.mock('@/composables/common/useMitt', () => ({
   useMitt: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }

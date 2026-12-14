@@ -162,7 +162,11 @@ const hasDirtyTabs = computed(() => dirtyRegistry.hasDirtyTabs.value)
  */
 async function flushFormWrites(): Promise<void> {
   const active = document.activeElement
-  if (active instanceof HTMLElement) active.blur()
+  // 只对可编辑控件触发 blur 落盘；页签按钮正在用 roving tabindex 传递键盘焦点，
+  // 无条件 blur 会把方向键切换后的焦点丢回 body。
+  if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]')) {
+    active.blur()
+  }
   await nextTick()
   await flushSettingsWrites()
 }

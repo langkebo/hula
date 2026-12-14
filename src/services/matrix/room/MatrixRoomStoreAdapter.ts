@@ -119,7 +119,8 @@ function buildMessageBody(
   if (!encrypted) return base
   // `hasEncryption` 是消息信任判定的唯一依据（useMessageTrust）。
   // 不落这个标记时，加密房间内的所有消息都会被误判为「明文降级」→ 红锁 risk。
-  return { ...(base as Record<string, unknown>), hasEncryption: true } as MessageType['message']['body']
+  const encryptedBase = base as MessageType['message']['body'] & { hasEncryption?: boolean }
+  return { ...encryptedBase, hasEncryption: true }
 }
 
 /**

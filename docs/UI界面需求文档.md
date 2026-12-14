@@ -32,6 +32,7 @@
 | 新增 2.4.7 | `/capabilities` 公开面与能力位清单：区分免认证可见位与认证后追加位，说明 `io.hula.*` 永不出现在 `/versions` |
 | 新增 2.4.8 | 能力探测的加载语义与失败方向：三请求并发、`unstable_features` 双源合并、失败时以空对象兜底并置 `isLoaded`，禁止无限 spinner |
 | 新增 2.4.9 | 有意不实现的端点（**16** 条）及其 UI 处置；其中语音 `convert/optimize/transcription`、密钥备份 `verify`、审核评分、房间密钥分发必须在 UI 层隐藏 |
+| SDK 包装移除同步 | matrix-js-sdk `689147322` 已删除 9 条恒失败路由包装：`verifySecureBackup`、`scoreReport`/`updateReportScore`、语音 `convertVoiceMessage`/`optimizeVoiceMessage`/`transcribeVoiceMessage` 等；服务端接口仍注册但恒失败，结论不变（UI 继续隐藏）。语音转码/优化/转写按 MSC3245 转为客户端实现；备份口令校验改为客户端本地用口令与 `KeyBackupInfo.auth_data`（salt/iterations）派生恢复密钥后比对 `public_key` |
 | 2.4.6 订正 | MSC4140 定时状态事件已可 enforce（`state_key` 已补齐）、MSC4354 已补 expiry（上限 1h）、`M_APPSERVICE_LOGIN_UNSUPPORTED` 已落地、MSC3720 需 `experimental.msc3720_enabled`；新增账号注销 `erase:true`→501、第三方目录查询 404、`m.preview_url` 开关等边界 |
 | 页面能力注记 | 认证页补 SSO 仅在认证后可见、登录限流与 401/403/429 三分；消息页补线程、粘性事件、延迟事件与 429 熔断；加密页补 `keys/backup/secure/{id}/verify` 与 `keys/distribution` 不可用；媒体页补 `max_upload_size` 默认 50 MB 与语音转写不可用 |
 | 登录锁定订正 | 由"5 次/300s"校正为：默认 5 次失败锁定（IP 级 30 次）、时长取 `login_lockout_duration_seconds`（代码默认 **900s**）、已锁定后每次重试会指数推高 `retry_after_ms`；429 也可能来自密码哈希超时（1s），不得一律解释为"账号被锁" |
@@ -392,9 +393,9 @@ SDK 侧能力面：
 |---|---|
 | `GET /rooms/{room_id}/keys/distribution` | 不提供"房间密钥分发"入口（403） |
 | `GET /_matrix/vendor/v1/rooms/{room_id}/keys/{event_id}` | 不提供"查看单事件密钥"入口（404） |
-| `POST /_matrix/vendor/v1/voice/{media_id}/convert`、`/optimize`、`/transcription` | **语音转码/优化/转写三项不可用**：录音页不得提供"转写文字"按钮，语音气泡不得显示"转写中"（404） |
-| `PUT /_matrix/vendor/v1/rooms/{room_id}/report/{event_id}/score` | 审核工作台**不得**提供"调整评分"操作（404） |
-| `POST /_matrix/client/v3/keys/backup/secure/{backup_id}/verify` | 密钥备份页**不得**提供"验证备份"按钮；可恢复性以恢复流程实测为准 |
+| `POST /_matrix/vendor/v1/voice/{media_id}/convert`、`/optimize`、`/transcription` | **语音转码/优化/转写三项不可用**：录音页不得提供"转写文字"按钮，语音气泡不得显示"转写中"（404）。SDK 已移除 `convertVoiceMessage`/`optimizeVoiceMessage`/`transcribeVoiceMessage` 包装；服务端能力不可用，如需此类能力按 MSC3245 由客户端实现 |
+| `PUT /_matrix/vendor/v1/rooms/{room_id}/report/{event_id}/score` | 审核工作台**不得**提供"调整评分"操作（404）。SDK 已移除 `scoreReport`/`updateReportScore` 包装 |
+| `POST /_matrix/client/v3/keys/backup/secure/{backup_id}/verify` | 密钥备份页**不得**提供"验证备份"按钮；可恢复性以恢复流程实测为准。SDK 已移除 `verifySecureBackup` 包装；如需"验证备份口令"，必须客户端本地用 `passphrase` 与 `KeyBackupInfo.auth_data`（salt/iterations）派生恢复密钥并与 `public_key` 比对 |
 | `GET /_matrix/client/v3/thirdparty/location[/{protocol}]`、`/thirdparty/user[/{protocol}]`（4 条） | 不提供第三方位置/用户目录查询（404） |
 | `GET /_synapse/federation/v1/query/auth`、`POST /_synapse/federation/v1/keys/{upload,claim,query}`、`POST /_matrix/federation/v1/user/keys/upload`（5 条） | 联邦设备密钥交换不可用；联邦监控页只展示状态，不提供"触发密钥交换"（404） |
 
@@ -850,7 +851,7 @@ Tab 清单以 `src/stores/domains/settings/settingsSchema.ts` 的 `SETTINGS_TABS
 
 - 脱水设备（MSC3814）在 SDK 中的能力探测 `SynapseRustFeature.DehydratedDevice` 采用 **fail-closed**：探测失败时视为不支持，UI 隐藏"启用脱水设备"入口，只保留说明文案。
 - `/dehydrated_device/{device_id}/events` 同时支持 `GET` 与 `POST` 两种形态（`POST` 为规范形态、游标在 body；`GET` 为上游兼容别名、游标在 query）；UI 不直接拼路径，统一走 `services/matrix/crypto` 的能力封装。
-- **`POST /keys/backup/secure/{backup_id}/verify` 不可用**（by-design 404）：备份页不得提供"验证备份"按钮，"是否可恢复"只能通过实际恢复流程验证。
+- **`POST /keys/backup/secure/{backup_id}/verify` 不可用**（by-design 404）：备份页不得提供"验证备份"按钮，"是否可恢复"只能通过实际恢复流程验证。SDK 已移除 `verifySecureBackup` 包装；若后续产品确定提供"验证备份口令"能力，须在客户端本地用 `passphrase` 加 `KeyBackupInfo.auth_data`（salt/iterations）派生恢复密钥并与 `public_key` 比对，不调用该端点。
 - **`GET /rooms/{room_id}/keys/distribution` 恒 403**、**`GET /_matrix/vendor/v1/rooms/{room_id}/keys/{event_id}` 恒 404**：不提供任何"查看房间密钥"入口。
 - 密钥备份恢复失败时不得显示"恢复成功"；上传未完成时必须保留本地密钥副本并提示用户。
 - 设备验证、密钥轮转、备份恢复属于不可逆或高风险动作，必须提供明确的取消路径和失败回滚说明。
@@ -866,7 +867,7 @@ Tab 清单以 `src/stores/domains/settings/settingsSchema.ts` 的 `SETTINGS_TABS
 |---|---|---|
 | 媒体上传与下载 | 媒体端点共 **60** 条（含缩略图、下载、预览、上传、分片上传） | 上传必须展示进度；下载失败保留原消息并允许重试；大小上限从 `GET /_matrix/media/v3/config` 的 `m.upload.size` 读取（服务端默认 `max_upload_size` = **50 MB**），不在前端硬编码 |
 | 缩略图 | `/thumbnail/*` | 服务端 **不生成 `animated` 缩略图**（`animated` 为 MISSING）；GIF/WebP 动图只能回退到原图或静态首帧，不展示"动态缩略图"开关 |
-| 语音消息 | `/_matrix/vendor/v1/voice/*` 共 **13** 条（`config`、`register`、`upload`、房间/用户统计等） | 录制与上传是两条链路，任一步失败不能阻塞发送；**服务端不提供编码/转码/优化/转写**（`convert`/`optimize`/`transcription` 为 by-design 404），录音页不得出现"转写为文字"按钮 |
+| 语音消息 | `/_matrix/vendor/v1/voice/*` 共 **13** 条（`config`、`register`、`upload`、房间/用户统计等） | 录制与上传是两条链路，任一步失败不能阻塞发送；**服务端不提供编码/转码/优化/转写**（`convert`/`optimize`/`transcription` 为 by-design 404），SDK 已移除对应包装，录音页不得出现"转写为文字"按钮；如产品需要这些能力，按 MSC3245 由客户端实现 |
 | 通话 | `/_matrix/client/v3/rtc/transports`、`/_matrix/client/v3/voip/config` 等 | 当前实现只返回 ICE 服务器信息，不返回可用的 `ws_url`；通话信令不得依赖该字段 |
 | LiveKit | `LivekitConfig.ws_url` | 该配置项在服务端**无读取点**，属于死配置；UI 不读取、不展示、不据此判断可用性 |
 | URL 预览 | `GET /_matrix/media/v3/preview_url` | 受 `experimental.msc4452_enabled` 与 `m.preview_url` 能力位门控；关闭时按纯文本链接渲染，不显示破图占位 |

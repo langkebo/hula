@@ -51,14 +51,12 @@ describe('MatrixVoiceService — P2-7 RTC 传输协议信息扩展', () => {
   })
 
   it('getRtcTransports 委托 SDK VoiceManager.getRtcTransports（FT-096）', async () => {
-    getRtcTransportsMock.mockResolvedValue({
-      transports: [{ transport: 'webrtc', version: '1.0' }]
-    })
+    getRtcTransportsMock.mockResolvedValue([{ type: 'webrtc', version: '1.0' }])
 
     const result = await matrixVoiceService.getRtcTransports()
 
     expect(getRtcTransportsMock).toHaveBeenCalledTimes(1)
-    expect(result).toEqual({ transports: [{ transport: 'webrtc', version: '1.0' }] })
+    expect(result).toEqual({ transports: [{ type: 'webrtc', version: '1.0' }] })
   })
 
   it('getRtcTransports 失败时返回空对象', async () => {

@@ -10,15 +10,18 @@ vi.mock('@/services/matrix/admin', () => ({
   }
 }))
 
-import { adminCasService } from '@/services/matrix/admin'
+import { adminCasService, type CasServiceInfo } from '@/services/matrix/admin'
 import { useAdminCas } from '../useAdminCas'
 
-const serviceItem = {
+const serviceItem: CasServiceInfo = {
   id: 'svc',
   name: 'Svc',
   service_url: 'https://app.example.com/*',
   enabled: true
 }
+
+type CasServicesResponse = Awaited<ReturnType<typeof adminCasService.listServices>>
+const servicesResponse: CasServicesResponse = { services: [serviceItem], total: 1 }
 
 describe('useAdminCas', () => {
   beforeEach(() => {
@@ -72,7 +75,7 @@ describe('useAdminCas', () => {
   it('重新加载成功后清除 unsupported 标记', async () => {
     vi.mocked(adminCasService.listServices)
       .mockRejectedValueOnce(Object.assign(new Error('Not Found'), { httpStatus: 404 }))
-      .mockResolvedValueOnce({ services: [serviceItem], total: 1 })
+      .mockResolvedValueOnce(servicesResponse)
 
     const state = useAdminCas()
     await state.loadServices()

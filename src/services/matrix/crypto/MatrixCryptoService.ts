@@ -1,4 +1,4 @@
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, MatrixEvent } from '@/services/matrix/sdk'
 import type { GeneratedSecretStorageKey, VerificationRequest } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
@@ -8,6 +8,78 @@ import type { DeviceInfo, DeviceVerificationResult, RoomEncryptionState } from '
 const logger = createLogger('MatrixCryptoService')
 
 export type EncryptionAlgorithm = 'm.megolm.v1.aes-sha2' | 'm.olm.v1.curve25519-aes-sha2'
+
+interface TimelineLike {
+  getEvents?: () => MatrixEvent[]
+}
+
+interface TimelineSetLike {
+  getTimelines?: () => TimelineLike[]
+  getLiveTimeline?: () => TimelineLike | null
+}
+
+interface ThreadLike {
+  timelineSet?: TimelineSetLike
+}
+
+/** 房间时间线来源（兼容 Room 与测试桩）。 */
+export interface RoomTimelineSource {
+  timeline?: MatrixEvent[]
+  getUnfilteredTimelineSet?: () => TimelineSetLike | null
+  getLiveTimeline?: () => TimelineLike | null
+  getThreads?: () => ThreadLike[]
+}
+
+/**
+ * 收集房间内全部已加载时间线的事件（主时间线 + 线程时间线），按 event_id 去重。
+ *
+ * UTD 密钥请求与本地 outgoing request 登记必须覆盖线程与历史分页时间线：
+ * 只扫描 `room.timeline`（live timeline）会漏掉线程回复和历史事件，导致这些消息的
+ * UTD 永远不会被请求密钥、也不会被自愈。
+ */
+export function collectRoomTimelineEvents(room: RoomTimelineSource): MatrixEvent[] {
+  const events: MatrixEvent[] = []
+  const seenIds = new Set<string>()
+  const pushEvent = (event: MatrixEvent | undefined) => {
+    if (!event) return
+    const id = event.getId?.()
+    if (id) {
+      if (seenIds.has(id)) return
+      seenIds.add(id)
+    }
+    events.push(event)
+  }
+  const pushTimelineSet = (timelineSet: TimelineSetLike | null | undefined) => {
+    if (!timelineSet) return
+    const timelines = typeof timelineSet.getTimelines === 'function' ? timelineSet.getTimelines() : []
+    if (timelines.length === 0 && typeof timelineSet.getLiveTimeline === 'function') {
+      const live = timelineSet.getLiveTimeline()
+      if (live) timelines.push(live)
+    }
+    for (const timeline of timelines) {
+      for (const event of timeline?.getEvents?.() ?? []) pushEvent(event)
+    }
+  }
+
+  const mainSet = room.getUnfilteredTimelineSet?.()
+  if (mainSet) {
+    pushTimelineSet(mainSet)
+  } else {
+    const live = room.getLiveTimeline?.()
+    if (live) {
+      for (const event of live.getEvents?.() ?? []) pushEvent(event)
+    }
+    if (Array.isArray(room.timeline)) {
+      for (const event of room.timeline) pushEvent(event)
+    }
+  }
+
+  for (const thread of room.getThreads?.() ?? []) {
+    pushTimelineSet(thread.timelineSet)
+  }
+
+  return events
+}
 
 /**
  * 加密核心服务（CryptoCore）。
@@ -236,6 +308,38 @@ class MatrixCryptoService extends BaseMatrixService {
   }
 
   /**
+   * 重试解密指定 Megolm session 的 UTD 事件，促使本地 rust-crypto 登记 outgoing room key request。
+   *
+   * rust-crypto 只有在本地 store 中已有与该 session 的 key_info 匹配的 outgoing request 记录时，
+   * 才会接受对端回传的 `m.forwarded_room_key`；该记录由 SDK 在解密失败
+   * （`MissingRoomKey` / `UnknownMessageIndex`）时自动写入。因此发送请求前先对同 session 的
+   * 失败事件重试一次解密，确保登记发生在对端回传之前。
+   */
+  private async registerLocalRoomKeyRequest(roomId: string, sessionId: string): Promise<void> {
+    try {
+      const client = this.getClient()
+      const crypto = client.getCrypto?.()
+      if (!crypto) return
+      const room = client.getRoom?.(roomId)
+      if (!room) return
+      const events = collectRoomTimelineEvents(room)
+      const target = events.find((event) => {
+        const wireContent = event.getWireContent?.() as { session_id?: string } | undefined
+        return (
+          wireContent?.session_id === sessionId &&
+          event.isEncrypted?.() === true &&
+          event.isDecryptionFailure?.() === true
+        )
+      })
+      if (!target) return
+      await target.attemptDecryption(crypto, { isRetry: true })
+    } catch (err) {
+      // 登记失败不阻断请求发送：对端仍可能回传，只是本次可能不会被本地接受
+      logger.warn(`[MatrixCrypto] 重试解密以登记本地密钥请求失败: ${roomId}/${sessionId}: ${err}`)
+    }
+  }
+
+  /**
    * 向本账号的其它设备请求房间密钥（标准 Matrix `m.room_key_request`，to-device）。
    *
    * ## 为什么必须走 to-device
@@ -252,9 +356,10 @@ class MatrixCryptoService extends BaseMatrixService {
    * @param roomId 房间 ID
    * @param sessionId 无法解密的 Megolm session
    * @param algorithm 加密算法（`m.megolm.v1.aes-sha2`）
-   * @param senderKey 该消息发送设备的 curve25519 身份密钥（取自事件 wire content）
+   * @param senderKey 该消息发送设备的 curve25519 身份密钥（取自事件 wire content）；
+   *   Matrix spec 要求该字段必填，缺失会被严格实现（含 rust-crypto）直接忽略，导致请求永远无法兑现
    */
-  async createRoomKeyRequest(roomId: string, sessionId: string, algorithm: string, senderKey?: string): Promise<void> {
+  async createRoomKeyRequest(roomId: string, sessionId: string, algorithm: string, senderKey: string): Promise<void> {
     try {
       const client = this.getClient()
       const userId = client.getUserId()
@@ -262,10 +367,23 @@ class MatrixCryptoService extends BaseMatrixService {
       if (!userId || !deviceId) {
         throw new Error('无法发起房间密钥请求：缺少当前用户或设备 ID')
       }
+      if (!senderKey) {
+        throw new Error('无法发起房间密钥请求：缺少 sender_key（必须取自加密事件的 wire content）')
+      }
 
       const manager = cryptoSDKAdapter.requireSDKDeviceKeysManager()
       // 同一 session 复用同一 request_id：接收方按 request_id 去重，重复巡检不会刷屏。
       const requestId = `mkr_${sessionId}`
+
+      // 不能发往 '*'：Matrix 规范允许通配符，但 synapse-rust 的 sendToDevice 不展开 '*'，
+      // 消息返回 200 后被静默丢弃，持有密钥的设备永远收不到请求（实测结论，见 K-01 修复记录）。
+      // 改为通过 SDK 设备目录按显式 device_id 投递，排除本机（请求方自身无法兑现）。
+      const devices = await manager.getUserDevices(userId)
+      const targetDeviceIds = Object.keys(devices).filter((id) => id !== deviceId)
+      if (targetDeviceIds.length === 0) {
+        logger.warn(`[MatrixCrypto] 无其它可用设备，跳过 m.room_key_request: ${roomId}/${sessionId}`)
+        return
+      }
 
       // `IContent.body` 在 SDK 里固定为消息正文（string），而 `m.room_key_request` 的
       // `body` 是协议载荷对象（spec 定义），两者语义不同。这里用 `Object.assign` 组合出
@@ -281,15 +399,21 @@ class MatrixCryptoService extends BaseMatrixService {
           algorithm,
           room_id: roomId,
           session_id: sessionId,
-          ...(senderKey ? { sender_key: senderKey } : {})
+          sender_key: senderKey
         }
       })
 
-      await manager.sendToDevice('m.room_key_request', `${requestId}_${Date.now()}`, {
-        // '*' = 本账号的所有设备；持有该 session 的那台会响应
-        [userId]: { '*': content }
-      })
-      logger.info(`[MatrixCrypto] 已发送标准 m.room_key_request (to-device): ${roomId}/${sessionId}`)
+      // 发送前先让本地 rust-crypto 登记 outgoing room key request：否则对端回传的
+      // `m.forwarded_room_key` 会因为本地没有对应记录而被静默丢弃。
+      await this.registerLocalRoomKeyRequest(roomId, sessionId)
+
+      const messages = {
+        [userId]: Object.fromEntries(targetDeviceIds.map((id) => [id, content]))
+      }
+      await manager.sendToDevice('m.room_key_request', `${requestId}_${Date.now()}`, messages)
+      logger.info(
+        `[MatrixCrypto] 已发送标准 m.room_key_request (to-device): ${roomId}/${sessionId} -> ${targetDeviceIds.join(',')}`
+      )
     } catch (err) {
       logger.error(`[MatrixCrypto] 创建房间密钥请求失败: ${err}`)
       throw err

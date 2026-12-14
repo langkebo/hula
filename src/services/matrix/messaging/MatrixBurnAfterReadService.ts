@@ -1,5 +1,6 @@
 import type { IContent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
+import { matrixCryptoService } from '../crypto/MatrixCryptoService'
 import { matrixClientService } from '../MatrixClientService'
 import { BURN_READ_TO_DEVICE_EVENT, type BurnReadToDeviceContent } from './burnReadSignal'
 
@@ -132,7 +133,7 @@ class MatrixBurnAfterReadService {
       if (!manager) return null
       // SDK 会缓存房间级设置；房间级开关可能被**其他成员**改掉，需要时必须显式绕过缓存
       const settings = opts.forceRefresh
-        ? await manager.getBurnSettings(roomId, undefined, { forceRefresh: true })
+        ? await manager.getBurnSettings(roomId, { forceRefresh: true })
         : await manager.getBurnSettings(roomId)
       return {
         enabled: settings.enabled,
@@ -279,10 +280,19 @@ class MatrixBurnAfterReadService {
         event_id: eventId,
         read_ts: Date.now()
       }
+      // 不能发往 '*'：synapse-rust 的 sendToDevice 不展开通配符，会返回 200 后静默丢弃，
+      // 与 K-01 密钥请求同类问题。改为按显式 device_id 投递。
+      const devices = await matrixCryptoService.getDevices(senderId)
+      const deviceIds = devices.map((device) => device.deviceId).filter(Boolean)
+      if (deviceIds.length === 0) {
+        logger.warn(`焚毁已读定向信号未找到发送者设备，跳过: sender=${senderId}, eventId=${eventId}`)
+        return false
+      }
+      const messages = {
+        [senderId]: Object.fromEntries(deviceIds.map((id) => [id, content]))
+      }
       const manager = client.getToDeviceManager()
-      const result = await manager.sendToDevice(BURN_READ_TO_DEVICE_EVENT, {
-        [senderId]: { '*': content }
-      })
+      const result = await manager.sendToDevice(BURN_READ_TO_DEVICE_EVENT, messages)
       if (!result.success) {
         logger.warn(`焚毁已读定向信号发送未确认: eventId=${eventId}`)
       }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T11:07:35.843Z",
+  "generatedAt": "2026-12-14T14:42:48.085Z",
   "scanned": 333,
   "callerFiles": 65,
   "totalCalls": 167,
@@ -7,10 +7,10 @@
   "ledger": {
     "source": "../matrix-js-sdk/docs/api-contract/generated/route-manifest.default.json",
     "schemaVersion": "4",
-    "synapseRustCommit": "d11575cd2a88980acb4afdca1a1b5420cbb46a4f",
-    "entryCount": 960,
+    "synapseRustCommit": "3491ee46bf0b1b76dde7bee146bc74d8dd31d7f4",
+    "entryCount": 968,
     "matchedPathCount": 0,
-    "uncoveredPathCount": 760
+    "uncoveredPathCount": 767
   },
   "unmatchedUrls": [],
   "uncoveredLedger": [
@@ -27,6 +27,8 @@
     "/_matrix/app/v1/transactions/{as_id}/{txn_id}",
     "/_matrix/app/v1/users/{user_id}",
     "/_matrix/app/v1/{as_id}",
+    "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/delegate_delayed_leave",
+    "/_matrix/client/unstable/io.element.msc4195/rtc/livekit/get_token",
     "/_matrix/client/unstable/io.element.msc4388/rendezvous",
     "/_matrix/client/unstable/io.element.msc4388/rendezvous/{id}",
     "/_matrix/client/unstable/io.element.msc4388/rendezvous/{id}/{txn_id}",
@@ -48,6 +50,7 @@
     "/_matrix/client/unstable/org.matrix.msc4143/rtc/transports",
     "/_matrix/client/unstable/org.matrix.msc4354/rooms/{room_id}/sticky_events",
     "/_matrix/client/unstable/org.matrix.msc4354/rooms/{room_id}/sticky_events/{event_type}",
+    "/_matrix/client/unstable/org.matrix.msc4536/profile/query",
     "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync",
     "/_matrix/client/unstable/uk.half-shot.msc2666/user/mutual_rooms",
     "/_matrix/client/unstable/uk.tcpip.msc4133/profile/{user_id}",
@@ -79,6 +82,8 @@
     "/_matrix/client/v1/rooms/{room_id}/threads/{thread_id}/subscribe",
     "/_matrix/client/v1/rooms/{room_id}/threads/{thread_id}/unsubscribe",
     "/_matrix/client/v1/rooms/{room_id}/timestamp_to_event",
+    "/_matrix/client/v1/rtc/livekit/delegate_delayed_leave",
+    "/_matrix/client/v1/rtc/livekit/get_token",
     "/_matrix/client/v1/rtc/transports",
     "/_matrix/client/v1/spaces/{space_id}/hierarchy",
     "/_matrix/client/v1/spaces/{space_id}/hierarchy/v1",
@@ -270,6 +275,7 @@
     "/_matrix/client/v3/voip/turnServer/guest",
     "/_matrix/client/v4/sync",
     "/_matrix/client/versions",
+    "/_matrix/federation/unstable/io.element.msc4195/rtc/livekit/get_token",
     "/_matrix/federation/unstable/org.matrix.msc3720/account_status",
     "/_matrix/federation/v1",
     "/_matrix/federation/v1/backfill/{room_id}",
@@ -294,6 +300,7 @@
     "/_matrix/federation/v1/query/profile",
     "/_matrix/federation/v1/query/profile/{user_id}",
     "/_matrix/federation/v1/room/{room_id}/{event_id}",
+    "/_matrix/federation/v1/rtc/livekit/get_token",
     "/_matrix/federation/v1/send/{txn_id}",
     "/_matrix/federation/v1/send_join/{room_id}/{event_id}",
     "/_matrix/federation/v1/send_leave/{room_id}/{event_id}",
@@ -1081,14 +1088,6 @@
       "unmatchedUrls": []
     },
     {
-      "file": "src/services/matrix/messaging/BurnScheduler.ts",
-      "callCount": 1,
-      "kinds": ["sdk"],
-      "urlCount": 0,
-      "ledgerRoutes": [],
-      "unmatchedUrls": []
-    },
-    {
       "file": "src/services/matrix/messaging/MatrixBurnAfterReadService.ts",
       "callCount": 2,
       "kinds": ["sdk"],
@@ -1139,6 +1138,14 @@
     {
       "file": "src/services/matrix/messaging/MatrixTypingService.ts",
       "callCount": 2,
+      "kinds": ["sdk"],
+      "urlCount": 0,
+      "ledgerRoutes": [],
+      "unmatchedUrls": []
+    },
+    {
+      "file": "src/services/matrix/messaging/burnTrackRetry.ts",
+      "callCount": 1,
       "kinds": ["sdk"],
       "urlCount": 0,
       "ledgerRoutes": [],

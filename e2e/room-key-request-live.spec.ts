@@ -14,14 +14,14 @@
  * 3. 加密设置页还提供过「手动兑现」按钮，点击后只会得到空转的成功提示。
  *
  * 现在：请求走标准 `m.room_key_request` to-device 广播（持有方 rust-crypto 回
- * `m.forwarded_room_key`），设置页该面板已删除。本用例守两件事：
+ * `m.forwarded_room_key`），设置页该面板已删除。本文件两组用例：
  * 1. `/settings?tab=encryption` 不再渲染任何密钥请求条目/兑现按钮；
- * 2. `matrixCryptoService.createRoomKeyRequest` 之后，服务端私有 `/room_keys/request`
+ *    `matrixCryptoService.createRoomKeyRequest` 之后，服务端私有 `/room_keys/request`
  *    表里**没有**该 session 的记录（私有通道没有被悄悄接回来）。
- *
- * 不做的事：不在这里断言「解密成功」——真实 UTD 自愈依赖另一台持有密钥的设备在线，
- * e2e 无法稳定造出该场景；标准 to-device 载荷由 `MatrixCryptoService.createRoomKeyRequest`
- * 的单测覆盖，解密自愈由真机联调覆盖。
+ * 2. K-01 新设备 UTD 自愈：同账号新设备收到 UTD 后走标准密钥请求，旧设备回传 forwarded key，
+ *    事件转为可读且正文含 marker。按 rust-crypto 安全模型，自愈需「新设备与持有密钥设备
+ *    互相信任/验证」的前提，用例通过应用真实入口 `matrixCryptoService.verifyDevice` 在两侧
+ *    建立本地信任前置。
  *
  * 环境变量（缺任一必需项时整例 skip）：
  * - `MATRIX_LIVE_E2E=1`
@@ -83,23 +83,81 @@ const resolveJoinedRoomId = (page: Page, preferredRoomId: string): Promise<strin
   )
 
 /** 走应用真实入口发起密钥请求（标准 `m.room_key_request` to-device）。 */
-const createStandardRoomKeyRequest = (page: Page, roomId: string, sessionId: string): Promise<void> =>
+const createStandardRoomKeyRequest = (
+  page: Page,
+  roomId: string,
+  sessionId: string,
+  senderKey: string
+): Promise<void> =>
   page.evaluate(
-    async ({ cryptoPath, targetRoomId, targetSessionId }) => {
+    async ({ cryptoPath, targetRoomId, targetSessionId, targetSenderKey }) => {
       const { matrixCryptoService } = (await import(/* @vite-ignore */ cryptoPath)) as {
         matrixCryptoService: {
           createRoomKeyRequest: (
             roomId: string,
             sessionId: string,
             algorithm: string,
-            senderKey?: string
+            senderKey: string
           ) => Promise<void>
         }
       }
-      await matrixCryptoService.createRoomKeyRequest(targetRoomId, targetSessionId, 'm.megolm.v1.aes-sha2')
+      await matrixCryptoService.createRoomKeyRequest(
+        targetRoomId,
+        targetSessionId,
+        'm.megolm.v1.aes-sha2',
+        targetSenderKey
+      )
     },
-    { cryptoPath: CRYPTO_MODULE_PATH, targetRoomId: roomId, targetSessionId: sessionId }
+    { cryptoPath: CRYPTO_MODULE_PATH, targetRoomId: roomId, targetSessionId: sessionId, targetSenderKey: senderKey }
   )
+
+/** 读取当前页面登录账号的 userId 与本机 deviceId。 */
+const readCurrentAccountIdentity = (page: Page): Promise<{ userId: string; deviceId: string }> =>
+  page.evaluate(async (clientPath: string) => {
+    const { matrixClientService } = (await import(/* @vite-ignore */ clientPath)) as {
+      matrixClientService: {
+        getClient: () => { getUserId?: () => string | null; getDeviceId?: () => string | null } | null
+      }
+    }
+    const client = matrixClientService.getClient()
+    return {
+      userId: client?.getUserId?.() ?? '',
+      deviceId: client?.getDeviceId?.() ?? ''
+    }
+  }, CLIENT_MODULE_PATH)
+
+/**
+ * 通过应用真实入口信任（本地验证）本账号的另一台设备。
+ *
+ * rust-crypto 的密钥请求/转发是双向验证模型：请求方需要看到「持有密钥的设备已信任」
+ * 才会登记 outgoing request 并接受 forwarded key；持有方需要看到「请求设备已信任」
+ * 才会回传密钥。`verifyDevice` 只写本地 crypto store，需在两侧各执行一次。
+ * 设备目录经 `/keys/query` 异步同步到对端，因此重试直到写入成功。
+ */
+const trustOwnDevice = async (page: Page, userId: string, deviceId: string): Promise<void> => {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async ({ cryptoPath, targetUserId, targetDeviceId }) => {
+            const { matrixCryptoService } = (await import(/* @vite-ignore */ cryptoPath)) as {
+              matrixCryptoService: {
+                verifyDevice: (targetUserId: string, targetDeviceId: string) => Promise<void>
+              }
+            }
+            try {
+              await matrixCryptoService.verifyDevice(targetUserId, targetDeviceId)
+              return true
+            } catch {
+              return false
+            }
+          },
+          { cryptoPath: CRYPTO_MODULE_PATH, targetUserId: userId, targetDeviceId: deviceId }
+        ),
+      { timeout: 90_000, message: `设备 ${deviceId} 尚未进入本地设备目录，或信任写入失败` }
+    )
+    .toBe(true)
+}
 
 /**
  * 读取服务端私有 `/room_keys/request` 表，返回其中的 session_id 集合。
@@ -189,7 +247,7 @@ const readSessionDecryptionState = (
   page: Page,
   roomId: string,
   sessionId: string
-): Promise<{ found: boolean; decryptionFailure: boolean | null; body: string }> =>
+): Promise<{ found: boolean; decryptionFailure: boolean | null; body: string; senderKey: string }> =>
   page.evaluate(
     async ({
       clientPath,
@@ -206,7 +264,7 @@ const readSessionDecryptionState = (
             getRoom: (roomId: string) => {
               getLiveTimeline?: () => {
                 getEvents?: () => Array<{
-                  getWireContent?: () => { session_id?: string }
+                  getWireContent?: () => { session_id?: string; sender_key?: string }
                   isDecryptionFailure?: () => boolean
                   getContent?: () => { body?: string }
                 }>
@@ -217,11 +275,12 @@ const readSessionDecryptionState = (
       }
       const events = matrixClientService.getClient()?.getRoom(targetRoomId)?.getLiveTimeline?.().getEvents?.() ?? []
       const event = events.find((ev) => ev.getWireContent?.().session_id === targetSessionId)
-      if (!event) return { found: false, decryptionFailure: null, body: '' }
+      if (!event) return { found: false, decryptionFailure: null, body: '', senderKey: '' }
       return {
         found: true,
         decryptionFailure: typeof event.isDecryptionFailure === 'function' ? event.isDecryptionFailure() : null,
-        body: event.getContent?.().body ?? ''
+        body: event.getContent?.().body ?? '',
+        senderKey: event.getWireContent?.().sender_key ?? ''
       }
     },
     { clientPath: CLIENT_MODULE_PATH, targetRoomId: roomId, targetSessionId: sessionId }
@@ -248,7 +307,7 @@ test.describe('密钥请求只走标准 to-device（live 守卫）', () => {
     test.skip(!roomId, '需要至少一个已加入房间（配置 MATRIX_LIVE_ROOM_ID，或账号内存在已加入房间）')
 
     const sessionId = `__e2e_room_key_request__${Date.now()}`
-    await createStandardRoomKeyRequest(page, roomId, sessionId)
+    await createStandardRoomKeyRequest(page, roomId, sessionId, '__e2e_sender_key__')
 
     // 1. 设置页不再有密钥请求面板（手动兑现入口已删除）
     await pushDesktopRoute(page, '/settings?tab=encryption')
@@ -296,6 +355,10 @@ test.describe('密钥请求兑现后消息实际解密（live，需真实双设�
     const roomId = await resolveJoinedRoomId(page, matrixLiveEnv.roomId)
     test.skip(!roomId, '需要至少一个已加入房间（配置 MATRIX_LIVE_ROOM_ID）')
 
+    const senderIdentity = await readCurrentAccountIdentity(page)
+    expect(senderIdentity.userId, '应能读到发送方账号 userId').not.toBe('')
+    expect(senderIdentity.deviceId, '应能读到发送方设备 deviceId').not.toBe('')
+
     const marker = `__e2e_selfheal_${Date.now()}__`
     const sessionId = await sendEncryptedMessageAndGetSessionId(page, roomId, marker)
     expect(sessionId, '发送方应能从本地 timeline 读到该消息的 Megolm session_id').not.toBe('')
@@ -315,10 +378,28 @@ test.describe('密钥请求兑现后消息实际解密（live，需真实双设�
         })
         .toMatchObject({ found: true, decryptionFailure: true })
 
-      // 2. 走应用真实入口发起标准密钥请求
-      await createStandardRoomKeyRequest(secondPage, roomId, sessionId)
+      const newIdentity = await readCurrentAccountIdentity(secondPage)
+      expect(newIdentity.deviceId, '应能读到新设备 deviceId').not.toBe('')
 
-      // 3. 等待自愈：持有会话的设备自动回传后，同一事件不再解密失败
+      // 2. 标准 Matrix 安全前提：新旧设备互相信任（走应用真实入口 verifyDevice）。
+      //    rust-crypto 对未验证设备既不回传密钥，也不会登记/接受 forwarded key：
+      //    - N 先信任 S：N 才会登记 outgoing request 并接受回传；
+      //    - S 再信任 N：S 才会回传 m.forwarded_room_key。
+      //    这一步等价于用户在两端设备上执行「信任/验证设备」。
+      await trustOwnDevice(secondPage, senderIdentity.userId, senderIdentity.deviceId)
+
+      // 3. 走应用真实入口发起标准密钥请求：sender_key 必须取自事件 wire content。
+      //    首次请求同时触发 S 侧经 /keys/query 发现新设备 N。
+      const initialState = await readSessionDecryptionState(secondPage, roomId, sessionId)
+      expect(initialState.senderKey, '应从加密事件 wire content 读到 sender_key').not.toBe('')
+      await createStandardRoomKeyRequest(secondPage, roomId, sessionId, initialState.senderKey)
+
+      await trustOwnDevice(page, senderIdentity.userId, newIdentity.deviceId)
+
+      // 4. 信任建立后重新发起标准请求，S 的 rust-crypto 才会回传给已信任的 N
+      await createStandardRoomKeyRequest(secondPage, roomId, sessionId, initialState.senderKey)
+
+      // 5. 等待自愈：持有会话的设备自动回传后，同一事件不再解密失败
       await expect
         .poll(() => readSessionDecryptionState(secondPage, roomId, sessionId), {
           timeout: 180_000,

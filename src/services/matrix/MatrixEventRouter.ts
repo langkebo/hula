@@ -218,13 +218,13 @@ export class MatrixEventRouter {
    * 接收方关闭「发送已读回执」时不会有该回执，此时改由 toDeviceBurnListener 兜底。
    */
   private emitBurnReadFromReceipts(event: MatrixEvent | undefined, room: Room): void {
-    const content = event?.getContent() as Record<string, unknown> | undefined
+    const content = event?.getContent() as Record<string, { 'm.read'?: Record<string, { ts?: number }> }> | undefined
     if (!content) return
     const selfUserId = this.observedClient?.getUserId()
     if (!selfUserId) return
 
     for (const [eventId, byType] of Object.entries(content)) {
-      const readMap = (byType as Record<string, unknown> | undefined)?.['m.read'] as Record<string, unknown> | undefined
+      const readMap = byType?.['m.read']
       if (!readMap) continue
       const peerRead = Object.keys(readMap).some((userId) => userId !== selfUserId)
       if (!peerRead) continue
@@ -269,7 +269,7 @@ export class MatrixEventRouter {
     const target = room.findEventById(eventId)
     if (!target) return
     if (target.getSender() !== selfUserId) return
-    if (!(target.getContent() as Record<string, unknown> | undefined)?.['m.burn_after_read']) return
+    if (!target.getContent()?.['m.burn_after_read']) return
 
     useMitt.emit(MittEnum.BURN_MESSAGE_READ, { eventId, readAt: Date.now() })
   }

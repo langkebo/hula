@@ -33,7 +33,7 @@ vi.mock('@/utils/pendingBurnReads', () => ({
   clearPendingBurnRead: mocks.clearPendingBurnRead
 }))
 
-vi.mock('@/services/matrix/messaging/BurnPurgeService', () => ({
+vi.mock('@/services/matrix/messaging/burnPurge', () => ({
   purgeLocalDeadline: mocks.purgeLocalDeadline
 }))
 

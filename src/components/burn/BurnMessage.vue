@@ -28,7 +28,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
-import { purgeLocalDeadline } from '@/services/matrix/messaging/BurnPurgeService'
+import { purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { markEventBurned } from '@/utils/burnedMessages'

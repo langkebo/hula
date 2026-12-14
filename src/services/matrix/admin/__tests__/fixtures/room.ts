@@ -242,7 +242,7 @@ export function makeForwardExtremitiesInfo(
 export function makeRoomForwardExtremitiesRaw(
   overrides: Partial<AdminRoomForwardExtremities> = {}
 ): AdminRoomForwardExtremities {
-  return { room_id: '!room:server.test', forward_extremities: 1, ...overrides }
+  return { count: 1, results: ['$evt:room:server.test'], ...overrides }
 }
 
 // ── RoomService.test.ts 的 SDK 原始响应（wire，snake_case）──────────────────

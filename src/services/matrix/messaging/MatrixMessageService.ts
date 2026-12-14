@@ -2,11 +2,11 @@ import type { ISendEventResponse, MatrixEvent } from 'matrix-js-sdk'
 import { MatrixEventType, MatrixFormat, MatrixMsgType } from '@/common/matrixConstants'
 import type { MsgEnum } from '@/enums'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
-import { useUserStore } from '@/stores/domains/user/user'
 import { upsertBurnEntry } from '@/utils/burnLedger'
 import { collectMediaUrls } from '@/utils/burnMedia'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { matrixCryptoService } from '../crypto/MatrixCryptoService'
 import { matrixEventService } from '../MatrixEventService'
 import { registerBurnTrack } from './burnTrackRetry'
 import { matrixMessageRelationService } from './MatrixMessageRelationService'
@@ -43,6 +43,7 @@ export interface SendMessagePayload {
 const MESSAGE_SEND_MAX_RETRIES = 3
 const MESSAGE_SEND_RETRY_DELAY_MS = 1000
 const MESSAGE_SEND_RETRY_BACKOFF = 2
+const DEFAULT_MEGOLM_ALGORITHM = 'm.megolm.v1.aes-sha2'
 
 const NON_RETRYABLE_ERROR_PATTERNS = ['does not support encryption', 'Event blocked by other events not yet sent']
 
@@ -154,7 +155,7 @@ class MatrixMessageService extends BaseMatrixService {
       }
       if (payload.burnAfterRead && payload.burnExpiresInMs && payload.burnExpiresInMs > 0) {
         const ttlMs = payload.burnExpiresInMs
-        const userId = useUserStore().userInfo?.uid
+        const userId = this.getClient().getUserId()
         const mediaUrls = collectMediaUrls(content)
         if (userId) {
           upsertBurnEntry(userId, {
@@ -314,6 +315,42 @@ class MatrixMessageService extends BaseMatrixService {
   /** 重试解密 UTD 事件（SDK `attemptDecryption({ isRetry: true })`，实现见 messageQueryHelpers）；失败返回 false。 */
   async retryDecryptMessage(roomId: string, eventId: string): Promise<boolean> {
     return retryDecryptMessage(this.getClient(), roomId, eventId)
+  }
+
+  /**
+   * 重试解密 UTD 事件；若仍失败，立即通过标准 `m.room_key_request` 向同账号其它设备请求密钥。
+   *
+   * 仅调用本地 `attemptDecryption` 不会通知持有密钥的设备，必须显式发起请求。
+   * 请求参数取自加密事件 wire content；缺少 `session_id`/`sender_key` 时无法构造合规请求，跳过并告警。
+   * 返回值为重试后是否已成功解密；密钥请求为异步副作用，失败仅记录日志不抛出。
+   */
+  async retryDecryptAndRequestKey(roomId: string, eventId: string): Promise<boolean> {
+    const client = this.getClient()
+    const decrypted = await retryDecryptMessage(client, roomId, eventId)
+    if (decrypted) return true
+
+    try {
+      const event = await getRoomMessage(client, roomId, eventId)
+      if (!event?.isEncrypted() || !event.isDecryptionFailure()) return false
+
+      const wireContent = event.getWireContent()
+      const sessionId = typeof wireContent.session_id === 'string' ? wireContent.session_id : ''
+      const senderKey = typeof wireContent.sender_key === 'string' ? wireContent.sender_key : ''
+      const algorithm =
+        typeof wireContent.algorithm === 'string' && wireContent.algorithm
+          ? wireContent.algorithm
+          : DEFAULT_MEGOLM_ALGORITHM
+      if (!sessionId || !senderKey) {
+        logger.warn(
+          `[MatrixMessage] 无法发起房间密钥请求：wire content 缺少 session_id/sender_key: ${roomId}/${eventId}`
+        )
+        return false
+      }
+      await matrixCryptoService.createRoomKeyRequest(roomId, sessionId, algorithm, senderKey)
+    } catch (err) {
+      logger.warn(`[MatrixMessage] 为 UTD 事件发起密钥请求失败: ${roomId}/${eventId}: ${err}`)
+    }
+    return false
   }
 
   /** 读取事件的线格式原始 JSON，供「查看原始事件」使用；事件不存在时返回 null。 */

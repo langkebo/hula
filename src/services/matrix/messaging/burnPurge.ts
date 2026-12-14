@@ -2,9 +2,6 @@ import { warn as logWarn } from '@tauri-apps/plugin-log'
 import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum, TauriCommand } from '@/enums'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
-import { useChatStore } from '@/stores/domains/chat/chat'
-import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
-import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { type BurnLedgerEntry, getBurnEntry, markBurnPurgeAttempt, markBurnPurged } from '@/utils/burnLedger'
 import { invokeWithResult } from '@/utils/TauriInvokeHandler'
@@ -21,6 +18,31 @@ export interface BurnPurgePorts {
   markPurgeAttempt: (userId: string, eventId: string) => number
   /** 焚毁消息已被消费：从本机未读账本与本房间浮动角标里结算掉，避免角标偏大。 */
   settleConsumed: (userId: string, roomId: string, count: number) => void
+}
+
+/**
+ * UI 侧清理钩子：由应用入口在 Pinia 激活后注入（见 main.ts）。
+ *
+ * 服务层不直接 import Pinia store；未注入时（worker / 脚本 / 单测）保持空操作，
+ * 仅执行与 UI 无关的持久化清理步骤。
+ */
+export interface BurnPurgeStoreHooks {
+  removeFromMemory: (entries: BurnLedgerEntry[]) => void
+  purgeMedia: (urls: string[]) => Promise<void>
+  settleConsumed: (userId: string, roomId: string, count: number) => void
+}
+
+const noopBurnPurgeStoreHooks: BurnPurgeStoreHooks = {
+  removeFromMemory: () => {},
+  purgeMedia: async () => {},
+  settleConsumed: () => {}
+}
+
+let burnPurgeStoreHooks: BurnPurgeStoreHooks = noopBurnPurgeStoreHooks
+
+/** 注入 UI 侧清理钩子；调用方需在 app.mount 之前完成注册。 */
+export function registerBurnPurgeStoreHooks(hooks: BurnPurgeStoreHooks): void {
+  burnPurgeStoreHooks = hooks
 }
 
 async function runStep(label: string, run: () => Promise<void>): Promise<boolean> {
@@ -112,8 +134,7 @@ export class BurnPurgeService {
 function createDefaultBurnPurgePorts(): BurnPurgePorts {
   return {
     removeFromMemory: (entries) => {
-      const chatStore = useChatStore()
-      for (const e of entries) chatStore.deleteMsg(e.eventId, e.roomId)
+      burnPurgeStoreHooks.removeFromMemory(entries)
     },
     deleteLocalRows: async (eventIds, roomId) => {
       if (!hasTauriRuntime()) return
@@ -124,13 +145,12 @@ function createDefaultBurnPurgePorts(): BurnPurgePorts {
       for (const id of eventIds) await matrixWorkerHost.redactSearchEvent(id)
     },
     purgeMedia: async (urls) => {
-      await useThumbnailCacheStore().purgeMediaUrls(urls)
+      await burnPurgeStoreHooks.purgeMedia(urls)
     },
     markPurged: (userId, eventId) => markBurnPurged(userId, eventId),
     markPurgeAttempt: (userId, eventId) => markBurnPurgeAttempt(userId, eventId),
     settleConsumed: (userId, roomId, count) => {
-      useChatStore().settleNewMsgCount(roomId, count)
-      useSessionUnreadStore().settle(userId, roomId, count)
+      burnPurgeStoreHooks.settleConsumed(userId, roomId, count)
     }
   }
 }

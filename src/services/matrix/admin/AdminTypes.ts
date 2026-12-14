@@ -206,7 +206,7 @@ export type AdminRoomSearchResultItem = Partial<AdminRoomSearchItem> & AdminRoom
 /**
  * `GET /_synapse/admin/v1/rooms/{room_id}/forward_extremities`（SDK `AdminRoomForwardExtremities`）。
  *
- * 后端返回**前向极点数（整数）**，不是极点对象数组；服务层归一为 camelCase。
+ * SDK 返回上游形状 `{count, results}`（event_id 列表），服务层归一为点数。
  */
 export interface AdminRoomForwardExtremitiesInfo {
   roomId: string

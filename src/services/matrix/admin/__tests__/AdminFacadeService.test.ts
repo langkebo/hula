@@ -165,8 +165,8 @@ describe('adminService facade', () => {
       searchRoomEvents: vi.fn().mockResolvedValue({ results: [] }),
       searchRooms: vi.fn().mockResolvedValue({ rooms: [] }),
       getRoomForwardExtremities: vi.fn().mockResolvedValue({
-        room_id: '!room:server',
-        forward_extremities: 0
+        count: 0,
+        results: []
       }),
       getUsersPaginated: vi.fn().mockResolvedValue({ items: [], nextToken: undefined }),
       getUser: vi.fn().mockResolvedValue(null),
@@ -647,8 +647,8 @@ describe('adminService facade', () => {
 
     it('should get room forward extremities count via SDK', async () => {
       mockAdminManager.getRoomForwardExtremities.mockResolvedValue({
-        room_id: '!room:server',
-        forward_extremities: 2
+        count: 2,
+        results: ['$e1:server', '$e2:server']
       })
       const result = await adminService.getRoomForwardExtremities('!room:server')
       expect(result).toEqual({ roomId: '!room:server', forwardExtremities: 2 })

@@ -57,7 +57,7 @@ const rawLoading = ref(false)
 const rawContent = ref('')
 
 /**
- * 重试解密。
+ * 重试解密；仍失败时由服务层立即通过标准 `m.room_key_request` 向同账号其它设备请求密钥。
  *
  * 单飞：按钮在 retrying 期间 disabled；SDK 内部还会用 `decryptionPromise` 合并同一事件的并发解密。
  * 成功后不在这里写 store —— SDK 会 emit `Event.decrypted`，由 room store 用同一事件 ID
@@ -68,7 +68,7 @@ async function handleRetry(): Promise<void> {
   retrying.value = true
   failed.value = false
   try {
-    const ok = await matrixMessageService.retryDecryptMessage(props.roomId, props.eventId)
+    const ok = await matrixMessageService.retryDecryptAndRequestKey(props.roomId, props.eventId)
     failed.value = !ok
   } finally {
     retrying.value = false

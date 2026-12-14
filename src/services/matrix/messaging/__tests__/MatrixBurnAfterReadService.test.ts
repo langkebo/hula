@@ -22,9 +22,10 @@ const mockManager = {
   burnMessage: vi.fn()
 }
 
+import { matrixCryptoService } from '../../crypto/MatrixCryptoService'
 import { matrixClientService } from '../../MatrixClientService'
 import { MAX_PENDING_BURN_EVENTS, matrixBurnAfterReadService } from '../MatrixBurnAfterReadService'
-import { makeBurnSettingsResponse } from './fixtures/burnSettings'
+import { makeBurnSettingsResponse, makeMarkBurnReadResponse } from './fixtures/burnSettings'
 
 describe('MatrixBurnAfterReadService', () => {
   beforeEach(() => {
@@ -92,7 +93,7 @@ describe('MatrixBurnAfterReadService', () => {
 
     it('forceRefresh 时显式绕过 SDK 缓存（别人关掉后本端才能看到）', async () => {
       await matrixBurnAfterReadService.getBurnSettings('!room:test', false, { forceRefresh: true })
-      expect(mockManager.getBurnSettings).toHaveBeenCalledWith('!room:test', undefined, { forceRefresh: true })
+      expect(mockManager.getBurnSettings).toHaveBeenCalledWith('!room:test', { forceRefresh: true })
     })
 
     it('后端未返回 scope 时兜底为 per_user', async () => {
@@ -139,18 +140,16 @@ describe('MatrixBurnAfterReadService', () => {
     })
 
     it('delete_ts 是权威字段：与 will_delete_at 不同值时取 delete_ts', async () => {
-      mockManager.markBurnRead.mockResolvedValueOnce({
-        success: true,
-        delete_ts: 111,
-        will_delete_at: 999
-      })
+      mockManager.markBurnRead.mockResolvedValueOnce(makeMarkBurnReadResponse({ delete_ts: 111, will_delete_at: 999 }))
       const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
       expect(result.deleteAt).toBe(111)
     })
 
     // S18: 旧后端缺字段时 SDK 会归一化为 success=true，不能据此判定焚毁成功
     it('S18: success 但缺少 delete_ts 时按失败处理', async () => {
-      mockManager.markBurnRead.mockResolvedValueOnce({ success: true })
+      mockManager.markBurnRead.mockResolvedValueOnce(
+        makeMarkBurnReadResponse({ delete_ts: undefined, will_delete_at: undefined })
+      )
 
       const result = await matrixBurnAfterReadService.markBurnRead('!room:test', '$event1')
 
@@ -312,17 +311,32 @@ describe('MatrixBurnAfterReadService', () => {
         getUserId: vi.fn(() => '@me:hs'),
         getToDeviceManager: () => ({ sendToDevice })
       } as never)
+      vi.spyOn(matrixCryptoService, 'getDevices').mockResolvedValue([
+        { deviceId: 'DEV_A', userId: '@peer:hs', isVerified: false, crossSigningVerified: false },
+        { deviceId: 'DEV_B', userId: '@peer:hs', isVerified: false, crossSigningVerified: false }
+      ])
     })
 
-    it('向原消息发送者的全部设备定向发送 com.tjg.burn_read', async () => {
+    it('按显式设备 ID 向原消息发送者的设备定向发送 com.tjg.burn_read', async () => {
       const result = await matrixBurnAfterReadService.notifyBurnReadToSender('!room:test', '$burn1')
 
+      expect(matrixCryptoService.getDevices).toHaveBeenCalledWith('@peer:hs')
       expect(sendToDevice).toHaveBeenCalledWith('com.tjg.burn_read', {
         '@peer:hs': {
-          '*': { room_id: '!room:test', event_id: '$burn1', read_ts: expect.any(Number) }
+          DEV_A: { room_id: '!room:test', event_id: '$burn1', read_ts: expect.any(Number) },
+          DEV_B: { room_id: '!room:test', event_id: '$burn1', read_ts: expect.any(Number) }
         }
       })
       expect(result).toBe(true)
+    })
+
+    it('发送者无可用设备时不发送通配符并返回 false', async () => {
+      vi.spyOn(matrixCryptoService, 'getDevices').mockResolvedValue([])
+
+      const result = await matrixBurnAfterReadService.notifyBurnReadToSender('!room:test', '$burn1')
+
+      expect(sendToDevice).not.toHaveBeenCalled()
+      expect(result).toBe(false)
     })
 
     it('目标事件不在本地时间线时返回 false 且不发请求', async () => {

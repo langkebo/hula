@@ -9,7 +9,7 @@ vi.mock('vue-i18n', () => ({
 
 vi.mock('@/services/matrix/messaging/MatrixMessageService', () => ({
   matrixMessageService: {
-    retryDecryptMessage: vi.fn(),
+    retryDecryptAndRequestKey: vi.fn(),
     getRawMessageJson: vi.fn()
   }
 }))
@@ -44,18 +44,18 @@ describe('DecryptionFailureCard', () => {
   })
 
   it('重试成功时不显示错误', async () => {
-    vi.mocked(matrixMessageService.retryDecryptMessage).mockResolvedValue(true)
+    vi.mocked(matrixMessageService.retryDecryptAndRequestKey).mockResolvedValue(true)
     const wrapper = mountCard()
 
     await wrapper.find('[data-testid="decryption-retry"]').trigger('click')
     await flushPromises()
 
-    expect(matrixMessageService.retryDecryptMessage).toHaveBeenCalledWith('!room:id', '$bad')
+    expect(matrixMessageService.retryDecryptAndRequestKey).toHaveBeenCalledWith('!room:id', '$bad')
     expect(wrapper.find('[data-testid="decryption-failure-error"]').exists()).toBe(false)
   })
 
   it('重试失败时显示错误且保留卡片', async () => {
-    vi.mocked(matrixMessageService.retryDecryptMessage).mockResolvedValue(false)
+    vi.mocked(matrixMessageService.retryDecryptAndRequestKey).mockResolvedValue(false)
     const wrapper = mountCard()
 
     await wrapper.find('[data-testid="decryption-retry"]').trigger('click')
@@ -67,7 +67,7 @@ describe('DecryptionFailureCard', () => {
 
   it('重试期间按钮禁用，重复点击只触发一次解密', async () => {
     let resolveRetry: (value: boolean) => void = () => {}
-    vi.mocked(matrixMessageService.retryDecryptMessage).mockImplementation(
+    vi.mocked(matrixMessageService.retryDecryptAndRequestKey).mockImplementation(
       () =>
         new Promise<boolean>((resolve) => {
           resolveRetry = resolve
@@ -80,7 +80,7 @@ describe('DecryptionFailureCard', () => {
     expect(button.attributes('disabled')).toBeDefined()
     await button.trigger('click')
 
-    expect(matrixMessageService.retryDecryptMessage).toHaveBeenCalledTimes(1)
+    expect(matrixMessageService.retryDecryptAndRequestKey).toHaveBeenCalledTimes(1)
 
     resolveRetry(true)
     await flushPromises()
