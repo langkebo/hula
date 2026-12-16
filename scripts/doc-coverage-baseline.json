@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T23:59:25.094Z",
-  "count": 334,
+  "generatedAt": "2026-12-16T07:18:52.908Z",
+  "count": 333,
   "missing": [
     "src/services/matrix/MatrixCapabilityService.ts::canUseFriendList",
     "src/services/matrix/MatrixCapabilityService.ts::canUseSlidingSync",
@@ -217,7 +217,6 @@
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::restoreFromBackup",
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::restoreFromBackupWithPassphrase",
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::restoreKeys",
-    "src/services/matrix/crypto/CryptoSDKAdapter.ts::setupCrossSigning",
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::setupKeyBackup",
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::unblockDevice",
     "src/services/matrix/crypto/CryptoSDKAdapter.ts::unverifyDevice",
