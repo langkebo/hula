@@ -89,6 +89,8 @@
     "live:baseline": "node scripts/lib/live-env.mjs",
     "verify:sdk-pin": "node scripts/verify-sdk-pin.mjs",
     "verify:macos-signing": "node scripts/verify-macos-signing.mjs",
+    "audit:mobile-bundle": "node scripts/audit-mobile-bundle.mjs",
+    "check:platform-builds": "node scripts/check-platform-builds.mjs",
     "quality:no-raw-fetch": "node scripts/check-no-raw-fetch.mjs",
     "check:guard-patterns": "node scripts/check-guard-patterns.mjs",
     "check:sdk-aliases": "node scripts/verify-sdk-aliases.mjs",
