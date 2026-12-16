@@ -40,19 +40,19 @@ describe('secretStorageKeyVault', () => {
     logSpy.warn.mockClear()
   })
 
-  it('存入后可按 keyId 取回密钥', () => {
+  it('存入后可按 keyId 取回密钥', async () => {
     const recoveryKey = makeRecoveryKey()
     const keys = { 'key-id-1': { algorithm: 'm.secret_storage.v1.aes-hmac-sha2' } }
 
-    const stored = setSecretStorageKeyFromRecoveryKey(recoveryKey, keys)
+    const stored = await setSecretStorageKeyFromRecoveryKey(recoveryKey, keys)
 
     expect(stored).toBe('key-id-1')
     expect(getSecretStorageKey(keys)).toEqual(['key-id-1', decodeRecoveryKey(recoveryKey)])
   })
 
-  it('绝不写 sessionStorage/localStorage', () => {
+  it('绝不写 sessionStorage/localStorage', async () => {
     const recoveryKey = makeRecoveryKey()
-    setSecretStorageKeyFromRecoveryKey(recoveryKey, { 'key-id-1': {} })
+    await setSecretStorageKeyFromRecoveryKey(recoveryKey, { 'key-id-1': {} })
 
     expect(sessionStorage.length).toBe(0)
     expect(localStorage.getItem('ssss_key-id-1')).toBeNull()
@@ -60,29 +60,29 @@ describe('secretStorageKeyVault', () => {
     expect(JSON.stringify(sessionStorage)).not.toContain(recoveryKey)
   })
 
-  it('非法恢复密钥不写入任何内容并抛错', () => {
-    expect(() => setSecretStorageKeyFromRecoveryKey('not-a-valid-recovery-key', { 'key-id-1': {} })).toThrow()
+  it('非法恢复密钥不写入任何内容并抛错', async () => {
+    await expect(setSecretStorageKeyFromRecoveryKey('not-a-valid-recovery-key', { 'key-id-1': {} })).rejects.toThrow()
     expect(hasSecretStorageKey({ 'key-id-1': {} })).toBe(false)
   })
 
-  it('无匹配 keyId 时不返回密钥', () => {
-    setSecretStorageKeyFromRecoveryKey(makeRecoveryKey(), { 'key-id-1': {} })
+  it('无匹配 keyId 时不返回密钥', async () => {
+    await setSecretStorageKeyFromRecoveryKey(makeRecoveryKey(), { 'key-id-1': {} })
 
     expect(getSecretStorageKey({ 'other-id': {} })).toBeNull()
   })
 
-  it('clear 后密钥不再可用', () => {
+  it('clear 后密钥不再可用', async () => {
     const keys = { 'key-id-1': {} }
-    setSecretStorageKeyFromRecoveryKey(makeRecoveryKey(), keys)
+    await setSecretStorageKeyFromRecoveryKey(makeRecoveryKey(), keys)
     clearSecretStorageKeys()
 
     expect(hasSecretStorageKey(keys)).toBe(false)
     expect(getSecretStorageKey(keys)).toBeNull()
   })
 
-  it('多个 keyId 时优先 defaultKeyId', () => {
+  it('多个 keyId 时优先 defaultKeyId', async () => {
     const recoveryKey = makeRecoveryKey()
-    const stored = setSecretStorageKeyFromRecoveryKey(recoveryKey, {
+    const stored = await setSecretStorageKeyFromRecoveryKey(recoveryKey, {
       'key-a': {},
       'key-b': {}
     })

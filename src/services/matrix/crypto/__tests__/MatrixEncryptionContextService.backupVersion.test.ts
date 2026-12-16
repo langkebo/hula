@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { matrixClientService } from '../../MatrixClientService'
+import { resetMatrixClientAccessorForTests, setMatrixClientAccessor } from '../../matrixClientAccessor'
 import { matrixEncryptionContextService } from '../MatrixEncryptionContextService'
 
 vi.mock('@/utils/Logger', () => ({
@@ -34,9 +34,13 @@ describe('MatrixEncryptionContextService 备份版本创建', () => {
       getKeyBackupManager: vi.fn(() => ({})),
       getStoredDevice: vi.fn()
     }
-    vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient as unknown as MatrixClient)
-    vi.spyOn(matrixClientService, 'getUserId').mockReturnValue('@alice:example.com')
-    vi.spyOn(matrixClientService, 'getDeviceId').mockReturnValue('DEVICE123')
+    setMatrixClientAccessor({
+      getClient: () => mockClient as unknown as MatrixClient
+    })
+  })
+
+  afterEach(() => {
+    resetMatrixClientAccessorForTests()
   })
 
   it('通过真实 API resetKeyBackup 创建备份，而不是调用幻影方法', async () => {

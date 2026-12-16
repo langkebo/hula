@@ -28,12 +28,7 @@ import {
 import { isFriendManagerRegistered } from '@/services/matrix/extensions/managerExtensions'
 import { setMatrixClientAccessor } from '@/services/matrix/matrixClientAccessor'
 import { getRuntimeAwareFetchFn } from '@/services/matrix/network/runtimeFetch'
-import {
-  type CryptoCallbacks,
-  createClient,
-  initializeManagerExtensions,
-  type MatrixClient
-} from '@/services/matrix/sdk'
+import type { CryptoCallbacks, MatrixClient } from '@/services/matrix/sdk'
 import { createSecretStorageCryptoCallbacks } from '@/services/matrix/secretStorageCallbacks'
 import { createMatrixStore } from '@/services/matrix/storeFactory'
 import type { ICreateClientOpts } from '@/types/matrix-js-sdk'
@@ -112,6 +107,8 @@ export class MatrixConnectionManager {
     try {
       this.config = config
       this.connectionState = 'CONNECTING'
+
+      const { createClient, initializeManagerExtensions } = await import('@/services/matrix/sdk')
 
       try {
         await initializeManagerExtensions()

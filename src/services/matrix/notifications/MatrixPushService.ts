@@ -7,7 +7,6 @@ import type {
   MatrixClient,
   PushRuleAction
 } from 'matrix-js-sdk'
-import { PushRuleKind, TweakName } from 'matrix-js-sdk'
 import type {
   IPushAckResponse,
   IPushDevice,
@@ -17,6 +16,7 @@ import type {
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { MatrixRequestDeduper } from '../MatrixRequestDeduper'
+import { PushRuleKind, TweakName } from '../sdkRuntimeConstants'
 import { shouldNotifyForEventType } from './pushRules'
 
 const logger = createLogger('MatrixPushService')

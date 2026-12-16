@@ -20,7 +20,6 @@
  * - MemoryStore 失败 → 抛错到 caller（致命错误，不容静默）
  */
 
-import { IndexedDBStore, MemoryStore } from 'matrix-js-sdk'
 import type { IStore } from 'matrix-js-sdk/store'
 
 import { createLogger } from '@/utils/Logger'
@@ -61,6 +60,7 @@ function isIndexedDBAvailable(): boolean {
  * @throws {Error} 当所有 store 类型都不可用时（极少见的致命环境错误）
  */
 export async function createMatrixStore(userId: string | null | undefined): Promise<IStore> {
+  const { IndexedDBStore, MemoryStore } = await import('./sdk')
   // F-12 修复：无 userId 场景直接走 MemoryStore（无需锁）
   if (!userId) {
     logger.debug('createMatrixStore: no userId, falling back to MemoryStore')

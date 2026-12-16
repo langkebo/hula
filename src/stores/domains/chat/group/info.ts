@@ -1,7 +1,7 @@
 import { computed, shallowReactive } from 'vue'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { matrixRoomActionFacade, matrixRoomQueryFacade } from '@/services/matrix/room/RoomFacade'
-import { Direction, EventType } from '@/services/matrix/sdk'
+import { Direction, EventType } from '@/services/matrix/sdkRuntimeConstants'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
 import type { MatrixGroupInfo } from './types'

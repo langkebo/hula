@@ -1,6 +1,6 @@
 import type { MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
-import { matrixClientService } from '../MatrixClientService'
+import { getMatrixClient } from '../matrixClientAccessor'
 
 const logger = createLogger('MatrixEncryptionContextService')
 
@@ -12,7 +12,7 @@ interface MatrixEncryptionSessionContext {
 
 class MatrixEncryptionContextService {
   private getExtendedClient(): MatrixClientExtended | null {
-    return matrixClientService.getClient() as MatrixClientExtended | null
+    return getMatrixClient() as MatrixClientExtended | null
   }
 
   private getCrypto() {
@@ -21,9 +21,10 @@ class MatrixEncryptionContextService {
 
   /** 获取当前用户、设备与加密启用状态的会话上下文 */
   getCurrentSessionContext(): MatrixEncryptionSessionContext {
+    const client = this.getExtendedClient()
     return {
-      userId: matrixClientService.getUserId(),
-      deviceId: matrixClientService.getDeviceId(),
+      userId: client?.getUserId() ?? null,
+      deviceId: client?.getDeviceId() ?? null,
       isCryptoEnabled: !!this.getCrypto()
     }
   }

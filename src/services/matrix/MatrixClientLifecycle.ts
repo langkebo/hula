@@ -16,7 +16,7 @@ import { useI18nGlobal } from '@/services/i18n'
 import { setupSystemResumeListener } from '@/services/matrix/matrixClientPlatform'
 import { resolveMxcToHttp } from '@/services/matrix/media/mxcUrl'
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { PendingEventOrdering } from '@/types/matrix-js-sdk'
+import { PendingEventOrdering } from '@/services/matrix/sdkRuntimeConstants'
 import { AvatarUtils } from '@/utils/AvatarUtils'
 import type { IdempotencyGuard } from '@/utils/ExecutionGuard'
 import { createLogger } from '@/utils/Logger'
@@ -202,7 +202,7 @@ export class MatrixClientLifecycle {
 
         if (slidingSyncSupported) {
           if (!syncManager.get()) {
-            syncManager.create(client, config)
+            await syncManager.create(client, config)
           }
           syncManager.resetReady()
           startOpts.slidingSync = syncManager.get()!

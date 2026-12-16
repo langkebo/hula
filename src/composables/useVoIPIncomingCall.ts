@@ -2,7 +2,6 @@ import { onMounted, onUnmounted } from 'vue'
 import { useMitt } from '@/composables/common/useMitt'
 import { CallTypeEnum, MittEnum } from '@/enums'
 import type { CallInfo } from '@/services/matrix/media/MatrixVoIPService'
-import { matrixVoIPService } from '@/services/matrix/media/MatrixVoIPService'
 import { createLogger } from '@/utils/Logger'
 import { isDesktop } from '@/utils/PlatformConstants'
 import { isNonMatrixWindow } from '@/utils/windowLabels'
@@ -42,17 +41,25 @@ export function useVoIPIncomingCall(deps?: {
     useMitt.emit(MittEnum.MOBILE_VOIP_INCOMING_CALL, callInfo)
   }
 
-  onMounted(() => {
+  let activeService: { setIncomingCallCallback(cb: (callInfo: CallInfo) => void): void } | null = null
+  let unmounted = false
+
+  onMounted(async () => {
     // 非 Matrix 窗口（截图/托盘/通知/更新）不需要监听来电，跳过注册避免无谓回调
     if (isNonMatrixWindow()) {
       logger.info('来电监听已跳过（非 Matrix 窗口）')
       return
     }
+    // K-07 残余：VoIP 服务按需加载，避免把通话/媒体 SDK 子树拖入首屏静态闭包
+    const { matrixVoIPService } = await import('@/services/matrix/media/MatrixVoIPService')
+    if (unmounted) return
+    activeService = matrixVoIPService
     matrixVoIPService.setIncomingCallCallback(handleIncomingCall)
     logger.info('来电监听已注册')
   })
 
   onUnmounted(() => {
-    matrixVoIPService.setIncomingCallCallback(() => {})
+    unmounted = true
+    activeService?.setIncomingCallCallback(() => {})
   })
 }

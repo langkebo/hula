@@ -1,10 +1,10 @@
 import { useI18nGlobal } from '@/services/i18n'
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { FriendEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { isFriendManagerRegistered } from '../extensions/managerExtensions'
 import { synapseFriendExtensionService } from '../extensions/SynapseFriendExtensionService'
 import { matrixClientService } from '../MatrixClientService'
+import { FriendEvent } from '../sdkRuntimeConstants'
 import { friendEventBus } from './friendEvents'
 import {
   type FriendManagerCompat,

@@ -22,16 +22,8 @@ import { createLogger } from '@/utils/Logger'
 import type { SearchEventDoc } from '@/workers/matrixWorkerTypes'
 import type { MatrixSyncManager } from './MatrixSyncManager'
 import { BURN_READ_TO_DEVICE_EVENT, type BurnReadToDeviceContent } from './messaging/burnReadSignal'
-import {
-  ClientEvent,
-  type MatrixClient,
-  type MatrixEvent,
-  MatrixEventEvent,
-  type Room,
-  RoomEvent,
-  RoomMemberEvent,
-  SlidingSyncState
-} from './sdk'
+import type { MatrixClient, MatrixEvent, Room } from './sdk'
+import { ClientEvent, MatrixEventEvent, RoomEvent, RoomMemberEvent, SlidingSyncState } from './sdkRuntimeConstants'
 
 /** 同步状态处理回调（由 facade 设置，委托给 ConnectionManager） */
 type SyncStateHandler = (state: string, prevState?: string, data?: unknown) => void

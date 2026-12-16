@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SYNAPSE_RUST_CAPABILITY_ALIASES as SDK_CAPABILITY_ALIASES,
+  SYNAPSE_RUST_FEATURE_FALLBACK as SDK_FEATURE_FALLBACK,
+  SynapseRustFeature as SdkSynapseRustFeature
+} from '@/services/matrix/sdk'
+import { HULA_CAPABILITY_ALIASES } from '../MatrixCapabilityService'
+import {
   SYNAPSE_RUST_CAPABILITY_ALIASES,
   SYNAPSE_RUST_FEATURE_FALLBACK,
   SynapseRustFeature
-} from '@/services/matrix/sdk'
-import { HULA_CAPABILITY_ALIASES } from '../MatrixCapabilityService'
+} from '../serverCapabilities'
 
 /**
  * 能力映射表的**真值漂移校验**（CAP-08 / S-01）。
@@ -74,6 +79,12 @@ describe('能力映射表与 SDK 真值一致', () => {
       .filter((capability) => !EXPECTED_EMPTY.has(capability))
 
     expect(emptied).toEqual([])
+  })
+
+  it('前端轻量常量副本与 SDK 真值逐项一致（K-07 残余防漂移）', () => {
+    expect(SynapseRustFeature).toEqual(SdkSynapseRustFeature)
+    expect(SYNAPSE_RUST_FEATURE_FALLBACK).toEqual(SDK_FEATURE_FALLBACK)
+    expect(SYNAPSE_RUST_CAPABILITY_ALIASES).toEqual(SDK_CAPABILITY_ALIASES)
   })
 
   it('SDK 真值本身可用：feature 非空且 fallback 覆盖全部 feature', () => {

@@ -35,7 +35,6 @@ import { exit } from '@tauri-apps/plugin-process'
 import { showDialog } from 'vant'
 import { useI18n } from 'vue-i18n'
 import GuestModeBanner from '@/components/common/GuestModeBanner.vue'
-import GuestUpgradeModal from '@/components/common/GuestUpgradeModal.vue'
 import LocalUnlockDialog from '@/components/secure/LocalUnlockDialog.vue'
 import { useInvitePolicyEnforcement } from '@/composables/app/useInvitePolicyEnforcement'
 import { useOfflineQueueReplay } from '@/composables/app/useOfflineQueueReplay'
@@ -84,6 +83,9 @@ const matrixStore = useMatrixStore()
 const showGuestUpgrade = ref(false)
 
 const LockScreen = defineAsyncComponent(() => import('@/views/LockScreen.vue'))
+// K-07 残余：访客升级弹窗依赖 MatrixAuthService / MatrixVerificationService 等重服务链，
+// 仅访客点击升级时才会展示，改为按需加载避免把 auth/crypto SDK 子树拖入首屏静态闭包。
+const GuestUpgradeModal = defineAsyncComponent(() => import('@/components/common/GuestUpgradeModal.vue'))
 const MemoryMonitor = defineAsyncComponent(() => import('@/components/common/MemoryMonitor.vue'))
 const SplashScreen = defineAsyncComponent(() => import('@/components/common/SplashScreen.vue'))
 

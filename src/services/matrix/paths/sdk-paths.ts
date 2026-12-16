@@ -1,7 +1,8 @@
 /**
- * 从 matrix-js-sdk re-export 路由表常量，作为前后端 API 路径的单一事实源。
+ * 从 SDK 契约路由表的本地镜像读取路由常量，作为前后端 API 路径的单一事实源。
  *
- * 传递链路：后端路由清单 → SDK `__generated__/route-table` → 本文件 → 前端 `MATRIX_PATHS`。
+ * 传递链路：后端路由清单 → SDK `__generated__/route-table` → 本地镜像 `./sdkRouteTables` → 本文件 → 前端 `MATRIX_PATHS`。
+ * 本地镜像是为了把 matrix-js-sdk 移出首屏静态闭包，漂移由 `__tests__/sdkRouteTables.drift.test.ts` 校验。
  *
  * 前端 `MATRIX_PATHS`（见 `./index.ts`）是对 SDK 路由的 ergonomic 视图，二者必须保持一致；
  * `__tests__/friends.contract.test.ts` 等契约测试会强制校验，`validateTjgPath` 提供运行时校验能力。
@@ -13,12 +14,12 @@
  * 现统一走 SDK 的聚合契约出口 `matrix-js-sdk/contract`（经本仓唯一的 SDK 咽喉点
  * `@/services/matrix/sdk` 转发，以符合 `check-sdk-boundary` 的边界约定）。
  */
-import { SDK_CONTRACT_ROUTE_TABLES } from '../sdk'
+import { SDK_ROUTE_TABLES } from './sdkRouteTables'
 
-const BURN_AFTER_READ_ROUTES = SDK_CONTRACT_ROUTE_TABLES['burn-after-read']
-const FRIEND_ROUTES = SDK_CONTRACT_ROUTE_TABLES.friend
-const ROOM_ROUTES = SDK_CONTRACT_ROUTE_TABLES.room
-const WIDGET_ROUTES = SDK_CONTRACT_ROUTE_TABLES.widget
+const BURN_AFTER_READ_ROUTES = SDK_ROUTE_TABLES['burn-after-read']
+const FRIEND_ROUTES = SDK_ROUTE_TABLES.friend
+const ROOM_ROUTES = SDK_ROUTE_TABLES.room
+const WIDGET_ROUTES = SDK_ROUTE_TABLES.widget
 
 // 按模块分组导出（沿用 SDK `_ROUTES` 命名的同时提供 `_PATHS` 别名，便于按模块定向校验）
 /** SDK friend 模块路由表。 */
@@ -45,7 +46,7 @@ export const SDK_PATHS: readonly SdkRoute[] = [
   ...FRIEND_ROUTES,
   ...ROOM_ROUTES,
   ...WIDGET_ROUTES
-]
+] as readonly SdkRoute[]
 
 /** 将 SDK path 模板中的 `{param}` 占位符转为匹配任意单段的正则。 */
 function buildPathMatcher(sdkPath: string): RegExp {

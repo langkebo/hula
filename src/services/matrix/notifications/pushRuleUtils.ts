@@ -1,4 +1,5 @@
-import { type IPushRule, type IPushRules, type MatrixClient, PushRuleKind } from '@/services/matrix/sdk'
+import type { IPushRule, IPushRules, MatrixClient } from '@/services/matrix/sdk'
+import { PushRuleKind } from '@/services/matrix/sdkRuntimeConstants'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('PushRules')

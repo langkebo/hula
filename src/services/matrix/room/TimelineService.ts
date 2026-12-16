@@ -1,7 +1,7 @@
-import { Direction } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { resolveMxcToHttp } from '../media/mxcUrl'
+import { Direction } from '../sdkRuntimeConstants'
 import type { RoomFilesOutcome } from './timelineFileOutcomes'
 import { normalizeRoomFilesPage } from './timelineFileOutcomes'
 import type {

@@ -1,6 +1,6 @@
 import type { MatrixClient } from 'matrix-js-sdk'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { matrixClientService } from '../../MatrixClientService'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetMatrixClientAccessorForTests, setMatrixClientAccessor } from '../../matrixClientAccessor'
 import { matrixEncryptionContextService } from '../MatrixEncryptionContextService'
 
 describe('MatrixEncryptionContextService', () => {
@@ -9,6 +9,8 @@ describe('MatrixEncryptionContextService', () => {
   }
   let mockClient: {
     getCrypto: ReturnType<typeof vi.fn>
+    getUserId: ReturnType<typeof vi.fn>
+    getDeviceId: ReturnType<typeof vi.fn>
   }
 
   beforeEach(() => {
@@ -16,12 +18,18 @@ describe('MatrixEncryptionContextService', () => {
       getOwnDeviceKeys: vi.fn()
     }
     mockClient = {
-      getCrypto: vi.fn(() => mockCrypto)
+      getCrypto: vi.fn(() => mockCrypto),
+      getUserId: vi.fn(() => '@alice:example.com'),
+      getDeviceId: vi.fn(() => 'DEVICE123')
     }
 
-    vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient as unknown as MatrixClient)
-    vi.spyOn(matrixClientService, 'getUserId').mockReturnValue('@alice:example.com')
-    vi.spyOn(matrixClientService, 'getDeviceId').mockReturnValue('DEVICE123')
+    setMatrixClientAccessor({
+      getClient: () => mockClient as unknown as MatrixClient
+    })
+  })
+
+  afterEach(() => {
+    resetMatrixClientAccessorForTests()
   })
 
   it('returns current session context', () => {
@@ -76,8 +84,8 @@ describe('MatrixEncryptionContextService', () => {
   })
 
   it('returns null when device context is missing', async () => {
-    vi.mocked(matrixClientService.getUserId).mockReturnValue(null)
-    vi.mocked(matrixClientService.getDeviceId).mockReturnValue(null)
+    mockClient.getUserId.mockReturnValue(null)
+    mockClient.getDeviceId.mockReturnValue(null)
 
     await expect(matrixEncryptionContextService.getDeviceFingerprint()).resolves.toBeNull()
   })

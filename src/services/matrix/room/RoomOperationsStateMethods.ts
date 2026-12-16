@@ -1,7 +1,7 @@
 import type { IContent } from '@/services/matrix/sdk'
-import { Preset, Visibility } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { Preset, Visibility } from '../sdkRuntimeConstants'
 
 /**
  * RoomOperations 的房间配置方法片段：别名、标签、基础状态、目录可见性与单聊创建。

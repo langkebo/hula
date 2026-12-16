@@ -7,7 +7,7 @@
  * - 复用同一 client 时重建 SlidingSync、重挂事件监听、重新初始化 crypto。
  */
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { PendingEventOrdering } from '@/types/matrix-js-sdk'
+import { PendingEventOrdering } from '@/services/matrix/sdkRuntimeConstants'
 import { computeBackoffDelay, sleep } from '@/utils/backoff'
 import { createLogger } from '@/utils/Logger'
 import type { MatrixConnectionManager } from './MatrixConnectionManager'
@@ -124,7 +124,7 @@ export class MatrixReconnectCoordinator {
 
         if (slidingSyncSupported) {
           // 创建全新的 SlidingSync 实例（terminated=false，监听器干净）
-          syncManager.create(client, config)
+          await syncManager.create(client, config)
           syncManager.resetReady()
           startOpts.slidingSync = syncManager.get()!
         }

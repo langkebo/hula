@@ -1,4 +1,4 @@
-import { CallEvent, type MatrixClient } from '@/services/matrix/sdk'
+import type { MatrixClient, CallEvent as SdkCallEvent } from '@/services/matrix/sdk'
 import {
   loadMediaDevicePreferences,
   type MediaDevicePreferences,
@@ -6,6 +6,7 @@ import {
 } from '@/services/media/mediaDevicePreferences'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { CallEvent } from '../sdkRuntimeConstants'
 import * as voipDiag from './voipDiagnostics'
 import { buildIncomingCallInfo, getCallById } from './voipHelpers'
 import { resolveCallState } from './voipState'
@@ -22,10 +23,10 @@ const logger = createLogger('MatrixVoIP')
 type ClientCallEventSource = MatrixClient & {
   on(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
   off(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
-  on(event: CallEvent.Hangup, listener: (call: VoIPCall) => void): void
-  off(event: CallEvent.Hangup, listener: (call: VoIPCall) => void): void
-  on(event: CallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
-  off(event: CallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
+  on(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
+  off(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
+  on(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
+  off(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
 }
 
 /** Matrix VoIP 服务 — 通话生命周期、事件处理、媒体控制、状态订阅。类型见 voipTypes，纯函数见 voipHelpers/voipDiagnostics。 */

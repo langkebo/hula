@@ -4,9 +4,9 @@
  * Extracted from CryptoSDKAdapter to keep file sizes under the 400-line budget.
  */
 
-import { CrossSigningKey } from '@/services/matrix/sdk'
 import type { CryptoApi, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
+import { CrossSigningKey } from '../sdkRuntimeConstants'
 import type {
   CrossSigningAutoSetupStatus,
   CrossSigningStatusResult,

@@ -1,5 +1,5 @@
+import { NotificationCountType } from '@/services/matrix/sdkRuntimeConstants'
 import type { ReadReceiptsManager } from '@/types/matrix-js-sdk'
-import { NotificationCountType } from '@/types/matrix-js-sdk'
 import { matrixClientService } from '../MatrixClientService'
 
 /**

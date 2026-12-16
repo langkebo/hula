@@ -2,7 +2,7 @@ import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
-import { ClientEvent } from '../sdk'
+import { ClientEvent } from '../sdkRuntimeConstants'
 
 const logger = createLogger('MatrixSpecialFriendService')
 

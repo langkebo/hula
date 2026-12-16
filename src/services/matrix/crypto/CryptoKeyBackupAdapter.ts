@@ -415,7 +415,7 @@ export class CryptoKeyBackupAdapter {
     if (!keyId) {
       throw new Error('账号未配置安全备份密钥，无法使用恢复密钥')
     }
-    setSecretStorageKeyFromRecoveryKey(recoveryKey, { [keyId]: {} })
+    await setSecretStorageKeyFromRecoveryKey(recoveryKey, { [keyId]: {} })
 
     // 2. 由 SDK 从 SSSS 解出备份解密密钥并存进 crypto store
     await crypto.loadSessionBackupPrivateKeyFromSecretStorage()

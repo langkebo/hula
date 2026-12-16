@@ -16,24 +16,14 @@
 
 import { createLogger } from '@/utils/Logger'
 import { applyGlobalStrict, applyRoomStrict, readGlobalStrict } from './strictDevicePolicy'
+import { getStrictDevicePolicyPreferences } from './strictDevicePolicyPreferences'
+
+export {
+  registerStrictDevicePolicyPreferences,
+  type StrictDevicePolicyPreferences
+} from './strictDevicePolicyPreferences'
 
 const logger = createLogger('StrictDevicePolicyBootstrap')
-
-interface StrictDevicePolicyPreferences {
-  /** 确保偏好设置已从存储加载（幂等） */
-  ensureLoaded: () => void
-  /** 全局「阻止未验证设备」开关 */
-  isBlockUnverifiedDevicesEnabled: () => boolean
-  /** 已登记的单房间严格模式覆盖（roomId 列表） */
-  listRoomOverrides: () => readonly string[]
-}
-
-let preferences: StrictDevicePolicyPreferences | null = null
-
-/** 注入严格模式偏好的读取器（应用入口在 pinia 激活后调用一次）。 */
-export function registerStrictDevicePolicyPreferences(provider: StrictDevicePolicyPreferences): void {
-  preferences = provider
-}
 
 interface StrictnessReplayResult {
   /** 全局开关是否已处于期望值（含"本来就一致、无需改写"） */
@@ -50,6 +40,7 @@ interface StrictnessReplayResult {
  * `useRoomStrictness` 会再次施加）。
  */
 export function reapplyPersistedStrictness(): StrictnessReplayResult {
+  const preferences = getStrictDevicePolicyPreferences()
   const globalDesired = preferences?.isBlockUnverifiedDevicesEnabled() ?? false
   const roomOverrides = preferences?.listRoomOverrides() ?? []
 

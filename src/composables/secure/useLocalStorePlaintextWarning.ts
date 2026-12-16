@@ -1,6 +1,5 @@
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useI18nGlobal } from '@/services/i18n'
-import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { deriveLocalStoreEncryptionLevel } from '@/services/secure/localStoreEncryptionStatus'
 import { getSecureStorageBackendInfo } from '@/services/secure/secureStorage'
 import { createLogger } from '@/utils/Logger'
@@ -72,6 +71,9 @@ export function useLocalStorePlaintextWarning() {
 
     let storeEncrypted: boolean | null = null
     try {
+      // K-07 残余：MatrixClientService 会静态拉入整个 SDK 事件/同步子树，
+      // 这里仅在启动检查时按需加载，避免进入首屏静态闭包。
+      const { matrixClientService } = await import('@/services/matrix/MatrixClientService')
       storeEncrypted = matrixClientService.getRustCryptoDebugState().storeEncrypted
     } catch {
       storeEncrypted = null

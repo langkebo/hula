@@ -1,10 +1,10 @@
 import type { ICreateRoomOpts, Room, RoomMember } from 'matrix-js-sdk'
-import { NotificationCountType, Preset, Visibility } from 'matrix-js-sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import type { RoomInfo, RoomMemberInfo } from '@/services/types'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
 import { isRoomEncrypted } from '../roomEncryption'
+import { NotificationCountType, Preset, Visibility } from '../sdkRuntimeConstants'
 import { matrixRoomMembershipService } from './MembershipService'
 
 const logger = createLogger('CreationService')

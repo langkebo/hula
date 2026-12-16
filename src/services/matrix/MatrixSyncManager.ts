@@ -1,8 +1,9 @@
-import { type MatrixClient, type MSC3575Filter, SlidingSync, SlidingSyncEvent, SlidingSyncState } from 'matrix-js-sdk'
 import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
 import { resolveMatrixRuntimeHomeserverUrl } from '@/services/backend'
+import type { MatrixClient, MSC3575Filter, SlidingSync } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import type { MatrixClientConfig } from './MatrixClientService'
+import { SlidingSyncEvent, SlidingSyncState } from './sdkRuntimeConstants'
 
 const logger = createLogger('SyncManager')
 
@@ -74,7 +75,7 @@ export class MatrixSyncManager {
    * 按当前配置创建 SlidingSync 实例：预设随网络类型选择（`config.slidingSync` 显式值优先）；
    * localStorage 里有未过期 pos 时用它做增量同步起点。
    */
-  create(client: MatrixClient, config: MatrixClientConfig): SlidingSync {
+  async create(client: MatrixClient, config: MatrixClientConfig): Promise<SlidingSync> {
     const networkType = detectNetworkType()
     const preset = SLIDING_SYNC_PRESETS[networkType]
     this.currentNetworkType = networkType
@@ -123,6 +124,7 @@ export class MatrixSyncManager {
     // 避免 SlidingSync 直接请求 https://matrix.test 导致 net::ERR_ABORTED
     const runtimeHomeserverUrl = resolveMatrixRuntimeHomeserverUrl(config.homeserverUrl)
 
+    const { SlidingSync } = await import('./sdk')
     const slidingSync = new SlidingSync(
       runtimeHomeserverUrl,
       lists,

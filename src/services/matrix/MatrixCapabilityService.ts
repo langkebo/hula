@@ -3,8 +3,7 @@ import type { MatrixCapabilities } from '@/types/message'
 import { SingleFlight } from '@/utils/ExecutionGuard'
 import { createLogger } from '@/utils/Logger'
 import { matrixEncryptionContextService } from './crypto/MatrixEncryptionContextService'
-import { matrixClientService } from './MatrixClientService'
-import { SynapseRustFeature } from './sdk'
+import { SynapseRustFeature } from './serverCapabilities'
 
 const logger = createLogger('MatrixCapabilityService')
 
@@ -289,6 +288,7 @@ class MatrixCapabilityService {
    * 仍会在服务层合并成一次探测。
    */
   async fetchCapabilities(): Promise<MatrixCapabilities | null> {
+    const { matrixClientService } = await import('./MatrixClientService')
     const client = matrixClientService.getClient()
     if (!client) {
       logger.error('[CapabilityService] Client not initialized, skipping capability detection')
@@ -322,6 +322,7 @@ class MatrixCapabilityService {
    * 部署或权限问题不应被读成「不支持」。
    */
   async probeQrRendezvousMsc4388(): Promise<Msc4388ProbeResult | null> {
+    const { matrixClientService } = await import('./MatrixClientService')
     const client = matrixClientService.getClient()
     if (!client) {
       logger.error('[CapabilityService] Client not initialized, skipping MSC4388 probe')

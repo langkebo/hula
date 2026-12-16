@@ -29,24 +29,24 @@ describe('MatrixSyncManager', () => {
     homeserverUrl: 'https://matrix.test'
   }
 
-  it('returns null when no instance has been created', () => {
+  it('returns null when no instance has been created', async () => {
     const manager = new MatrixSyncManager()
     expect(manager.get()).toBeNull()
   })
 
-  it('creates a SlidingSync instance with default config values', () => {
+  it('creates a SlidingSync instance with default config values', async () => {
     const manager = new MatrixSyncManager()
     const client = createMockClient()
-    const ss = manager.create(client, defaultConfig)
+    const ss = await manager.create(client, defaultConfig)
 
     expect(ss).toBeDefined()
     expect(manager.get()).toBe(ss)
   })
 
-  it('respects custom sliding sync config', () => {
+  it('respects custom sliding sync config', async () => {
     const manager = new MatrixSyncManager()
     const client = createMockClient()
-    const ss = manager.create(client, {
+    const ss = await manager.create(client, {
       homeserverUrl: 'https://matrix.test',
       slidingSync: {
         roomRangeEnd: 9,
@@ -59,9 +59,9 @@ describe('MatrixSyncManager', () => {
     expect(manager.get()).toBe(ss)
   })
 
-  it('stop clears the current instance', () => {
+  it('stop clears the current instance', async () => {
     const manager = new MatrixSyncManager()
-    manager.create(createMockClient(), defaultConfig)
+    await manager.create(createMockClient(), defaultConfig)
     expect(manager.get()).not.toBeNull()
 
     manager.stop()
@@ -76,7 +76,7 @@ describe('MatrixSyncManager', () => {
 
   it('waitForReady returns true after markReady is called', async () => {
     const manager = new MatrixSyncManager()
-    manager.create(createMockClient(), defaultConfig)
+    await manager.create(createMockClient(), defaultConfig)
     manager.resetReady()
     manager.markReady()
 
@@ -86,7 +86,7 @@ describe('MatrixSyncManager', () => {
 
   it('waitForReady times out when markReady is never called', async () => {
     const manager = new MatrixSyncManager()
-    manager.create(createMockClient(), defaultConfig)
+    await manager.create(createMockClient(), defaultConfig)
     manager.resetReady()
 
     const ready = await manager.waitForReady(50)
@@ -95,7 +95,7 @@ describe('MatrixSyncManager', () => {
 
   it('resetReady replaces the pending promise', async () => {
     const manager = new MatrixSyncManager()
-    manager.create(createMockClient(), defaultConfig)
+    await manager.create(createMockClient(), defaultConfig)
     manager.resetReady()
     manager.markReady()
 
@@ -110,9 +110,9 @@ describe('MatrixSyncManager', () => {
   })
 
   describe('Lifecycle 事件封装（onLifecycleEvent / offLifecycleEvent）', () => {
-    it('onLifecycleEvent 委托到 SlidingSync 实例的 on 方法', () => {
+    it('onLifecycleEvent 委托到 SlidingSync 实例的 on 方法', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
       const onSpy = vi.spyOn(ss, 'on')
 
       const listener: SlidingSyncLifecycleListener = () => {}
@@ -121,9 +121,9 @@ describe('MatrixSyncManager', () => {
       expect(onSpy).toHaveBeenCalledWith(SlidingSyncEvent.Lifecycle, listener)
     })
 
-    it('offLifecycleEvent 委托到 SlidingSync 实例的 off 方法', () => {
+    it('offLifecycleEvent 委托到 SlidingSync 实例的 off 方法', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
       const offSpy = vi.spyOn(ss, 'off')
 
       const listener: SlidingSyncLifecycleListener = () => {}
@@ -132,32 +132,32 @@ describe('MatrixSyncManager', () => {
       expect(offSpy).toHaveBeenCalledWith(SlidingSyncEvent.Lifecycle, listener)
     })
 
-    it('onLifecycleEvent 在无实例时安全跳过（不抛错）', () => {
+    it('onLifecycleEvent 在无实例时安全跳过（不抛错）', async () => {
       const manager = new MatrixSyncManager()
       const listener: SlidingSyncLifecycleListener = () => {}
 
       expect(() => manager.onLifecycleEvent(listener)).not.toThrow()
     })
 
-    it('offLifecycleEvent 在无实例时安全跳过（不抛错）', () => {
+    it('offLifecycleEvent 在无实例时安全跳过（不抛错）', async () => {
       const manager = new MatrixSyncManager()
       const listener: SlidingSyncLifecycleListener = () => {}
 
       expect(() => manager.offLifecycleEvent(listener)).not.toThrow()
     })
 
-    it('stop 后 onLifecycleEvent 不再订阅（实例已清除）', () => {
+    it('stop 后 onLifecycleEvent 不再订阅（实例已清除）', async () => {
       const manager = new MatrixSyncManager()
-      manager.create(createMockClient(), defaultConfig)
+      await manager.create(createMockClient(), defaultConfig)
       manager.stop()
 
       const listener: SlidingSyncLifecycleListener = () => {}
       expect(() => manager.onLifecycleEvent(listener)).not.toThrow()
     })
 
-    it('通过 onLifecycleEvent 订阅的监听器能收到 SlidingSync Lifecycle 事件', () => {
+    it('通过 onLifecycleEvent 订阅的监听器能收到 SlidingSync Lifecycle 事件', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       const receivedStates: string[] = []
       const listener: SlidingSyncLifecycleListener = (state) => {
@@ -201,53 +201,53 @@ describe('MatrixSyncManager', () => {
       setMockConnection(null)
     })
 
-    it('detectNetworkType: 无 navigator.connection 时降级为 wifi', () => {
+    it('detectNetworkType: 无 navigator.connection 时降级为 wifi', async () => {
       setMockConnection(null)
       expect(detectNetworkType()).toBe('wifi')
     })
 
-    it('detectNetworkType: effectiveType=4g 返回 4g', () => {
+    it('detectNetworkType: effectiveType=4g 返回 4g', async () => {
       setMockConnection({ effectiveType: '4g' })
       expect(detectNetworkType()).toBe('4g')
     })
 
-    it('detectNetworkType: effectiveType=3g 返回 3g', () => {
+    it('detectNetworkType: effectiveType=3g 返回 3g', async () => {
       setMockConnection({ effectiveType: '3g' })
       expect(detectNetworkType()).toBe('3g')
     })
 
-    it('detectNetworkType: effectiveType=slow-2g 返回 slow-2g', () => {
+    it('detectNetworkType: effectiveType=slow-2g 返回 slow-2g', async () => {
       setMockConnection({ effectiveType: 'slow-2g' })
       expect(detectNetworkType()).toBe('slow-2g')
     })
 
-    it('detectNetworkType: 未知 effectiveType 降级为 wifi', () => {
+    it('detectNetworkType: 未知 effectiveType 降级为 wifi', async () => {
       setMockConnection({ effectiveType: 'unknown-type' })
       expect(detectNetworkType()).toBe('wifi')
     })
 
-    it('SLIDING_SYNC_PRESETS: 四档预设值正确', () => {
+    it('SLIDING_SYNC_PRESETS: 四档预设值正确', async () => {
       expect(SLIDING_SYNC_PRESETS.wifi).toEqual({ roomRangeEnd: 49, timelineLimit: 10, pollTimeout: 30000 })
       expect(SLIDING_SYNC_PRESETS['4g']).toEqual({ roomRangeEnd: 29, timelineLimit: 5, pollTimeout: 25000 })
       expect(SLIDING_SYNC_PRESETS['3g']).toEqual({ roomRangeEnd: 19, timelineLimit: 3, pollTimeout: 20000 })
       expect(SLIDING_SYNC_PRESETS['slow-2g']).toEqual({ roomRangeEnd: 9, timelineLimit: 1, pollTimeout: 15000 })
     })
 
-    it('stop 后网络变化监听器被移除', () => {
+    it('stop 后网络变化监听器被移除', async () => {
       const removeSpy = vi.fn()
       setMockConnection({ effectiveType: 'wifi', removeEventListener: removeSpy })
       const manager = new MatrixSyncManager()
-      manager.create(createMockClient(), defaultConfig)
+      await manager.create(createMockClient(), defaultConfig)
       manager.stop()
 
       // 验证 removeEventListener 被调用
       expect(removeSpy).toHaveBeenCalledWith('change', expect.any(Function))
     })
 
-    it('无 navigator.connection 时不注册监听器（不抛错）', () => {
+    it('无 navigator.connection 时不注册监听器（不抛错）', async () => {
       setMockConnection(null)
       const manager = new MatrixSyncManager()
-      expect(() => manager.create(createMockClient(), defaultConfig)).not.toThrow()
+      await expect(manager.create(createMockClient(), defaultConfig)).resolves.toBeDefined()
       manager.stop()
     })
   })
@@ -276,9 +276,9 @@ describe('MatrixSyncManager', () => {
       ;(ss.emit as (event: string, ...args: unknown[]) => void)(SlidingSyncEvent.Lifecycle, state, resp, err)
     }
 
-    it('SlidingSync Complete 事件触发 pos 持久化到 localStorage', () => {
+    it('SlidingSync Complete 事件触发 pos 持久化到 localStorage', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       emitLifecycle(ss, SlidingSyncState.Complete, makeResp('pos-abc-123'))
 
@@ -291,10 +291,10 @@ describe('MatrixSyncManager', () => {
       manager.stop()
     })
 
-    it('stop() 清除持久化的 pos，防止 client 重建后 timeline 为空', () => {
+    it('stop() 清除持久化的 pos，防止 client 重建后 timeline 为空', async () => {
       // 第一次 create：持久化 pos
       const manager1 = new MatrixSyncManager()
-      const ss1 = manager1.create(createMockClient(), defaultConfig)
+      const ss1 = await manager1.create(createMockClient(), defaultConfig)
       emitLifecycle(ss1, SlidingSyncState.Complete, makeResp('persisted-pos-456'))
 
       // 验证 pos 已持久化
@@ -305,7 +305,7 @@ describe('MatrixSyncManager', () => {
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
     })
 
-    it('room store 为空时清除持久化 pos，避免空 timeline（4.2.2）', () => {
+    it('room store 为空时清除持久化 pos，避免空 timeline（4.2.2）', async () => {
       // 模拟崩溃/清缓存后重启：pos 仍在 localStorage，但 room store 为空
       // （StubStore 不持久化房间数据）。此时盲目恢复增量 pos 会导致
       // timeline 为空，必须清 pos 强制走全量初始同步。
@@ -320,7 +320,7 @@ describe('MatrixSyncManager', () => {
 
       const emptyClient = { getRooms: () => [] } as unknown as import('matrix-js-sdk').MatrixClient
       const manager = new MatrixSyncManager()
-      manager.create(emptyClient, defaultConfig)
+      await manager.create(emptyClient, defaultConfig)
 
       expect(setInitialPosSpy).not.toHaveBeenCalled()
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
@@ -332,7 +332,7 @@ describe('MatrixSyncManager', () => {
       }
     })
 
-    it('room store 有数据时恢复持久化 pos（增量同步）', () => {
+    it('room store 有数据时恢复持久化 pos（增量同步）', async () => {
       // 模拟 room store 已加载历史房间的短时重启：pos 有效且房间数据在，
       // 此时恢复增量 pos 是安全的。
       localStorage.setItem('matrix.sliding_sync.pos', JSON.stringify({ pos: 'restart-pos-789', ts: Date.now() }))
@@ -348,7 +348,7 @@ describe('MatrixSyncManager', () => {
         getRooms: () => [{ roomId: '!r:example.com' }]
       } as unknown as import('matrix-js-sdk').MatrixClient
       const manager = new MatrixSyncManager()
-      manager.create(populatedClient, defaultConfig)
+      await manager.create(populatedClient, defaultConfig)
 
       expect(setInitialPosSpy).toHaveBeenCalledWith('restart-pos-789')
 
@@ -359,7 +359,7 @@ describe('MatrixSyncManager', () => {
       }
     })
 
-    it('未调用 stop() 时，新 manager 从 localStorage 恢复 pos', () => {
+    it('未调用 stop() 时，新 manager 从 localStorage 恢复 pos', async () => {
       // 模拟应用重启场景：pos 已在 localStorage 中，但旧 manager 未调用 stop()
       // （例如进程直接退出）。room store 已加载历史房间，增量恢复是安全的。
       localStorage.setItem('matrix.sliding_sync.pos', JSON.stringify({ pos: 'restart-pos-789', ts: Date.now() }))
@@ -376,7 +376,7 @@ describe('MatrixSyncManager', () => {
         getRooms: () => [{ roomId: '!r:example.com' }]
       } as unknown as import('matrix-js-sdk').MatrixClient
       const manager = new MatrixSyncManager()
-      manager.create(populatedClient, defaultConfig)
+      await manager.create(populatedClient, defaultConfig)
 
       expect(setInitialPosSpy).toHaveBeenCalledWith('restart-pos-789')
       manager.stop()
@@ -386,7 +386,7 @@ describe('MatrixSyncManager', () => {
       }
     })
 
-    it('TTL 25min 过期后 loadPersistedPos 返回 null 并清除 localStorage', () => {
+    it('TTL 25min 过期后 loadPersistedPos 返回 null 并清除 localStorage', async () => {
       // 写入一个 25 小时前的 pos（远超 25min TTL）
       const expiredTs = Date.now() - 25 * 60 * 60 * 1000 // 25h ago
       localStorage.setItem('matrix.sliding_sync.pos', JSON.stringify({ pos: 'expired-pos', ts: expiredTs }))
@@ -400,7 +400,7 @@ describe('MatrixSyncManager', () => {
       const setInitialPosSpy = vi.spyOn(proto, 'setInitialPos')
 
       const manager = new MatrixSyncManager()
-      manager.create(createMockClient(), defaultConfig)
+      await manager.create(createMockClient(), defaultConfig)
 
       // 过期的 pos 不应被恢复
       expect(setInitialPosSpy).not.toHaveBeenCalled()
@@ -414,7 +414,7 @@ describe('MatrixSyncManager', () => {
       }
     })
 
-    it('pos 超过后端 token TTL（30min）时应过期，避免恢复已失效 pos', () => {
+    it('pos 超过后端 token TTL（30min）时应过期，避免恢复已失效 pos', async () => {
       // 后端 sliding sync token time_to_idle=30min；前端 pos TTL 必须 ≤ 30min，
       // 否则客户端关闭 30min 后恢复的 pos 已失效，导致 400 + 全量重同步。
       const expiredTs = Date.now() - 31 * 60 * 1000 // 31min 前，超过新 TTL 25min
@@ -431,7 +431,7 @@ describe('MatrixSyncManager', () => {
         getRooms: () => [{ roomId: '!r:example.com' }]
       } as unknown as import('matrix-js-sdk').MatrixClient
       const manager = new MatrixSyncManager()
-      manager.create(populatedClient, defaultConfig)
+      await manager.create(populatedClient, defaultConfig)
 
       expect(setInitialPosSpy).not.toHaveBeenCalled()
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
@@ -443,9 +443,9 @@ describe('MatrixSyncManager', () => {
       }
     })
 
-    it('400 错误触发清除持久化 pos', () => {
+    it('400 错误触发清除持久化 pos', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       // 先持久化一个 pos
       emitLifecycle(ss, SlidingSyncState.Complete, makeResp('will-be-cleared'))
@@ -461,9 +461,9 @@ describe('MatrixSyncManager', () => {
       manager.stop()
     })
 
-    it('非 400 错误不清除持久化 pos', () => {
+    it('非 400 错误不清除持久化 pos', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       // 先持久化一个 pos
       emitLifecycle(ss, SlidingSyncState.Complete, makeResp('keep-me'))
@@ -479,9 +479,9 @@ describe('MatrixSyncManager', () => {
       manager.stop()
     })
 
-    it('stop 后 pos 持久化监听器被移除（不再持久化）', () => {
+    it('stop 后 pos 持久化监听器被移除（不再持久化）', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
       manager.stop()
 
       // stop 后再 emit Complete 事件，不应持久化
@@ -489,7 +489,7 @@ describe('MatrixSyncManager', () => {
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
     })
 
-    it('clearPersistedPos 手动清除 localStorage 中的 pos', () => {
+    it('clearPersistedPos 手动清除 localStorage 中的 pos', async () => {
       localStorage.setItem('matrix.sliding_sync.pos', JSON.stringify({ pos: 'manual-clear', ts: Date.now() }))
 
       const manager = new MatrixSyncManager()
@@ -498,9 +498,9 @@ describe('MatrixSyncManager', () => {
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
     })
 
-    it('无 pos 的 Complete 事件不触发持久化', () => {
+    it('无 pos 的 Complete 事件不触发持久化', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       // Complete 事件但 resp 无 pos 字段
       const respWithoutPos = { lists: {}, rooms: {}, extensions: {} } as MSC3575SlidingSyncResponse
@@ -512,34 +512,34 @@ describe('MatrixSyncManager', () => {
   })
 
   describe('multi-list subscription (§9.2)', () => {
-    it('does not register a friends list (removed per spec §5 P3-3: im.hula.friend_list never matched, no consumer)', () => {
+    it('does not register a friends list (removed per spec §5 P3-3: im.hula.friend_list never matched, no consumer)', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       expect(ss.getListParams('friends')).toBeNull()
     })
 
-    it('registers a spaces list filtered by m.space room type', () => {
+    it('registers a spaces list filtered by m.space room type', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       const params = ss.getListParams('spaces')
       expect(params).not.toBeNull()
       expect(params?.filters?.room_types).toEqual(['m.space'])
     })
 
-    it('registers a dms list filtered by is_dm=true', () => {
+    it('registers a dms list filtered by is_dm=true', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       const params = ss.getListParams('dms')
       expect(params).not.toBeNull()
       expect(params?.filters?.is_dm).toBe(true)
     })
 
-    it('uses timeline_limit: 1 on extension lists to reduce first-screen load', () => {
+    it('uses timeline_limit: 1 on extension lists to reduce first-screen load', async () => {
       const manager = new MatrixSyncManager()
-      const ss = manager.create(createMockClient(), defaultConfig)
+      const ss = await manager.create(createMockClient(), defaultConfig)
 
       for (const key of ['spaces', 'dms']) {
         const params = ss.getListParams(key)
@@ -565,7 +565,7 @@ describe('R-17b: error logging', () => {
     localStorage.clear()
   })
 
-  it('logs a warning when loadPersistedPos throws and returns null', () => {
+  it('logs a warning when loadPersistedPos throws and returns null', async () => {
     // Put corrupted JSON in localStorage to trigger JSON.parse error
     localStorage.setItem('matrix.sliding_sync.pos', '{invalid json')
 
@@ -578,7 +578,7 @@ describe('R-17b: error logging', () => {
     const setInitialPosSpy = vi.spyOn(proto, 'setInitialPos')
 
     const manager = new MatrixSyncManager()
-    manager.create(createMockClient(), defaultConfig)
+    await manager.create(createMockClient(), defaultConfig)
 
     // Corrupted data should not be restored
     expect(setInitialPosSpy).not.toHaveBeenCalled()

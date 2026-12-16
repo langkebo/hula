@@ -1,4 +1,3 @@
-import { Visibility } from 'matrix-js-sdk'
 import { SPACE_SEARCH_LIMIT } from '@/common/constants'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
@@ -7,6 +6,7 @@ import type {
   SpaceManager as SdkSpaceManager,
   SpaceMember as SdkSpaceMember
 } from '../sdk-compat'
+import { Visibility } from '../sdkRuntimeConstants'
 import { matrixRoomActionFacade, matrixRoomMemberFacade } from './RoomFacade'
 import {
   getSpaceChildIds,

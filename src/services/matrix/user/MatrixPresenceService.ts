@@ -8,12 +8,13 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { formatMatrixError } from '@/common/matrixErrorTranslator'
 import { isShowOnlineStatusEnabled } from '@/services/matrix/privacyPreferences'
-import { type IPresenceEvent, type MatrixEvent, type User, UserEvent } from '@/services/matrix/sdk'
+import type { IPresenceEvent, MatrixEvent, User } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
 import { recordSentPresence, resolveOutgoingPresence } from '@/utils/userStatus'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
+import { UserEvent } from '../sdkRuntimeConstants'
 
 const logger = createLogger('MatrixPresenceService')
 

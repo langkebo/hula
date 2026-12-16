@@ -1,4 +1,3 @@
-import { decodeRecoveryKey } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('SecretStorageKeyVault')
@@ -35,7 +34,11 @@ interface SecretStorageKeyMap {
  * @returns 实际写入的 keyId
  * @throws 恢复密钥格式非法，或没有可用的 keyId
  */
-export function setSecretStorageKeyFromRecoveryKey(recoveryKey: string, availableKeys: SecretStorageKeyMap): string {
+export async function setSecretStorageKeyFromRecoveryKey(
+  recoveryKey: string,
+  availableKeys: SecretStorageKeyMap
+): Promise<string> {
+  const { decodeRecoveryKey } = await import('@/services/matrix/sdk')
   const decoded = decodeRecoveryKey(recoveryKey)
 
   const keyIds = Object.keys(availableKeys ?? {})

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MatrixEventRouter } from '@/services/matrix/MatrixEventRouter'
-import { SlidingSyncState } from '../sdk'
+import { SlidingSyncState } from '../sdkRuntimeConstants'
 
 // ---- 依赖 mock（白盒：不依赖真实 SDK / 网络）-----------------------------------
 
@@ -10,16 +10,6 @@ vi.mock('@/utils/Logger', () => ({
 
 vi.mock('@/services/i18n', () => ({
   useI18nGlobal: () => ({ t: (key: string) => key })
-}))
-
-vi.mock('matrix-js-sdk', () => ({
-  SlidingSyncState: {
-    Established: 'established',
-    RequestFinished: 'request-finished',
-    Complete: 'complete',
-    RecatchUp: 'recatch-up'
-  },
-  RoomMemberEvent: { Typing: 'RoomMember.typing' }
 }))
 
 const workerHostMock = vi.hoisted(() => ({

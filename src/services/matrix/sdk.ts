@@ -28,10 +28,10 @@ export type {
   MatrixClient,
   MatrixEvent,
   MBeaconEventContent,
+  MSC3575Filter,
   PushRuleAction,
   Room,
   RoomMember,
-  SlidingSync,
   User
 } from 'matrix-js-sdk'
 export {
@@ -41,14 +41,20 @@ export {
   createClient,
   Direction,
   EventType,
+  IndexedDBStore,
   initializeManagerExtensions,
   LocationAssetType,
   M_BEACON,
+  MemoryStore,
+  NotificationCountType,
+  PendingEventOrdering,
   Preset,
   PushRuleActionName,
   PushRuleKind,
   RoomMemberEvent,
   RoomVersionStability,
+  SlidingSync,
+  SlidingSyncEvent,
   SlidingSyncState,
   SyncState,
   TweakName,
@@ -115,6 +121,7 @@ export type {} from 'matrix-js-sdk/contract'
 export { SDK_CONTRACT_ROUTE_TABLES } from 'matrix-js-sdk/contract'
 // UserEvent / MatrixEventEvent 只在 `matrix-js-sdk/core` 出口提供（根出口未转发）。
 export { MatrixEventEvent, UserEvent } from 'matrix-js-sdk/core'
+// 仅用于 sdkRuntimeConstants 的 `import type`（漂移校验真值来源）；运行时消费走本地镜像。
 export type { CryptoCallbacks } from 'matrix-js-sdk/crypto'
 export { CrossSigningKey, CryptoEvent, decodeRecoveryKey, encodeRecoveryKey } from 'matrix-js-sdk/crypto'
 export type { DehydratedDeviceData } from 'matrix-js-sdk/dehydrated-device'

@@ -46,7 +46,7 @@ describe('createSecretStorageCryptoCallbacks', () => {
 
   it('从用户恢复密钥载入后可按 keyId 取回', async () => {
     const recoveryKey = encodeRecoveryKey(crypto.getRandomValues(new Uint8Array(32))) as string
-    setSecretStorageKeyFromRecoveryKey(recoveryKey, { 'key-1': {} })
+    await setSecretStorageKeyFromRecoveryKey(recoveryKey, { 'key-1': {} })
 
     const result = await callbacks.getSecretStorageKey?.({ keys: { 'key-1': {} } } as never, '')
     expect(result?.[0]).toBe('key-1')

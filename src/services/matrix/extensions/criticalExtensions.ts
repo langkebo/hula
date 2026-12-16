@@ -12,7 +12,8 @@
  * @see src/services/matrix/sdk.ts — SDK 唯一咽喉点（转发 DEFAULT_CORE_EXTENSIONS）
  */
 
-import { DEFAULT_CORE_EXTENSIONS, type ManagerExtensionsOptions, type MatrixClient } from '@/services/matrix/sdk'
+import type { ManagerExtensionsOptions, MatrixClient } from '@/services/matrix/sdk'
+import { DEFAULT_CORE_EXTENSIONS } from './coreExtensionManifest'
 
 /**
  * 访问器名与扩展选项名不一致的显式白名单。

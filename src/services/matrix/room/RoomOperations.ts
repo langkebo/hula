@@ -1,10 +1,10 @@
-import { ConditionKind, PushRuleActionName, PushRuleKind, TweakName } from 'matrix-js-sdk'
 import type { StickyEventsRequestBody } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
 import { safeDelete } from '../MatrixRequestHelper'
 import { PREFIX_UNSTABLE } from '../paths/prefixes'
+import { ConditionKind, PushRuleActionName, PushRuleKind, TweakName } from '../sdkRuntimeConstants'
 import { RoomOperationsModerationMethods } from './RoomOperationsModerationMethods'
 import { canWriteStateEventInRoom } from './roomPowerLevels'
 
