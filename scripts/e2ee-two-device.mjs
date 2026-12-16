@@ -112,7 +112,9 @@ const LOGIN_FN = (username, password, unlockPw) => `
     // 必须等一拍：input 事件只是写给 DOM，Vue 的 v-model 要到下一个 tick 才更新，
     // 立刻点「登录」时提交的是旧值（实测直接点会停在登录页且无 toast）。
     await new Promise((r) => setTimeout(r, 500));
-    const btn = [...document.querySelectorAll('button, .van-button')].find((b) => (b.innerText || '').trim() === '登录');
+    const btn = [...document.querySelectorAll('button, .van-button')].find(
+      (b) => (b.innerText || '').trim() === '登录' && !b.classList.contains('login-tab')
+    );
     if (!btn) return { ok: false, reason: 'no-login-button' };
     btn.click();
     return { ok: true };
@@ -305,11 +307,32 @@ async function main() {
           const app = document.querySelector('#app')?.__vue_app__;
           const store = app?.config?.globalProperties?.$pinia?._s?.get?.('matrix');
           try { await store?.logout(); } catch {}
-          const router = app?.config?.globalProperties?.$router;
-          router?.push({ name: 'mobileLogin' }).catch(() => {});
           return true;
         })()`)
-        await sleep(4000)
+        // 登出后整页重载到登录路由，确保门禁与路由状态都重新初始化
+        await androidEval("location.href = '/mobile/login'; true").catch(() => {})
+        await sleep(3000)
+      }
+      // 登出会重载页面并触发本地解锁门禁：若已配置本地解锁密码，先通过 UI 解锁
+      for (let i = 0; i < 10; i += 1) {
+        const hasDialog = await androidEval('!!document.querySelector(".local-unlock-dialog")')
+        if (hasDialog) {
+          await androidEval(`(() => {
+            const wrap = document.querySelector('[data-test="local-unlock-input"]');
+            const input = wrap?.querySelector('input');
+            if (!input) return false;
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            setter.call(input, ${JSON.stringify(UNLOCK_PW)});
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('[data-test="local-unlock-submit"]')?.click();
+            return true;
+          })()`)
+          await sleep(3000)
+          break
+        }
+        const n = await androidEval('document.querySelectorAll("input").length')
+        if (Number(n) >= 2) break
+        await sleep(1000)
       }
       for (let i = 0; i < 20; i += 1) {
         const n = await androidEval('document.querySelectorAll("input").length')

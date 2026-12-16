@@ -97,14 +97,14 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 
 ---
 
-## 4. 待办（等桌面端就位）
+## 4. 待办与自动化执行状态（2026-12-16 更新）
 
 | 用例 | 说明 |
 |---|---|
-| P4/P5 | 双方校时；确认 DM 房间 ID 与移动端列表条目一一对应 |
-| S1 | K1 SAS 互验（**先解决 3.1 交叉签名缺失**）、K2 未验证提示、K5 账号切换缓存 |
-| S2 | M1 文本双向三判据（每轮都要 J2 服务端密文证据） |
-| S3/S4 | 本地解锁门禁（D2）已于 2026-12-16 在 S4 复验通过（见 §3.2）；S1 ~ S3 与其余 K 组回归待执行（见验收计划） |
+| P4/P5 | 双方校时；确认 DM 房间 ID 与移动端列表条目一一对应（未执行） |
+| S1 | 协议层 L4 设备密钥链路全通，双端两端均上报 `device_keys`；交叉签名已随 K-22 修复并 live 回归通过（`e2e/cross-signing-live.spec.ts` 1 passed）；K1 SAS UI 人工比对、K2 未验证提示（自动化已见 2 台未验证设备提示，UI 人工确认）、K5 账号切换缓存仍待人工验收 |
+| S2 | `e2ee-two-device.mjs` 双向文本通过：Android UI 真实点击发送 → 服务端 `m.room.encrypted`、SDK 直发、服务端 `encrypted=2 / plaintext=0`、Chromium 解密渲染；反向 Chromium → Android 解密渲染；脚本汇总 12 passed / 0 failed / 1 skipped |
+| S3/S4 | 本地解锁门禁（D2）已于 S4 复验通过（见 §3.2）；A12 整页 reload 弹解锁并恢复会话且 `hasCrypto=true`、K4n/K5n 冷启动/force-stop 解锁恢复会话均通过；S3 其余人工/媒体/SAS 交互矩阵与 S6 UTD 仍未覆盖（边界见验收计划 §12） |
 
 ## 5. 截图索引
 

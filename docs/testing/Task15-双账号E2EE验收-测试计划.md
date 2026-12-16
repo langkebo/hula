@@ -1,7 +1,7 @@
 # Task 15 · 双账号 E2EE 验收 · 测试计划
 
-> **状态：仅计划，未派发、未执行。** 待确认后按 §3 的三智能体架构派工。
-> 版本：v2（2026-12-02）— 相对 v1 新增三智能体执行架构、全量交互矩阵、S0 已完成事实
+> **状态：S0 完成；可自动化验收已于 2026-12-16 执行（见 §12）。** 协议层 28 passed / 0 failed / 3 info，双端 12 passed / 0 failed / 1 skipped（S6 UTD 未触发）；S1/S2 与 S3 E2EE 核心（D1 双向密文/解密）通过，S4 本地解锁门禁（D2）与会话恢复通过；全量 107 条人工交互矩阵（SAS 人工比对、媒体、通知等）尚未派发执行。
+> 版本：v2（2026-12-02）— 相对 v1 新增三智能体执行架构、全量交互矩阵、S0 已完成事实（2026-12-16 追加 §12 自动化执行记录）
 > 关联：既有 E2EE 用例编号体系（TC-01…TC-11）沿用原《TJG-E2EE真机联调评估与测试方案》，该文档已于 2026-12-04 清理，可经 git 历史检索
 
 ---
@@ -394,4 +394,29 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 | 2 | 交叉签名缺失时，K1/K3 是否接受**设备级**结论 | 否则需先补建交叉签名再测 |
 | 3 | 107 条全做，还是先做 **28 条 E2EE 强相关** | 全做约 4–5 小时；28 条约 2 小时 |
 
-**未派发声明**：本文件仅为计划。三个智能体**尚未创建、未开始执行**；§4 的条目是此前已完成的实测事实，不是计划内容。
+**执行声明（2026-12-16 更新）**：三智能体全量派工尚未启动；本轮已执行可自动化覆盖部分（见 §12），全量 107 条人工交互矩阵仍待派发。
+
+---
+
+## 12. 自动化验收执行记录（2026-12-16）
+
+**环境**：Android 模拟器 `Medium_Phone`（`com.tjg.app` 当前代码 dev 壳 APK，WebView 加载 `http://tauri.localhost`）+ 移动端 vite dev server `127.0.0.1:5210` + Playwright Chromium（作为桌面/第二端 B，`127.0.0.1:5210/mobile/login`）+ 后端 `http://127.0.0.1:8008`；`adb reverse 5210/8008` 与 CDP `9222` 打通。
+
+| 脚本 | 结果 | 覆盖要点 |
+|---|---|---|
+| `scripts/e2ee-device-smoke.mjs` | **28 passed / 0 failed / 3 info**（6.9s） | L0 homeserver 可达；L1 加密房 + `m.room.encryption` 落库；L2 明文互见；L3 双向 `m.room.encrypted` 字段完整；L4 device_keys/one_time_key 上传、对端查询、一次性密钥领取、匿名 401、缺签名拒绝；L5 SAS 验证信封通道（to-device request/ready/key/mac/done）；说明：SAS 数值仍由客户端比对 |
+| `scripts/e2ee-two-device.mjs` | **12 passed / 0 failed / 1 skipped**（111.3s） | S0 账号与加密房；**S1** Chromium B 与 Android A 分别登录并上报 device_keys；**S2/S3** Android UI 真实点击发送出现 `m.room.encrypted`、SDK 直发、服务端 `encrypted=2 / plaintext=0`、Chromium 解密渲染；反向 Chromium → Android 解密渲染；未验证设备提示弹窗出现（2 台，提示性不阻断） |
+
+**S4 复验证据（同一 Android 设备，账号 `@e2eamxpv6cqqsky:matrix.test` / `DEVICEGRzWAw6xri`）**：
+
+- **D2 本地解锁门禁**：见 `Task15-移动端问题记录.md` §3.2（setup 落盘 verifier、reload/冷启动弹出 `.local-unlock-dialog`、错密码拒绝、正确密码解锁 32B key 并恢复会话）。
+- **A12 / K5n 整页 reload**：重载后弹出「输入本地解锁密码」；解锁后自动恢复 `/mobile/message`，`isLocalUnlockUnlocked()=true`、`keyLen=32`、客户端 `hasClient=true`、`hasCrypto=true`、`deviceId=DEVICEGRzWAw6xri`。
+- **K4n 冷启动**：`am force-stop` 后重启，splash 阶段弹解锁框，解锁后恢复会话且 crypto 可用（K-25 已验 testuser1，本轮双端账号复验一致）。
+
+**验收脚本修复**：`e2ee-two-device.mjs` ① Chromium 登录提交按钮误选 `.login-tab`（登录 tab）→ 过滤 tab 只点提交按钮；② Android 登出后改为整页重载 `/mobile/login` 并自动处理 `.local-unlock-dialog` 解锁门禁。
+
+**未覆盖边界（不伪造通过）**：
+
+- 双端脚本 `[S6] UTD 后是否发出 m.room_key_request` 本轮未触发（设备 UTD=0），跳过；全表历史 0 条 `%room_key%` 仍需单独复现。
+- 全量 107 条交互矩阵中需人工/媒体/系统能力的项（K1 SAS emoji/decimal 人工比对、K3 绿锁、D4~D8 媒体加解密与播放、G5 系统通知、F 组焚毁/私密聊天、真机钥匙串与通知）尚未自动化覆盖，按 §9/§10 留作人工验收与既有缺陷跟踪。
+- 交叉签名现状：已随 K-22 修复并完成 live 回归（`e2e/cross-signing-live.spec.ts` 1 passed），S1 设备密钥与交叉签名链路已具备。
