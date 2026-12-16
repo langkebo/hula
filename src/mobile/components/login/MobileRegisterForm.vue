@@ -322,5 +322,6 @@ watch(
 </script>
 
 <style scoped lang="scss">
+@use '@/styles/scss/login-fields';
 @use '@/styles/scss/login';
 </style>

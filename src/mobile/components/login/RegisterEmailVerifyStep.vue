@@ -143,5 +143,6 @@ const selectEmailSuggestion = (value: string) => {
 </script>
 
 <style scoped lang="scss">
+@use '@/styles/scss/login-fields';
 @use '@/styles/scss/login';
 </style>

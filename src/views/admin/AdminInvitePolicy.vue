@@ -321,7 +321,7 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 @use '@/styles/scss/global/responsive.scss' as responsive;
 
 .admin-invite-policy {

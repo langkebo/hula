@@ -49,7 +49,7 @@ export const useEmojiLocalCache = ({ isFavoritesView, emojiStore, userStore }: U
   const unobserveEmojiVisibility = (_target: Element) => {}
   const disconnectEmojiObserver = () => {}
 
-  const emojiWorkerUrl = new URL('../../workers/imageDownloader.ts', import.meta.url)
+  const emojiWorkerUrl = new URL('@/workers/imageDownloader.ts', import.meta.url)
   let emojiCacheWorker: Worker | null = null
   const downloadLimit = pLimit(3)
   // 水合阶段的文件名计算与 exists 探测是轻量 I/O，串行执行会随表情数量线性变慢，改用小并发批量推进

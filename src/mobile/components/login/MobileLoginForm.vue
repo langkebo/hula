@@ -284,6 +284,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+@use '@/styles/scss/login-fields';
 @use '@/styles/scss/login';
 
 /* 移动端 homeserver 输入框容器 */

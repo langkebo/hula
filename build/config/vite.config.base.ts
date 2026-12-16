@@ -32,6 +32,10 @@ const appVersionPlugin = (): Plugin => ({
 // 使用 `pnpm check:sdk-aliases` 可自动校验别名路径在 SDK 升级后是否仍然有效。
 const sdkPackageRoot = path.join(fileURLToPath(new URL('../../', import.meta.url)), 'node_modules', 'matrix-js-sdk')
 
+// 构建产物分析 / 预压缩均为按需开关：`pnpm analyze` 生命周期事件或显式环境变量开启。
+const enableBundleAnalyze = process.env.BUNDLE_ANALYZE === '1' || process.env.npm_lifecycle_event === 'analyze'
+const enableAssetCompression = process.env.COMPRESS_ASSETS === '1'
+
 export const baseConfig: UserConfig = {
   resolve: {
     alias: {
@@ -64,24 +68,36 @@ export const baseConfig: UserConfig = {
       ],
       dts: 'src/typings/auto-imports.d.ts'
     }),
-    visualizer({
-      open: false,
-      gzipSize: true,
-      brotliSize: true,
-      filename: 'dist/stats.html'
-    }),
-    compression({
-      algorithm: 'brotliCompress',
-      ext: '.br',
-      threshold: 1024,
-      deleteOriginFile: false
-    }),
-    compression({
-      algorithm: 'gzip',
-      ext: '.gz',
-      threshold: 1024,
-      deleteOriginFile: false
-    }),
+    // 分析报告默认不产出，避免每次构建都在 dist 写入 ~3MB 的 stats.html；
+    // 需要时执行 `pnpm analyze` 或设置 BUNDLE_ANALYZE=1。
+    ...(enableBundleAnalyze
+      ? [
+          visualizer({
+            open: false,
+            gzipSize: true,
+            brotliSize: true,
+            filename: 'dist/stats.html'
+          })
+        ]
+      : []),
+    // 预压缩资源（.br/.gz）仅用于 Web 服务端直出场景；Tauri 直接嵌入 dist 不使用，
+    // 默认关闭可将 dist 文件数减少约 700 个。Web 部署时设置 COMPRESS_ASSETS=1 开启。
+    ...(enableAssetCompression
+      ? [
+          compression({
+            algorithm: 'brotliCompress',
+            ext: '.br',
+            threshold: 1024,
+            deleteOriginFile: false
+          }),
+          compression({
+            algorithm: 'gzip',
+            ext: '.gz',
+            threshold: 1024,
+            deleteOriginFile: false
+          })
+        ]
+      : []),
     cspNoncePlugin(),
     appVersionPlugin()
   ],

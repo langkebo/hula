@@ -73,12 +73,12 @@
   transition: color var(--tjg-motion-duration-xslow) ease-in-out, background-color var(--tjg-motion-duration-xslow) ease-in-out, border-color var(--tjg-motion-duration-xslow) ease-in-out, box-shadow var(--tjg-motion-duration-xslow) ease-in-out, opacity var(--tjg-motion-duration-xslow) ease-in-out, transform var(--tjg-motion-duration-xslow) ease-in-out;
 }
 
-:deep(.n-badge .n-badge-sup) {
+.left-root .n-badge .n-badge-sup {
   font-weight: bold;
   font-size: var(--text-xs);
 }
 
-:deep(.n-badge) {
+.left-root .n-badge {
   color: inherit;
 }
 

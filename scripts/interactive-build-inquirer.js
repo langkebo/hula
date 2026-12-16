@@ -98,6 +98,46 @@ function writeConfigOverride(platform) {
   return configPath
 }
 
+// DMG 打包中断或失败时可能残留临时读写镜像 rw.*.dmg（最终产物为 *.dmg），
+// 在进程退出时统一清理，避免 target 目录持续膨胀。
+function cleanupResidualDmgArtifacts() {
+  const targetDir = path.join(repoRoot, 'src-tauri', 'target')
+  if (!fs.existsSync(targetDir)) return
+
+  const walk = (dir) => {
+    let entries
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (/^rw\..*\.dmg$/.test(entry.name)) {
+          try {
+            fs.rmSync(fullPath, { recursive: true, force: true })
+          } catch {
+            // 忽略清理失败（可能被挂载占用）
+          }
+          continue
+        }
+        walk(fullPath)
+      } else if (/^rw\..*\.dmg$/.test(entry.name)) {
+        try {
+          fs.rmSync(fullPath, { force: true })
+        } catch {
+          // 忽略清理失败
+        }
+      }
+    }
+  }
+
+  walk(targetDir)
+}
+
+process.on('exit', cleanupResidualDmgArtifacts)
+
 // 检测当前平台
 function getCurrentPlatform() {
   const platform = os.platform()

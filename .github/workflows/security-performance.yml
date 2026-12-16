@@ -69,7 +69,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build project
-        run: pnpm build
+        run: BUNDLE_ANALYZE=1 pnpm build
 
       - name: Generate bundle metrics
         run: pnpm metrics:bundle

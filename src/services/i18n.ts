@@ -123,9 +123,21 @@ export const useI18nGlobal = (): FallbackComposer => {
 }
 
 // 动态导入所有 JSON 文件
-type LoadLocale = () => Promise<{ default: Record<string, string> }>
+type LoadLocale = () => Promise<{ default: Record<string, unknown> }>
 
-const locales = Object.entries(import.meta.glob('../../locales/**/*.json'))
+// zh-CN / en 已由上方 eager glob 静态载入，这里必须排除，避免同一 JSON 既静态又动态导入
+// （Vite INEFFECTIVE_DYNAMIC_IMPORT 告警）。
+const lazyLocaleLoaders = import.meta.glob([
+  '../../locales/**/*.json',
+  '!../../locales/zh-CN/**/*.json',
+  '!../../locales/en/**/*.json'
+]) as Record<string, LoadLocale>
+
+const fallbackLocaleLoaders: Record<string, LoadLocale> = Object.fromEntries(
+  Object.entries(fallbackLocaleModules).map(([path, mod]) => [path, async () => mod])
+)
+
+const locales = Object.entries({ ...lazyLocaleLoaders, ...fallbackLocaleLoaders })
   .map(([path, loader]) => {
     const match = path.match(/\/locales\/([\w-]+)\/([\w-]+)\.json$/)
     if (!match) return null
