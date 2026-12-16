@@ -173,6 +173,33 @@ describe('MatrixConnectionManager', () => {
       expect(manager.getClient()).not.toBe(firstClient)
     })
 
+    it('forwards identityServerUrl to SDK clientOpts.idBaseUrl', async () => {
+      const { createClient } = await import('@/services/matrix/sdk')
+      await manager.initialize({ ...baseConfig, identityServerUrl: 'https://identity.matrix.test' })
+
+      const callArgs = vi.mocked(createClient).mock.calls
+      const opts = callArgs[callArgs.length - 1][0] as { idBaseUrl?: string }
+      expect(opts.idBaseUrl).toBe('https://identity.matrix.test')
+    })
+
+    it('omits idBaseUrl when identityServerUrl is not configured', async () => {
+      const { createClient } = await import('@/services/matrix/sdk')
+      await manager.initialize(baseConfig)
+
+      const callArgs = vi.mocked(createClient).mock.calls
+      const opts = callArgs[callArgs.length - 1][0] as { idBaseUrl?: string }
+      expect(opts.idBaseUrl).toBeUndefined()
+    })
+
+    it('rebuilds client when identityServerUrl changes', async () => {
+      await manager.initialize(baseConfig)
+      const firstClient = manager.getClient()
+
+      await manager.initialize({ ...baseConfig, identityServerUrl: 'https://identity.matrix.test' })
+
+      expect(manager.getClient()).not.toBe(firstClient)
+    })
+
     it('transitions to ERROR when createClient throws', async () => {
       const { createClient } = await import('@/services/matrix/sdk')
       vi.mocked(createClient).mockImplementationOnce(() => {

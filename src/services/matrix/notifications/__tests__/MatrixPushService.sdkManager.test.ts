@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConditionKind, type IPusher, PushRuleActionName } from '@/services/matrix/sdk'
 import { matrixPushService } from '../MatrixPushService'
@@ -121,6 +123,19 @@ describe('MatrixPushService — SDK PushManager (FT-112)', () => {
       vi.spyOn(matrixPushService as any, 'getClient').mockReturnValue(buildMockClient())
       await matrixPushService.deletePushRule('global', 'room', '!room:server')
       expect(pushManagerMocks.deletePushRule).toHaveBeenCalledWith('global', 'room', '!room:server')
+    })
+  })
+
+  // ---- SDK PushNotificationsManager 等价口径守卫 ----
+  describe('PushNotificationsManager 等价口径', () => {
+    it('SDK PushNotificationsManager 仅委托 getPushManager()，产品直连 PushManager 即等价覆盖', () => {
+      const sdkPath = resolve(__dirname, '../../../../../node_modules/matrix-js-sdk/src/push-notifications/index.ts')
+      const source = readFileSync(sdkPath, 'utf8')
+
+      expect(source).toContain('await this.client.getPushManager().getPushers()')
+      expect(source).toContain('const pushManager = this.client.getPushManager()')
+      expect(source).toContain('await this.client.getPushManager().removePusher(')
+      expect(source).not.toMatch(/authedRequest/)
     })
   })
 })
