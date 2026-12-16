@@ -88,6 +88,7 @@
     "check:live-manifest": "node scripts/check-live-manifest.mjs",
     "live:baseline": "node scripts/lib/live-env.mjs",
     "verify:sdk-pin": "node scripts/verify-sdk-pin.mjs",
+    "verify:macos-signing": "node scripts/verify-macos-signing.mjs",
     "quality:no-raw-fetch": "node scripts/check-no-raw-fetch.mjs",
     "check:guard-patterns": "node scripts/check-guard-patterns.mjs",
     "check:sdk-aliases": "node scripts/verify-sdk-aliases.mjs",

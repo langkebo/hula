@@ -2,7 +2,7 @@
 // biome-ignore-all lint/suspicious/noConsole: This interactive CLI intentionally writes prompts and status to the terminal.
 
 import { select } from '@inquirer/prompts'
-import { spawn } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -371,8 +371,25 @@ function getDebugOptions() {
   ]
 }
 
+// macOS 构建前预检：本地模式仅提示 ad-hoc / 未公证；MACOS_RELEASE_SIGNING=1 时缺凭据直接阻止构建
+function runMacosSigningPreflight() {
+  const scriptPath = path.join(repoRoot, 'scripts', 'verify-macos-signing.mjs')
+  if (!fs.existsSync(scriptPath)) return true
+  const result = spawnSync(process.execPath, [scriptPath, '--preflight'], {
+    cwd: repoRoot,
+    stdio: 'inherit',
+    env: process.env
+  })
+  return result.status === 0
+}
+
 // 执行打包命令
 async function executeBuild(command, isDebug = false, platform = getCurrentPlatform().platform) {
+  if (platform === 'macos' && !runMacosSigningPreflight()) {
+    console.error('\n❌ macOS 分发构建预检未通过，已取消打包。')
+    return 1
+  }
+
   // 若设置了 UPDATER_TAURI_KEY 或 VITE_HOMESERVER_URL，注入 --config 覆盖
   const configPath = writeConfigOverride(platform)
 
