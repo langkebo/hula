@@ -2,7 +2,7 @@
 
 > 执行者：A（移动端 Android 模拟器 + CDP）
 > 计划：`docs/testing/Task15-双账号E2EE验收-测试计划.md`
-> 状态：**S0 已完成；可自动化验收已于 2026-12-16 执行**（协议层 28/0/3、双端 12/0/1，S1/S2 与 S3 E2EE 核心、S4 解锁/会话恢复通过；未覆盖边界见验收计划 §12 与 §4）
+> 状态：**S0 已完成；可自动化验收已于 2026-12-16 执行**（协议层 28/0/3、双端 12/0/1、客户端交互 31/0/3，S1/S2 与 S3 E2EE 核心、S4 解锁/会话恢复通过；未覆盖边界见验收计划 §12 与 §4）
 
 ---
 
@@ -104,7 +104,7 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 | P4/P5 | 双方校时；确认 DM 房间 ID 与移动端列表条目一一对应（未执行） |
 | S1 | 协议层 L4 设备密钥链路全通，双端两端均上报 `device_keys`；交叉签名已随 K-22 修复并 live 回归通过（`e2e/cross-signing-live.spec.ts` 1 passed）；K1 SAS UI 人工比对、K2 未验证提示（自动化已见 2 台未验证设备提示，UI 人工确认）、K5 账号切换缓存仍待人工验收 |
 | S2 | `e2ee-two-device.mjs` 双向文本通过：Android UI 真实点击发送 → 服务端 `m.room.encrypted`、SDK 直发、服务端 `encrypted=2 / plaintext=0`、Chromium 解密渲染；反向 Chromium → Android 解密渲染；脚本汇总 12 passed / 0 failed / 1 skipped |
-| S3/S4 | 本地解锁门禁（D2）已于 S4 复验通过（见 §3.2）；A12 整页 reload 弹解锁并恢复会话且 `hasCrypto=true`、K4n/K5n 冷启动/force-stop 解锁恢复会话均通过；S3 其余人工/媒体/SAS 交互矩阵与 S6 UTD 仍未覆盖（边界见验收计划 §12） |
+| S3/S4 | 本地解锁门禁（D2）已于 S4 复验通过（见 §3.2）；A12 整页 reload 弹解锁并恢复会话且 `hasCrypto=true`、K4n/K5n 冷启动/force-stop 解锁恢复会话均通过；`e2ee-client-interactions.mjs`（双 Chromium 上下文，真实登录 + 真实 SDK）31 passed / 0 failed / 3 info 覆盖 E3 明文房对照、D2 长文本/换行/emoji、D9 链接、D10 回复、D13 编辑、D14 撤回、D16 reaction 的服务端事件形态与解密一致性；发现在加密房内 `m.reaction` 以明文 `m.reaction` 存储（matrix-js-sdk `shouldEncryptEventForRoom` 显式排除，属 SDK 既有行为，R1 不在前端另起实现）；S3 其余人工/媒体/SAS 交互矩阵与 S6 UTD 仍未覆盖（边界见验收计划 §12） |
 
 ## 5. 截图索引
 

@@ -1,6 +1,6 @@
 # Task 15 · 双账号 E2EE 验收 · 测试计划
 
-> **状态：S0 完成；可自动化验收已于 2026-12-16 执行（见 §12）。** 协议层 28 passed / 0 failed / 3 info，双端 12 passed / 0 failed / 1 skipped（S6 UTD 未触发）；S1/S2 与 S3 E2EE 核心（D1 双向密文/解密）通过，S4 本地解锁门禁（D2）与会话恢复通过；全量 107 条人工交互矩阵（SAS 人工比对、媒体、通知等）尚未派发执行。
+> **状态：S0 完成；可自动化验收已于 2026-12-16 执行（见 §12）。** 协议层 28 passed / 0 failed / 3 info，双端 12 passed / 0 failed / 1 skipped（S6 UTD 未触发），客户端交互 31 passed / 0 failed / 3 info（E3/D2/D9/D10/D13/D14/D16）；S1/S2 与 S3 E2EE 核心（D1 双向密文/解密）通过，S4 本地解锁门禁（D2）与会话恢复通过；全量 107 条人工交互矩阵（SAS 人工比对、媒体、通知等）尚未派发执行。
 > 版本：v2（2026-12-02）— 相对 v1 新增三智能体执行架构、全量交互矩阵、S0 已完成事实（2026-12-16 追加 §12 自动化执行记录）
 > 关联：既有 E2EE 用例编号体系（TC-01…TC-11）沿用原《TJG-E2EE真机联调评估与测试方案》，该文档已于 2026-12-04 清理，可经 git 历史检索
 
@@ -406,6 +406,9 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 |---|---|---|
 | `scripts/e2ee-device-smoke.mjs` | **28 passed / 0 failed / 3 info**（6.9s） | L0 homeserver 可达；L1 加密房 + `m.room.encryption` 落库；L2 明文互见；L3 双向 `m.room.encrypted` 字段完整；L4 device_keys/one_time_key 上传、对端查询、一次性密钥领取、匿名 401、缺签名拒绝；L5 SAS 验证信封通道（to-device request/ready/key/mac/done）；说明：SAS 数值仍由客户端比对 |
 | `scripts/e2ee-two-device.mjs` | **12 passed / 0 failed / 1 skipped**（111.3s） | S0 账号与加密房；**S1** Chromium B 与 Android A 分别登录并上报 device_keys；**S2/S3** Android UI 真实点击发送出现 `m.room.encrypted`、SDK 直发、服务端 `encrypted=2 / plaintext=0`、Chromium 解密渲染；反向 Chromium → Android 解密渲染；未验证设备提示弹窗出现（2 台，提示性不阻断） |
+| `scripts/e2ee-client-interactions.mjs` | **31 passed / 0 failed / 0 skipped / 3 info**（16.1s） | 双 Chromium 独立上下文（A 发送 / B 接收）真实登录 + 真实 SDK：**E3** 明文房对照（服务端 `m.room.message`、B 端原文）；**D2** 长文本/换行/emoji（`m.room.encrypted` + megolm、服务端 JSON 无 token/中文/emoji 明文、B 端解密 224/224 字符逐字一致）；**D9** 链接消息（服务端仅密文、链接明文未落库、B 端解出）；**D10** 回复（`m.in_reply_to` 随密文、B 端解出关系与正文）；**D13** 编辑（`m.replace` + `m.new_content` 密文、B 端解出新内容）；**D14** 撤回（服务端 `m.room.redaction` 指向目标事件、无残留明文、B 端 `isRedacted()=true`）；**D16** reaction（服务端记录实际形态 + B 端解出 `m.annotation` 关系）；**S9** 加密房 17 个服务端事件全量回扫明文泄露 0 |
+
+**新增发现（D16，info）**：加密房内 `m.reaction` 在服务端以明文 `m.reaction` 存储（含 `m.annotation` 关系元数据：目标事件 ID 与 emoji key），未随 Megolm 加密。原因为 matrix-js-sdk `shouldEncryptEventForRoom()` 显式排除 `EventType.Reaction` 与 redaction 事件（`node_modules/matrix-js-sdk/src/client-encryption-utils.ts`），属 SDK 既有行为；前端按 R1 不另起平行加密实现，登记为已知边界（如需加密需在 SDK fork 侧调整）。撤回事件 `m.room.redaction` 同理按规范明文存储，但内容为空且服务端消息 JSON 无明文残留（D14 已断言）。
 
 **S4 复验证据（同一 Android 设备，账号 `@e2eamxpv6cqqsky:matrix.test` / `DEVICEGRzWAw6xri`）**：
 
@@ -418,5 +421,5 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 **未覆盖边界（不伪造通过）**：
 
 - 双端脚本 `[S6] UTD 后是否发出 m.room_key_request` 本轮未触发（设备 UTD=0），跳过；全表历史 0 条 `%room_key%` 仍需单独复现。
-- 全量 107 条交互矩阵中需人工/媒体/系统能力的项（K1 SAS emoji/decimal 人工比对、K3 绿锁、D4~D8 媒体加解密与播放、G5 系统通知、F 组焚毁/私密聊天、真机钥匙串与通知）尚未自动化覆盖，按 §9/§10 留作人工验收与既有缺陷跟踪。
+- 全量 107 条交互矩阵中需人工/媒体/系统能力的项（K1 SAS emoji/decimal 人工比对、K3 绿锁、D4~D8 媒体加解密与播放、G5 系统通知、F 组焚毁/私密聊天、真机钥匙串与通知）尚未自动化覆盖，按 §9/§10 留作人工验收与既有缺陷跟踪。E3 / D2 / D9 / D10 / D13 / D14 / D16 的协议与 SDK 层已由 `e2ee-client-interactions.mjs` 覆盖（见上表），但对应 UI 渲染与文案（如气泡折行不溢出、编辑后「已编辑」标记、引用块样式、reaction 图标渲染、D9 预览卡片）仍属人工/视觉验收边界，脚本只断言服务端事件形态与 SDK 解密后的内容。
 - 交叉签名现状：已随 K-22 修复并完成 live 回归（`e2e/cross-signing-live.spec.ts` 1 passed），S1 设备密钥与交叉签名链路已具备。
