@@ -4,6 +4,7 @@
  * 校验：`tests/lint/e2e-route-sets.test.ts`（与 `e2e/specRouteSets.ts` 名单逐条比对）。
  */
 import { expect, test } from '@playwright/test'
+import { provisionLivePeerPair, readLiveHomeserverUrl } from './support/liveAccount'
 import {
   bootstrapMatrixLivePage,
   collectMatrixLiveSessionDebugSnapshot,
@@ -12,6 +13,7 @@ import {
   getMatrixLiveRoomSkipReason,
   getMatrixLiveSkipReason,
   loginToMatrixLive,
+  type MatrixLiveEnv,
   openConfiguredRoom,
   openMessageWorkspace,
   readMatrixLiveEnv,
@@ -140,28 +142,43 @@ test.describe('Matrix Live Desktop Flows', () => {
   })
 
   test('delivers a probe message across two live Matrix accounts', async ({ browser, page }) => {
-    const roomSkipReason = getMatrixLiveRoomSkipReason(matrixLiveEnv)
-    test.skip(Boolean(roomSkipReason), roomSkipReason ? `双账号收发需要目标房间：${roomSkipReason}` : '')
-
-    const peerSkipReason = getMatrixLivePeerSkipReason(matrixLiveEnv)
-    test.skip(Boolean(peerSkipReason), peerSkipReason ?? '')
+    let env: MatrixLiveEnv = matrixLiveEnv
+    const peerSkipReason = getMatrixLivePeerSkipReason(env)
+    if (peerSkipReason) {
+      test.skip(env.authStrategy === 'restore-token', peerSkipReason)
+      const provisioned = await provisionLivePeerPair(readLiveHomeserverUrl(), {
+        username: env.username,
+        password: env.password
+      })
+      env = {
+        ...env,
+        peerUsername: provisioned.peer.username,
+        peerPassword: provisioned.peer.password,
+        peerUserId: provisioned.peer.userId,
+        peerAccessToken: provisioned.peer.accessToken,
+        peerRefreshToken: provisioned.peer.refreshToken,
+        peerDisplayName: provisioned.peer.displayName,
+        roomId: provisioned.roomId,
+        roomName: ''
+      }
+    } else {
+      const roomSkipReason = getMatrixLiveRoomSkipReason(env)
+      test.skip(Boolean(roomSkipReason), roomSkipReason ? `双账号收发需要目标房间：${roomSkipReason}` : '')
+    }
 
     const receiverContext = await browser.newContext()
     const receiverPage = await receiverContext.newPage()
 
     try {
-      await bootstrapMatrixLivePage(receiverPage, matrixLiveEnv)
+      await bootstrapMatrixLivePage(receiverPage, env)
 
-      await Promise.all([
-        loginToMatrixLive(page, matrixLiveEnv, 'primary'),
-        loginToMatrixLive(receiverPage, matrixLiveEnv, 'peer')
-      ])
+      await Promise.all([loginToMatrixLive(page, env, 'primary'), loginToMatrixLive(receiverPage, env, 'peer')])
 
       await Promise.all([openMessageWorkspace(page), openMessageWorkspace(receiverPage)])
       await Promise.all([waitForLiveSessions(page), waitForLiveSessions(receiverPage)])
       const [senderRoomId, receiverRoomId] = await Promise.all([
-        openConfiguredRoom(page, matrixLiveEnv),
-        openConfiguredRoom(receiverPage, matrixLiveEnv)
+        openConfiguredRoom(page, env),
+        openConfiguredRoom(receiverPage, env)
       ])
 
       const probeText = createLiveProbeMessage(matrixLiveEnv)

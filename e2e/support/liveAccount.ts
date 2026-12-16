@@ -298,6 +298,39 @@ export const sendLiveRoomMessage = async (
   return data.event_id
 }
 
+export const joinLiveRoom = async (homeserverUrl: string, accessToken: string, roomId: string): Promise<void> => {
+  await matrixRequest(homeserverUrl, `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`, {
+    method: 'POST',
+    accessToken,
+    body: '{}'
+  })
+}
+
+export interface ProvisionedLivePeerPair {
+  peer: LiveAccount
+  roomId: string
+}
+
+/**
+ * 双账号 live 用例的自动夹具：主账号登录 + 自注册临时 peer + 建房并拉入双方。
+ *
+ * 未显式配置 `MATRIX_LIVE_PEER_*` / `MATRIX_LIVE_ROOM_*` 时使用，避免双账号链路因缺省环境变量整例跳过。
+ * 返回的 peer 账号与房间仅用于当前用例，不做持久化清理。
+ */
+export const provisionLivePeerPair = async (
+  homeserverUrl: string,
+  primary: { username: string; password: string }
+): Promise<ProvisionedLivePeerPair> => {
+  const primarySession = await loginLiveAccount(homeserverUrl, primary)
+  const peer = await registerLiveAccount(homeserverUrl, { prefix: 'peer' })
+  const roomId = await createLiveRoom(homeserverUrl, primarySession.accessToken, {
+    name: `TJG E2E 双账号 ${Date.now()}`,
+    invite: [peer.userId]
+  })
+  await joinLiveRoom(homeserverUrl, peer.accessToken, roomId)
+  return { peer, roomId }
+}
+
 export interface BuildLiveEnvOptions {
   account: LiveAccount
   appUrl?: string
