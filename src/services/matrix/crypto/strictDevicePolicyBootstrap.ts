@@ -16,12 +16,12 @@
 
 import { createLogger } from '@/utils/Logger'
 import { applyGlobalStrict, applyRoomStrict, readGlobalStrict } from './strictDevicePolicy'
-import { getStrictDevicePolicyPreferences } from './strictDevicePolicyPreferences'
+import { getStrictDevicePolicyPreferences } from './strictDevicePolicyReplay'
 
 export {
   registerStrictDevicePolicyPreferences,
   type StrictDevicePolicyPreferences
-} from './strictDevicePolicyPreferences'
+} from './strictDevicePolicyReplay'
 
 const logger = createLogger('StrictDevicePolicyBootstrap')
 

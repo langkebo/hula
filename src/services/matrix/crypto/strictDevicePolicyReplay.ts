@@ -3,6 +3,31 @@ import { createLogger } from '@/utils/Logger'
 const logger = createLogger('StrictDeviceReplay')
 
 /**
+ * 严格模式偏好注入点：应用入口只注册读取器，不因此静态带入 SDK 加密栈；
+ * `strictDevicePolicyBootstrap.ts` 在 crypto 就绪后从本模块读取偏好并重放。
+ */
+export interface StrictDevicePolicyPreferences {
+  /** 确保偏好设置已从存储加载（幂等） */
+  ensureLoaded: () => void
+  /** 全局「阻止未验证设备」开关 */
+  isBlockUnverifiedDevicesEnabled: () => boolean
+  /** 已登记的单房间严格模式覆盖（roomId 列表） */
+  listRoomOverrides: () => readonly string[]
+}
+
+let preferences: StrictDevicePolicyPreferences | null = null
+
+/** 注入严格模式偏好的读取器（应用入口在 pinia 激活后调用一次）。 */
+export function registerStrictDevicePolicyPreferences(provider: StrictDevicePolicyPreferences): void {
+  preferences = provider
+}
+
+/** 读取已注入的严格模式偏好；未注入时返回 null（启动早期或非登录态）。 */
+export function getStrictDevicePolicyPreferences(): StrictDevicePolicyPreferences | null {
+  return preferences
+}
+
+/**
  * 重放持久化的「严格模式」偏好（R-1）——**带环规避的调用点**。
  *
  * ## 为什么单独成模块（而不是在 `MatrixCryptoStateTracker` 里直接调）
