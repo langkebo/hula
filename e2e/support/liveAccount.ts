@@ -331,6 +331,33 @@ export const provisionLivePeerPair = async (
   return { peer, roomId }
 }
 
+export interface LiveAccountCrossSigningKeys {
+  masterKey: boolean
+  selfSigningKey: boolean
+}
+
+/** 查询账号级交叉签名公钥是否已上传（`POST /keys/query`，K-22 判据）。 */
+export const queryLiveAccountCrossSigningKeys = async (
+  homeserverUrl: string,
+  accessToken: string,
+  userId: string
+): Promise<LiveAccountCrossSigningKeys> => {
+  const data = await matrixRequest<{
+    master_keys?: Record<string, { keys?: Record<string, string> }>
+    self_signing_keys?: Record<string, { keys?: Record<string, string> }>
+  }>(homeserverUrl, '/_matrix/client/v3/keys/query', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ device_keys: { [userId]: [] } })
+  })
+  const hasKeys = (entry?: { keys?: Record<string, string> }): boolean =>
+    Boolean(entry?.keys && Object.keys(entry.keys).length > 0)
+  return {
+    masterKey: hasKeys(data.master_keys?.[userId]),
+    selfSigningKey: hasKeys(data.self_signing_keys?.[userId])
+  }
+}
+
 export interface BuildLiveEnvOptions {
   account: LiveAccount
   appUrl?: string

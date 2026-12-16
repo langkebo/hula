@@ -42,6 +42,7 @@ export const DESKTOP_ONLY_SPECS: readonly string[] = [
   'account-keyboard-live',
   'account-states-live',
   'admin-dashboard-live',
+  'cross-signing-live',
   'debug-phase3',
   'desktop-key-flows',
   'desktop-keyboard-flows',
