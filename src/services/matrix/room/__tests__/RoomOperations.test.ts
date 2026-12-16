@@ -669,20 +669,20 @@ describe('RoomOperations', () => {
   describe('setStickyEvents', () => {
     it('POSTs sticky events via client.http', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue({ getRoomManager: getRoomManagerMock } as never)
-      await ops.setStickyEvents('!r', { key: 'value' })
-      expect(authedRequestImpl).toHaveBeenCalledWith('POST', '/rooms/!r/sticky_events', undefined, {
-        key: 'value'
-      })
+      const body = { events: [{ event_type: 'm.room.message', event_id: '$e' }] }
+      await ops.setStickyEvents('!r', body)
+      expect(authedRequestImpl).toHaveBeenCalledWith('POST', '/rooms/!r/sticky_events', undefined, body)
     })
 
     it('enqueues with pin type and sticky subtype when offline', async () => {
       const originalOnLine = navigator.onLine
       Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
-      await ops.setStickyEvents('!r', { key: 'value' })
+      const body = { events: [{ event_type: 'm.room.message', event_id: '$e' }] }
+      await ops.setStickyEvents('!r', body)
       expect(offlineQueueService.enqueue).toHaveBeenCalledWith('pin', '!r', {
         roomId: '!r',
         type: 'sticky',
-        events: { key: 'value' }
+        events: body
       })
       Object.defineProperty(navigator, 'onLine', { value: originalOnLine, configurable: true })
     })

@@ -98,6 +98,40 @@ export const unlockLocalGateWithPassword = async (
  * 轮询持续到页面关闭：UI 登录 + crypto 初始化可能远晚于启动 12s，提前停止会漏掉后续弹窗。
  * 测试页面的生命周期很短，常驻 400ms 定时器开销可忽略。
  */
+/**
+ * 与 {@link autoDismissLocalUnlockGate} 同构，但走「设置本地解锁密码」路径。
+ *
+ * 启用开关 `window.__TJG_AUTO_UNLOCK_ENABLED__` 由调用方在完成首次确定性设置后置为 true：
+ * 首次弹窗仍由 {@link unlockLocalGateWithPassword} 处理（密码错误能立刻抛错），
+ * 之后 crypto 初始化阶段再次弹出的门禁由本脚本静默完成，避免用例卡死在 splash。
+ */
+export const autoUnlockLocalGateWithPassword = async (page: Page, password: string): Promise<void> => {
+  await page.addInitScript((unlockPassword: string) => {
+    const INPUT_SELECTOR = '[data-test="local-unlock-input"] input'
+    const SUBMIT_SELECTOR = '[data-test="local-unlock-submit"]'
+    const ERROR_SELECTOR = '[data-test="local-unlock-error"]'
+    const runtimeWindow = window as Window & { __TJG_AUTO_UNLOCK_ENABLED__?: boolean }
+    let armed = true
+
+    setInterval(() => {
+      if (!runtimeWindow.__TJG_AUTO_UNLOCK_ENABLED__) return
+      const input = document.querySelector(INPUT_SELECTOR)
+      if (!(input instanceof HTMLInputElement)) {
+        armed = true
+        return
+      }
+      if (!armed || document.querySelector(ERROR_SELECTOR)) return
+      const submit = document.querySelector(SUBMIT_SELECTOR)
+      if (!(submit instanceof HTMLElement)) return
+      armed = false
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(input, unlockPassword)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    }, 400)
+  }, password)
+}
+
 export const autoDismissLocalUnlockGate = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
     const SKIP_SELECTOR = '[data-test="local-unlock-skip"]'

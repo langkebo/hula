@@ -8,7 +8,7 @@
  * 1. 回车发送消息（内容真的落到时间线、输入框清空）；
  * 2. 键盘切换会话（`aria-current` 从 A 迁移到 B）；
  * 3. 全局搜索快捷键 `Cmd/Ctrl+Shift+F` → `/search` 且右侧 `SearchPane` 渲染；
- * 4. `Cmd/Ctrl+F` → 焦点进入 `#center` 内的搜索输入框。
+ * 4. `Cmd/Ctrl+F` → 焦点进入右侧 `SearchPane` 的搜索输入框（`/search` 的搜索框在右栏）。
  *
  * 与 `desktop-keyboard-flows.spec.ts` 的分工：那边用 mock 会话验证焦点链与右键菜单，
  * 这里用真后端验证「键盘能真的完成一次完整消息闭环」。
@@ -116,7 +116,7 @@ test.describe('账号内键盘主流程（真后端）', () => {
       .toBe('/search')
     await expect(page.locator('.search-pane')).toBeVisible({ timeout: 30_000 })
 
-    // 5) Cmd/Ctrl+F → 焦点进入 #center 内的文本输入框
+    // 5) Cmd/Ctrl+F → 焦点进入右侧 SearchPane 的搜索输入框
     await page.keyboard.press(`${SEARCH_MODIFIER}+F`)
     await expect
       .poll(
@@ -126,12 +126,12 @@ test.describe('账号内键盘主流程（真后端）', () => {
             if (!active) return 'null'
             const tag = active.tagName.toLowerCase()
             const editable = active.isContentEditable
-            const insideCenter = Boolean(active.closest('#center'))
-            return `${insideCenter ? 'center' : 'outside'}:${tag}${editable ? ':editable' : ''}`
+            const insideSearchPane = Boolean(active.closest('.search-pane'))
+            return `${insideSearchPane ? 'search-pane' : 'outside'}:${tag}${editable ? ':editable' : ''}`
           }),
-        { timeout: 15_000, message: 'Cmd/Ctrl+F 应把焦点落到 #center 的输入控件上' }
+        { timeout: 15_000, message: 'Cmd/Ctrl+F 应把焦点落到 SearchPane 的输入控件上' }
       )
-      .toMatch(/^center:(input|textarea)/)
+      .toMatch(/^search-pane:(input|textarea)/)
 
     expectNoRuntimeIssues(issues)
   })

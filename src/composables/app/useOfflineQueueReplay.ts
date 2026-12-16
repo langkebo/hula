@@ -1,5 +1,6 @@
 import { MessageStatusEnum } from '@/enums'
 import type { SendMessagePayload } from '@/services/matrix/messaging/MatrixMessageService'
+import type { StickyEventsRequestBody } from '@/services/matrix/sdk'
 import type { ConnectionStateSource } from '@/services/offline/OfflineQueueService'
 import { useChatStore } from '@/stores/domains/chat/chat'
 
@@ -58,7 +59,7 @@ interface RoomOperationsDeps {
   setTag(roomId: string, tag: string, order?: number): Promise<void>
   removeTag(roomId: string, tag: string): Promise<void>
   setPinnedEvents(roomId: string, eventIds: string[]): Promise<void>
-  setStickyEvents(roomId: string, events: Record<string, unknown>): Promise<void>
+  setStickyEvents(roomId: string, events: StickyEventsRequestBody): Promise<void>
 }
 
 interface FriendServiceDeps {
@@ -260,7 +261,7 @@ export function useOfflineQueueReplay(deps: {
             roomId: string
             type: 'pinned' | 'sticky'
             eventIds?: string[]
-            events?: Record<string, unknown>
+            events?: StickyEventsRequestBody
           }
           if (payload.type === 'pinned' && payload.eventIds) {
             await roomOps.setPinnedEvents(payload.roomId, payload.eventIds)

@@ -3,6 +3,7 @@ import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum } from '@/enums'
 import { matrixCapabilityService } from '@/services/matrix/MatrixCapabilityService'
 import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
+import type { StickyEventPin } from '@/services/matrix/sdk'
 import type { StickyEventInfo, StickyEventRecord } from '@/types/stickyEvent'
 import { createLogger } from '@/utils/Logger'
 import { resolveMessageInfo } from './resolveMessageInfo'
@@ -95,7 +96,7 @@ export function useStickyEvents(options: UseStickyEventsOptions) {
     const roomId = resolveRoomId()
     if (!roomId || !eventId) return false
 
-    const table = new Map<string, Record<string, unknown>>()
+    const table = new Map<string, StickyEventPin>()
     for (const item of events.value) {
       table.set(item.eventType, {
         event_type: item.eventType,

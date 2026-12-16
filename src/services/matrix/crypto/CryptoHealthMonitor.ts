@@ -1,7 +1,8 @@
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
-import { collectRoomTimelineEvents, matrixCryptoService } from './MatrixCryptoService'
+import { matrixCryptoService } from './MatrixCryptoService'
 import { matrixKeyBackupService } from './MatrixKeyBackupService'
+import { collectRoomTimelineEvents } from './roomTimelineEvents'
 
 const logger = createLogger('CryptoHealthMonitor')
 

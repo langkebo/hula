@@ -7,7 +7,12 @@ import {
   MATRIX_SESSION_HOMESERVER_STORAGE_KEY,
   MATRIX_SESSION_IDENTITY_SERVER_STORAGE_KEY
 } from '../../src/utils/storageKeys'
-import { autoDismissLocalUnlockGate, dismissLocalUnlockDialog, unlockLocalGateWithPassword } from './localUnlockGate'
+import {
+  autoDismissLocalUnlockGate,
+  autoUnlockLocalGateWithPassword,
+  dismissLocalUnlockDialog,
+  unlockLocalGateWithPassword
+} from './localUnlockGate'
 
 const E2E_STORAGE_KEY = E2E_STORAGE_KEYS.enabled
 const PLATFORM_STORAGE_KEY = E2E_STORAGE_KEYS.platform
@@ -435,6 +440,8 @@ export const bootstrapMatrixLivePage = async (page: Page, env: MatrixLiveEnv): P
   const autoSkipUnlockGate = !env.localUnlockPassword
   if (autoSkipUnlockGate) {
     await autoDismissLocalUnlockGate(page)
+  } else {
+    await autoUnlockLocalGateWithPassword(page, env.localUnlockPassword)
   }
 
   await page.goto(env.appUrl)
@@ -450,6 +457,9 @@ export const bootstrapMatrixLivePage = async (page: Page, env: MatrixLiveEnv): P
   // 未配置密码时已由 autoDismissLocalUnlockGate 持续放行，此处只处理设置密码的分支。
   if (!autoSkipUnlockGate) {
     await settleLocalUnlockGate(page, env)
+    await page.evaluate(() => {
+      ;(window as Window & { __TJG_AUTO_UNLOCK_ENABLED__?: boolean }).__TJG_AUTO_UNLOCK_ENABLED__ = true
+    })
   }
   await waitForTjgAppReady(page)
   await waitForPinia(page)

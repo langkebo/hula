@@ -60,7 +60,9 @@ test.describe('账号内会话列表四态（真后端）', () => {
     await loginToMatrixLive(page, env)
     await openMessageWorkspace(page)
 
-    await expect(page.locator('.n-empty'), '无房间账号应渲染空状态').toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.room-session-list__empty .n-empty'), '无房间账号应渲染空状态').toBeVisible({
+      timeout: 30_000
+    })
     await expect(page.locator('.room-session-list__body[role="list"]')).toHaveCount(0)
     await expect(page.locator('.room-session-list__skeleton')).toHaveCount(0)
 
@@ -77,7 +79,7 @@ test.describe('账号内会话列表四态（真后端）', () => {
     await bootstrapMatrixLivePage(page, env)
     await loginToMatrixLive(page, env)
     await openMessageWorkspace(page)
-    await expect(page.locator('.n-empty')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.room-session-list__empty .n-empty')).toBeVisible({ timeout: 30_000 })
 
     // 内存态加载：清空列表并置 isLoading，验证 `v-else-if="sessionLoading"` 分支
     await page.evaluate(async (storePath: string) => {
@@ -93,7 +95,7 @@ test.describe('账号内会话列表四态（真后端）', () => {
     }, SESSION_STORE_PATH)
 
     await expect(page.locator('.room-session-list__skeleton')).toHaveCount(5, { timeout: 15_000 })
-    await expect(page.locator('.n-empty')).toHaveCount(0)
+    await expect(page.locator('.room-session-list__empty .n-empty')).toHaveCount(0)
 
     // 复位，避免影响同文件其他用例的共享 store 状态
     await page.evaluate(async (storePath: string) => {
@@ -116,7 +118,7 @@ test.describe('账号内会话列表四态（真后端）', () => {
     await bootstrapMatrixLivePage(page, env)
     await loginToMatrixLive(page, env)
     await openMessageWorkspace(page)
-    await expect(page.locator('.n-empty')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.room-session-list__empty .n-empty')).toBeVisible({ timeout: 30_000 })
 
     // 注入连接状态机真源：isInitialized=true 才能把 DISCONNECTED 解释为「已知断开」，
     // 否则 useNetworkStatus 返回 unknown（null），横幅不出现。
@@ -165,7 +167,7 @@ test.describe('账号内会话列表四态（真后端）', () => {
     const item = page.locator(`[data-test="session-item-${roomId}"]`)
     await expect(item).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.room-session-list__body[role="list"]')).toBeVisible()
-    await expect(page.locator('.n-empty')).toHaveCount(0)
+    await expect(page.locator('.room-session-list__empty .n-empty')).toHaveCount(0)
 
     await item.focus()
     await page.keyboard.press('Enter')

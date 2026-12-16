@@ -9,7 +9,6 @@ import type { MatrixClient } from 'matrix-js-sdk'
 import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { safeRandomUUID } from '@/utils/webCompat'
-import { matrixClientService } from '../MatrixClientService'
 import { setSecretStorageKeyFromRecoveryKey } from '../secretStorageKeyVault'
 import type {
   CryptoAdapterAccessors,
@@ -291,10 +290,7 @@ export class CryptoKeyBackupAdapter {
       log('分支 3: 顺序执行 SSSS 上传 → bootstrapSecretStorage → resetKeyBackup（全部 await）')
       const t3 = Date.now()
 
-      const client = matrixClientService.getClient()
-      if (!client) {
-        throw new Error('无法设置密钥备份：客户端不可用')
-      }
+      const client = this.accessors.getClient()
 
       // ── 阶段 A：直接 REST 上传 SSSS 密钥（不依赖 sync echo）──
       // 不再「失败后兜底继续」：密钥没落到服务端就不能把恢复密钥交给用户。

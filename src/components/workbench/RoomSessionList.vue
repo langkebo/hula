@@ -62,7 +62,10 @@
         </div>
       </n-flex>
 
-      <div v-else class="h-full flex-center text-[var(--text-xs)] color-[--tjg-text-tertiary]" role="status">
+      <div
+        v-else
+        class="room-session-list__empty h-full flex-center text-[var(--text-xs)] color-[--tjg-text-tertiary]"
+        role="status">
         <n-empty :description="emptyDescription" size="large">
           <template #icon>
             <svg class="size-48px opacity-50 color-[--tjg-text-quaternary]" aria-hidden="true">

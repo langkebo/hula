@@ -6,7 +6,6 @@ import { upsertBurnEntry } from '@/utils/burnLedger'
 import { collectMediaUrls } from '@/utils/burnMedia'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
-import { matrixCryptoService } from '../crypto/MatrixCryptoService'
 import { matrixEventService } from '../MatrixEventService'
 import { registerBurnTrack } from './burnTrackRetry'
 import { matrixMessageRelationService } from './MatrixMessageRelationService'
@@ -24,8 +23,8 @@ import {
   getUnreadMessages,
   retryDecryptMessage
 } from './messageQueryHelpers'
-
-const logger = createLogger('MatrixMessageService')
+import { sendWithRetry } from './messageSendRetry'
+import { retryDecryptAndRequestKey } from './utdKeyRequest'
 
 export type { MessageListOptions, MessageListResult, MessageSearchOptions } from './messageQueryHelpers'
 
@@ -40,16 +39,7 @@ export interface SendMessagePayload {
   burnExpiresInMs?: number
 }
 
-const MESSAGE_SEND_MAX_RETRIES = 3
-const MESSAGE_SEND_RETRY_DELAY_MS = 1000
-const MESSAGE_SEND_RETRY_BACKOFF = 2
-const DEFAULT_MEGOLM_ALGORITHM = 'm.megolm.v1.aes-sha2'
-
-const NON_RETRYABLE_ERROR_PATTERNS = ['does not support encryption', 'Event blocked by other events not yet sent']
-
-function isNonRetryableError(error: Error): boolean {
-  return NON_RETRYABLE_ERROR_PATTERNS.some((pattern) => error.message.includes(pattern))
-}
+const logger = createLogger('MatrixMessageService')
 
 /**
  * Matrix 消息服务 — 发送、撤回、编辑、查询与已读回执。
@@ -87,36 +77,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
-  // ===== 发送重试 =====
-
-  private async sendWithRetry<T>(sendFn: () => Promise<T>, operationName: string): Promise<T> {
-    let lastError: Error | null = null
-    let delay = MESSAGE_SEND_RETRY_DELAY_MS
-
-    for (let attempt = 1; attempt <= MESSAGE_SEND_MAX_RETRIES; attempt++) {
-      try {
-        return await sendFn()
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err))
-        if (isNonRetryableError(lastError)) {
-          logger.error(`[MatrixMessage] ${operationName} failed (non-retryable): ${lastError.message}`)
-          throw lastError
-        }
-        if (attempt < MESSAGE_SEND_MAX_RETRIES) {
-          logger.error(
-            `[MatrixMessage] ${operationName} failed (attempt ${attempt}/${MESSAGE_SEND_MAX_RETRIES}): ${lastError.message}, retrying in ${delay}ms...`
-          )
-          await new Promise((resolve) => setTimeout(resolve, delay))
-          delay *= MESSAGE_SEND_RETRY_BACKOFF
-        } else {
-          logger.error(
-            `[MatrixMessage] ${operationName} failed after ${MESSAGE_SEND_MAX_RETRIES} attempts: ${lastError.message}`
-          )
-        }
-      }
-    }
-    throw lastError
-  }
+  // ===== 发送重试（实现见 messageSendRetry） =====
 
   // ===== 消息发送 =====
 
@@ -146,7 +107,7 @@ class MatrixMessageService extends BaseMatrixService {
       return { event_id: `local-${id}` } as ISendEventResponse
     }
 
-    return this.sendWithRetry(async () => {
+    return sendWithRetry(async () => {
       const eventId = txId
         ? await matrixEventService.sendEvent(payload.roomId, MatrixEventType.ROOM_MESSAGE, content, txId)
         : await matrixEventService.sendEvent(payload.roomId, MatrixEventType.ROOM_MESSAGE, content)
@@ -190,7 +151,7 @@ class MatrixMessageService extends BaseMatrixService {
       return { event_id: `local-${id}` } as ISendEventResponse
     }
 
-    return this.sendWithRetry(async () => {
+    return sendWithRetry(async () => {
       const client = this.getClient()
       const txnId = txId || `m${Date.now()}`
       const response = await client.sendTextMessage(roomId, content, txnId)
@@ -210,7 +171,7 @@ class MatrixMessageService extends BaseMatrixService {
       return { event_id: `local-${id}` } as ISendEventResponse
     }
 
-    return this.sendWithRetry(async () => {
+    return sendWithRetry(async () => {
       const client = this.getClient()
       const txnId = txId || `m${Date.now()}`
       const response = await client.sendHtmlMessage(roomId, txnId, body, html)
@@ -230,7 +191,7 @@ class MatrixMessageService extends BaseMatrixService {
       return { event_id: `local-${id}` } as ISendEventResponse
     }
 
-    return this.sendWithRetry(async () => {
+    return sendWithRetry(async () => {
       const client = this.getClient()
       const txnId = txId || `m${Date.now()}`
       // SDK 真实方法名是 `sendEmoteMessage(roomId, body, txnId?)` —— 注意实参顺序与本函数不同
@@ -317,40 +278,9 @@ class MatrixMessageService extends BaseMatrixService {
     return retryDecryptMessage(this.getClient(), roomId, eventId)
   }
 
-  /**
-   * 重试解密 UTD 事件；若仍失败，立即通过标准 `m.room_key_request` 向同账号其它设备请求密钥。
-   *
-   * 仅调用本地 `attemptDecryption` 不会通知持有密钥的设备，必须显式发起请求。
-   * 请求参数取自加密事件 wire content；缺少 `session_id`/`sender_key` 时无法构造合规请求，跳过并告警。
-   * 返回值为重试后是否已成功解密；密钥请求为异步副作用，失败仅记录日志不抛出。
-   */
+  /** 重试解密 UTD 事件，仍失败则经标准 `m.room_key_request` 请求密钥（实现见 utdKeyRequest）。 */
   async retryDecryptAndRequestKey(roomId: string, eventId: string): Promise<boolean> {
-    const client = this.getClient()
-    const decrypted = await retryDecryptMessage(client, roomId, eventId)
-    if (decrypted) return true
-
-    try {
-      const event = await getRoomMessage(client, roomId, eventId)
-      if (!event?.isEncrypted() || !event.isDecryptionFailure()) return false
-
-      const wireContent = event.getWireContent()
-      const sessionId = typeof wireContent.session_id === 'string' ? wireContent.session_id : ''
-      const senderKey = typeof wireContent.sender_key === 'string' ? wireContent.sender_key : ''
-      const algorithm =
-        typeof wireContent.algorithm === 'string' && wireContent.algorithm
-          ? wireContent.algorithm
-          : DEFAULT_MEGOLM_ALGORITHM
-      if (!sessionId || !senderKey) {
-        logger.warn(
-          `[MatrixMessage] 无法发起房间密钥请求：wire content 缺少 session_id/sender_key: ${roomId}/${eventId}`
-        )
-        return false
-      }
-      await matrixCryptoService.createRoomKeyRequest(roomId, sessionId, algorithm, senderKey)
-    } catch (err) {
-      logger.warn(`[MatrixMessage] 为 UTD 事件发起密钥请求失败: ${roomId}/${eventId}: ${err}`)
-    }
-    return false
+    return retryDecryptAndRequestKey(this.getClient(), roomId, eventId)
   }
 
   /** 读取事件的线格式原始 JSON，供「查看原始事件」使用；事件不存在时返回 null。 */

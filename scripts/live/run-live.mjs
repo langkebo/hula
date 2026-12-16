@@ -134,10 +134,15 @@ function main() {
     const argv = ['playwright', 'test', ...p.files, `--project=${p.project}`, '--workers=1']
     if (GREP) argv.push('--grep', GREP)
     console.log(`\n[test:live] ▶ project=${p.project} routeSet=${p.routeSet} files=${p.files.length}`)
+    const appUrlFallback = p.routeSet === 'desktop' ? 'http://127.0.0.1:5211' : 'http://127.0.0.1:5210'
     const res = spawnSync('npx', argv, {
       cwd: projectRoot,
       stdio: 'inherit',
-      env: { ...process.env, NODE_OPTIONS: '' }
+      env: {
+        ...process.env,
+        NODE_OPTIONS: '',
+        MATRIX_LIVE_APP_URL: process.env.MATRIX_LIVE_APP_URL || appUrlFallback
+      }
     })
     if (res.status !== 0) failed += 1
   }

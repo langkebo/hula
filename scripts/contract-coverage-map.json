@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-12-14T14:42:48.085Z",
-  "scanned": 333,
+  "generatedAt": "2026-12-16T02:09:51.884Z",
+  "scanned": 336,
   "callerFiles": 65,
   "totalCalls": 167,
   "totalUrls": 0,
   "ledger": {
     "source": "../matrix-js-sdk/docs/api-contract/generated/route-manifest.default.json",
     "schemaVersion": "4",
-    "synapseRustCommit": "3491ee46bf0b1b76dde7bee146bc74d8dd31d7f4",
-    "entryCount": 968,
+    "synapseRustCommit": "4fb8cdad9cfd2a50ab274b54c5b6a18ad530ec85",
+    "entryCount": 972,
     "matchedPathCount": 0,
-    "uncoveredPathCount": 767
+    "uncoveredPathCount": 771
   },
   "unmatchedUrls": [],
   "uncoveredLedger": [
@@ -542,6 +542,10 @@
     "/_synapse/admin/v1/appservices/{as_id}/state",
     "/_synapse/admin/v1/appservices/{as_id}/state/{state_key}",
     "/_synapse/admin/v1/appservices/{as_id}/users",
+    "/_synapse/admin/v1/archive/manifests",
+    "/_synapse/admin/v1/archive/manifests/{id}",
+    "/_synapse/admin/v1/archive/run",
+    "/_synapse/admin/v1/archive/status",
     "/_synapse/admin/v1/audit/events",
     "/_synapse/admin/v1/audit/events/{event_id}",
     "/_synapse/admin/v1/background_updates",

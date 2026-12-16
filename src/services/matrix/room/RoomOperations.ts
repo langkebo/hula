@@ -1,5 +1,5 @@
 import { ConditionKind, PushRuleActionName, PushRuleKind, TweakName } from 'matrix-js-sdk'
-import type { IContent } from '@/services/matrix/sdk'
+import type { StickyEventsRequestBody } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
@@ -144,13 +144,13 @@ export class RoomOperations extends RoomOperationsModerationMethods {
   }
 
   /** 写入房间粘性事件，离线时入队 */
-  async setStickyEvents(roomId: string, events: IContent): Promise<void> {
+  async setStickyEvents(roomId: string, body: StickyEventsRequestBody): Promise<void> {
     if (!navigator.onLine) {
-      offlineQueueService.enqueue('pin', roomId, { roomId, type: 'sticky', events })
+      offlineQueueService.enqueue('pin', roomId, { roomId, type: 'sticky', events: body })
       return
     }
     const client = this.getClient()
-    await client.getRoomManager().setStickyEvents(roomId, events)
+    await client.getRoomManager().setStickyEvents(roomId, body)
   }
 
   /**

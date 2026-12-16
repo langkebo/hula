@@ -175,7 +175,9 @@ export type {
   RoomMessageQueueResult,
   RoomSignResult,
   RoomSyncResult,
-  RoomVaultDataResult
+  RoomVaultDataResult,
+  StickyEventPin,
+  StickyEventsRequestBody
 } from 'matrix-js-sdk/room-summary'
 // 服务端能力真值（S-01/CAP-08）：SDK 的 `./server-capabilities` **确实**在 package exports 里，
 // 之前「未暴露」的注释是错的。测试用它做漂移校验，避免能力映射表与 SDK 常量各写一份。

@@ -1,7 +1,8 @@
 /**
  * 路由集: desktop
- * 依据：账号内页（`/message`、`/friend`、`/space`、`/federation`、`/search`）只在桌面路由集装配；
+ * 依据：账号内页（`/message`、`/friend`、`/space`、`/search`）只在桌面路由集装配；
  *       移动端有自己的 `/mobile/*` 壳与对比度基线（见 `a11y-baseline.spec.ts` 的 A11Y-M）。
+ *       管理员路由（如 `/federation`，`meta.requiresAdmin`）不在普通新账号基线内。
  * 校验：`tests/lint/e2e-route-sets.test.ts`（与 `e2e/specRouteSets.ts` 名单逐条比对）。
  *
  * 账号内页对比度取证（报告 §13.11 第 3 项）：同一套真实登录态页面，
@@ -27,7 +28,7 @@ type AxeViolation = {
 }
 type AxeRun = (ctx: unknown, opts: unknown) => Promise<{ violations: AxeViolation[] }>
 
-const A11Y_ROUTES = ['/message', '/friend', '/space', '/federation', '/search'] as const
+const A11Y_ROUTES = ['/message', '/friend', '/space', '/search'] as const
 const SETTING_STORE_PATH = '/src/stores/domains/settings/setting.ts'
 const ROUTER_MODULE_PATH = '/src/router/index.ts'
 

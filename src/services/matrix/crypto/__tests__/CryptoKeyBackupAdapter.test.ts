@@ -21,16 +21,20 @@ vi.mock('@/utils/Logger', () => ({
   })
 }))
 
+const { mockClient } = vi.hoisted(() => ({
+  mockClient: {
+    getSyncState: vi.fn().mockReturnValue('SYNCING'),
+    startClient: vi.fn(),
+    // 阶段 A 走 REST 直传：缺了它 uploadSsssKeyDirectly 会抛
+    setAccountData: vi.fn().mockResolvedValue(undefined),
+    // 阶段 B 超时后的二次验证
+    getAccountDataFromServer: vi.fn().mockResolvedValue({ key: 'test-key-id' })
+  }
+}))
+
 vi.mock('../../MatrixClientService', () => ({
   matrixClientService: {
-    getClient: vi.fn().mockReturnValue({
-      getSyncState: vi.fn().mockReturnValue('SYNCING'),
-      startClient: vi.fn(),
-      // 阶段 A 走 REST 直传：缺了它 uploadSsssKeyDirectly 会抛
-      setAccountData: vi.fn().mockResolvedValue(undefined),
-      // 阶段 B 超时后的二次验证
-      getAccountDataFromServer: vi.fn().mockResolvedValue({ key: 'test-key-id' })
-    })
+    getClient: vi.fn().mockReturnValue(mockClient)
   }
 }))
 
@@ -43,7 +47,7 @@ function createMockAccessors(opts: {
   return {
     getCrypto: () => opts.crypto ?? null,
     getExtendedClient: () => ({}) as MatrixClientExtended,
-    getClient: () => ({}) as MatrixClient,
+    getClient: () => mockClient as unknown as MatrixClient,
     getDeviceTrustManager: () => null,
     getSecureBackupManager: () => opts.secureBackupManager ?? null,
     getKeyBackupManager: () => opts.keyBackupManager ?? null,

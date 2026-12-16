@@ -183,7 +183,7 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { type HighlightSegment, highlightSearchMatch } from '@/components/friend/highlightSearchMatch'
@@ -361,10 +361,8 @@ const handleJoinSpace = async (spaceId: string) => {
 
 const focusInput = () => {
   nextTick(() => {
-    const el = inputRef.value?.input
-    if (el) {
-      el.focus()
-    }
+    if (typeof inputRef.value?.focus === 'function') inputRef.value.focus()
+    else inputRef.value?.input?.focus()
   })
 }
 
@@ -377,10 +375,12 @@ watch(
   },
   { immediate: true }
 )
-
 onMounted(() => {
   focusInput()
+  window.addEventListener('search:focus', focusInput)
 })
+
+onBeforeUnmount(() => window.removeEventListener('search:focus', focusInput))
 </script>
 
 <style scoped lang="scss">

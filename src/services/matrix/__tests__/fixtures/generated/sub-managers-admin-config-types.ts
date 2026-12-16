@@ -73,6 +73,7 @@ export const RetentionStatusFixture = {
   rooms_with_custom_policy: 0,
   lifecycle_cleanup_enabled: false,
   audit_retention_days: 0,
+  membership_tombstone_ttl: 0,
   last_run: {
     started_ts: 0,
     completed_ts: 0,
@@ -81,6 +82,7 @@ export const RetentionStatusFixture = {
     expired_beacons_deleted: 0,
     expired_uploads_deleted: 0,
     expired_audit_events_deleted: 0,
+    expired_membership_tombstones_deleted: 0,
     failed_tasks: 0
   }
 } satisfies T.RetentionStatus

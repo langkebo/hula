@@ -1,4 +1,6 @@
 // ⚠️ 生成物，请勿手改。
+export * from './sub-managers-admin-archive-manager'
+export * from './sub-managers-admin-burn-types'
 export * from './sub-managers-admin-cleanup-manager'
 export * from './sub-managers-admin-config-types'
 export * from './sub-managers-admin-external-service-manager'

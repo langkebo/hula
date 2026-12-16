@@ -6,6 +6,7 @@
 import type { IContent, ICreateRoomOpts, Room, RoomMember } from 'matrix-js-sdk'
 import type { RoomEphemeralEvent } from '../extensions/SynapseRoomSummaryService'
 import { synapseRoomSummaryService } from '../extensions/SynapseRoomSummaryService'
+import type { StickyEventsRequestBody } from '../sdk'
 import type {
   ContentScannerInfo,
   EncryptedEventsOutcome,
@@ -72,7 +73,7 @@ export interface MatrixRoomActionFacade {
   unpinEvent(roomId: string, eventId: string): Promise<void>
   getRetentionPolicy(roomId: string): Promise<{ content: IContent } | null>
   setRetentionPolicy(roomId: string, content: IContent): Promise<void>
-  setStickyEvents(roomId: string, events: IContent): Promise<void>
+  setStickyEvents(roomId: string, body: StickyEventsRequestBody): Promise<void>
   clearStickyEvent(roomId: string, eventType: string): Promise<void>
   getStickyEvents(roomId: string): Promise<StickyEventsOutcome>
   setTag(roomId: string, tag: string, order?: number): Promise<void>
@@ -128,7 +129,7 @@ export const matrixRoomActionFacade: MatrixRoomActionFacade = {
   unpinEvent: (roomId, eventId) => roomOperations.unpinEvent(roomId, eventId),
   getRetentionPolicy: (roomId) => roomOperations.getRetentionPolicy(roomId),
   setRetentionPolicy: (roomId, content) => roomOperations.setRetentionPolicy(roomId, content),
-  setStickyEvents: (roomId, events) => roomOperations.setStickyEvents(roomId, events),
+  setStickyEvents: (roomId, body) => roomOperations.setStickyEvents(roomId, body),
   clearStickyEvent: (roomId, eventType) => roomOperations.clearStickyEvent(roomId, eventType),
   getStickyEvents: (roomId) => roomOperations.getStickyEvents(roomId),
   setTag: (roomId, tag, order?) => roomOperations.setTag(roomId, tag, order),
