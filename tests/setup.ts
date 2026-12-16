@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 
 // localStorage polyfill：Node 22+ 在未提供 --localstorage-file 时
 // 不会自动注入 localStorage，happy-dom 也可能不提供。
@@ -81,6 +82,16 @@ vi.mock('vue-i18n', () => ({
     locale: { value: 'zh-CN' }
   }),
   createI18n: vi.fn()
+}))
+
+// Mock @iconify/vue：真实 <Icon> 会发起网络请求拉取图标集，
+// happy-dom 在 teardown 时 abort 挂起的 fetch 会抛出 AbortError 并卡住 worker 退出。
+vi.mock('@iconify/vue', () => ({
+  Icon: defineComponent({
+    name: 'IconStub',
+    props: { icon: { type: String, default: '' } },
+    setup: () => () => h('span')
+  })
 }))
 
 // Mock Tauri API
