@@ -76,10 +76,12 @@ const {
   mockChatStore: {
     pushMsg: vi.fn(),
     updateMsg: vi.fn(),
+    notifyMessage: vi.fn(),
     checkMsgExist: vi.fn(),
     clearRoomMessages: vi.fn(),
     markLiveFailure: vi.fn(),
-    clearLiveFailure: vi.fn()
+    clearLiveFailure: vi.fn(),
+    messageMap: {} as Record<string, Record<string, unknown>>
   },
   mockLocationStore: {
     restoreActiveBeacons: vi.fn()
@@ -979,6 +981,115 @@ describe('RoomStore', () => {
         burnAfterRead: false,
         burnRemainingSeconds: undefined
       })
+    })
+
+    it('should notify after a decrypted placeholder gets its body backfilled', () => {
+      const matrixClientCallbacks: Record<string, (...args: any[]) => void> = {}
+
+      ;(mockMatrixClientService.on as any).mockImplementation((event: string, cb: (...args: any[]) => void) => {
+        matrixClientCallbacks[event] = cb
+      })
+
+      const store = useRoomStore()
+      store.rooms.set('!room:id', {
+        roomId: '!room:id',
+        name: 'Encrypted',
+        avatarUrl: null,
+        isDirect: false,
+        isEncrypted: true,
+        unreadCount: 0,
+        highlightCount: 0,
+        notificationCount: 0,
+        lastMessage: null,
+        lastMessageTime: null,
+        members: []
+      })
+
+      store.setupEventListeners()
+      mockChatStore.checkMsgExist.mockReturnValue(true)
+      // 加密占位消息：正文为空字符串，解密前无法命中提及/关键词决策
+      mockChatStore.messageMap = {
+        '!room:id': {
+          $placeholder: {
+            message: { id: '$placeholder', body: '', isBadEncrypted: false }
+          }
+        }
+      }
+
+      matrixClientCallbacks['eventDecrypted']?.({
+        event: {
+          getId: () => '$placeholder',
+          getRoomId: () => '!room:id',
+          getSender: () => '@user:server',
+          getTs: () => 4000,
+          getType: () => 'm.room.encrypted',
+          getContent: () => ({ msgtype: 'm.text', body: '@me decrypted hello', at: ['@me:server'] }),
+          isRedacted: () => false
+        },
+        room: {
+          roomId: '!room:id',
+          getMember: () => null
+        }
+      })
+
+      expect(mockChatStore.updateMsg).toHaveBeenCalled()
+      expect(mockChatStore.notifyMessage).toHaveBeenCalledWith('$placeholder', '!room:id')
+    })
+
+    it('should not re-notify when decryption event arrives for a message with renderable body', () => {
+      const matrixClientCallbacks: Record<string, (...args: any[]) => void> = {}
+
+      ;(mockMatrixClientService.on as any).mockImplementation((event: string, cb: (...args: any[]) => void) => {
+        matrixClientCallbacks[event] = cb
+      })
+
+      const store = useRoomStore()
+      store.rooms.set('!room:id', {
+        roomId: '!room:id',
+        name: 'Encrypted',
+        avatarUrl: null,
+        isDirect: false,
+        isEncrypted: true,
+        unreadCount: 0,
+        highlightCount: 0,
+        notificationCount: 0,
+        lastMessage: null,
+        lastMessageTime: null,
+        members: []
+      })
+
+      store.setupEventListeners()
+      mockChatStore.checkMsgExist.mockReturnValue(true)
+      mockChatStore.messageMap = {
+        '!room:id': {
+          $ready: {
+            message: {
+              id: '$ready',
+              body: { content: 'already decrypted', hasEncryption: true },
+              isBadEncrypted: false
+            }
+          }
+        }
+      }
+
+      matrixClientCallbacks['eventDecrypted']?.({
+        event: {
+          getId: () => '$ready',
+          getRoomId: () => '!room:id',
+          getSender: () => '@user:server',
+          getTs: () => 4000,
+          getType: () => 'm.room.encrypted',
+          getContent: () => ({ msgtype: 'm.text', body: 'already decrypted', at: ['@me:server'] }),
+          isRedacted: () => false
+        },
+        room: {
+          roomId: '!room:id',
+          getMember: () => null
+        }
+      })
+
+      expect(mockChatStore.updateMsg).toHaveBeenCalled()
+      expect(mockChatStore.notifyMessage).not.toHaveBeenCalled()
     })
 
     it('should update existing encrypted placeholder when the same event arrives as decrypted room message', () => {

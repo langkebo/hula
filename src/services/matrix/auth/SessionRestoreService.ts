@@ -149,16 +149,31 @@ export class SessionRestoreService {
 
       await ensureAppStateReady()
 
+      let effectiveAccessToken = accessToken
+      let effectiveRefreshToken = refreshToken
+
       if (switchDatabase) {
         await switchUserDatabase(uid)
+        // 切换用户库后重读持久化凭证：运行期刷新后的最新 token 写在用户库，
+        // 而冷启动调用方拿到的是默认库里的旧 token（旧 refresh token 已被轮换，
+        // 重放会触发服务端 refresh_token_reuse_detected 并吊销会话）。
+        // persistTokens=true 表示调用方显式要求写入传入凭证，此时不覆盖。
+        if (!persistTokens && hasTauriRuntime()) {
+          const latest = await this.getStoredTokens()
+          if (latest.uid === uid && latest.token) {
+            effectiveAccessToken = latest.token
+            // 以用户库的最新凭证为准，避免回退到默认库的旧 refresh token 被服务端判定重放
+            effectiveRefreshToken = latest.refreshToken ?? undefined
+          }
+        }
       }
 
       if (persistTokens && hasTauriRuntime()) {
         await invokeWithErrorHandler(TauriCommand.UPDATE_TOKEN, {
           req: {
             uid,
-            token: accessToken,
-            refreshToken: refreshToken ?? ''
+            token: effectiveAccessToken,
+            refreshToken: effectiveRefreshToken ?? ''
           }
         })
       }
@@ -166,12 +181,12 @@ export class SessionRestoreService {
       await port.matrix.initialize({
         homeserverUrl,
         identityServerUrl,
-        accessToken,
+        accessToken: effectiveAccessToken,
         userId: uid,
         allowInsecureHttp: homeserverUrl.startsWith('http://')
       })
 
-      const success = await port.matrix.loginWithToken(accessToken, uid, refreshToken)
+      const success = await port.matrix.loginWithToken(effectiveAccessToken, uid, effectiveRefreshToken)
       if (!success) {
         throw new Error(useI18nGlobal().t('matrix_error.auth.session_restore_failed'))
       }

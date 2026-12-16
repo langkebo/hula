@@ -18,6 +18,13 @@ export interface NewMessageNotificationParams {
 }
 
 /**
+ * 已分发过系统通知的消息键（`roomId:messageId`），用于在「解密回填后补发」「时间线与解密事件
+ * 先后到达」等重复路径下保证同一条消息只通知一次。有界淘汰最旧记录。
+ */
+const notifiedMessageKeys = new Set<string>()
+const NOTIFIED_MESSAGE_KEY_LIMIT = 500
+
+/**
  * 向系统通知插件分发新消息通知（自己发送的消息永不通知）。
  */
 export function dispatchNewMessageNotification(params: NewMessageNotificationParams): void {
@@ -53,12 +60,26 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
     return
   }
 
+  const notifyKey = `${msg.message.roomId}:${msg.message.id}`
+  if (notifiedMessageKeys.has(notifyKey)) {
+    return
+  }
+  notifiedMessageKeys.add(notifyKey)
+  if (notifiedMessageKeys.size > NOTIFIED_MESSAGE_KEY_LIMIT) {
+    const oldest = notifiedMessageKeys.values().next().value
+    if (oldest !== undefined) {
+      notifiedMessageKeys.delete(oldest)
+    }
+  }
+
   // showSender=false 时退化为中性标题而非房间名：单聊的房间名就是对方昵称，
   // 沿用房间名仍会泄漏发送者身份，中性标题对所有房间类型都安全。
   // 群缓存冷时退化为消息自带发送者，避免关键词通知静默失效。
   const senderName = cacheUserName || msg.fromUser?.username || msg.fromUser?.uid || ''
   const title = notificationConfig.showSender ? senderName : useI18nGlobal().t('message.notify.new_messages')
-  const display = matrixNotificationService.buildNotificationDisplay(title, notificationBody)
+  // 加密消息（含解密回填后的消息）通知正文强制折叠，不输出明文。
+  const encrypted = msg.message.body.hasEncryption === true || msg.message.isBadEncrypted === true
+  const display = matrixNotificationService.buildNotificationDisplay(title, notificationBody, { encrypted })
 
   // 发送前先判权限：`sendNotification` 返回 void，没有 Promise 可 await，
   // 插件内部 invoke 失败也接不住，唯一能做的失败隔离就是"没权限就不发"。
@@ -68,6 +89,8 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
     .canSendSystemNotification()
     .then((granted) => {
       if (!granted) {
+        // 未真正发出时释放去重键，避免后续合法重试被误吞
+        notifiedMessageKeys.delete(notifyKey)
         return
       }
       // extra 携带定位信息：插件桌面端暂不回调点击事件（见 F-04 技术债），
@@ -78,5 +101,8 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
         extra: { roomId: msg.message.roomId, messageId: msg.message.id }
       })
     })
-    .catch((err) => logger.warn('发送系统通知失败:', err))
+    .catch((err) => {
+      notifiedMessageKeys.delete(notifyKey)
+      logger.warn('发送系统通知失败:', err)
+    })
 }

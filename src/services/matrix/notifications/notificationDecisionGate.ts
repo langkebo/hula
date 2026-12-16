@@ -55,13 +55,21 @@ export function shouldNotifyMessage(
  * @param body 正文
  * @param contentSummaryEnabled 账号级「显示消息内容」开关
  * @param t i18n 取词函数（折叠 / 关键词命中信号）
+ * @param options 展示附加约束（`encrypted=true` 表示加密消息：通知正文强制折叠，不输出明文）
  */
 export function renderNotificationDisplay(
   title: string,
   body: string,
   contentSummaryEnabled: boolean,
-  t: NotificationTranslator
+  t: NotificationTranslator,
+  options?: { encrypted?: boolean }
 ): { title: string; body: string } {
+  // 加密消息本地解密后的明文只用于界面渲染，不得进入系统通知（否则锁屏/通知中心泄密）。
+  // 无条件折叠优先级高于 contentSummary / keywordHighlight 等展示偏好。
+  if (options?.encrypted) {
+    return { title, body: t('message.notify.folded') }
+  }
+
   const preferences: NotificationDisplayPreferences = loadNotificationDisplayPreferences()
   const decision = materializeNotificationContent(
     { title, body },

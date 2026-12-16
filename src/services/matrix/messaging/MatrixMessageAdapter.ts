@@ -22,6 +22,28 @@ interface MatrixMessageAdapter {
   convertMatrixContent(content: IContent, msgType: MsgEnum): MessageBody
 }
 
+/**
+ * 提取消息内容中的 @ 提及用户列表。
+ * 兼容本项目自定义字段 atUidList、synapse-rust 使用的 at 以及标准 m.mentions.user_ids。
+ */
+function extractMentionUids(content: IContent): string[] {
+  const record = content as Record<string, unknown>
+  const mentions = record['m.mentions'] as { user_ids?: unknown } | undefined
+  const result: string[] = []
+  const push = (value: unknown) => {
+    if (!Array.isArray(value)) return
+    for (const item of value) {
+      if (typeof item === 'string' && item.length > 0 && !result.includes(item)) {
+        result.push(item)
+      }
+    }
+  }
+  push(record.atUidList)
+  push(record.at)
+  push(mentions?.user_ids)
+  return result
+}
+
 const matrixMessageAdapter: MatrixMessageAdapter = {
   /** 将 Matrix 事件转换为消息类型结构 */
   convertMatrixEventToMessageType(event: MatrixEvent, roomId: string): MessageType {
@@ -117,10 +139,16 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
     const mediaUrl = ((content.url as string | undefined) || (encryptedFile?.url as string | undefined) || '') as string
 
     switch (msgType) {
-      case MsgEnum.TEXT:
-        return {
+      case MsgEnum.TEXT: {
+        const textBody: TextBody = {
           content: (content.body as string) || ''
-        } as TextBody
+        }
+        const atUidList = extractMentionUids(content)
+        if (atUidList.length > 0) {
+          textBody.atUidList = atUidList
+        }
+        return textBody
+      }
       case MsgEnum.IMAGE:
         return {
           size: info.size || 0,

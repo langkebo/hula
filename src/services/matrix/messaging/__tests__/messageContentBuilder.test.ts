@@ -49,6 +49,25 @@ describe('buildMatrixContent', () => {
       const content = buildMatrixContent(MsgEnum.TEXT, { content: 'text' })
       expect(content[MatrixContentField.RELATES_TO]).toBeUndefined()
     })
+
+    it('should write mention fields when atUidList is provided', () => {
+      const content = buildMatrixContent(MsgEnum.TEXT, {
+        content: '@bob hello',
+        atUidList: ['@bob:example.org', '']
+      })
+      expect(content.at).toEqual(['@bob:example.org'])
+      expect(content['m.mentions']).toEqual({ user_ids: ['@bob:example.org'] })
+    })
+
+    it('should not write mention fields when atUidList is empty or absent', () => {
+      const withoutMentions = buildMatrixContent(MsgEnum.TEXT, { content: 'hello' })
+      expect(withoutMentions.at).toBeUndefined()
+      expect(withoutMentions['m.mentions']).toBeUndefined()
+
+      const emptyMentions = buildMatrixContent(MsgEnum.TEXT, { content: 'hello', atUidList: [] })
+      expect(emptyMentions.at).toBeUndefined()
+      expect(emptyMentions['m.mentions']).toBeUndefined()
+    })
   })
 
   describe('NOTICE message', () => {

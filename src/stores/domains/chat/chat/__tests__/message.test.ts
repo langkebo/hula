@@ -1187,6 +1187,67 @@ describe('ChatMessageStore', () => {
       expect(sendNotification).toHaveBeenCalledTimes(1)
       expect(lastSentOptions().body).toBe('outside the window')
     })
+
+    it('folds the body of an encrypted message even with default content summary and keyword highlight', async () => {
+      setDisplayPreferences({
+        contentSummary: true,
+        keywordHighlight: true,
+        keywordNotifications: true,
+        keywords: ['deploy']
+      })
+      const store = useChatStore()
+      const msg = keywordMessage('30', 'the deploy is green')
+      msg.message.body.hasEncryption = true
+
+      await pushMessage(store, msg)
+
+      expect(sendNotification).toHaveBeenCalledTimes(1)
+      const payload = lastSentOptions()
+      expect(payload.body).toBe(useI18nGlobal().t('message.notify.folded'))
+      expect(payload.body).not.toContain('deploy')
+    })
+
+    it('notifies once after an encrypted placeholder is decrypted and backfilled', async () => {
+      const store = useChatStore()
+      const placeholder: MessageType = {
+        clientKey: '35',
+        message: {
+          id: '35',
+          roomId: 'room-1',
+          sendTime: 35,
+          type: MsgEnum.TEXT,
+          body: { hasEncryption: true },
+          status: MessageStatusEnum.SUCCESS
+        },
+        fromUser: { uid: 'user-2', username: 'tester' }
+      }
+
+      await pushMessage(store, placeholder)
+      expect(sendNotification).not.toHaveBeenCalled()
+
+      // 解密回填发生在用户停留在其他会话时：当前房间不是 room-1，不应被判为前台查看而抑制
+      globalStoreMock.currentSessionRoomId = 'room-2'
+      store.updateMsg({
+        msgId: '35',
+        roomId: 'room-1',
+        body: {
+          content: '@user-1 secret hello',
+          body: '@user-1 secret hello',
+          atUidList: ['user-1'],
+          hasEncryption: true
+        }
+      })
+      store.notifyMessage('35', 'room-1')
+      await flushPromises()
+
+      expect(sendNotification).toHaveBeenCalledTimes(1)
+      expect(lastSentOptions().body).toBe(useI18nGlobal().t('message.notify.folded'))
+
+      // 同一消息重复触发解密回填不会重复通知
+      store.notifyMessage('35', 'room-1')
+      await flushPromises()
+      expect(sendNotification).toHaveBeenCalledTimes(1)
+    })
   })
 
   /**

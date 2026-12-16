@@ -366,8 +366,12 @@ class MatrixNotificationService extends BaseMatrixService {
    *
    * 标题始终保持调用点传入的干净值；折叠 / 关键词命中的可见信号由正文承载。
    */
-  buildNotificationDisplay(title: string, body: string): { title: string; body: string } {
-    return renderNotificationDisplay(title, body, this.getConfig().showMessageContent, this.t)
+  buildNotificationDisplay(
+    title: string,
+    body: string,
+    options?: { encrypted?: boolean }
+  ): { title: string; body: string } {
+    return renderNotificationDisplay(title, body, this.getConfig().showMessageContent, this.t, options)
   }
 
   async getNotifications(

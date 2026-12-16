@@ -16,6 +16,19 @@ import { applyTimelinePreview, BEACON_INFO_EVENT_TYPES, type TimelineEvent } fro
 
 const logger = createLogger('RoomStore.Sync')
 
+/**
+ * 判断消息正文是否包含可渲染文本（content 或 body 为字符串）。
+ * 加密占位消息（body 为空串）返回 false，解密回填后为 true。
+ */
+function hasRenderableMessageBody(body: unknown): boolean {
+  if (!body || typeof body !== 'object') {
+    return typeof body === 'string' && body.length > 0
+  }
+
+  const typedBody = body as { content?: unknown; body?: unknown }
+  return typeof typedBody.content === 'string' || typeof typedBody.body === 'string'
+}
+
 type RoomSyncContext = {
   rooms: ShallowRef<Map<string, RoomInfo>>
   updateRoom: (roomId: string, updates: Partial<RoomInfo>) => void
@@ -156,14 +169,6 @@ export function createRoomSync(ctx: RoomSyncContext) {
         content: String(body ?? '')
       }
     }
-    const hasRenderableMessageBody = (body: unknown): boolean => {
-      if (!body || typeof body !== 'object') {
-        return typeof body === 'string' && body.length > 0
-      }
-
-      const typedBody = body as { content?: unknown; body?: unknown }
-      return typeof typedBody.content === 'string' || typeof typedBody.body === 'string'
-    }
 
     matrixRoomRealtimeService.onTimelineEvent(
       ({ roomId, eventType, event, roomInfo, message }) => {
@@ -252,6 +257,13 @@ export function createRoomSync(ctx: RoomSyncContext) {
         const body = normalizeMessageBody(message.message.body)
 
         if (chatStore.checkMsgExist(roomId, message.message.id)) {
+          // 解密前占位消息正文为空（或解密失败标记），据此判断本次回填是否需要补发通知；
+          // 已有可渲染正文的重复解密事件不重复打扰。
+          const existingBeforeUpdate = chatStore.messageMap?.[roomId]?.[message.message.id]
+          const wasPlaceholder =
+            Boolean(existingBeforeUpdate) &&
+            (existingBeforeUpdate?.message.isBadEncrypted === true ||
+              !hasRenderableMessageBody(existingBeforeUpdate?.message.body))
           // 解密成功：以同一事件 ID 原地替换正文，同时同步类型并清除解密失败标记，
           // 避免重建消息破坏排序与已读回执。
           chatStore.updateMsg({
@@ -264,6 +276,10 @@ export function createRoomSync(ctx: RoomSyncContext) {
             burnAfterRead: message.message.burnAfterRead,
             burnRemainingSeconds: message.message.burnRemainingSeconds
           })
+          if (wasPlaceholder) {
+            // 占位消息插入时正文为空无法命中提及/关键词决策，解密回填后补发通知。
+            chatStore.notifyMessage?.(message.message.id, roomId)
+          }
         } else {
           chatStore.pushMsg(message)
         }

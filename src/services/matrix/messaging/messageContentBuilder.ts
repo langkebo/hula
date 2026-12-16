@@ -53,6 +53,14 @@ export function buildMatrixContent(msgType: MsgEnum, body: unknown): IContent {
     case MsgEnum.TEXT:
     case MsgEnum.NOTICE: {
       content.body = (bodyRecord.content as string | undefined) || (typeof body === 'string' ? body : '') || ''
+      // 透传 @ 提及列表：接收端/推送规则据此识别提及（at 兼容 synapse-rust，m.mentions 兼容 MSC3952）
+      const atUidList = Array.isArray(bodyRecord.atUidList)
+        ? bodyRecord.atUidList.filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
+        : []
+      if (atUidList.length > 0) {
+        content['at'] = atUidList
+        content['m.mentions'] = { user_ids: atUidList }
+      }
       if (typeof reply.id === 'string') {
         content[MatrixContentField.RELATES_TO] = {
           'm.in_reply_to': {

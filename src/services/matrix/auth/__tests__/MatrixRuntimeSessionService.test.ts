@@ -423,6 +423,42 @@ describe('MatrixRuntimeSessionService', () => {
     expect(mockPort.global.updateCurrentSessionRoomId).toHaveBeenCalledWith('!room:example.com')
   })
 
+  it('uses the latest persisted tokens from the user database after switching databases', async () => {
+    // 缺陷：冷启动拿到的默认库 refresh token 已被运行期轮换；切库后若继续用它刷新，
+    // 服务端会判定 refresh_token_reuse_detected 并吊销会话。
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_user_tokens') {
+        return {
+          uid: '@bob:example.com',
+          token: 'latest-access-token',
+          refreshToken: 'latest-refresh-token'
+        }
+      }
+      return undefined
+    })
+
+    const service = createService()
+    await service.restoreWithAccessToken({
+      uid: '@bob:example.com',
+      accessToken: 'stale-access-token',
+      refreshToken: 'stale-refresh-token'
+    })
+
+    expect(mockInvoke).toHaveBeenCalledWith('switch_user_database', { uid: '@bob:example.com' })
+    expect(mockInvoke).not.toHaveBeenCalledWith('update_token', expect.anything())
+    expect(mockPort.matrix.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accessToken: 'latest-access-token',
+        userId: '@bob:example.com'
+      })
+    )
+    expect(mockPort.matrix.loginWithToken).toHaveBeenCalledWith(
+      'latest-access-token',
+      '@bob:example.com',
+      'latest-refresh-token'
+    )
+  })
+
   it('restores matrix client before bootstrapping when current window client is missing', async () => {
     mockPort.matrix.getClient.mockReturnValue(null)
     mockPort.matrix.getUserId.mockReturnValue('@carol:example.com')

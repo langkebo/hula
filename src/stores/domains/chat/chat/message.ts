@@ -235,6 +235,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
 
   const {
     pushMsg,
+    notifyMessage,
     updateMsg,
     deleteMsg,
     clearRoomMessages,
@@ -362,6 +363,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     getMsgIndex,
     chatMessageList,
     pushMsg,
+    notifyMessage,
     deleteMsg,
     clearRoomMessages,
     clearNewMsgCount,

@@ -189,6 +189,52 @@ describe('MatrixMessageAdapter', () => {
         lastUpdateTs: 1700000000000
       })
     })
+
+    it('should preserve mention uids for text messages from atUidList', () => {
+      const result = matrixMessageAdapter.convertMatrixContent(
+        { msgtype: 'm.text', body: '@bob hello', atUidList: ['@bob:example.org', ''] },
+        MsgEnum.TEXT
+      )
+
+      expect(result).toEqual({
+        content: '@bob hello',
+        atUidList: ['@bob:example.org']
+      })
+    })
+
+    it('should preserve mention uids from synapse at field and standard m.mentions.user_ids', () => {
+      const fromAt = matrixMessageAdapter.convertMatrixContent(
+        { msgtype: 'm.text', body: '@bob hi', at: ['@bob:example.org'] },
+        MsgEnum.TEXT
+      )
+      expect(fromAt).toEqual({ content: '@bob hi', atUidList: ['@bob:example.org'] })
+
+      const fromMentions = matrixMessageAdapter.convertMatrixContent(
+        { msgtype: 'm.text', body: '@carol hi', 'm.mentions': { user_ids: ['@carol:example.org'] } },
+        MsgEnum.TEXT
+      )
+      expect(fromMentions).toEqual({ content: '@carol hi', atUidList: ['@carol:example.org'] })
+
+      const merged = matrixMessageAdapter.convertMatrixContent(
+        {
+          msgtype: 'm.text',
+          body: '@bob @carol hi',
+          at: ['@bob:example.org'],
+          'm.mentions': { user_ids: ['@carol:example.org', '@bob:example.org'] }
+        },
+        MsgEnum.TEXT
+      )
+      expect(merged).toEqual({
+        content: '@bob @carol hi',
+        atUidList: ['@bob:example.org', '@carol:example.org']
+      })
+    })
+
+    it('should not add atUidList for text messages without mentions', () => {
+      const result = matrixMessageAdapter.convertMatrixContent({ msgtype: 'm.text', body: 'plain' }, MsgEnum.TEXT)
+
+      expect(result).toEqual({ content: 'plain' })
+    })
   })
 
   // 快照契约：锁定事件类型判定与 content 反序列化的完整输出结构。

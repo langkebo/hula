@@ -43,6 +43,28 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
     migrateReplyTargetReferences
   } = deps
 
+  const dispatchNotificationForMessage = (
+    msg: MessageType,
+    options: { isActiveChatView?: boolean; activeRoomId?: string } = {}
+  ) => {
+    const targetRoomId = options.activeRoomId ?? globalStore.currentSessionRoomId ?? ''
+    let isActiveChatView = options.isActiveChatView
+    if (isActiveChatView === undefined) {
+      const currentPath = route?.path
+      isActiveChatView =
+        (currentPath === '/message' || currentPath?.startsWith('/mobile/chatRoom')) &&
+        targetRoomId === msg.message.roomId
+    }
+    const cacheUser = groupStore.getUserInfo(msg.fromUser?.uid ?? '')
+    dispatchNewMessageNotification({
+      msg,
+      currentUserId: userStore.userInfo?.uid,
+      cacheUserName: cacheUser?.name,
+      isActiveChatView,
+      targetRoomId
+    })
+  }
+
   const pushMsg = async (msg: MessageType, options: { isActiveChatView?: boolean; activeRoomId?: string } = {}) => {
     // 防御性归一化：确保 fromUser 始终有有效结构
     if (!msg.fromUser || typeof msg.fromUser !== 'object') {
@@ -153,17 +175,26 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
       }
     }
 
-    dispatchNewMessageNotification({
-      msg,
-      currentUserId: userStore.userInfo?.uid,
-      cacheUserName: cacheUser?.name,
-      isActiveChatView,
-      targetRoomId
-    })
+    dispatchNotificationForMessage(msg, { isActiveChatView, activeRoomId: targetRoomId })
 
     if (!isActiveChatView || msg.message.roomId !== targetRoomId) {
       clearRedundantMessages(deps, msg.message.roomId, ROOM_MESSAGE_CACHE_LIMIT)
     }
+  }
+
+  /**
+   * 已存在的消息在内容回填后补发系统通知（如加密占位消息解密完成）。
+   * 与 pushMsg 共用同一通知分发路径，去重由分发层按 roomId:messageId 保证。
+   */
+  const notifyMessage = (msgId: string, roomId?: string) => {
+    const resolvedRoomId =
+      (roomId && messageMap[roomId]?.[msgId] ? roomId : undefined) ??
+      (messageMap[globalStore.currentSessionRoomId]?.[msgId] ? globalStore.currentSessionRoomId : undefined) ??
+      findRoomIdByMsgId(msgId)
+    if (!resolvedRoomId) return
+    const msg = messageMap[resolvedRoomId]?.[msgId]
+    if (!msg) return
+    dispatchNotificationForMessage(msg)
   }
 
   const updateMsg = ({
@@ -348,6 +379,7 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
 
   return {
     pushMsg,
+    notifyMessage,
     updateMsg,
     deleteMsg,
     clearRoomMessages

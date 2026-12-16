@@ -2,6 +2,7 @@ use crate::AppData;
 use crate::configuration::get_configuration;
 use crate::error::CommonError;
 use crate::repository::im_message_repository::reset_table_initialization_flags;
+use crate::service::user_service::UserService;
 use migration::{Migrator, MigratorTrait};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use std::path::Path;
@@ -52,6 +53,22 @@ pub async fn switch_user_database(
         {
             let mut db_guard = state.db_conn.write().await;
             *db_guard = new_db;
+        }
+
+        // 切库后从目标用户库重读该用户的持久化 token 到内存。
+        // 运行期刷新后的 token 只写入当前（用户）库，默认库仍残留登录时的旧 refresh token；
+        // 若内存继续沿用旧凭证，冷启动恢复会重放已轮换的 refresh token，触发服务端
+        // refresh_token_reuse_detected 并吊销整个会话。目标库没有该用户凭证时保留内存现值。
+        let persisted = {
+            let conn = state.db_conn.read().await;
+            UserService::get_tokens(&*conn, &uid).await.ok().flatten()
+        };
+        if let Some((token, refresh_token)) = persisted.filter(|(token, _)| !token.is_empty()) {
+            let mut user_info = state.user_info.lock().await;
+            user_info.uid = uid.clone();
+            user_info.token = token;
+            user_info.refresh_token = refresh_token;
+            info!("Reloaded persisted tokens from user database for: {}", uid);
         }
 
         info!("Successfully switched to database for user: {}", uid);
