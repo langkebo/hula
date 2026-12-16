@@ -25,11 +25,13 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
   bootstrapMatrixLivePage,
+  getMatrixLiveRoomSkipReason,
   getMatrixLiveSkipReason,
   loginToMatrixLive,
   openConfiguredRoom,
   openMessageWorkspace,
   readMatrixLiveEnv,
+  resolveConfiguredRoomId,
   waitForLiveSessions
 } from './support/matrixLive'
 import { createRuntimeIssueCollector, expectNoRuntimeIssues } from './support/runtimeIssues'
@@ -44,6 +46,8 @@ test.describe('Room Settings Live E2E', () => {
     test.skip(test.info().project.name !== 'desktop-chromium', 'live 测试仅在桌面 Chromium 下运行')
     const skipReason = getMatrixLiveSkipReason(matrixLiveEnv)
     test.skip(Boolean(skipReason), skipReason ?? '')
+    const roomSkipReason = getMatrixLiveRoomSkipReason(matrixLiveEnv)
+    test.skip(Boolean(roomSkipReason), roomSkipReason ?? '')
     await bootstrapMatrixLivePage(page, matrixLiveEnv)
   })
 
@@ -99,7 +103,8 @@ test.describe('Room Settings Live E2E', () => {
     await waitForLiveSessions(page)
 
     // 从房间列表视图打开设置抽屉
-    await openSettingsDrawer(page, matrixLiveEnv.roomId)
+    const targetRoomId = await resolveConfiguredRoomId(page, matrixLiveEnv)
+    await openSettingsDrawer(page, targetRoomId)
 
     // 验证 RoomSettingsDrawer 可见
     await expect(page.locator('[data-testid="room-settings-drawer"]')).toBeVisible({ timeout: 10000 })
@@ -121,7 +126,8 @@ test.describe('Room Settings Live E2E', () => {
     await waitForLiveSessions(page)
 
     // 打开房间设置抽屉
-    await openSettingsDrawer(page, matrixLiveEnv.roomId)
+    const targetRoomId = await resolveConfiguredRoomId(page, matrixLiveEnv)
+    await openSettingsDrawer(page, targetRoomId)
 
     // 立即检查 URL 和抽屉状态（不等待，防止路由变化导致抽屉消失）
     const postOpenState = await page.evaluate(() => {
@@ -144,7 +150,7 @@ test.describe('Room Settings Live E2E', () => {
     // 如果 URL 偏离 /room，重新导航并重新打开抽屉
     if (!postWaitUrl.includes('/room')) {
       console.log('[Phase 4] URL drifted from /room, re-opening settings drawer')
-      await openSettingsDrawer(page, matrixLiveEnv.roomId)
+      await openSettingsDrawer(page, targetRoomId)
     }
 
     // 调试：检查抽屉内部结构
@@ -211,7 +217,8 @@ test.describe('Room Settings Live E2E', () => {
     await openMessageWorkspace(page)
     await waitForLiveSessions(page)
 
-    await openSettingsDrawer(page, matrixLiveEnv.roomId)
+    const targetRoomId = await resolveConfiguredRoomId(page, matrixLiveEnv)
+    await openSettingsDrawer(page, targetRoomId)
 
     // 使用 DOM API 获取文本（避免视口问题）
     const i18nInfo = await page.evaluate(() => {
@@ -250,7 +257,8 @@ test.describe('Room Settings Live E2E', () => {
     await openMessageWorkspace(page)
     await waitForLiveSessions(page)
 
-    await openSettingsDrawer(page, matrixLiveEnv.roomId)
+    const targetRoomId = await resolveConfiguredRoomId(page, matrixLiveEnv)
+    await openSettingsDrawer(page, targetRoomId)
 
     // 使用 DOM API 点击关闭按钮
     await page.evaluate(() => {
@@ -279,7 +287,8 @@ test.describe('Room Settings Live E2E', () => {
     await openMessageWorkspace(page)
     await waitForLiveSessions(page)
 
-    await openSettingsDrawer(page, matrixLiveEnv.roomId)
+    const targetRoomId = await resolveConfiguredRoomId(page, matrixLiveEnv)
+    await openSettingsDrawer(page, targetRoomId)
 
     const tabCount = await page.evaluate(() => document.querySelectorAll('.rs-drawer__tab').length)
 
@@ -315,7 +324,7 @@ test.describe('Room Settings Live E2E', () => {
  * RoomSettingsDrawer 只能从 /room 路由的 RoomCardItem 设置按钮触发，
  * 不能从 /message/:roomId 聊天视图打开。
  */
-async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
+async function openSettingsDrawer(page: Page, roomId: string): Promise<void> {
   // 等待群组房间加载到会话列表（RoomList 只显示 GROUP 类型的会话）
   await expect
     .poll(
@@ -414,14 +423,16 @@ async function openSettingsDrawer(page: Page, roomId?: string): Promise<void> {
   })
 
   // 通过 DOM API 直接点击设置按钮（比 Playwright click 更可靠，避免元素分离问题）
-  const clickResult = await page.evaluate((targetRoomId: string | undefined) => {
-    const card = targetRoomId
-      ? document.querySelector(`[data-testid="room-card-item"][data-room-id="${targetRoomId}"]`)
-      : null
-    const fallbackCard = document.querySelector('[data-testid="room-card-item"]')
-    const targetCard = card ?? fallbackCard
+  // 必须精确命中目标房间，不再回落首个房间卡片：否则未配置房间时用例会在错误房间上执行并误判。
+  const clickResult = await page.evaluate((targetRoomId: string) => {
+    const cards = Array.from(document.querySelectorAll('[data-testid="room-card-item"]'))
+    const targetCard = cards.find((el) => el.getAttribute('data-room-id') === targetRoomId) ?? null
     if (!targetCard) {
-      return { ok: false, error: 'room-card-item not found' }
+      const availableRoomIds = cards.map((el) => el.getAttribute('data-room-id') ?? '').filter(Boolean)
+      return {
+        ok: false,
+        error: `未找到目标房间卡片 roomId=${targetRoomId}（/room 群组列表当前卡片: ${availableRoomIds.join(', ') || '无'}）；请将 MATRIX_LIVE_ROOM_ID / MATRIX_LIVE_ROOM_NAME 指向 /room 列表中可见的群组房间`
+      }
     }
     const btn = targetCard.querySelector('[data-testid="room-card-action-settings"]') as HTMLElement | null
     if (!btn) {

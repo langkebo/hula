@@ -6,6 +6,7 @@
 import { test } from '@playwright/test'
 import {
   bootstrapMatrixLivePage,
+  getMatrixLiveRoomSkipReason,
   getMatrixLiveSkipReason,
   loginToMatrixLive,
   openConfiguredRoom,
@@ -23,6 +24,8 @@ test.describe
       // 否则会在空 homeserver 上走 loginWithPassword → 'Invalid base url'
       const skipReason = getMatrixLiveSkipReason(env)
       test.skip(Boolean(skipReason), skipReason ?? '')
+      const roomSkipReason = getMatrixLiveRoomSkipReason(env)
+      test.skip(Boolean(roomSkipReason), roomSkipReason ?? '')
       await bootstrapMatrixLivePage(page, env)
     })
 

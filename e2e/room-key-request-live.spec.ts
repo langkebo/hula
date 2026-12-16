@@ -27,7 +27,7 @@
  * - `MATRIX_LIVE_E2E=1`
  * - `MATRIX_LIVE_HOMESERVER_URL`
  * - `MATRIX_LIVE_USERNAME` / `MATRIX_LIVE_PASSWORD`
- * - 可选：`MATRIX_LIVE_ROOM_ID`（缺省时回落到账号内第一个已加入房间）
+ * - 可选：`MATRIX_LIVE_ROOM_ID`（缺省时仅在账号内已加入的**加密**房间中挑选，找不到则跳过）
  *
  * 运行：`CI= pnpm playwright test e2e/room-key-request-live.spec.ts --project=desktop-chromium`
  */
@@ -62,7 +62,10 @@ const pushDesktopRoute = async (page: Page, path: string): Promise<void> => {
   )
 }
 
-/** 优先使用显式配置的 roomId，否则回落到账号内第一个已加入房间。 */
+/**
+ * 优先使用显式配置的 roomId，否则仅在账号内已加入的加密房间中挑选。
+ * 不再回落任意已加入房间：未加密房间无法构造加密事件 / Megolm 会话，用例会直接失败。
+ */
 const resolveJoinedRoomId = (page: Page, preferredRoomId: string): Promise<string> =>
   page.evaluate(
     async ({ clientPath, preferred }: { clientPath: string; preferred: string }) => {
@@ -72,12 +75,19 @@ const resolveJoinedRoomId = (page: Page, preferredRoomId: string): Promise<strin
       const { matrixClientService } = (await import(/* @vite-ignore */ clientPath)) as {
         matrixClientService: {
           getClient: () => {
-            getRooms?: () => Array<{ roomId: string; getMyMembership?: () => string }>
+            getRooms?: () => Array<{
+              roomId: string
+              getMyMembership?: () => string
+              hasEncryptionStateEvent?: () => boolean
+              isEncrypted?: () => boolean
+            }>
           } | null
         }
       }
       const rooms = matrixClientService.getClient()?.getRooms?.() ?? []
-      return rooms.find((room) => room.getMyMembership?.() === 'join')?.roomId ?? ''
+      const joinedRooms = rooms.filter((room) => room.getMyMembership?.() === 'join')
+      const encryptedRoom = joinedRooms.find((room) => room.hasEncryptionStateEvent?.() || room.isEncrypted?.())
+      return encryptedRoom?.roomId ?? ''
     },
     { clientPath: CLIENT_MODULE_PATH, preferred: preferredRoomId }
   )
@@ -304,7 +314,7 @@ test.describe('密钥请求只走标准 to-device（live 守卫）', () => {
     await loginToMatrixLive(page, matrixLiveEnv)
 
     const roomId = await resolveJoinedRoomId(page, matrixLiveEnv.roomId)
-    test.skip(!roomId, '需要至少一个已加入房间（配置 MATRIX_LIVE_ROOM_ID，或账号内存在已加入房间）')
+    test.skip(!roomId, '需要至少一个已加入的加密房间（配置 MATRIX_LIVE_ROOM_ID，或账号内存在已加入的加密房间）')
 
     const sessionId = `__e2e_room_key_request__${Date.now()}`
     await createStandardRoomKeyRequest(page, roomId, sessionId, '__e2e_sender_key__')
@@ -353,7 +363,7 @@ test.describe('密钥请求兑现后消息实际解密（live，需真实双设�
 
     await loginToMatrixLive(page, matrixLiveEnv)
     const roomId = await resolveJoinedRoomId(page, matrixLiveEnv.roomId)
-    test.skip(!roomId, '需要至少一个已加入房间（配置 MATRIX_LIVE_ROOM_ID）')
+    test.skip(!roomId, '需要已加入的加密房间（配置 MATRIX_LIVE_ROOM_ID，或账号内存在已加入的加密房间）')
 
     const senderIdentity = await readCurrentAccountIdentity(page)
     expect(senderIdentity.userId, '应能读到发送方账号 userId').not.toBe('')

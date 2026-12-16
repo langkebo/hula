@@ -177,6 +177,17 @@ export const getMatrixLiveSkipReason = (env: MatrixLiveEnv): string | null => {
   return null
 }
 
+/**
+ * 需要访问具体房间的 live 用例前置检查。
+ * 未配置目标房间时跳过并给出明确提示，避免回落任意房间导致用例在错误上下文中执行。
+ */
+export const getMatrixLiveRoomSkipReason = (env: MatrixLiveEnv): string | null => {
+  if (!env.roomId && !env.roomName) {
+    return '缺少 MATRIX_LIVE_ROOM_ID 或 MATRIX_LIVE_ROOM_NAME，无法定位 live 目标房间'
+  }
+  return null
+}
+
 export const getMatrixLivePeerSkipReason = (env: MatrixLiveEnv): string | null => {
   if (env.authStrategy === 'restore-token') {
     if (!env.peerUserId) {
@@ -1212,7 +1223,18 @@ const selectRoomById = async (page: Page, targetRoomId: string): Promise<void> =
   }, targetRoomId)
 }
 
-export const openConfiguredRoom = async (page: Page, env: MatrixLiveEnv): Promise<string> => {
+/**
+ * 解析 live 目标房间 roomId。
+ * - 配置了 MATRIX_LIVE_ROOM_ID 且在当前账号会话中可见：直接采用；
+ * - 仅配置 MATRIX_LIVE_ROOM_NAME：按名称在客户端 / 会话 / 房间列表中精确匹配；
+ * - 任一配置均未命中时抛出带配置值的明确错误，不再静默回落任意房间。
+ */
+export const resolveConfiguredRoomId = async (page: Page, env: MatrixLiveEnv): Promise<string> => {
+  const roomSkipReason = getMatrixLiveRoomSkipReason(env)
+  if (roomSkipReason) {
+    throw new Error(roomSkipReason)
+  }
+
   const candidates = await resolveMatrixLiveRoomCandidates(page, env.roomId, env.roomName)
   const requestedRoomExists = Boolean(
     candidates.requestedRoom &&
@@ -1222,56 +1244,54 @@ export const openConfiguredRoom = async (page: Page, env: MatrixLiveEnv): Promis
   )
 
   if (env.roomId && requestedRoomExists) {
-    // Always use selectRoomById — the data-test selector contains the room ID
-    // which has special characters (!, :) that can cause click failures.
-    // selectRoomById sets the store + pushes the route, which reliably
-    // triggers the chat view to render.
-    await selectRoomById(page, env.roomId)
-
-    await expect
-      .poll(() => getCurrentSessionRoomId(page), {
-        timeout: 120_000,
-        message: '等待前端按 roomId 完成会话切换'
-      })
-      .toBe(env.roomId)
-
-    // Debug: verify the route includes roomId
-    const currentUrl = page.url()
-    if (!currentUrl.includes(env.roomId)) {
-      console.warn(
-        `[openConfiguredRoom] URL does not contain roomId after selectRoomById. URL: ${currentUrl}, expected roomId: ${env.roomId}`
-      )
-    }
-
     return env.roomId
   }
 
-  if (env.roomName) {
-    const fallbackRoomId = candidates.roomNameMatches[0]
-    if (fallbackRoomId) {
-      await selectRoomById(page, fallbackRoomId)
-
-      await expect
-        .poll(() => getCurrentSessionRoomId(page), {
-          timeout: 120_000,
-          message: '等待前端按 roomName 匹配到实际 roomId 并完成会话切换'
-        })
-        .toBe(fallbackRoomId)
-
-      return fallbackRoomId
+  if (env.roomId) {
+    if (env.roomName) {
+      const fallbackRoomId = candidates.roomNameMatches[0]
+      if (fallbackRoomId) {
+        return fallbackRoomId
+      }
     }
-
-    await page.getByText(env.roomName, { exact: false }).first().click()
-    await expect
-      .poll(() => getCurrentSessionRoomId(page), {
-        timeout: 120_000,
-        message: '等待前端按 roomName 完成会话切换'
-      })
-      .not.toBe('')
-    return await getCurrentSessionRoomId(page)
+    throw new Error(`已配置 MATRIX_LIVE_ROOM_ID=${env.roomId}，但当前账号的客户端 / 会话 / 房间列表中均未找到该房间`)
   }
 
-  throw new Error('缺少 MATRIX_LIVE_ROOM_ID 或 MATRIX_LIVE_ROOM_NAME，无法定位目标房间')
+  const nameRoomId = candidates.roomNameMatches[0]
+  if (nameRoomId) {
+    return nameRoomId
+  }
+
+  throw new Error(
+    `已配置 MATRIX_LIVE_ROOM_NAME=${env.roomName}，但当前账号的客户端 / 会话 / 房间列表中未匹配到同名房间`
+  )
+}
+
+export const openConfiguredRoom = async (page: Page, env: MatrixLiveEnv): Promise<string> => {
+  const targetRoomId = await resolveConfiguredRoomId(page, env)
+
+  // Always use selectRoomById — the data-test selector contains the room ID
+  // which has special characters (!, :) that can cause click failures.
+  // selectRoomById sets the store + pushes the route, which reliably
+  // triggers the chat view to render.
+  await selectRoomById(page, targetRoomId)
+
+  await expect
+    .poll(() => getCurrentSessionRoomId(page), {
+      timeout: 120_000,
+      message: env.roomId ? '等待前端按 roomId 完成会话切换' : '等待前端按 roomName 匹配到实际 roomId 并完成会话切换'
+    })
+    .toBe(targetRoomId)
+
+  // Debug: verify the route includes roomId
+  const currentUrl = page.url()
+  if (!currentUrl.includes(targetRoomId)) {
+    console.warn(
+      `[openConfiguredRoom] URL does not contain roomId after selectRoomById. URL: ${currentUrl}, expected roomId: ${targetRoomId}`
+    )
+  }
+
+  return targetRoomId
 }
 
 export const sendTextMessageToRoom = async (page: Page, roomId: string, text: string): Promise<string> => {

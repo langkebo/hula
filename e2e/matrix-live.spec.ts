@@ -9,6 +9,7 @@ import {
   collectMatrixLiveSessionDebugSnapshot,
   createLiveProbeMessage,
   getMatrixLivePeerSkipReason,
+  getMatrixLiveRoomSkipReason,
   getMatrixLiveSkipReason,
   loginToMatrixLive,
   openConfiguredRoom,
@@ -75,10 +76,8 @@ test.describe('Matrix Live Desktop Flows', () => {
   })
 
   test('sends a probe message into the configured encrypted room', async ({ page }) => {
-    test.skip(
-      !matrixLiveEnv.roomId && !matrixLiveEnv.roomName,
-      '发送探针消息需要配置 MATRIX_LIVE_ROOM_ID 或 MATRIX_LIVE_ROOM_NAME'
-    )
+    const roomSkipReason = getMatrixLiveRoomSkipReason(matrixLiveEnv)
+    test.skip(Boolean(roomSkipReason), roomSkipReason ? `发送探针消息需要目标房间：${roomSkipReason}` : '')
 
     await loginToMatrixLive(page, matrixLiveEnv)
     await openMessageWorkspace(page)
@@ -98,10 +97,8 @@ test.describe('Matrix Live Desktop Flows', () => {
   })
 
   test('loads the configured decrypted timeline sample from the encrypted room', async ({ page }) => {
-    test.skip(
-      !matrixLiveEnv.roomId && !matrixLiveEnv.roomName,
-      '校验解密时间线需要配置 MATRIX_LIVE_ROOM_ID 或 MATRIX_LIVE_ROOM_NAME'
-    )
+    const roomSkipReason = getMatrixLiveRoomSkipReason(matrixLiveEnv)
+    test.skip(Boolean(roomSkipReason), roomSkipReason ? `校验解密时间线需要目标房间：${roomSkipReason}` : '')
     await loginToMatrixLive(page, matrixLiveEnv)
     await openMessageWorkspace(page)
     await waitForLiveSessions(page)
@@ -143,10 +140,8 @@ test.describe('Matrix Live Desktop Flows', () => {
   })
 
   test('delivers a probe message across two live Matrix accounts', async ({ browser, page }) => {
-    test.skip(
-      !matrixLiveEnv.roomId && !matrixLiveEnv.roomName,
-      '双账号收发需要配置 MATRIX_LIVE_ROOM_ID 或 MATRIX_LIVE_ROOM_NAME'
-    )
+    const roomSkipReason = getMatrixLiveRoomSkipReason(matrixLiveEnv)
+    test.skip(Boolean(roomSkipReason), roomSkipReason ? `双账号收发需要目标房间：${roomSkipReason}` : '')
 
     const peerSkipReason = getMatrixLivePeerSkipReason(matrixLiveEnv)
     test.skip(Boolean(peerSkipReason), peerSkipReason ?? '')

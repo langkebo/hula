@@ -27,6 +27,7 @@ import {
   bootstrapMatrixLivePage,
   createLiveProbeMessage,
   getMatrixLivePeerSkipReason,
+  getMatrixLiveRoomSkipReason,
   getMatrixLiveSkipReason,
   loginToMatrixLive,
   openConfiguredRoom,
@@ -103,7 +104,10 @@ test.describe('通知未读渲染（双设备 live）', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(test.info().project.name !== 'desktop-chromium', '该用例仅在桌面 Chromium 项目下运行')
 
-    const skipReason = getMatrixLiveSkipReason(matrixLiveEnv) ?? getMatrixLivePeerSkipReason(matrixLiveEnv)
+    const skipReason =
+      getMatrixLiveSkipReason(matrixLiveEnv) ??
+      getMatrixLivePeerSkipReason(matrixLiveEnv) ??
+      getMatrixLiveRoomSkipReason(matrixLiveEnv)
     test.skip(Boolean(skipReason), skipReason ?? '')
 
     // restore-token 模式下 peer 与 primary 共用同一份内存态，无法开第二台设备
