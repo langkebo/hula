@@ -132,7 +132,19 @@ async function loginPage(browser, account) {
   const context = await browser.newContext({ viewport: { width: 420, height: 900 } })
   const page = await context.newPage()
   const logs = []
+  const requests = []
   page.on('console', (m) => logs.push({ type: m.type(), text: m.text().slice(0, 200) }))
+  page.on('request', (req) => {
+    if (req.url().includes('/sendToDevice/')) {
+      let postData = null
+      try {
+        postData = req.postData()
+      } catch {
+        /* ignore */
+      }
+      requests.push({ url: req.url(), postData })
+    }
+  })
   await page.goto(`${APP}/mobile/login?platform=mobile`, { waitUntil: 'domcontentloaded' })
   for (let i = 0; i < 30; i += 1) {
     const n = await page.evaluate(() => document.querySelectorAll('input').length)
@@ -144,7 +156,7 @@ async function loginPage(browser, account) {
     await sleep(1000)
     if (!page.url().includes('/login')) break
   }
-  return { context, page, logs, login, ok: !page.url().includes('/login'), url: page.url() }
+  return { context, page, logs, requests, login, ok: !page.url().includes('/login'), url: page.url() }
 }
 
 async function waitRoomReady(page, roomId, timeoutMs = 45000) {
@@ -222,6 +234,7 @@ async function waitEvent(page, roomId, eventId, timeoutMs = 30000, predicate) {
           content: e.getContent(),
           redacted: Boolean(e.isRedacted?.()),
           utd: Boolean(e.isDecryptionFailure?.()),
+          wire: e.getWireContent?.() ?? null,
           ts: e.getTs?.()
         }
       },
@@ -487,7 +500,13 @@ async function main() {
           ev ? `type=${ev.type} leak=${raw.includes(token)}` : '服务端未找到该事件',
           ev ? { event_id: ev.event_id, type: ev.type } : null
         )
-        const onB = await waitEvent(pageB.page, roomId, sent.eventId)
+        const onB = await waitEvent(
+          pageB.page,
+          roomId,
+          sent.eventId,
+          45000,
+          (e) => e.utd === false && Boolean(e.content?.['m.new_content']?.body)
+        )
         const rel = onB?.content?.['m.relates_to']
         const newBody = onB?.content?.['m.new_content']?.body
         const ok =
@@ -616,6 +635,212 @@ async function main() {
         `事件数=${chunk.length} 类型=${JSON.stringify(types)} 明文泄露=${leaked.length}`,
         { leaked: leaked.map(([k]) => k) }
       )
+    }
+
+    // ── S6 新设备 UTD → 标准 m.room_key_request → 旧设备转发 → 自愈解密 ──
+    {
+      const utdBody = `新设备历史消息 ${tag}`
+      const sent = await sendEventOnPage(pageA.page, roomId, 'm.room.message', { msgtype: 'm.text', body: utdBody })
+      record('S6', 'A 端发送待新设备解密的消息', sent?.ok ? 'pass' : 'fail', sent?.ok ? sent.eventId : sent?.err, sent)
+      if (sent?.ok) {
+        const b2 = await loginPage(browser, b)
+        ctx.b2 = { userId: b.userId, deviceId: null }
+        record('S6', 'B 新设备登录', b2.ok ? 'pass' : 'fail', `${b2.login?.reason ?? 'ok'} → ${b2.url}`, b2.login)
+        if (!b2.ok) throw new Error('B 新设备登录失败')
+
+        const dev2 = await b2.page.evaluate(async () => {
+          const m = await import('/src/services/matrix/index.ts')
+          const c = m.matrixClientService.getClient()
+          return { deviceId: c?.getDeviceId?.() ?? null, userId: c?.getUserId?.() ?? null }
+        })
+        ctx.b2.deviceId = dev2.deviceId
+        record('S6', 'B 新设备身份', dev2.deviceId ? 'pass' : 'fail', `device=${dev2.deviceId} userId=${dev2.userId}`, dev2)
+
+        const ready = await waitRoomReady(b2.page, roomId)
+        record('S6', 'B 新设备同步到加密房', ready?.ok ? 'pass' : 'fail', JSON.stringify(ready ?? {}), ready)
+
+        const utdEvent = await waitEvent(b2.page, roomId, sent.eventId, 45000)
+        const isUtd = utdEvent?.utd === true
+        record(
+          'S6',
+          'B 新设备历史消息为 UTD（isDecryptionFailure）',
+          isUtd ? 'pass' : 'fail',
+          utdEvent ? `utd=${utdEvent.utd} type=${utdEvent.type}` : '新设备 timeline 未出现该消息',
+          utdEvent ? { utd: utdEvent.utd, wire: utdEvent.wire } : null
+        )
+
+        if (isUtd) {
+          const sessionId = utdEvent.wire?.session_id ?? null
+          const senderKey = utdEvent.wire?.sender_key ?? null
+
+          // 触发应用真实入口：与 DecryptionFailureCard「请求密钥」按钮一致
+          const keyReqsBefore = b2.requests.filter((r) => r.url.includes('/sendToDevice/m.room_key_request')).length
+          const trigger1 = await b2.page.evaluate(
+            async ({ rid, eventId }) => {
+              const mod = await import('/src/services/matrix/messaging/MatrixMessageService.ts')
+              try {
+                const res = await mod.matrixMessageService.retryDecryptAndRequestKey(rid, eventId)
+                return { res: res ?? null }
+              } catch (e) {
+                return { err: String(e).slice(0, 300) }
+              }
+            },
+            { rid: roomId, eventId: sent.eventId }
+          )
+
+          let req = null
+          const deadline = Date.now() + 20000
+          while (Date.now() < deadline) {
+            const keyReqs = b2.requests.filter((r) => r.url.includes('/sendToDevice/m.room_key_request'))
+            if (keyReqs.length > keyReqsBefore) {
+              req = keyReqs[keyReqs.length - 1]
+              break
+            }
+            await sleep(500)
+          }
+          let payload = null
+          if (req?.postData) {
+            try {
+              payload = JSON.parse(req.postData)
+            } catch {
+              /* keep null */
+            }
+          }
+          const targetDevices = payload?.messages?.[b.userId] ?? {}
+          const firstMsg = Object.values(targetDevices)[0] ?? null
+          const sessionMatch = Boolean(sessionId) && firstMsg?.body?.session_id === sessionId
+          const senderKeyMatch = Boolean(senderKey) && firstMsg?.body?.sender_key === senderKey
+          const reqOk = Boolean(req) && firstMsg?.action === 'request' && sessionMatch && senderKeyMatch
+          record(
+            'S6',
+            '新设备经标准 to-device 发送 m.room_key_request',
+            reqOk ? 'pass' : 'fail',
+            req
+              ? `action=${firstMsg?.action} devices=${Object.keys(targetDevices).join(',')} session_match=${sessionMatch} sender_key_match=${senderKeyMatch}`
+              : `20s 未观察到 sendToDevice/m.room_key_request（trigger=${JSON.stringify(trigger1)}）`,
+            req ? { url: req.url, action: firstMsg?.action, devices: Object.keys(targetDevices) } : { trigger1 }
+          )
+
+          // 同账号设备互信（rust-crypto 双向验证模型，需两侧各写一次本地信任）
+          const trust = async (page, targetUserId, targetDeviceId) => {
+            const end = Date.now() + 90000
+            let lastErr = null
+            while (Date.now() < end) {
+              const r = await page.evaluate(
+                async ({ uid, did }) => {
+                  const mod = await import('/src/services/matrix/crypto/MatrixCryptoService.ts')
+                  try {
+                    await mod.matrixCryptoService.verifyDevice(uid, did)
+                    return { ok: true }
+                  } catch (e) {
+                    return { ok: false, err: String(e).slice(0, 200) }
+                  }
+                },
+                { uid: targetUserId, did: targetDeviceId }
+              )
+              if (r.ok) return r
+              lastErr = r.err
+              await sleep(2000)
+            }
+            return { ok: false, err: lastErr }
+          }
+          const diag = async (page) =>
+            page.evaluate(
+              async (uid) => {
+                const m = await import('/src/services/matrix/index.ts')
+                const c = m.matrixClientService.getClient()
+                const crypto = c?.getCrypto?.() ?? null
+                let deviceIds = null
+                let keysErr = null
+                if (crypto?.getUserDeviceInfo) {
+                  try {
+                    const map = await crypto.getUserDeviceInfo([uid], true)
+                    deviceIds = map?.get?.(uid)?.keys?.() ? [...map.get(uid).keys()] : null
+                  } catch (e) {
+                    keysErr = String(e).slice(0, 200)
+                  }
+                }
+                return {
+                  crypto: Boolean(crypto),
+                  deviceId: c?.getDeviceId?.() ?? null,
+                  sync: c?.getSyncState?.() ?? null,
+                  localDevices: deviceIds,
+                  keysErr
+                }
+              },
+              b.userId
+            )
+          const d1Before = await diag(pageB.page)
+          const d2Before = await diag(b2.page)
+          const [t1, t2] = await Promise.all([
+            trust(pageB.page, b.userId, dev2.deviceId),
+            trust(b2.page, b.userId, keysB.deviceId)
+          ])
+          record(
+            'S6',
+            '同账号设备互信（应用 verifyDevice 入口）',
+            t1.ok && t2.ok ? 'pass' : 'fail',
+            `B1→B2=${t1.ok}${t1.ok ? '' : `(${t1.err})`} B2→B1=${t2.ok}${t2.ok ? '' : `(${t2.err})`} dev2Keys=${JSON.stringify(d2Before.localDevices)} dev1Keys=${JSON.stringify(d1Before.localDevices)}`,
+            { t1, t2, d1Before, d2Before }
+          )
+
+          const trigger2 = await b2.page.evaluate(
+            async ({ rid, eventId }) => {
+              const mod = await import('/src/services/matrix/messaging/MatrixMessageService.ts')
+              try {
+                await mod.matrixMessageService.retryDecryptAndRequestKey(rid, eventId)
+                return { ok: true }
+              } catch (e) {
+                return { ok: false, err: String(e).slice(0, 200) }
+              }
+            },
+            { rid: roomId, eventId: sent.eventId }
+          )
+          const healed = await waitEvent(
+            b2.page,
+            roomId,
+            sent.eventId,
+            90000,
+            (e) => e.utd === false && e.content?.body === utdBody
+          )
+          const healedOk = Boolean(healed) && healed.utd === false && healed.content?.body === utdBody
+          record(
+            'S6',
+            '旧设备转发密钥后新设备自愈解密',
+            healedOk ? 'pass' : 'fail',
+            healed
+              ? `utd=${healed.utd} bodyMatch=${healed.content?.body === utdBody}`
+              : `新设备 timeline 未出现（trigger2=${JSON.stringify(trigger2)}）`,
+            healed ? { utd: healed.utd, bodyPreview: String(healed.content?.body ?? '').slice(0, 60) } : { trigger2 }
+          )
+          if (!healedOk) {
+            const reqSummary = (reqs) =>
+              reqs.map((r) => `${(r.url.split('/sendToDevice/')[1] ?? r.url).split('?')[0]}(${(r.postData ?? '').length})`)
+            const keyLogs = (logs) =>
+              logs
+                .filter((l) => /room_key|forward|olm|megolm|decrypt|key request/i.test(l.text))
+                .slice(-6)
+                .map((l) => `${l.type}:${l.text}`)
+            record(
+              'S6',
+              '自愈失败诊断（to-device 与日志）',
+              'info',
+              `trigger2=${JSON.stringify(trigger2)} B1send=${JSON.stringify(reqSummary(pageB.requests))} B2send=${JSON.stringify(reqSummary(b2.requests))}`,
+              {
+                trigger2,
+                b1Send: reqSummary(pageB.requests),
+                b2Send: reqSummary(b2.requests),
+                b1KeyLogs: keyLogs(pageB.logs),
+                b2KeyLogs: keyLogs(b2.logs)
+              }
+            )
+          }
+        }
+        const errB2 = b2.logs.filter((l) => l.type === 'error')
+        record('S6', 'B 新设备页面错误日志', errB2.length ? 'info' : 'pass', `B2 errors=${errB2.length}`, {
+          b2: errB2.slice(-4)
+        })
+      }
     }
 
     const errB = pageB.logs.filter((l) => l.type === 'error')
