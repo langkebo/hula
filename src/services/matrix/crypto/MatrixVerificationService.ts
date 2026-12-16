@@ -9,6 +9,7 @@ import { CryptoEvent, VerificationPhase, VerificationRequestEvent } from 'matrix
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
+import { SasStartCoordinator } from './sasStartCoordinator'
 
 const logger = createLogger('MatrixVerificationService')
 
@@ -63,6 +64,7 @@ export class VerificationService extends BaseMatrixService {
   private readonly verifyPromises: Map<string, Promise<void>> = new Map()
   /** 每个请求对象上的 change 处理器缓存（WeakMap 避免请求终态后仍被持有） */
   private readonly changeHandlers = new WeakMap<SDKVerificationRequest, Map<string, () => void>>()
+  private readonly sasStarts = new SasStartCoordinator(this, this.transactions)
 
   /**
    * 取出已登记的 SDK 验证请求。
@@ -142,23 +144,20 @@ export class VerificationService extends BaseMatrixService {
     }
 
     if (phase === VerificationPhase.Started && request.verifier) {
+      this.sasStarts.clearTimer(transactionId)
       this.driveVerifier(transactionId, request.verifier)
       return
     }
 
-    // Ready 表示本端已发出 m.key.verification.ready（接收方即"已接受"，发起方即"对端已接受"）。
-    // rust-crypto 的发起方在 Ready 阶段经常拿不到 otherDeviceId（SDK 未回填 other_device_id），
-    // 此时 startVerification() 必抛「other device is unknown」；接收方的 otherDeviceId 则是已知的。
-    // 因此两侧都可以启动 SAS，由 SDK 自身处理同时 start 的 tie-break（D10）。
+    // Ready：rust-crypto 发起方常拿不到 otherDeviceId（SDK 未回填），接收方已知；两端同时 start 会被以 m.user 取消（K-27），
+    // 由协调器按设备 ID 字典序主启动 + 宽限兜底。
     if (phase === VerificationPhase.Ready && request.otherDeviceId && request.otherPartySupportsMethod('m.sas.v1')) {
-      void this.startSasForRequest(transactionId).catch((err: unknown) => {
-        logger.warn(`[Verification] 自动启动 SAS 失败: ${transactionId}: ${err}`)
-      })
+      this.sasStarts.ensureStarted(transactionId, request)
     }
   }
 
   /** 对已创建的 verifier 调用 `verify()`（幂等：同一事务只驱动一次） */
-  private driveVerifier(transactionId: string, verifier: Verifier): void {
+  driveVerifier(transactionId: string, verifier: Verifier): void {
     if (this.verifyPromises.has(transactionId)) return
 
     const promise = verifier
@@ -173,7 +172,7 @@ export class VerificationService extends BaseMatrixService {
   }
 
   /** 本端作为发起方在对端接受后选择 SAS 方法，并驱动 `verify()` */
-  private async startSasForRequest(transactionId: string): Promise<void> {
+  async startSasForRequest(transactionId: string): Promise<void> {
     const request = this.requireRequest(transactionId, 'start SAS verification')
     if (request.verifier) {
       this.driveVerifier(transactionId, request.verifier)
@@ -228,6 +227,7 @@ export class VerificationService extends BaseMatrixService {
 
   /** 丢弃所有已登记事务与进行中的 verify()，避免陈旧事务跨账号/跨会话残留 */
   private clearTransactions(): void {
+    this.sasStarts.clearAll()
     for (const entry of this.transactions.values()) {
       entry.request.off(VerificationRequestEvent.Change, this.getChangeHandler(entry.view.transactionId, entry.request))
     }

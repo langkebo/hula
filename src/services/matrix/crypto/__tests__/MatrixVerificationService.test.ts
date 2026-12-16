@@ -228,6 +228,8 @@ describe('MatrixVerificationService', () => {
         transactionId: 'txn-ready',
         phase: VerificationPhase.Ready,
         initiatedByMe: true,
+        // 本端 mock 设备 ID 为 TEST_DEVICE；对端 ID 字典序更大 => 本端为主启动侧
+        otherDeviceId: 'ZZZ_DEVICE',
         startVerification: vi.fn(async () => verifier)
       })
       receivedHandler?.(request)
@@ -240,23 +242,56 @@ describe('MatrixVerificationService', () => {
       })
     })
 
-    it('对端发起但已知对端设备时，也在 Ready 阶段启动 SAS（发起方 otherDeviceId 可能为空）', async () => {
-      const verify = vi.fn(async () => undefined)
-      const verifier = { getShowSasCallbacks: vi.fn(() => null), verify }
-      const request = makeSdkRequest({
-        transactionId: 'txn-peer',
-        phase: VerificationPhase.Ready,
-        initiatedByMe: false,
-        startVerification: vi.fn(async () => verifier)
-      })
-      receivedHandler?.(request)
+    it('非主启动侧（设备 ID 字典序更大）不在 Ready 立即启动，宽限期后兜底接管 SAS', async () => {
+      vi.useFakeTimers()
+      try {
+        const verify = vi.fn(async () => undefined)
+        const verifier = { getShowSasCallbacks: vi.fn(() => null), verify }
+        const request = makeSdkRequest({
+          transactionId: 'txn-peer',
+          phase: VerificationPhase.Ready,
+          initiatedByMe: false,
+          startVerification: vi.fn(async () => verifier)
+        })
+        receivedHandler?.(request)
 
-      emitChange(request)
+        emitChange(request)
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(request.startVerification).not.toHaveBeenCalled()
 
-      await vi.waitFor(() => {
+        await vi.advanceTimersByTimeAsync(5000)
         expect(request.startVerification).toHaveBeenCalledWith('m.sas.v1')
         expect(verify).toHaveBeenCalled()
-      })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('非主启动侧在宽限期内收到对端 start（进入 Started）后清理兜底定时器，不再自行启动', async () => {
+      vi.useFakeTimers()
+      try {
+        const verify = vi.fn(async () => undefined)
+        const request = makeSdkRequest({
+          transactionId: 'txn-peer-started',
+          phase: VerificationPhase.Ready,
+          initiatedByMe: false,
+          startVerification: vi.fn()
+        })
+        receivedHandler?.(request)
+
+        emitChange(request)
+        await vi.advanceTimersByTimeAsync(1000)
+
+        request.phase = VerificationPhase.Started
+        request.verifier = { getShowSasCallbacks: vi.fn(() => null), verify }
+        emitChange(request)
+        await vi.advanceTimersByTimeAsync(10000)
+
+        expect(request.startVerification).not.toHaveBeenCalled()
+        expect(verify).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('对端设备未知时不启动 SAS（SDK 会抛 other device is unknown）', async () => {
