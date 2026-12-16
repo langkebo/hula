@@ -153,11 +153,11 @@ const processLongUrls = computed(() => {
   let content = props.body.content || ''
   content = content.replace(/&nbsp;/g, '\u00A0')
 
-  return content.replace(URL_REGEX, (match, url) => {
-    // 如果urlMap中已有该链接的信息，添加到urlMap中
-    if (!urlMap[match] && url) {
+  return content.replace(URL_REGEX, (match) => {
+    // URL_REGEX 无捕获组，replace 回调的第二个参数是匹配偏移量而非链接，标题必须用 match
+    if (!urlMap[match]) {
       urlMap[match] = {
-        title: url,
+        title: match,
         description: t('common.link'),
         image: ''
       }

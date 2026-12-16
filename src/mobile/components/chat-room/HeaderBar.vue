@@ -1,6 +1,6 @@
 <template>
   <div
-    class="header-bar tjg-glass tjg-glass--nav w-full h-[56px] flex items-center gap-8px z-2 text-[--tjg-text-primary]">
+    class="header-bar tjg-glass tjg-glass--nav box-border w-full h-[56px] flex items-center gap-8px z-2 text-[--tjg-text-primary]">
     <div v-clickable @click="handleBack" class="flex items-center shrink-0 min-h-[44px]">
       <svg class="iconpark-icon w-24px h-24px ms-16px p-5px" aria-hidden="true">
         <use href="#fanhui" class="text-foreground"></use>
