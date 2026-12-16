@@ -9,6 +9,7 @@ import { ensureAppStateReady } from '@/utils/AppStateReady'
 import { createLogger } from '@/utils/Logger'
 import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 import { toLocalpart } from '@/utils/userIdentity'
+import { armCrossSigningLoginPassword, clearCrossSigningLoginPassword } from '../crypto/crossSigningLoginCredential'
 import { isAuthRejectionError } from './authErrors'
 import { persistLoginSession } from './sessionLoginHelpers'
 import type {
@@ -60,6 +61,9 @@ export class SessionLoginService {
         allowInsecureHttp: homeserverUrl.startsWith('http://')
       })
 
+      // 先暂存登录密码：port.matrix.login 内部会启动 client 并异步触发 E2EE 引导，
+      // 自动交叉签名初始化（K-22）需要它作为 UIA 凭据；一次性消费，失败立即清理。
+      armCrossSigningLoginPassword(password)
       const loginResult = await port.matrix.login(username, password, deviceName, mfaCode)
       if (!loginResult.success) {
         // 保留 errcode/httpStatus：上层据此识别「管理员 MFA 挑战」，而不是误报为密码错误。
@@ -102,6 +106,7 @@ export class SessionLoginService {
         accessToken
       }
     } catch (err) {
+      clearCrossSigningLoginPassword()
       // 401/403 是预期的业务结果（密码错误 / 无权限），降级为 warn，避免正常失败刷 ERROR。
       if (isAuthRejectionError(err)) {
         logger.warn(`密码登录被拒绝（凭据无效或无权访问）: ${err}`)

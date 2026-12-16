@@ -4,6 +4,11 @@ import type { VerificationRequest } from '@/types/matrix-extensions'
 import { matrixClientService } from '../../MatrixClientService'
 import { CryptoHealthMonitor } from '../CryptoHealthMonitor'
 import { cryptoSDKAdapter } from '../CryptoSDKAdapter'
+import {
+  armCrossSigningLoginPassword,
+  clearCrossSigningLoginPassword,
+  takeCrossSigningLoginPassword
+} from '../crossSigningLoginCredential'
 import { matrixCryptoService } from '../MatrixCryptoService'
 import { matrixE2EEBootstrapService } from '../MatrixE2EEBootstrapService'
 
@@ -57,6 +62,7 @@ vi.mock('../CryptoSDKAdapter', () => ({
     isEncryptionAvailable: vi.fn(),
     getCryptoStatus: vi.fn(),
     getCrossSigningStatus: vi.fn(),
+    readCrossSigningStatusForAutoSetup: vi.fn(),
     getDevices: vi.fn(),
     getDevice: vi.fn(),
     verifyDevice: vi.fn(),
@@ -103,6 +109,7 @@ function countLogs(spy: LogSpy, keyword: string): number {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearCrossSigningLoginPassword()
   matrixE2EEBootstrapService.reset()
 })
 
@@ -341,6 +348,135 @@ describe('MatrixE2EEBootstrapService', () => {
       expect(healthMonitorInstance.stop).toHaveBeenCalled()
       const status = await matrixE2EEBootstrapService.getE2EESettingsStatus()
       expect(status.isInitialized).toBe(false)
+    })
+  })
+
+  describe('K-22 登录后交叉签名自动初始化', () => {
+    const allAbsent = {
+      publicKeysOnDevice: false,
+      privateKeysInSecretStorage: false,
+      privateKeysCachedLocally: false
+    }
+
+    async function bootstrapWith(
+      options: { crossSigningReady?: boolean; autoStatus?: typeof allAbsent } = {}
+    ): Promise<void> {
+      mockClient()
+      mockedCryptoService.initializeCrypto.mockResolvedValue(undefined)
+      mockedSDKAdapter.isEncryptionAvailable.mockResolvedValue(true)
+      mockedCryptoService.getCryptoStatus.mockResolvedValue({
+        crossSigningReady: options.crossSigningReady ?? false,
+        keyBackupEnabled: true
+      })
+      mockedSDKAdapter.readCrossSigningStatusForAutoSetup.mockResolvedValue(options.autoStatus ?? allAbsent)
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+    }
+
+    it('账号无交叉签名且登录凭据可用时自动创建并上传，凭据一次性消费', async () => {
+      mockedSDKAdapter.setupCrossSigning.mockResolvedValue(undefined)
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith()
+
+      expect(mockedSDKAdapter.setupCrossSigning).toHaveBeenCalledWith({
+        password: 'login-password',
+        setupNewCrossSigning: true
+      })
+      expect(takeCrossSigningLoginPassword()).toBeNull()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('created')
+      const status = await matrixE2EEBootstrapService.getE2EESettingsStatus()
+      expect(status.isInitialized).toBe(true)
+    })
+
+    it('账号已有交叉签名公钥时跳过，不覆盖账号级密钥', async () => {
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({
+        autoStatus: { ...allAbsent, publicKeysOnDevice: true }
+      })
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(takeCrossSigningLoginPassword()).toBeNull()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('existing-keys')
+    })
+
+    it('私钥仅在 4S 时跳过自动新建，交由既有密钥恢复流程', async () => {
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({
+        autoStatus: { ...allAbsent, privateKeysInSecretStorage: true }
+      })
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('secret-storage-recovery')
+    })
+
+    it('本机存在未上传的交叉签名私钥时不重复创建', async () => {
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({
+        autoStatus: { ...allAbsent, privateKeysCachedLocally: true }
+      })
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('local-keys-only')
+    })
+
+    it('无登录凭据（冷启动 / SSO）时跳过并记录状态，不阻塞引导', async () => {
+      await bootstrapWith()
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('no-credential')
+      const status = await matrixE2EEBootstrapService.getE2EESettingsStatus()
+      expect(status.isInitialized).toBe(true)
+    })
+
+    it('自动上传失败仅记录状态，不阻塞 E2EE 初始化', async () => {
+      mockedSDKAdapter.setupCrossSigning.mockRejectedValue(new Error('upload failed'))
+      armCrossSigningLoginPassword('login-password')
+
+      await expect(bootstrapWith()).resolves.toBeUndefined()
+
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('failed')
+      expect(countLogs(hoisted.logger.warn, '交叉签名自动初始化失败')).toBe(1)
+      const status = await matrixE2EEBootstrapService.getE2EESettingsStatus()
+      expect(status.isInitialized).toBe(true)
+    })
+
+    it('状态读取失败时不创建新密钥（避免误判为无密钥覆盖账号密钥）', async () => {
+      armCrossSigningLoginPassword('login-password')
+      mockClient()
+      mockedCryptoService.initializeCrypto.mockResolvedValue(undefined)
+      mockedSDKAdapter.isEncryptionAvailable.mockResolvedValue(true)
+      mockedCryptoService.getCryptoStatus.mockResolvedValue({
+        crossSigningReady: false,
+        keyBackupEnabled: true
+      })
+      mockedSDKAdapter.readCrossSigningStatusForAutoSetup.mockRejectedValue(new Error('status read failed'))
+
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('failed')
+    })
+
+    it('交叉签名已就绪时清理遗留凭据并标记 already-ready', async () => {
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({ crossSigningReady: true })
+
+      expect(mockedSDKAdapter.readCrossSigningStatusForAutoSetup).not.toHaveBeenCalled()
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(takeCrossSigningLoginPassword()).toBeNull()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('already-ready')
+    })
+
+    it('reset 清理自动初始化状态与待消费凭据', async () => {
+      armCrossSigningLoginPassword('login-password')
+      matrixE2EEBootstrapService.reset()
+
+      expect(takeCrossSigningLoginPassword()).toBeNull()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('idle')
     })
   })
 })

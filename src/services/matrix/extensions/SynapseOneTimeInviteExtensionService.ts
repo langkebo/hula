@@ -1,5 +1,7 @@
 import { createLogger } from '@/utils/Logger'
+import { matrixClientService } from '../MatrixClientService'
 import { INVITES } from '../paths/invites'
+import type { InviteLinkManager } from '../sdk'
 import { SynapseExtensionHttpBase } from './SynapseExtensionHttpBase'
 
 const logger = createLogger('SynapseOneTimeInvite')
@@ -32,11 +34,37 @@ export interface OneTimeInviteClaimed {
  */
 class SynapseOneTimeInviteExtensionService extends SynapseExtensionHttpBase {
   /**
+   * 取 SDK 的 InviteLinkManager（R1 SDK 优先）。
+   * 客户端未初始化或旧版 SDK 未扩展该访问器时返回 null，调用方回退受控 REST。
+   */
+  private getInviteLinkManager(): InviteLinkManager | null {
+    try {
+      const client = matrixClientService.getClient?.()
+      if (!client || typeof client.getInviteLinkManager !== 'function') return null
+      return client.getInviteLinkManager()
+    } catch (err) {
+      logger.warn('InviteLinkManager 不可用，回退 REST 端点', err)
+      return null
+    }
+  }
+
+  /**
    * 铸造一次性邀请 token。
    *
    * @param ttlMs 有效期（毫秒）。不传则用服务端默认（后端默认 24h 量级）。
    */
   async create(ttlMs?: number): Promise<OneTimeInviteCreated> {
+    const manager = this.getInviteLinkManager()
+    if (manager) {
+      const created = await manager.createOneTimeInvite(ttlMs && ttlMs > 0 ? { ttlMs } : {})
+      if (!created?.token) {
+        // 后端契约要求一定返回 token；缺失说明版本错配，不能静默当作成功
+        logger.error('一次性邀请响应缺少 token（SDK）', created)
+        throw new Error(this.t('friend.one_time_invite.create_failed'))
+      }
+      return created
+    }
+
     const body = ttlMs && ttlMs > 0 ? JSON.stringify({ ttl_ms: ttlMs }) : JSON.stringify({})
     const response = await this.request<OneTimeInviteCreated | { data?: OneTimeInviteCreated }>(INVITES.ONE_TIME, {
       method: 'POST',
@@ -61,6 +89,12 @@ class SynapseOneTimeInviteExtensionService extends SynapseExtensionHttpBase {
    * 三者都应转成可读文案；重放同一 token 第二次必然 403（安全测试的验收点）。
    */
   async claim(token: string): Promise<OneTimeInviteClaimed> {
+    const manager = this.getInviteLinkManager()
+    if (manager) {
+      const claimed = await manager.claimOneTimeInvite(token)
+      return { room_id: claimed?.room_id ?? null, room_alias: claimed?.room_alias ?? null }
+    }
+
     const response = await this.request<OneTimeInviteClaimed | { data?: OneTimeInviteClaimed }>(INVITES.CLAIM, {
       method: 'POST',
       body: JSON.stringify({ token })

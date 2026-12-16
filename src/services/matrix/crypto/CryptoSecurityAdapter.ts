@@ -8,6 +8,7 @@ import { CrossSigningKey } from '@/services/matrix/sdk'
 import type { CryptoApi, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import type {
+  CrossSigningAutoSetupStatus,
   CrossSigningStatusResult,
   CryptoAdapterAccessors,
   StoreCrossSigningKeysResult
@@ -35,6 +36,26 @@ interface UiaAuthData {
 
 export class CryptoSecurityAdapter {
   constructor(private readonly accessors: CryptoAdapterAccessors) {}
+
+  /**
+   * 自动交叉签名专用状态读取（K-22）。
+   *
+   * 与 getCrossSigningStatus 不同：读取失败直接抛错，调用方据此放弃自动初始化，
+   * 避免把「状态读不到」误判成「账号无密钥」而重置/覆盖账号级交叉签名。
+   */
+  async readCrossSigningStatusForAutoSetup(): Promise<CrossSigningAutoSetupStatus> {
+    const crypto = this.accessors.getCrypto()
+    if (!crypto) {
+      throw new Error('CryptoApi 不可用')
+    }
+    const status = await crypto.getCrossSigningStatus()
+    const locally = status.privateKeysCachedLocally
+    return {
+      publicKeysOnDevice: Boolean(status.publicKeysOnDevice),
+      privateKeysInSecretStorage: Boolean(status.privateKeysInSecretStorage),
+      privateKeysCachedLocally: Boolean(locally?.masterKey || locally?.selfSigningKey || locally?.userSigningKey)
+    }
+  }
 
   /** 获取交叉签名状态
    */
@@ -197,7 +218,11 @@ export class CryptoSecurityAdapter {
 
   /** 设置交叉签名
    */
-  async setupCrossSigning(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+  async setupCrossSigning(authParams?: {
+    password?: string
+    authData?: MatrixAuthData
+    setupNewCrossSigning?: boolean
+  }): Promise<void> {
     const crypto = this.accessors.getCrypto()
     if (!crypto) {
       throw new Error('CryptoApi 不可用')
@@ -249,7 +274,8 @@ export class CryptoSecurityAdapter {
             }
           }
           throw new Error('需要认证参数')
-        }
+        },
+        ...(authParams?.setupNewCrossSigning ? { setupNewCrossSigning: true } : {})
       })
     } catch (err) {
       // 将服务端原始 UIA 错误转为用户可读信息

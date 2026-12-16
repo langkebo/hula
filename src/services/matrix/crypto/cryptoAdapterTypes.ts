@@ -46,6 +46,14 @@ export interface DeviceVerificationResult {
   tofu: boolean
 }
 
+/** 自动交叉签名前的原始状态快照（K-22）：读取失败必须抛错，避免误判为「无密钥」而覆盖账号密钥。 */
+export interface CrossSigningAutoSetupStatus {
+  publicKeysOnDevice: boolean
+  privateKeysInSecretStorage: boolean
+  /** 任一交叉签名私钥在本机 crypto store 可用 */
+  privateKeysCachedLocally: boolean
+}
+
 export interface CrossSigningStatusResult {
   /**
    * ⚠️ 名字有误导：它承载的是 SDK 的 `privateKeysInSecretStorage`（**私钥已入 4S**），

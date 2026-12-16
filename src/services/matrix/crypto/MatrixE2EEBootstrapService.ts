@@ -13,10 +13,22 @@ import type {
   KeyImportResult
 } from './CryptoSDKAdapter'
 import { cryptoSDKAdapter } from './CryptoSDKAdapter'
+import { clearCrossSigningLoginPassword, takeCrossSigningLoginPassword } from './crossSigningLoginCredential'
 import type { EncryptionAlgorithm } from './MatrixCryptoService'
 import { matrixCryptoService } from './MatrixCryptoService'
 
 const logger = createLogger('E2EEManager')
+
+/** 登录后交叉签名自动初始化结果（K-22），用于状态记录与可观测性。 */
+export type CrossSigningAutoBootstrapResult =
+  | 'idle'
+  | 'already-ready'
+  | 'created'
+  | 'existing-keys'
+  | 'secret-storage-recovery'
+  | 'local-keys-only'
+  | 'no-credential'
+  | 'failed'
 
 interface E2EEStatus {
   isInitialized: boolean
@@ -29,6 +41,7 @@ class MatrixE2EEManager {
   private isInitialized = false
   /** 本次会话是否已提示过"密钥备份未启用"（bootstrap 可能被重复触发） */
   private keyBackupNoticeReported = false
+  private crossSigningAutoBootstrapResult: CrossSigningAutoBootstrapResult = 'idle'
   private healthMonitor: CryptoHealthMonitor = new CryptoHealthMonitor()
 
   /**
@@ -53,8 +66,50 @@ class MatrixE2EEManager {
       this.isInitialized = true
       logger.info('E2EE 环境初始化完成')
     } catch (err) {
+      // 引导失败时立即丢弃暂存的登录凭据，避免其在内存中滞留
+      clearCrossSigningLoginPassword()
       logger.error(`E2EE 环境初始化失败: ${formatMatrixError(err)}`)
       throw err
+    }
+  }
+
+  /**
+   * 登录后交叉签名自动初始化（K-22，幂等、fail-soft）。
+   *
+   * 仅在账号确实没有任何交叉签名密钥、且本次密码登录提供了 UIA 凭据时创建并上传；
+   * 已有公钥 / 4S 私钥 / 本机私钥时一律跳过，避免覆盖账号级交叉签名密钥。
+   * 任何失败只记录状态与日志，不抛出、不阻塞登录。
+   */
+  private async autoBootstrapCrossSigning(): Promise<void> {
+    const password = takeCrossSigningLoginPassword()
+    try {
+      const status = await cryptoSDKAdapter.readCrossSigningStatusForAutoSetup()
+      if (status.publicKeysOnDevice) {
+        logger.info('账号已存在交叉签名公钥，跳过自动初始化以避免覆盖（请在已验证设备上验证本机）')
+        this.crossSigningAutoBootstrapResult = 'existing-keys'
+        return
+      }
+      if (status.privateKeysInSecretStorage) {
+        logger.info('检测到 4S 中已有交叉签名私钥，跳过自动初始化并交由密钥恢复流程处理')
+        this.crossSigningAutoBootstrapResult = 'secret-storage-recovery'
+        return
+      }
+      if (status.privateKeysCachedLocally) {
+        logger.warn('本机存在尚未上传的交叉签名私钥，跳过自动初始化以避免重复创建')
+        this.crossSigningAutoBootstrapResult = 'local-keys-only'
+        return
+      }
+      if (!password) {
+        logger.info('无登录凭据，跳过交叉签名自动初始化（冷启动或 SSO 场景可在设置中手动初始化）')
+        this.crossSigningAutoBootstrapResult = 'no-credential'
+        return
+      }
+      await cryptoSDKAdapter.setupCrossSigning({ password, setupNewCrossSigning: true })
+      this.crossSigningAutoBootstrapResult = 'created'
+      logger.info('账号交叉签名已自动初始化')
+    } catch (err) {
+      this.crossSigningAutoBootstrapResult = 'failed'
+      logger.warn(`交叉签名自动初始化失败（不阻塞登录）: ${formatMatrixError(err)}`)
     }
   }
 
@@ -74,6 +129,10 @@ class MatrixE2EEManager {
 
       if (status && !status.crossSigningReady) {
         logger.info('跨签名未就绪，尝试同步密钥...')
+        await this.autoBootstrapCrossSigning()
+      } else {
+        clearCrossSigningLoginPassword()
+        this.crossSigningAutoBootstrapResult = 'already-ready'
       }
 
       if (status && !status.keyBackupEnabled && !this.keyBackupNoticeReported) {
@@ -223,7 +282,11 @@ class MatrixE2EEManager {
   /**
    * 初始化跨签名（可能需要密码或 UIA 认证参数）。
    */
-  async setupCrossSigning(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+  async setupCrossSigning(authParams?: {
+    password?: string
+    authData?: MatrixAuthData
+    setupNewCrossSigning?: boolean
+  }): Promise<void> {
     return cryptoSDKAdapter.setupCrossSigning(authParams)
   }
 
@@ -269,6 +332,11 @@ class MatrixE2EEManager {
     this.healthMonitor.registerCallbacks(callbacks)
   }
 
+  /** 最近一次登录后交叉签名自动初始化结果（K-22）。 */
+  getCrossSigningAutoBootstrapResult(): CrossSigningAutoBootstrapResult {
+    return this.crossSigningAutoBootstrapResult
+  }
+
   /**
    * 重置 E2EE 状态：停止巡检、清 crypto 缓存并复位初始化标记。登出/换账号时调用。
    */
@@ -277,6 +345,8 @@ class MatrixE2EEManager {
     cryptoSDKAdapter.invalidateCryptoCache()
     this.isInitialized = false
     this.keyBackupNoticeReported = false
+    this.crossSigningAutoBootstrapResult = 'idle'
+    clearCrossSigningLoginPassword()
     logger.debug('E2EE 状态已重置')
   }
 }

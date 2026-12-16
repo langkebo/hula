@@ -26,6 +26,7 @@ import { CryptoDeviceAdapter } from './CryptoDeviceAdapter'
 import { CryptoKeyBackupAdapter } from './CryptoKeyBackupAdapter'
 import { CryptoSecurityAdapter } from './CryptoSecurityAdapter'
 import type {
+  CrossSigningAutoSetupStatus,
   CrossSigningStatusResult,
   CryptoAdapterAccessors,
   DeviceInfo,
@@ -174,6 +175,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.getCrossSigningStatus()
   }
 
+  /** 自动交叉签名专用状态读取：失败抛错，避免误判为「无密钥」 */
+  readCrossSigningStatusForAutoSetup(): Promise<CrossSigningAutoSetupStatus> {
+    return this.securityAdapter.readCrossSigningStatusForAutoSetup()
+  }
+
   isCrossSigningReady(): Promise<boolean> {
     return this.securityAdapter.isCrossSigningReady()
   }
@@ -198,7 +204,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.storeCrossSigningKeysInSecretStorage()
   }
 
-  setupCrossSigning(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+  setupCrossSigning(authParams?: {
+    password?: string
+    authData?: MatrixAuthData
+    setupNewCrossSigning?: boolean
+  }): Promise<void> {
     return this.securityAdapter.setupCrossSigning(authParams)
   }
 

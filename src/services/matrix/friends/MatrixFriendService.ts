@@ -1,8 +1,7 @@
 import type { Friend, FriendDmRoomInfo, FriendRequest } from '@/services/matrix/sdk'
 
 import { createLogger } from '@/utils/Logger'
-import { unknownToObject } from '@/utils/typeGuard'
-import { type SynapseDmInfo, synapseDmExtensionService } from '../extensions/SynapseDmExtensionService'
+import type { SynapseDmInfo } from '../extensions/SynapseDmExtensionService'
 import { synapseFriendExtensionService } from '../extensions/SynapseFriendExtensionService'
 import {
   clearAllFriendReadErrors,
@@ -12,6 +11,13 @@ import {
   setFriendReadError,
   setFriendsLoadError
 } from './friendEvents'
+import {
+  createFriendDmRoomSdkFirst,
+  type FriendSearchApiItem,
+  getFriendDmRoomSdkFirst,
+  loadFriendsPageSdkFirst,
+  searchFriendsSdkFirst
+} from './friendSdkFirst'
 import { type FriendStatusInfo, fetchFriendStatus, fetchFriendStatusInfo } from './friendStatus'
 import {
   type FriendStatus,
@@ -271,12 +277,10 @@ class MatrixFriendService {
     }
   }
 
-  /** 获取与指定好友的 DM 房间（对应后端 GET /friends/{uid}/dm） */
+  /** 获取与指定好友的 DM 房间（对应后端 GET /friends/{uid}/dm）；优先 SDK FriendManager，缺失或失败时降级 REST。 */
   async getFriendDmRoom(userId: string): Promise<SynapseDmInfo> {
     try {
-      const result = await synapseDmExtensionService.getDmRoom(userId)
-      logger.info(`[MatrixFriend] 获取好友 DM 房间: userId=${userId}, roomId=${result.room_id || '(none)'}`)
-      return result
+      return await getFriendDmRoomSdkFirst(userId)
     } catch (err) {
       logger.error(`[MatrixFriend] 获取好友 DM 房间失败: ${err}`)
       return { room_id: null, exists: false }
@@ -303,15 +307,7 @@ class MatrixFriendService {
   async createFriendDmRoom(userId: string, options: { isPrivate?: boolean } = {}): Promise<string | null> {
     const isPrivate = options.isPrivate ?? false
     try {
-      const result = await synapseDmExtensionService.createPrivateDm(userId, isPrivate)
-      if (!result.room_id) {
-        logger.warn(`[MatrixFriend] 服务端未返回 DM 房间: userId=${userId}, isPrivate=${isPrivate}`)
-        return null
-      }
-      logger.info(
-        `[MatrixFriend] 服务端创建 DM 房间: userId=${userId}, isPrivate=${isPrivate}, roomId=${result.room_id}`
-      )
-      return result.room_id
+      return await createFriendDmRoomSdkFirst(userId, isPrivate)
     } catch (err) {
       // 服务端端点不可用（旧后端 / 4xx）时不能让「发消息」整体失败：
       // 返回 null 让调用方回落，与 getFriendDmRoom 的 fail-soft 保持一致。
@@ -353,17 +349,12 @@ class MatrixFriendService {
   async searchFriendsViaApi(
     query: string,
     options?: { mode?: 'fuzzy' | 'exact'; limit?: number }
-  ): Promise<Array<{ user_id: string; display_name?: string | undefined; avatar_url?: string | undefined }>> {
+  ): Promise<FriendSearchApiItem[]> {
     try {
-      const results = await synapseFriendExtensionService.searchFriends(query, options)
-      return results.map((r) => ({
-        user_id: r.user_id,
-        display_name: (unknownToObject(r)?.display_name as string | undefined) ?? r.displayname,
-        avatar_url: r.avatar_url
-      }))
+      return await searchFriendsSdkFirst(query, options)
     } catch (err) {
       setFriendReadError('search', err)
-      logger.error(`[MatrixFriend] REST 搜索好友失败: ${err}`)
+      logger.error(`[MatrixFriend] 搜索好友失败: ${err}`)
       throw err
     }
   }
@@ -374,9 +365,8 @@ export const matrixFriendService = new MatrixFriendService()
 // 好友域聚合入口：调用方从这里取「查询门面 + 三个能力单例」，无需关心内部文件划分。
 export { friendEventBus } from './friendEvents'
 /** 逐页流式读好友（首页先返回，后续页随用随取）：绑定扩展服务实现。 */
-// 必须用箭头函数包一层：直接传方法引用会丢掉 this，
-// 扩展服务内部 this.isFriendEndpointAvailable 变为 undefined（好友页整体加载失败）。
-export const streamFriendsPages = () => streamFriendPages((from) => synapseFriendExtensionService.getFriendsPage(from))
+// 优先 FriendManager.getFriendsPage，缺失或失败时降级 REST（受控降级，兼容旧后端）。
+export const streamFriendsPages = () => streamFriendPages(loadFriendsPageSdkFirst)
 export { matrixFriendGroups } from './MatrixFriendGroups'
 export { matrixFriendOperations } from './MatrixFriendOperations'
 export { matrixFriendSync } from './MatrixFriendSync'

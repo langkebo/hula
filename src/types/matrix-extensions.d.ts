@@ -112,6 +112,7 @@ export interface CryptoApi {
   }): Promise<void>
   bootstrapCrossSigning(opts: {
     authUploadDeviceSigningKeys: (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>
+    setupNewCrossSigning?: boolean
   }): Promise<void>
   getCrossSigningStatus(): Promise<{
     publicKeysOnDevice: boolean

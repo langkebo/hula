@@ -192,6 +192,12 @@ export type { TelemetryManager } from 'matrix-js-sdk/telemetry'
 export type CasManager = ReturnType<MatrixClient['getCasManager']>
 export type InviteBlocklistManager = ReturnType<MatrixClient['getInviteBlocklistManager']>
 
+// 一次性邀请链接（B-9）：SDK 的 `./invite-link` 子路径未在 package exports 暴露，
+// 同样经客户端访问器派生类型。
+export type InviteLinkManager = ReturnType<MatrixClient['getInviteLinkManager']>
+export type OneTimeInviteCreated = Awaited<ReturnType<InviteLinkManager['createOneTimeInvite']>>
+export type OneTimeInviteClaimed = Awaited<ReturnType<InviteLinkManager['claimOneTimeInvite']>>
+
 // MSC3720 账号状态：SDK 未在 package exports 暴露 `./account-status` 子路径，
 // 同样从客户端访问器派生类型，避免调用方绕开咽喉点直接 import 子路径。
 export type AccountStatusManager = ReturnType<MatrixClient['getAccountStatusManager']>
