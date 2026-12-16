@@ -383,10 +383,68 @@ function runMacosSigningPreflight() {
   return result.status === 0
 }
 
+// 受限沙箱中 hdiutil 无法创建 / 挂载磁盘映像，DMG 打包会在 bundle_dmg.sh 中途失败并残留 rw.*.dmg；
+// 构建前做一次最小 hdiutil 能力探测，失败时提前给出非沙箱终端指引。
+function probeMacosDmgCapability() {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tjg-dmg-preflight-'))
+  const dmgPath = path.join(workDir, 'probe.dmg')
+  const mountPoint = path.join(workDir, 'mnt')
+  fs.mkdirSync(mountPoint)
+  try {
+    const create = spawnSync(
+      'hdiutil',
+      ['create', '-size', '1m', '-fs', 'HFS+', '-volname', 'tjg-preflight', '-ov', dmgPath],
+      { encoding: 'utf8' }
+    )
+    if (create.error || create.status !== 0) {
+      return {
+        ok: false,
+        step: 'hdiutil create',
+        detail: (create.error?.message ?? `${create.stdout ?? ''}${create.stderr ?? ''}`).trim()
+      }
+    }
+    const attach = spawnSync(
+      'hdiutil',
+      ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mountPoint, dmgPath],
+      { encoding: 'utf8' }
+    )
+    if (attach.error || attach.status !== 0) {
+      return {
+        ok: false,
+        step: 'hdiutil attach',
+        detail: (attach.error?.message ?? `${attach.stdout ?? ''}${attach.stderr ?? ''}`).trim()
+      }
+    }
+    spawnSync('hdiutil', ['detach', '-force', mountPoint], { encoding: 'utf8' })
+    return { ok: true }
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true })
+  }
+}
+
+function ensureMacosDmgPreflight(command) {
+  if (process.platform !== 'darwin') return true
+  const wantsDmg = !/--bundles\s+app\b/.test(command) || /\bdmg\b/.test(command)
+  if (!wantsDmg) return true
+  const probe = probeMacosDmgCapability()
+  if (probe.ok) return true
+  console.error(
+    `\n❌ 当前环境无法执行 DMG 打包（${probe.step} 失败）：${probe.detail || '无输出'}\n` +
+      '   常见原因：在受限沙箱（如 IDE 沙箱终端）内运行，hdiutil 无法创建 / 挂载磁盘映像。\n' +
+      '   请在系统终端（非沙箱）执行 pnpm tauri:build，或选择 app 包仅生成 .app。\n' +
+      '   打包中断可能残留的 rw.*.dmg 会在本进程退出时自动清理。'
+  )
+  return false
+}
+
 // 执行打包命令
 async function executeBuild(command, isDebug = false, platform = getCurrentPlatform().platform) {
   if (platform === 'macos' && !runMacosSigningPreflight()) {
     console.error('\n❌ macOS 分发构建预检未通过，已取消打包。')
+    return 1
+  }
+  if (platform === 'macos' && !ensureMacosDmgPreflight(command)) {
+    console.error('\n❌ macOS DMG 打包环境预检未通过，已取消打包。')
     return 1
   }
 
