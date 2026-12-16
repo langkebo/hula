@@ -394,7 +394,13 @@ async function main() {
           !leak ? 'pass' : 'fail',
           leak ? '服务端 messages JSON 出现明文片段' : 'token/中文/emoji 均未出现在服务端消息 JSON 中'
         )
-        const onB = await waitEvent(pageB.page, roomId, sent.eventId)
+        const onB = await waitEvent(
+          pageB.page,
+          roomId,
+          sent.eventId,
+          30000,
+          (e) => !e.utd && e.type === 'm.room.message' && e.content?.body === body
+        )
         const match = onB && !onB.utd && onB.type === 'm.room.message' && onB.content?.body === body
         record(
           'D2',
@@ -426,7 +432,13 @@ async function main() {
           ev ? `type=${ev.type} leak=${leak}` : '服务端未找到该事件',
           ev ? { event_id: ev.event_id, type: ev.type } : null
         )
-        const onB = await waitEvent(pageB.page, roomId, sent.eventId)
+        const onB = await waitEvent(
+          pageB.page,
+          roomId,
+          sent.eventId,
+          30000,
+          (e) => !e.utd && String(e.content?.body ?? '').includes(link)
+        )
         const ok = onB && !onB.utd && String(onB.content?.body ?? '').includes(link)
         record(
           'D9',
@@ -462,7 +474,16 @@ async function main() {
           ev ? `type=${ev.type} leak=${raw.includes(token)}` : '服务端未找到该事件',
           ev ? { event_id: ev.event_id, type: ev.type } : null
         )
-        const onB = await waitEvent(pageB.page, roomId, sent.eventId)
+        const onB = await waitEvent(
+          pageB.page,
+          roomId,
+          sent.eventId,
+          30000,
+          (e) =>
+            !e.utd &&
+            e.content?.['m.relates_to']?.['m.in_reply_to']?.event_id === d2EventId &&
+            String(e.content?.body ?? '').includes(token)
+        )
         const replyTo = onB?.content?.['m.relates_to']?.['m.in_reply_to']?.event_id
         const ok = onB && !onB.utd && replyTo === d2EventId && String(onB.content?.body ?? '').includes(token)
         record(
@@ -600,7 +621,13 @@ async function main() {
         if (!encrypted && raw.includes('m.annotation')) {
           record('D16', 'reaction 明文泄露提示', 'info', '服务端 m.reaction 事件为明文（emote key 等不会受影响，但关系元数据可见）')
         }
-        const onB = await waitEvent(pageB.page, roomId, sent.eventId)
+        const onB = await waitEvent(
+          pageB.page,
+          roomId,
+          sent.eventId,
+          30000,
+          (e) => !e.utd && e.content?.['m.relates_to']?.rel_type === 'm.annotation'
+        )
         const rel = onB?.content?.['m.relates_to']
         const ok =
           onB &&
@@ -617,6 +644,279 @@ async function main() {
             : 'B 端 timeline 未出现',
           onB ? { type: onB.type, relatesTo: rel } : null
         )
+      }
+    }
+
+    // ── D4 图片加密上传 / 下载解密 ────────────────────────────────
+    {
+      const fileName4 = `加密图片-${tag}.png`
+      secrets.d4name = fileName4
+      const pngB64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+      const d4 = await pageA.page.evaluate(
+        async ({ rid, fileName, pngB64 }) => {
+          const hex = async (u8) =>
+            Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)))
+              .map((b) => b.toString(16).padStart(2, '0'))
+              .join('')
+          const b64 = (u8) => {
+            let s = ''
+            for (const b of u8) s += String.fromCharCode(b)
+            return btoa(s).replace(/=+$/, '')
+          }
+          try {
+            const bin = atob(pngB64)
+            const bytes = new Uint8Array(bin.length)
+            for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+            const file = new File([bytes], fileName, { type: 'image/png' })
+            const media = await import('/src/services/matrix/media/MatrixMediaService.ts')
+            const enc = await media.matrixMediaService.uploadEncryptedFile(file)
+            const builder = await import('/src/services/matrix/messaging/messageContentBuilder.ts')
+            const enums = await import('/src/enums/index.ts')
+            const content = builder.buildMatrixContent(enums.MsgEnum.IMAGE, {
+              fileName,
+              size: file.size,
+              width: 1,
+              height: 1,
+              mimetype: 'image/png',
+              encryptedFile: enc.encryptedFile
+            })
+            const m = await import('/src/services/matrix/index.ts')
+            const c = m.matrixClientService.getClient()
+            const r = await c.sendEvent(rid, 'm.room.message', content)
+            const rawBytes = await media.matrixMediaService.downloadFileBytes(enc.contentUri)
+            const rawDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', rawBytes))
+            return {
+              ok: true,
+              eventId: r.event_id,
+              contentUri: enc.contentUri,
+              file: content.file,
+              fileV: content.file?.v ?? null,
+              fileUrl: content.file?.url ?? null,
+              msgtype: content.msgtype,
+              body: content.body,
+              infoSize: content.info?.size ?? null,
+              plainLen: bytes.length,
+              plainSha: await hex(bytes),
+              plainB64: b64(bytes),
+              rawLen: rawBytes.length,
+              rawSha: await hex(rawBytes),
+              rawPngMagic: rawBytes[0] === 0x89 && rawBytes[1] === 0x50 && rawBytes[2] === 0x4e && rawBytes[3] === 0x47,
+              hashMatches: enc.encryptedFile?.hashes?.sha256 === b64(rawDigest)
+            }
+          } catch (e) {
+            return { ok: false, err: String(e).slice(0, 300) }
+          }
+        },
+        { rid: roomId, fileName: fileName4, pngB64 }
+      )
+      record('D4', '图片加密上传并发送', d4?.ok ? 'pass' : 'fail', d4?.ok ? `event=${d4.eventId} mxc=${d4.contentUri}` : d4?.err, {
+        eventId: d4?.eventId,
+        contentUri: d4?.contentUri,
+        plainLen: d4?.plainLen
+      })
+      if (d4?.ok) {
+        const { chunk, raw } = await roomChunk(a.token, roomId)
+        const ev = chunk.find((e) => e.event_id === d4.eventId)
+        const encrypted = ev?.type === 'm.room.encrypted' && ev?.content?.algorithm === 'm.megolm.v1.aes-sha2'
+        record(
+          'D4',
+          '服务端事件为 m.room.encrypted 且无文件名明文',
+          encrypted && !raw.includes(fileName4) ? 'pass' : 'fail',
+          ev ? `type=${ev.type} alg=${ev.content?.algorithm ?? '-'} 明文文件名泄露=${raw.includes(fileName4)}` : '服务端未找到事件',
+          ev ? { event_id: ev.event_id, type: ev.type, algorithm: ev.content?.algorithm ?? null } : null
+        )
+        record(
+          'D4',
+          '媒体原件为密文（非 PNG 魔数、与明文摘要不同）且 hashes.sha256 匹配密文',
+          d4.rawLen === d4.plainLen && d4.rawSha !== d4.plainSha && !d4.rawPngMagic && d4.hashMatches ? 'pass' : 'fail',
+          `rawLen=${d4.rawLen} plainLen=${d4.plainLen} rawPngMagic=${d4.rawPngMagic} hashMatch=${d4.hashMatches} rawSha≠plain=${d4.rawSha !== d4.plainSha}`,
+          { rawLen: d4.rawLen, plainLen: d4.plainLen, rawPngMagic: d4.rawPngMagic, hashMatches: d4.hashMatches }
+        )
+        const onB4 = await waitEvent(
+          pageB.page,
+          roomId,
+          d4.eventId,
+          45000,
+          (e) => !e.utd && e.content?.msgtype === 'm.image' && Boolean(e.content?.file)
+        )
+        const metaOk =
+          onB4 &&
+          !onB4.utd &&
+          onB4.content?.body === fileName4 &&
+          onB4.content?.info?.size === d4.plainLen &&
+          onB4.content?.file?.url === d4.contentUri &&
+          onB4.content?.file?.v === 'v2' &&
+          Boolean(onB4.content?.file?.key?.k) &&
+          Boolean(onB4.content?.file?.iv) &&
+          Boolean(onB4.content?.file?.hashes?.sha256)
+        record(
+          'D4',
+          'B 端解出图片事件且带加密 file 元数据',
+          metaOk ? 'pass' : 'fail',
+          onB4
+            ? `utd=${onB4.utd} msgtype=${onB4.content?.msgtype} body=${String(onB4.content?.body ?? '').slice(0, 30)} v=${onB4.content?.file?.v ?? '-'} size=${onB4.content?.info?.size ?? '-'}`
+            : 'B 端 timeline 未出现',
+          onB4 ? { msgtype: onB4.content?.msgtype, body: onB4.content?.body, fileV: onB4.content?.file?.v } : null
+        )
+        if (metaOk) {
+          const dec4 = await pageB.page.evaluate(
+            async ({ file }) => {
+              const hex = async (u8) =>
+                Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)))
+                  .map((b) => b.toString(16).padStart(2, '0'))
+                  .join('')
+              try {
+                const media = await import('/src/services/matrix/media/MatrixMediaService.ts')
+                const bytes = await media.matrixMediaService.downloadEncryptedFileBytes(file)
+                return { ok: true, len: bytes.length, sha: await hex(bytes) }
+              } catch (e) {
+                return { ok: false, err: String(e).slice(0, 300) }
+              }
+            },
+            { file: onB4.content.file }
+          )
+          record(
+            'D4',
+            'B 端按加密元数据下载并解密还原原图',
+            dec4?.ok && dec4.len === d4.plainLen && dec4.sha === d4.plainSha ? 'pass' : 'fail',
+            dec4?.ok ? `len=${dec4.len} shaMatch=${dec4.sha === d4.plainSha}` : dec4?.err,
+            dec4?.ok ? { len: dec4.len, shaMatch: dec4.sha === d4.plainSha } : dec4
+          )
+        }
+      }
+    }
+
+    // ── D5 文件加密上传 / 下载解密 ────────────────────────────────
+    {
+      const fileName5 = `加密文件-${tag}.txt`
+      const marker5 = `E2EE-FILE-CONTENT-${tag}`
+      secrets.d5name = fileName5
+      secrets.d5 = marker5
+      const d5 = await pageA.page.evaluate(
+        async ({ rid, fileName, marker }) => {
+          const hex = async (u8) =>
+            Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)))
+              .map((b) => b.toString(16).padStart(2, '0'))
+              .join('')
+          const b64 = (u8) => {
+            let s = ''
+            for (const b of u8) s += String.fromCharCode(b)
+            return btoa(s).replace(/=+$/, '')
+          }
+          try {
+            const text = `${marker}\n第二行：加密文件正文 ${marker}\n${'重复载荷-'.repeat(80)}`
+            const bytes = new TextEncoder().encode(text)
+            const file = new File([bytes], fileName, { type: 'text/plain' })
+            const media = await import('/src/services/matrix/media/MatrixMediaService.ts')
+            const enc = await media.matrixMediaService.uploadEncryptedFile(file)
+            const builder = await import('/src/services/matrix/messaging/messageContentBuilder.ts')
+            const enums = await import('/src/enums/index.ts')
+            const content = builder.buildMatrixContent(enums.MsgEnum.FILE, {
+              fileName,
+              size: file.size,
+              mimetype: 'text/plain',
+              encryptedFile: enc.encryptedFile
+            })
+            const m = await import('/src/services/matrix/index.ts')
+            const c = m.matrixClientService.getClient()
+            const r = await c.sendEvent(rid, 'm.room.message', content)
+            const rawBytes = await media.matrixMediaService.downloadFileBytes(enc.contentUri)
+            const rawText = new TextDecoder().decode(rawBytes)
+            const rawDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', rawBytes))
+            return {
+              ok: true,
+              eventId: r.event_id,
+              contentUri: enc.contentUri,
+              file: content.file,
+              msgtype: content.msgtype,
+              body: content.body,
+              infoSize: content.info?.size ?? null,
+              plainLen: bytes.length,
+              plainSha: await hex(bytes),
+              rawLen: rawBytes.length,
+              rawSha: await hex(rawBytes),
+              rawHasMarker: rawText.includes(marker),
+              hashMatches: enc.encryptedFile?.hashes?.sha256 === b64(rawDigest)
+            }
+          } catch (e) {
+            return { ok: false, err: String(e).slice(0, 300) }
+          }
+        },
+        { rid: roomId, fileName: fileName5, marker: marker5 }
+      )
+      record('D5', '文件加密上传并发送', d5?.ok ? 'pass' : 'fail', d5?.ok ? `event=${d5.eventId} mxc=${d5.contentUri}` : d5?.err, {
+        eventId: d5?.eventId,
+        contentUri: d5?.contentUri,
+        plainLen: d5?.plainLen
+      })
+      if (d5?.ok) {
+        const { chunk, raw } = await roomChunk(a.token, roomId)
+        const ev = chunk.find((e) => e.event_id === d5.eventId)
+        const encrypted = ev?.type === 'm.room.encrypted' && ev?.content?.algorithm === 'm.megolm.v1.aes-sha2'
+        const leaked = raw.includes(fileName5) || raw.includes(marker5)
+        record(
+          'D5',
+          '服务端事件为 m.room.encrypted 且无文件名/正文明文',
+          encrypted && !leaked ? 'pass' : 'fail',
+          ev ? `type=${ev.type} alg=${ev.content?.algorithm ?? '-'} 明文泄露=${leaked}` : '服务端未找到事件',
+          ev ? { event_id: ev.event_id, type: ev.type, algorithm: ev.content?.algorithm ?? null } : null
+        )
+        record(
+          'D5',
+          '媒体文件为密文（不含正文标记、与明文摘要不同）且 hashes.sha256 匹配密文',
+          d5.rawLen === d5.plainLen && d5.rawSha !== d5.plainSha && !d5.rawHasMarker && d5.hashMatches ? 'pass' : 'fail',
+          `rawLen=${d5.rawLen} plainLen=${d5.plainLen} rawHasMarker=${d5.rawHasMarker} hashMatch=${d5.hashMatches}`,
+          { rawLen: d5.rawLen, plainLen: d5.plainLen, rawHasMarker: d5.rawHasMarker, hashMatches: d5.hashMatches }
+        )
+        const onB5 = await waitEvent(
+          pageB.page,
+          roomId,
+          d5.eventId,
+          45000,
+          (e) => !e.utd && e.content?.msgtype === 'm.file' && Boolean(e.content?.file)
+        )
+        const metaOk =
+          onB5 &&
+          !onB5.utd &&
+          onB5.content?.body === fileName5 &&
+          onB5.content?.info?.size === d5.plainLen &&
+          onB5.content?.file?.url === d5.contentUri &&
+          onB5.content?.file?.v === 'v2'
+        record(
+          'D5',
+          'B 端解出文件事件（文件名/大小/加密元数据）',
+          metaOk ? 'pass' : 'fail',
+          onB5
+            ? `utd=${onB5.utd} msgtype=${onB5.content?.msgtype} body=${String(onB5.content?.body ?? '').slice(0, 30)} size=${onB5.content?.info?.size ?? '-'} v=${onB5.content?.file?.v ?? '-'}`
+            : 'B 端 timeline 未出现',
+          onB5 ? { msgtype: onB5.content?.msgtype, body: onB5.content?.body, fileV: onB5.content?.file?.v } : null
+        )
+        if (metaOk) {
+          const dec5 = await pageB.page.evaluate(
+            async ({ file }) => {
+              const hex = async (u8) =>
+                Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)))
+                  .map((b) => b.toString(16).padStart(2, '0'))
+                  .join('')
+              try {
+                const media = await import('/src/services/matrix/media/MatrixMediaService.ts')
+                const bytes = await media.matrixMediaService.downloadEncryptedFileBytes(file)
+                return { ok: true, len: bytes.length, sha: await hex(bytes) }
+              } catch (e) {
+                return { ok: false, err: String(e).slice(0, 300) }
+              }
+            },
+            { file: onB5.content.file }
+          )
+          record(
+            'D5',
+            'B 端下载并解密还原原文件字节',
+            dec5?.ok && dec5.len === d5.plainLen && dec5.sha === d5.plainSha ? 'pass' : 'fail',
+            dec5?.ok ? `len=${dec5.len} shaMatch=${dec5.sha === d5.plainSha}` : dec5?.err,
+            dec5?.ok ? { len: dec5.len, shaMatch: dec5.sha === d5.plainSha } : dec5
+          )
+        }
       }
     }
 
@@ -720,6 +1020,234 @@ async function main() {
               : `20s 未观察到 sendToDevice/m.room_key_request（trigger=${JSON.stringify(trigger1)}）`,
             req ? { url: req.url, action: firstMsg?.action, devices: Object.keys(targetDevices) } : { trigger1 }
           )
+
+          // ── K2 验证前未验证状态（未验证设备提示的数据依据） ──
+          const statusOf = (page, uid, did) =>
+            page.evaluate(
+              async ({ uid, did }) => {
+                const mod = await import('/src/services/matrix/crypto/MatrixCryptoService.ts')
+                try {
+                  const s = await mod.matrixCryptoService.getDeviceVerificationStatus(uid, did)
+                  return { ok: true, status: s }
+                } catch (e) {
+                  return { ok: false, err: String(e).slice(0, 200) }
+                }
+              },
+              { uid, did }
+            )
+          const [preB1, preB2] = await Promise.all([
+            statusOf(pageB.page, b.userId, dev2.deviceId),
+            statusOf(b2.page, b.userId, keysB.deviceId)
+          ])
+          record(
+            'K2',
+            'SAS 验证前设备状态为未验证',
+            preB1.ok && preB2.ok && preB1.status?.verified === false && preB2.status?.verified === false
+              ? 'pass'
+              : 'fail',
+            `B1→B2=${JSON.stringify(preB1.status ?? preB1)} B2→B1=${JSON.stringify(preB2.status ?? preB2)}`,
+            { preB1, preB2 }
+          )
+
+          // ── K1/K3 SAS 设备验证（真实 rust-crypto，两端 emoji/decimal 一致 + 信任状态） ──
+          const kLogFromB1 = pageB.logs.length
+          const kLogFromB2 = b2.logs.length
+          const kReqFromB1 = pageB.requests.length
+          const kReqFromB2 = b2.requests.length
+          // 先预热 B2 的事件订阅，确保能收到 VerificationRequestReceived
+          await b2.page.evaluate(async () => {
+            const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+            return mod.matrixVerificationService.getCurrentUserId()
+          })
+          const txStart = await (async () => {
+            const end = Date.now() + 45000
+            let lastErr = null
+            while (Date.now() < end) {
+              const r = await pageB.page.evaluate(
+                async ({ uid, did }) => {
+                  const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+                  try {
+                    const txid = await mod.matrixVerificationService.startSasVerification(uid, did)
+                    return { ok: Boolean(txid), txid }
+                  } catch (e) {
+                    return { ok: false, err: String(e).slice(0, 200) }
+                  }
+                },
+                { uid: b.userId, did: dev2.deviceId }
+              )
+              if (r.ok) return r
+              lastErr = r.err
+              await sleep(2000)
+            }
+            return { ok: false, err: lastErr }
+          })()
+          record(
+            'K1',
+            'B1 向 B2 发起 SAS 验证请求（应用 startSasVerification 入口）',
+            txStart.ok ? 'pass' : 'fail',
+            txStart.ok ? `transactionId=${txStart.txid}` : txStart.err,
+            txStart
+          )
+          if (txStart.ok) {
+            const txid = txStart.txid
+            // B2 轮询待处理请求并接受
+            const accept = await (async () => {
+              const end = Date.now() + 30000
+              let lastSeen = null
+              while (Date.now() < end) {
+                const r = await b2.page.evaluate(
+                  async (targetTx) => {
+                    const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+                    try {
+                      const pending = await mod.matrixVerificationService.getPendingVerifications()
+                      const hit = pending.find((p) => p.transactionId === targetTx)
+                      if (!hit) return { ok: false, pending: pending.map((p) => p.transactionId) }
+                      await mod.matrixVerificationService.acceptVerification(targetTx)
+                      return { ok: true, hit }
+                    } catch (e) {
+                      return { ok: false, err: String(e).slice(0, 200) }
+                    }
+                  },
+                  txid
+                )
+                lastSeen = r
+                if (r.ok) return r
+                await sleep(1000)
+              }
+              return { ok: false, lastSeen }
+            })()
+            record(
+              'K1',
+              'B2 收到验证请求并接受（应用 acceptVerification 入口）',
+              accept.ok ? 'pass' : 'fail',
+              accept.ok
+                ? `tx=${txid} device=${accept.hit?.deviceId ?? '-'} methods=${JSON.stringify(accept.hit?.methods ?? [])}`
+                : `B2 未登记该请求：${JSON.stringify(accept.lastSeen ?? accept)}`,
+              accept
+            )
+
+            const waitSas = (page) =>
+              page.evaluate(
+                async (targetTx) => {
+                  const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+                  try {
+                    const v = await mod.matrixVerificationService.waitForSasView(targetTx, {
+                      timeoutMs: 45000,
+                      intervalMs: 300
+                    })
+                    return { ok: true, emoji: v.emoji, decimal: v.decimal }
+                  } catch (e) {
+                    return { ok: false, err: String(e).slice(0, 200) }
+                  }
+                },
+                txid
+              )
+            const [sasB1, sasB2] = await Promise.all([waitSas(pageB.page), waitSas(b2.page)])
+            const emojiShapeOk =
+              sasB1.ok &&
+              sasB2.ok &&
+              Array.isArray(sasB1.emoji) &&
+              sasB1.emoji.length === 7 &&
+              Array.isArray(sasB1.decimal) &&
+              sasB1.decimal.length === 3
+            const sasMatch =
+              emojiShapeOk &&
+              JSON.stringify(sasB1.emoji) === JSON.stringify(sasB2.emoji) &&
+              JSON.stringify(sasB1.decimal) === JSON.stringify(sasB2.decimal)
+            record(
+              'K1',
+              '两端 SAS 一致（7 个 emoji + 3 位 decimal 逐项相同）',
+              sasMatch ? 'pass' : 'fail',
+              sasMatch
+                ? `emoji=${sasB1.emoji.map(([e]) => e).join('')} names=${sasB1.emoji.map(([, n]) => n).join(',')} decimal=${sasB1.decimal.join(' ')}`
+                : `B1=${JSON.stringify(sasB1)} B2=${JSON.stringify(sasB2)}`,
+              { sasB1, sasB2 }
+            )
+            if (!sasMatch) {
+              const diagLogs = (logs, from) =>
+                logs
+                  .slice(from)
+                  .filter((l) => /Verification|verification|sas|SAS/i.test(l.text))
+                  .slice(-25)
+                  .map((l) => `${l.type}:${l.text}`)
+              const diagReqs = (reqs, from) =>
+                reqs
+                  .slice(from)
+                  .filter((r) => (r.postData ?? '').includes('key.verification'))
+                  .map((r) => {
+                    const types = [...new Set((r.postData ?? '').match(/m\.key\.verification\.[a-z_]+/g) ?? [])]
+                    return types.join(',')
+                  })
+              record(
+                'K1',
+                'SAS 失败诊断（页面日志与验证 to-device 事件）',
+                'info',
+                `B1 logs=${JSON.stringify(diagLogs(pageB.logs, kLogFromB1))} B2 logs=${JSON.stringify(diagLogs(b2.logs, kLogFromB2))}`,
+                {
+                  b1Logs: diagLogs(pageB.logs, kLogFromB1),
+                  b2Logs: diagLogs(b2.logs, kLogFromB2),
+                  b1Events: diagReqs(pageB.requests, kReqFromB1),
+                  b2Events: diagReqs(b2.requests, kReqFromB2)
+                }
+              )
+            }
+
+            if (sasMatch) {
+              const confirmOn = (page) =>
+                page.evaluate(
+                  async (targetTx) => {
+                    const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+                    try {
+                      await mod.matrixVerificationService.confirmSas(targetTx)
+                      return { ok: true }
+                    } catch (e) {
+                      return { ok: false, err: String(e).slice(0, 200) }
+                    }
+                  },
+                  txid
+                )
+              const [c1, c2] = await Promise.all([confirmOn(pageB.page), confirmOn(b2.page)])
+              record(
+                'K1',
+                '两端确认 SAS（应用 confirmSas 入口）',
+                c1.ok && c2.ok ? 'pass' : 'fail',
+                `B1=${c1.ok ? 'ok' : c1.err} B2=${c2.ok ? 'ok' : c2.err}`,
+                { c1, c2 }
+              )
+
+              const waitVerified = (page, uid, did) =>
+                page.evaluate(
+                  async ({ uid, did }) => {
+                    const mod = await import('/src/services/matrix/crypto/MatrixVerificationService.ts')
+                    const cryptoMod = await import('/src/services/matrix/crypto/MatrixCryptoService.ts')
+                    const end = Date.now() + 45000
+                    let status = null
+                    while (Date.now() < end) {
+                      const ok = await mod.matrixVerificationService.isDeviceVerified(uid, did)
+                      if (ok) {
+                        status = await cryptoMod.matrixCryptoService.getDeviceVerificationStatus(uid, did)
+                        return { ok: true, status }
+                      }
+                      await new Promise((r) => setTimeout(r, 1000))
+                    }
+                    status = await cryptoMod.matrixCryptoService.getDeviceVerificationStatus(uid, did)
+                    return { ok: false, status }
+                  },
+                  { uid, did }
+                )
+              const [v1, v2] = await Promise.all([
+                waitVerified(pageB.page, b.userId, dev2.deviceId),
+                waitVerified(b2.page, b.userId, keysB.deviceId)
+              ])
+              record(
+                'K3',
+                'SAS 验证后两端互相标记为已验证（isDeviceVerified）',
+                v1.ok && v2.ok ? 'pass' : 'fail',
+                `B1→B2=${v1.ok} ${JSON.stringify(v1.status ?? {})} B2→B1=${v2.ok} ${JSON.stringify(v2.status ?? {})}`,
+                { v1, v2 }
+              )
+            }
+          }
 
           // 同账号设备互信（rust-crypto 双向验证模型，需两侧各写一次本地信任）
           const trust = async (page, targetUserId, targetDeviceId) => {
