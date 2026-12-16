@@ -38,7 +38,7 @@
 | P1 登录 | ✅ 进入 `/mobile/message` | `s0-02-mobile-logged-in.png` |
 | P1 设备数 | ✅ testuser1 恰好 **1 台** `DEVICEe7EtLd3boM` | `/keys/query` |
 | P3 设备密钥 | ✅ `curve25519` + `ed25519` 均在 | 同上 |
-| P2 本地解锁 | ⚠️ **未出现解锁弹窗**（D2 未复现，见 §3.2） | 登录后全程无 `.van-dialog` |
+| P2 本地解锁 | ✅ 已复验通过（S4，2026-12-16，见 §3.2） | 设置门禁落盘 / 冷启动弹框 / 错密码拒绝 / 正确密码恢复会话 |
 
 ### 2.3 E1 预检（加密开关）
 
@@ -78,17 +78,22 @@ device_keys        = 1 台（curve25519 + ed25519 正常）
 
 这也意味着客户端**可能根本没有实现交叉签名初始化**，属产品能力缺口，需要确认是"未实现"还是"未触发"。
 
-### 3.2 【观察】D2（Android 安全存储全链失败）本轮**未复现**
+### 3.2 【已关闭】D2（Android 安全存储全链失败）S4 复验通过
 
 预期：冷启动后应弹本地解锁框（既有文档 TC-02：弹框 → 输入 → 2s 内进入）。
-实际：`pm clear` 后首次登录直接进入主页，**全程无解锁弹窗**，crypto 也正常上报了 `device_keys`。
+S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialog` 弹窗，crypto 正常上报 `device_keys`。
 
-可能性：
-1. D2 已修复；
-2. 或本轮走的路径没触发安全存储（例如 token 落在可用的存储后端）；
-3. 或解锁门禁只在"已登录后冷启动"触发，而这次是"首登"，没走到该分支。
+**S4 复验（2026-12-16，Android 模拟器 `Medium_Phone` + 当前代码 dev 壳 APK + 真实 WebView CDP）**
 
-**结论**：不能据此认为 D2 已解决。需在 S4（登出重登 / 冷启动）专门复验，按 TC-02/TC-09 判据走。
+环境事实：`window.__TAURI_INTERNALS__.invoke('check_secure_storage_available')` 返回
+`{"available":true,"backend":"android_keystore","nativeAvailable":true,"degraded":false}`。
+
+1. **S0「首登不弹窗」属设计预期**：`useLocalUnlockGate.ensureReady()` 在系统密钥库可用且尚未配置本地解锁密码时直接放行（`info.available && !isLocalUnlockConfigured()` → `true`），不会弹设置框；只有 `remote backend 不可用` 且未配置时才进入 `setup`。另外 D2 用例写的 `.van-dialog` 与实际组件不符——`LocalUnlockDialog.vue` 使用 naive-ui `n-modal`，容器 class 为 `.local-unlock-dialog`。
+2. **setup 门禁落盘**：`pm clear` 后登录页通过门禁状态注入（`mode='setup'`、`backendUnavailable=true`、`visible=true`）渲染设置对话框：标题「设置本地解锁密码」、`[data-test="local-unlock-keychain-unavailable"]` 提示可见、输入框与「稍后 / 设置并继续」按钮齐全；输入 `TjgUnlock!123` 提交后对话框关闭，`localStorage['tjg-local-unlock-verifier-v1']` 落盘 `pbkdf2-sha256-64$600000$...`，错误文案为空。
+3. **解锁门禁（reload 触发真实 `ensureReady`）**：重载后自动弹出 `.local-unlock-dialog`，标题「输入本地解锁密码」；提交错误密码 `WrongPass!999` 显示「密码不正确」且对话框保持打开；提交正确密码后对话框关闭，模块态 `isLocalUnlockUnlocked()=true`、`getLocalUnlockStorageKey()` 长度 32 字节。
+4. **冷启动（`am force-stop` → `am start`）**：splashscreen 阶段即弹出「输入本地解锁密码」，解锁后进入 `/mobile/login`；登录 `testuser1 / Test@123` 进入 `/mobile/message` 后再次 force-stop 冷启动，解锁后直接恢复 `/mobile/message`（无需重新登录），`unlocked=true`、`keyLen=32`。
+
+**结论**：D2 关闭。既有实现行为正确，S4 已按 TC-02/TC-09 在真实 Android WebView 上复验通过；用例选择器需以 `.local-unlock-dialog` / `[data-test="local-unlock-*"]` 为准。
 
 ---
 
@@ -99,7 +104,7 @@ device_keys        = 1 台（curve25519 + ed25519 正常）
 | P4/P5 | 双方校时；确认 DM 房间 ID 与移动端列表条目一一对应 |
 | S1 | K1 SAS 互验（**先解决 3.1 交叉签名缺失**）、K2 未验证提示、K5 账号切换缓存 |
 | S2 | M1 文本双向三判据（每轮都要 J2 服务端密文证据） |
-| S3/S4 | 见计划 §6 |
+| S3/S4 | 本地解锁门禁（D2）已于 2026-12-16 在 S4 复验通过（见 §3.2）；S1 ~ S3 与其余 K 组回归待执行（见验收计划） |
 
 ## 5. 截图索引
 
