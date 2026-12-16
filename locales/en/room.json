@@ -47,6 +47,8 @@
   },
   "join": {
     "title": "Join Room",
+    "tab_join": "Join by ID",
+    "tab_discover": "Discover Rooms",
     "join": "Join",
     "room_id_or_alias": "Room ID or Alias",
     "room_id_or_alias_placeholder": "Enter !roomId:server or #alias:server",
@@ -345,6 +347,7 @@
     "reason_required": "Please enter a join reason",
     "cancel": "Cancel",
     "preview_join": "Join room",
+    "load_failed": "Failed to load public rooms",
     "local": "Local Discovery"
   },
   "capabilities": {

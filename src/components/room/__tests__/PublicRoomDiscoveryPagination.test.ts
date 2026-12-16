@@ -39,4 +39,29 @@ describe('PublicRoomDiscovery pagination', () => {
     })
     expect(typeof wrapper.vm.loadMore).toBe('function')
   })
+
+  it('syncs nextBatch from props and emits cursor on loadMore', async () => {
+    const wrapper = shallowMount(PublicRoomDiscovery, {
+      props: { rooms: [], loading: false, nextBatch: 'cursor-1' }
+    })
+
+    await wrapper.setProps({ nextBatch: 'cursor-2' })
+    ;(wrapper.vm.loadMore as () => void)()
+
+    expect(wrapper.emitted('loadMore')).toEqual([['cursor-2']])
+  })
+
+  it('does not emit loadMore when cursor is absent or loading', () => {
+    const emptyCursor = shallowMount(PublicRoomDiscovery, {
+      props: { rooms: [], loading: false }
+    })
+    ;(emptyCursor.vm.loadMore as () => void)()
+    expect(emptyCursor.emitted('loadMore')).toBeUndefined()
+
+    const loadingWrapper = shallowMount(PublicRoomDiscovery, {
+      props: { rooms: [], loading: true, nextBatch: 'cursor-1' }
+    })
+    ;(loadingWrapper.vm.loadMore as () => void)()
+    expect(loadingWrapper.emitted('loadMore')).toBeUndefined()
+  })
 })

@@ -52,6 +52,8 @@ export type Messages = {
   },
   "join": {
     "title": "加入房间",
+    "tab_join": "按 ID 加入",
+    "tab_discover": "发现公开房间",
     "join": "加入",
     "room_id_or_alias": "房间 ID 或别名",
     "room_id_or_alias_placeholder": "输入 !roomId:server 或 #alias:server",
@@ -350,6 +352,7 @@ export type Messages = {
     "reason_required": "请输入加房理由",
     "cancel": "取消",
     "preview_join": "加入房间",
+    "load_failed": "公开房间加载失败",
     "local": "本地发现"
   },
   "capabilities": {
@@ -520,6 +523,8 @@ export type KeyPaths =
   | "room.create.duplicate_name_continue"
   | "room.create.cancel"
   | "room.join.title"
+  | "room.join.tab_join"
+  | "room.join.tab_discover"
   | "room.join.join"
   | "room.join.room_id_or_alias"
   | "room.join.room_id_or_alias_placeholder"
@@ -804,6 +809,7 @@ export type KeyPaths =
   | "room.discovery.reason_required"
   | "room.discovery.cancel"
   | "room.discovery.preview_join"
+  | "room.discovery.load_failed"
   | "room.discovery.local"
   | "room.capabilities.capabilities_section"
   | "room.capabilities.disabled"

@@ -6,6 +6,14 @@ import { createLogger } from '@/utils/Logger'
 import type { SearchMessageHit } from '@/workers/matrixWorkerTypes'
 import { matrixClientService } from './MatrixClientService'
 import { matrixWorkerHost } from './MatrixWorkerHost'
+import {
+  fetchPublicRoomsPage,
+  type PublicRoomsPage,
+  type RoomSearchResult,
+  type SearchPublicRoomsOptions
+} from './publicRoomsDirectory'
+
+export type { PublicRoomsPage, RoomSearchResult, SearchPublicRoomsOptions } from './publicRoomsDirectory'
 
 const logger = createLogger('MatrixSearchService')
 
@@ -23,15 +31,6 @@ export interface SearchResult {
   timestamp: number
   roomName?: string | undefined
   context?: SearchEventContext | undefined
-}
-
-export interface RoomSearchResult {
-  roomId: string
-  roomName: string
-  avatarUrl?: string | undefined
-  memberCount: number
-  isJoined: boolean
-  isDirect: boolean
 }
 
 interface MatrixSearchEventResult {
@@ -178,25 +177,6 @@ class MatrixSearchService {
       userId: user.user_id,
       displayName: user.display_name,
       avatarUrl: user.avatar_url
-    }))
-  }
-
-  private toRoomSearchResults(
-    rooms: Array<{
-      room_id: string
-      name?: string | undefined
-      avatar_url?: string | undefined
-      joined_members: number
-    }>
-  ): RoomSearchResult[] {
-    return rooms.map((room) => ({
-      roomId: room.room_id,
-      roomName: room.name || room.room_id,
-      avatarUrl: room.avatar_url,
-      memberCount: room.joined_members,
-      isJoined: false,
-      // 公共房间搜索无 DM 信息，默认非单聊
-      isDirect: false
     }))
   }
 
@@ -430,30 +410,31 @@ class MatrixSearchService {
   }
 
   /**
-   * 搜索公开房间目录。SearchManager 无等价方法，保留 client.publicRooms。
+   * 分页搜索公开房间目录。SearchManager 无等价方法，保留 client.publicRooms。
+   * 空查询时不传 filter，用于浏览公共目录首页。
    */
-  async searchPublicRooms(query: string, server?: string): Promise<RoomSearchResult[]> {
+  async searchPublicRoomsPage(query: string, options?: SearchPublicRoomsOptions): Promise<PublicRoomsPage> {
     const client = matrixClientService.getClient()
     if (!client) {
       throw new Error(useI18nGlobal().t('matrix_error.common.client_not_initialized'))
     }
 
     try {
-      const response = await client.publicRooms({
-        ...(server !== undefined ? { server } : {}),
-        filter: {
-          generic_search_term: query
-        }
-      })
-
-      const rooms = this.toRoomSearchResults(response.chunk || [])
-
-      logger.info(`[MatrixSearch] 搜索公开房间成功: "${query}" 找到 ${rooms.length} 个房间`)
-      return rooms
+      const page = await fetchPublicRoomsPage(client, query, options)
+      logger.info(`[MatrixSearch] 搜索公开房间成功: "${query.trim()}" 找到 ${page.rooms.length} 个房间`)
+      return page
     } catch (err) {
       logger.error(`[MatrixSearch] 搜索公开房间失败: ${err}`)
       throw err
     }
+  }
+
+  /**
+   * 搜索公开房间目录（单页结果，兼容既有调用方）。
+   */
+  async searchPublicRooms(query: string, server?: string): Promise<RoomSearchResult[]> {
+    const page = await this.searchPublicRoomsPage(query, server !== undefined ? { server } : undefined)
+    return page.rooms
   }
 }
 

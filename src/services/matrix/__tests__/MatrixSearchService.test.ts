@@ -55,7 +55,8 @@ describe('MatrixSearchService', () => {
       getRoomManager: vi.fn(() => roomMgr as unknown as ReturnType<NonNullable<MatrixClient['getRoomManager']>>),
       getUserId: vi.fn(() => '@user:example.com'),
       getRooms: vi.fn(() => []),
-      getRoom: vi.fn()
+      getRoom: vi.fn(),
+      publicRooms: vi.fn()
     }
 
     vi.mocked(matrixClientService.getClient).mockReset()
@@ -382,6 +383,113 @@ describe('MatrixSearchService', () => {
 
       expect(results).toEqual([])
       expect(roomMgr.searchRooms).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('public room directory via client.publicRooms', () => {
+    it('maps chunk fields, pagination cursor and federation flag', async () => {
+      vi.mocked(mockClient.publicRooms!).mockResolvedValue({
+        chunk: [
+          {
+            room_id: '!local:example.com',
+            name: 'Local Public',
+            topic: 'Local topic',
+            avatar_url: 'mxc://hs/local',
+            num_joined_members: 8,
+            world_readable: true,
+            guest_can_join: false
+          },
+          {
+            room_id: '!remote:other.org',
+            num_joined_members: 3,
+            world_readable: true,
+            guest_can_join: false
+          }
+        ],
+        next_batch: 'cursor-2',
+        total_room_count_estimate: 30
+      })
+
+      const page = await matrixSearchService.searchPublicRoomsPage('chat', { limit: 20 })
+
+      expect(mockClient.publicRooms).toHaveBeenCalledWith({
+        limit: 20,
+        filter: { generic_search_term: 'chat' }
+      })
+      expect(page.nextBatch).toBe('cursor-2')
+      expect(page.rooms).toEqual([
+        expect.objectContaining({
+          roomId: '!local:example.com',
+          roomName: 'Local Public',
+          topic: 'Local topic',
+          avatarUrl: 'mxc://hs/local',
+          memberCount: 8,
+          isFederated: false
+        }),
+        expect.objectContaining({
+          roomId: '!remote:other.org',
+          roomName: '!remote:other.org',
+          memberCount: 3,
+          isFederated: true
+        })
+      ])
+    })
+
+    it('passes since cursor and omits filter for empty query', async () => {
+      vi.mocked(mockClient.publicRooms!).mockResolvedValue({
+        chunk: [],
+        next_batch: 'cursor-3',
+        total_room_count_estimate: 0
+      })
+
+      const page = await matrixSearchService.searchPublicRoomsPage('   ', { since: 'cursor-2', limit: 10 })
+
+      expect(mockClient.publicRooms).toHaveBeenCalledWith({ since: 'cursor-2', limit: 10 })
+      expect(page.nextBatch).toBe('cursor-3')
+    })
+
+    it('returns nextBatch null when server omits next_batch', async () => {
+      vi.mocked(mockClient.publicRooms!).mockResolvedValue({ chunk: [], total_room_count_estimate: 0 })
+
+      const page = await matrixSearchService.searchPublicRoomsPage('')
+
+      expect(page.nextBatch).toBeNull()
+    })
+
+    it('keeps searchPublicRooms compatible as a single-page list', async () => {
+      vi.mocked(mockClient.publicRooms!).mockResolvedValue({
+        chunk: [
+          {
+            room_id: '!r:example.com',
+            name: 'R',
+            num_joined_members: 2,
+            world_readable: true,
+            guest_can_join: false
+          }
+        ],
+        next_batch: 'cursor-4'
+      })
+
+      const rooms = await matrixSearchService.searchPublicRooms('r', 'other.org')
+
+      expect(mockClient.publicRooms).toHaveBeenCalledWith({
+        server: 'other.org',
+        filter: { generic_search_term: 'r' }
+      })
+      expect(rooms).toHaveLength(1)
+      expect(rooms[0]?.roomId).toBe('!r:example.com')
+    })
+
+    it('throws when client is not initialized', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue(null)
+
+      await expect(matrixSearchService.searchPublicRoomsPage('x')).rejects.toThrow()
+    })
+
+    it('propagates publicRooms errors', async () => {
+      vi.mocked(mockClient.publicRooms!).mockRejectedValue(new Error('network down'))
+
+      await expect(matrixSearchService.searchPublicRoomsPage('x')).rejects.toThrow('network down')
     })
   })
 })

@@ -52,6 +52,7 @@ import RoomPreviewDialog from './RoomPreviewDialog.vue'
 const props = defineProps<{
   rooms: RoomCardData[]
   loading: boolean
+  nextBatch?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -66,7 +67,13 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const DEBOUNCE_MS = 300
 
-const nextBatch = ref<string | null>(null)
+const nextBatch = ref<string | null>(props.nextBatch ?? null)
+watch(
+  () => props.nextBatch,
+  (value) => {
+    nextBatch.value = value ?? null
+  }
+)
 const sentinelEl = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 
@@ -84,11 +91,12 @@ const openPreview = (roomId: string) => {
 }
 
 const handleJoin = (roomId: string, reason?: string) => {
+  previewVisible.value = false
   emit('join', roomId, reason)
 }
 
 const loadMore = () => {
-  if (props.loading) {
+  if (props.loading || !nextBatch.value) {
     return
   }
   emit('loadMore', nextBatch.value)

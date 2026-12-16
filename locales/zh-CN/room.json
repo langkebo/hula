@@ -47,6 +47,8 @@
   },
   "join": {
     "title": "加入房间",
+    "tab_join": "按 ID 加入",
+    "tab_discover": "发现公开房间",
     "join": "加入",
     "room_id_or_alias": "房间 ID 或别名",
     "room_id_or_alias_placeholder": "输入 !roomId:server 或 #alias:server",
@@ -345,6 +347,7 @@
     "reason_required": "请输入加房理由",
     "cancel": "取消",
     "preview_join": "加入房间",
+    "load_failed": "公开房间加载失败",
     "local": "本地发现"
   },
   "capabilities": {

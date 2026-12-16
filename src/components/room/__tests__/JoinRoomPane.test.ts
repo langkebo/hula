@@ -4,12 +4,20 @@ import { defineComponent, h, reactive } from 'vue'
 import JoinRoomPane from '../JoinRoomPane.vue'
 
 // === Mocks ===
-const { joinRoomMock, openMsgSessionMock, showFeedbackMock, routerBackMock, formValidateMock } = vi.hoisted(() => ({
+const {
+  joinRoomMock,
+  openMsgSessionMock,
+  showFeedbackMock,
+  routerBackMock,
+  formValidateMock,
+  searchPublicRoomsPageMock
+} = vi.hoisted(() => ({
   joinRoomMock: vi.fn(),
   openMsgSessionMock: vi.fn(),
   showFeedbackMock: vi.fn(),
   routerBackMock: vi.fn(),
-  formValidateMock: vi.fn().mockResolvedValue(true)
+  formValidateMock: vi.fn().mockResolvedValue(true),
+  searchPublicRoomsPageMock: vi.fn()
 }))
 
 // draftData 必须在 vi.hoisted 外部声明（reactive 在 hoisting 阶段不可用）
@@ -55,6 +63,46 @@ vi.mock('@/router', () => ({
 
 vi.mock('@/enums', () => ({
   RoomTypeEnum: { GROUP: 'group', SINGLE: 'single' }
+}))
+
+vi.mock('@/services/matrix/MatrixSearchService', () => ({
+  matrixSearchService: { searchPublicRoomsPage: searchPublicRoomsPageMock }
+}))
+
+vi.mock('@/components/room/PublicRoomDiscovery.vue', () => ({
+  default: defineComponent({
+    name: 'PublicRoomDiscovery',
+    props: {
+      rooms: { type: Array, default: () => [] },
+      loading: { type: Boolean, default: false },
+      nextBatch: { default: null }
+    },
+    emits: ['search', 'join', 'loadMore'],
+    setup(props) {
+      return () =>
+        h(
+          'div',
+          {
+            class: 'public-room-discovery-stub',
+            'data-next-batch': props.nextBatch ?? '',
+            'data-loading': String(props.loading)
+          },
+          (props.rooms as Array<Record<string, unknown>>).map((room) =>
+            h(
+              'div',
+              {
+                class: 'stub-room',
+                'data-room-id': room.roomId as string,
+                'data-members': String(room.numJoinedMembers),
+                'data-topic': (room.topic as string | undefined) ?? '',
+                'data-federated': String(room.isFederated === true)
+              },
+              room.name as string
+            )
+          )
+        )
+    }
+  })
 }))
 
 // Mock naive-ui: NForm exposes validate() via ref
@@ -130,6 +178,22 @@ vi.mock('naive-ui', () => {
 // === Fixtures ===
 const mountPane = () => mount(JoinRoomPane)
 
+const switchToDiscovery = async (wrapper: ReturnType<typeof mountPane>) => {
+  await wrapper.findAll('.join-room-pane__tab')[1]!.trigger('click')
+  await flushPromises()
+}
+
+const publicRoomResult = (overrides: Record<string, unknown> = {}) => ({
+  roomId: '!pub:remote.org',
+  roomName: 'Public Room',
+  topic: 'Public topic',
+  memberCount: 12,
+  isJoined: false,
+  isDirect: false,
+  isFederated: true,
+  ...overrides
+})
+
 const setFormData = async (wrapper: ReturnType<typeof mountPane>, roomIdOrAlias: string, reason = '') => {
   const inputs = wrapper.findAll('.n-input')
   // 第一个 input 是 roomIdOrAlias，第二个是 reason
@@ -146,6 +210,7 @@ describe('JoinRoomPane', () => {
     formValidateMock.mockResolvedValue(true)
     joinRoomMock.mockResolvedValue({ roomId: '!new-room:server', name: 'New Room' })
     openMsgSessionMock.mockResolvedValue(undefined)
+    searchPublicRoomsPageMock.mockResolvedValue({ rooms: [], nextBatch: null })
   })
 
   // (a) 渲染
@@ -277,5 +342,89 @@ describe('JoinRoomPane', () => {
 
     expect(draftData.roomIdOrAlias).toBe('!sync:server')
     expect(draftData.reason).toBe('sync reason')
+  })
+
+  // 桌面端公共房间目录入口
+  it('switches to discover tab and loads public room directory on first switch', async () => {
+    searchPublicRoomsPageMock.mockResolvedValue({ rooms: [publicRoomResult()], nextBatch: 'cursor-1' })
+    const wrapper = mountPane()
+
+    expect(wrapper.findAll('.join-room-pane__tab')).toHaveLength(2)
+    expect(searchPublicRoomsPageMock).not.toHaveBeenCalled()
+
+    await switchToDiscovery(wrapper)
+
+    expect(searchPublicRoomsPageMock).toHaveBeenCalledTimes(1)
+    expect(searchPublicRoomsPageMock).toHaveBeenCalledWith('', undefined)
+    const discovery = wrapper.findComponent({ name: 'PublicRoomDiscovery' })
+    expect(discovery.props('nextBatch')).toBe('cursor-1')
+    const card = wrapper.find('.stub-room')
+    expect(card.attributes('data-room-id')).toBe('!pub:remote.org')
+    expect(card.attributes('data-members')).toBe('12')
+    expect(card.attributes('data-topic')).toBe('Public topic')
+    expect(card.attributes('data-federated')).toBe('true')
+  })
+
+  it('reloads public rooms from the first page when the search query changes', async () => {
+    searchPublicRoomsPageMock
+      .mockResolvedValueOnce({ rooms: [publicRoomResult()], nextBatch: 'cursor-1' })
+      .mockResolvedValueOnce({
+        rooms: [publicRoomResult({ roomId: '!found:example.com', roomName: 'Found Room', memberCount: 5 })],
+        nextBatch: null
+      })
+    const wrapper = mountPane()
+    await switchToDiscovery(wrapper)
+
+    wrapper.findComponent({ name: 'PublicRoomDiscovery' }).vm.$emit('search', 'matrix')
+    await flushPromises()
+
+    expect(searchPublicRoomsPageMock).toHaveBeenLastCalledWith('matrix', undefined)
+    const cards = wrapper.findAll('.stub-room')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.attributes('data-room-id')).toBe('!found:example.com')
+  })
+
+  it('appends the next page when the discovery list emits loadMore with a cursor', async () => {
+    searchPublicRoomsPageMock
+      .mockResolvedValueOnce({ rooms: [publicRoomResult()], nextBatch: 'cursor-1' })
+      .mockResolvedValueOnce({
+        rooms: [
+          publicRoomResult(),
+          publicRoomResult({ roomId: '!second:example.com', roomName: 'Second Room', memberCount: 4 })
+        ],
+        nextBatch: 'cursor-2'
+      })
+    const wrapper = mountPane()
+    await switchToDiscovery(wrapper)
+
+    wrapper.findComponent({ name: 'PublicRoomDiscovery' }).vm.$emit('loadMore', 'cursor-1')
+    await flushPromises()
+
+    expect(searchPublicRoomsPageMock).toHaveBeenLastCalledWith('', { since: 'cursor-1' })
+    expect(wrapper.findAll('.stub-room')).toHaveLength(2)
+    expect(wrapper.findComponent({ name: 'PublicRoomDiscovery' }).props('nextBatch')).toBe('cursor-2')
+  })
+
+  it('joins a public room and opens the session when the discovery list emits join', async () => {
+    searchPublicRoomsPageMock.mockResolvedValue({ rooms: [publicRoomResult()], nextBatch: null })
+    const wrapper = mountPane()
+    await switchToDiscovery(wrapper)
+
+    wrapper.findComponent({ name: 'PublicRoomDiscovery' }).vm.$emit('join', '!pub:remote.org')
+    await flushPromises()
+
+    expect(joinRoomMock).toHaveBeenCalledWith('!pub:remote.org')
+    expect(showFeedbackMock).toHaveBeenCalledWith('room.join.success', 'success')
+    expect(openMsgSessionMock).toHaveBeenCalledWith('!new-room:server', 'group')
+    expect(routerBackMock).toHaveBeenCalled()
+  })
+
+  it('shows an error toast when the public room directory fails to load', async () => {
+    searchPublicRoomsPageMock.mockRejectedValue(new Error('network down'))
+    const wrapper = mountPane()
+
+    await switchToDiscovery(wrapper)
+
+    expect(showFeedbackMock).toHaveBeenCalledWith('room.discovery.load_failed', 'error')
   })
 })
