@@ -242,7 +242,7 @@ const variantClass = computed(() => `empty-state--${props.variant ?? 'default'}`
   font-size: 16px;
 }
 
-.empty-state--subtle {
+.empty-state--subtle .empty-state__icon {
   opacity: 0.75;
 }
 

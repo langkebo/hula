@@ -151,6 +151,39 @@ const expectAdminPageReady = async (page: Page, path: string): Promise<void> => 
   expect(new URL(page.url()).pathname, `路由应停在 ${path}`).toBe(path)
 }
 
+type AxeViolation = {
+  id: string
+  impact?: string | null
+  nodes: Array<{ target: string[]; html?: string; failureSummary?: string }>
+}
+type AxeRun = (ctx: unknown, opts: unknown) => Promise<{ violations: AxeViolation[] }>
+
+const loadAxeSource = async (): Promise<string | null> => {
+  try {
+    const mod = (await import('axe-core')) as unknown as { source?: string; default?: { source?: string } }
+    return mod?.source ?? mod?.default?.source ?? null
+  } catch {
+    return null
+  }
+}
+
+const runColorContrast = (page: Page): Promise<AxeViolation[]> =>
+  page.evaluate(async () => {
+    const axe = (window as unknown as { axe?: { run: AxeRun } }).axe
+    if (!axe) return []
+    const result = await axe.run(
+      { exclude: ['.n-avatar'] },
+      { runOnly: { type: 'rule', values: ['color-contrast'] }, resultTypes: ['violations'] }
+    )
+    return result.violations as AxeViolation[]
+  })
+
+const describeViolation = (violation: AxeViolation): string => {
+  const node = violation.nodes[0]
+  const summary = (node?.failureSummary ?? '').split('\n').filter(Boolean).slice(-2).join(' ')
+  return `${violation.id} @ ${node?.target.join(' > ') ?? 'n/a'} :: ${(node?.html ?? '').slice(0, 160)}${summary ? ` [${summary}]` : ''}`
+}
+
 test.describe('管理后台（真后端）', () => {
   test.beforeEach(() => {
     test.skip(test.info().project.name !== 'desktop-chromium', '管理后台只在桌面路由集装配')
@@ -187,6 +220,9 @@ test.describe('管理后台（真后端）', () => {
   test('提权后逐页可见后台面板与真实数据', async ({ page }) => {
     test.setTimeout(300_000)
     const issues = createRuntimeIssueCollector(page)
+    const axeSource = await loadAxeSource()
+    test.skip(!axeSource, 'axe-core 未安装，跳过管理后台对比度取证')
+    await page.addInitScript({ content: axeSource ?? '' })
     const homeserverUrl = readLiveHomeserverUrl()
     const account = await registerLiveAccount(homeserverUrl, { prefix: 'e2eops' })
 
@@ -228,10 +264,21 @@ test.describe('管理后台（真后端）', () => {
       })
       .toBe(true)
 
+    const a11yFailures: string[] = []
+
     for (const route of ADMIN_ROUTES) {
       await pushDesktopRoute(page, route)
       await expectAdminPageReady(page, route)
+      await page.waitForTimeout(400)
+      const violations = (await runColorContrast(page)).filter(
+        (violation) => violation.impact === 'serious' || violation.impact === 'critical'
+      )
+      for (const violation of violations) {
+        a11yFailures.push(`${route} -> ${describeViolation(violation)}`)
+      }
     }
+
+    expect(a11yFailures, `管理后台对比度违规：\n${a11yFailures.join('\n')}`).toHaveLength(0)
 
     // 菜单门控：就绪态应渲染出可选导航项，且全部指向 `/admin/*`
     const navItems = page.locator('.admin-nav-item')

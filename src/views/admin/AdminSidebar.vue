@@ -109,7 +109,6 @@ const { navState, visibleNavGroups, showSkeleton, retrying, stateTitle, retryPro
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--admin-sidebar-text);
-  opacity: 0.5;
   white-space: nowrap;
 
   &:first-child {

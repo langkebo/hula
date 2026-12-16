@@ -215,6 +215,15 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
       tabTextColorHoverBar: accentText,
       barColor: c.primary500
     },
+    Statistic: {
+      // 默认 labelTextColor 取 textColor3（白底 4.22:1），统计项标签属信息文本，改用语义次级色
+      labelTextColor: 'var(--tjg-text-secondary)'
+    },
+    PageHeader: {
+      // Naive 默认 subtitleTextColor 取 textColor3（#8c8c8c / #f0f2f5 底 3.76:1），
+      // 管理后台页头副标题属正文信息，改用语义正文次级色保证 >= 4.5:1。
+      subtitleTextColor: 'var(--tjg-text-secondary)'
+    },
     Popover: {
       padding: '5px',
       borderRadius: '8px'
