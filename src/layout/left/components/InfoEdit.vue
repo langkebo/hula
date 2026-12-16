@@ -13,13 +13,13 @@
                   round
                   v-bind="editInfo.content?.avatar ? { src: AvatarUtils.getAvatarUrl(editInfo.content.avatar) } : {}" />
                 <div class="avatar-hover absolute size-full rounded-50% flex-center">
-                  <span class="text-[var(--text-sm)] color-[--tjg-text-secondary]">
+                  <span class="text-[length:var(--text-sm)] color-[--tjg-text-secondary]">
                     {{ t('home.profile_edit.avatar.change') }}
                   </span>
                 </div>
               </div>
             </template>
-            <p class="text-[var(--text-sm)] text-[--tjg-text-secondary] w-280px leading-5 p-4px">
+            <p class="text-[length:var(--text-sm)] text-[--tjg-text-secondary] w-280px leading-5 p-4px">
               {{ t('home.profile_edit.avatar.tips') }}
             </p>
           </n-popover>
@@ -32,7 +32,7 @@
         </n-flex>
         <!-- 当前佩戴的徽章 -->
         <n-flex v-if="currentBadge" align="center" justify="center">
-          <span class="text-[var(--text-sm)] text-[--tjg-text-secondary]">
+          <span class="text-[length:var(--text-sm)] text-[--tjg-text-secondary]">
             {{ t('home.profile_edit.badge.current') }}
           </span>
           <n-popover trigger="hover">

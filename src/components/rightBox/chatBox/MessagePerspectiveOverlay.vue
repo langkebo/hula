@@ -21,10 +21,10 @@
               <use href="#info"></use>
             </svg>
             <div class="flex flex-col min-w-0">
-              <span class="text-[var(--text-base)] font-medium color-[--tjg-text-primary] truncate">
+              <span class="text-[length:var(--text-base)] font-medium color-[--tjg-text-primary] truncate">
                 {{ t('message.event_perspective.title') }}
               </span>
-              <span class="text-[var(--text-xs)] color-[--tjg-text-tertiary] truncate">
+              <span class="text-[length:var(--text-xs)] color-[--tjg-text-tertiary] truncate">
                 {{ t('message.event_perspective.subtitle') }}
               </span>
             </div>
@@ -44,36 +44,36 @@
         <div class="flex flex-col gap-12px p-16px overflow-auto">
           <p
             v-if="state === 'loading'"
-            class="text-[var(--text-sm)] color-[--tjg-text-tertiary]"
+            class="text-[length:var(--text-sm)] color-[--tjg-text-tertiary]"
             data-testid="message-perspective-status">
             {{ t('message.event_perspective.loading') }}
           </p>
           <p
             v-else-if="state === 'unsupported'"
-            class="text-[var(--text-sm)] color-[--tjg-text-tertiary]"
+            class="text-[length:var(--text-sm)] color-[--tjg-text-tertiary]"
             data-testid="message-perspective-status">
             {{ t('message.event_perspective.unsupported') }}
           </p>
           <p
             v-else-if="state === 'error'"
-            class="text-[var(--text-sm)] color-[--tjg-color-danger-500]"
+            class="text-[length:var(--text-sm)] color-[--tjg-color-danger-500]"
             data-testid="message-perspective-status">
             {{ t('message.event_perspective.error') }}
           </p>
           <p
             v-else-if="state === 'empty'"
-            class="text-[var(--text-sm)] color-[--tjg-text-tertiary]"
+            class="text-[length:var(--text-sm)] color-[--tjg-text-tertiary]"
             data-testid="message-perspective-status">
             {{ t('message.event_perspective.empty') }}
           </p>
 
           <template v-else-if="state === 'ok' && stats">
             <div class="rounded-8px p-12px bg-[--tjg-surface-search] flex flex-col gap-4px">
-              <span class="text-[var(--text-xs)] color-[--tjg-text-tertiary]">
+              <span class="text-[length:var(--text-xs)] color-[--tjg-text-tertiary]">
                 {{ t('message.event_perspective.event_count') }}
               </span>
               <span
-                class="text-[var(--text-lg)] font-medium color-[--tjg-text-primary]"
+                class="text-[length:var(--text-lg)] font-medium color-[--tjg-text-primary]"
                 data-testid="perspective-event-count">
                 {{ stats.eventCount }}
               </span>
@@ -82,21 +82,23 @@
             <div
               v-if="stats.latestEventId"
               class="flex items-center justify-between gap-8px min-w-0 rounded-8px px-12px py-8px bg-[--tjg-surface-search]">
-              <span class="text-[var(--text-xs)] color-[--tjg-text-tertiary] shrink-0">
+              <span class="text-[length:var(--text-xs)] color-[--tjg-text-tertiary] shrink-0">
                 {{ t('message.event_perspective.latest_event_id') }}
               </span>
-              <span class="text-[var(--text-xs)] color-[--tjg-text-secondary] truncate" :title="stats.latestEventId">
+              <span
+                class="text-[length:var(--text-xs)] color-[--tjg-text-secondary] truncate"
+                :title="stats.latestEventId">
                 {{ stats.latestEventId }}
               </span>
             </div>
 
             <section v-if="topSenders.length > 0" data-testid="perspective-senders">
-              <h3 class="m-0 mb-8px text-[var(--text-sm)] font-medium color-[--tjg-text-primary]">
+              <h3 class="m-0 mb-8px text-[length:var(--text-sm)] font-medium color-[--tjg-text-primary]">
                 {{ t('message.event_perspective.sender_activity') }}
               </h3>
               <ul class="flex flex-col gap-6px m-0 p-0 list-none">
                 <li v-for="row in topSenders" :key="row.userId" class="flex flex-col gap-2px">
-                  <div class="flex items-center justify-between gap-8px text-[var(--text-xs)]">
+                  <div class="flex items-center justify-between gap-8px text-[length:var(--text-xs)]">
                     <span class="color-[--tjg-text-secondary] truncate" :title="row.userId">{{ row.userId }}</span>
                     <span class="color-[--tjg-text-tertiary] shrink-0">{{ row.count }}</span>
                   </div>
@@ -110,12 +112,12 @@
             </section>
 
             <section v-if="stats.eventTypes.length > 0" data-testid="perspective-types">
-              <h3 class="m-0 mb-8px text-[var(--text-sm)] font-medium color-[--tjg-text-primary]">
+              <h3 class="m-0 mb-8px text-[length:var(--text-sm)] font-medium color-[--tjg-text-primary]">
                 {{ t('message.event_perspective.event_types') }}
               </h3>
               <ul class="flex flex-col gap-6px m-0 p-0 list-none">
                 <li v-for="row in topTypes" :key="row.type" class="flex flex-col gap-2px">
-                  <div class="flex items-center justify-between gap-8px text-[var(--text-xs)]">
+                  <div class="flex items-center justify-between gap-8px text-[length:var(--text-xs)]">
                     <span class="color-[--tjg-text-secondary] truncate" :title="row.type">{{ row.type }}</span>
                     <span class="color-[--tjg-text-tertiary] shrink-0">{{ row.count }}</span>
                   </div>

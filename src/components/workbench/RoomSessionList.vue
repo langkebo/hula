@@ -1,7 +1,9 @@
 <template>
   <div ref="listRoot" class="h-full">
     <n-scrollbar ref="msg-scrollbar" class="h-full">
-      <div v-if="syncLoading" class="flex-center gap-10px py-12px text-[var(--text-xs)] text-[--tjg-text-primary]">
+      <div
+        v-if="syncLoading"
+        class="flex-center gap-10px py-12px text-[length:var(--text-xs)] text-[--tjg-text-primary]">
         <n-spin :size="14" />
         <span>{{ t('message.message_list.sync_loading') }}</span>
       </div>
@@ -16,7 +18,7 @@
         <button
           v-if="showRetryAction"
           type="button"
-          class="ml-auto rounded-full border border-[--tjg-color-danger-600] bg-transparent px-10px py-2px text-[var(--text-xs)] leading-tight color-[--tjg-color-danger-600] transition-opacity hover:opacity-80"
+          class="ml-auto rounded-full border border-[--tjg-color-danger-600] bg-transparent px-10px py-2px text-[length:var(--text-xs)] leading-tight color-[--tjg-color-danger-600] transition-opacity hover:opacity-80"
           data-test="network-retry"
           @click="() => onRetryNetwork?.()">
           {{ t('common.retry') }}
@@ -64,7 +66,7 @@
 
       <div
         v-else
-        class="room-session-list__empty h-full flex-center text-[var(--text-xs)] color-[--tjg-text-tertiary]"
+        class="room-session-list__empty h-full flex-center text-[length:var(--text-xs)] color-[--tjg-text-tertiary]"
         role="status">
         <n-empty :description="emptyDescription" size="large">
           <template #icon>

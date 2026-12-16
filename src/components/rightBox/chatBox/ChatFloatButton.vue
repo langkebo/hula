@@ -15,7 +15,10 @@
             <use href="#double-down"></use>
           </svg>
         </n-icon>
-        <span v-if="count > 0" class="text-[var(--text-sm)]" :class="{ 'color-[--tjg-color-danger-500]': count > 99 }">
+        <span
+          v-if="count > 0"
+          class="text-[length:var(--text-sm)]"
+          :class="{ 'color-[--tjg-color-danger-500]': count > 99 }">
           {{ t('home.chat_main.new_messages', { count: label }) }}
         </span>
       </n-flex>

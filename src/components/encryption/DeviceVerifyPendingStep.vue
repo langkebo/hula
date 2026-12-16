@@ -3,7 +3,7 @@
     <div class="mb-16px text-[var(--tjg-color-primary-500)] bg-[var(--tjg-surface-search)] p-16px rounded-full">
       <Icon icon="mdi:clock-outline" :width="48" />
     </div>
-    <h3 class="text-[var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
+    <h3 class="text-[length:var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
       {{ t('setting.encryption.device_verify_dialog.pending_list_title') }}
     </h3>
     <div class="w-full mb-24px">
@@ -16,10 +16,10 @@
         <n-list-item v-for="req in pendingVerifications" :key="req.transactionId">
           <div class="flex items-center justify-between w-full">
             <div class="flex-1 min-w-0">
-              <div class="text-[var(--text-sm)] color-[var(--tjg-text-primary)] truncate">
+              <div class="text-[length:var(--text-sm)] color-[var(--tjg-text-primary)] truncate">
                 {{ req.userId }}
               </div>
-              <div class="text-[var(--text-xs)] color-[var(--tjg-text-tertiary)]">
+              <div class="text-[length:var(--text-xs)] color-[var(--tjg-text-tertiary)]">
                 {{ t('setting.encryption.device_verify_dialog.pending_request_device') }}: {{ req.deviceId }}
               </div>
               <div class="mt-4px">

@@ -44,7 +44,7 @@
           :size="8"
           class="cursor-pointer"
           @click="handleOpenAnnoun(announNum === 0 && isAddAnnoun)">
-          <span class="text-[var(--text-sm)] font-medium color-[--tjg-text-primary] truncate flex-1 min-w-0">
+          <span class="text-[length:var(--text-sm)] font-medium color-[--tjg-text-primary] truncate flex-1 min-w-0">
             {{ t('home.chat_sidebar.announcement.title') }}
           </span>
           <svg
@@ -58,7 +58,7 @@
         <!-- 公告加载失败提示 -->
         <n-flex v-if="announError" class="h-60px bg-[--tjg-surface-search] rounded-8px" align="center" justify="center">
           <div class="text-center">
-            <p class="text-[var(--text-xs)] color-[--tjg-color-danger-500] mb-6px">
+            <p class="text-[length:var(--text-xs)] color-[--tjg-color-danger-500] mb-6px">
               {{ t('home.chat_sidebar.announcement.load_failed') }}
             </p>
             <n-button size="tiny" tertiary type="error" @click="announcementStore.loadGroupAnnouncements()">
@@ -69,7 +69,7 @@
 
         <!-- 公告内容 -->
         <div v-else class="max-h-68px overflow-hidden relative">
-          <p class="text-[var(--text-xs)] color-[--tjg-text-secondary] leading-relaxed line-clamp-3">
+          <p class="text-[length:var(--text-xs)] color-[--tjg-text-secondary] leading-relaxed line-clamp-3">
             <template v-if="announNum === 0">
               {{ t('home.chat_sidebar.announcement.default') }}
             </template>
@@ -126,7 +126,7 @@
           align="center"
           justify="space-between"
           class="px-12px py-8px shrink-0 border-b border-[--tjg-border-default]">
-          <span v-if="!isSearch" class="text-[var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
+          <span v-if="!isSearch" class="text-[length:var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
             {{ t('home.chat_sidebar.online_members', { count: onlineCountDisplay }) }}
           </span>
           <n-input
@@ -141,7 +141,7 @@
             size="small"
             spellCheck="false"
             autoComplete="off"
-            class="flex-1 bg-[--tjg-surface-search] border-none rounded-[var(--tjg-radius-md)] text-[var(--text-xs)]">
+            class="flex-1 bg-[--tjg-surface-search] border-none rounded-[var(--tjg-radius-md)] text-[length:var(--text-xs)]">
             <template #prefix>
               <svg class="size-12px color-[--tjg-text-tertiary]" aria-hidden="true">
                 <use href="#search"></use>
@@ -172,7 +172,7 @@
                 :data-testid="`group-header-${item.group}`"
                 :role="item.group === 'offline' ? 'button' : undefined"
                 :aria-expanded="item.group === 'offline' ? !offlineCollapsed : undefined"
-                class="flex items-center gap-4px h-32px px-8px select-none text-[var(--text-xs)] color-[--tjg-text-tertiary]"
+                class="flex items-center gap-4px h-32px px-8px select-none text-[length:var(--text-xs)] color-[--tjg-text-tertiary]"
                 :class="
                   item.group === 'offline' ? 'cursor-pointer hover:color-[--tjg-text-secondary]' : 'cursor-default'
                 "
@@ -229,7 +229,7 @@
                         <n-flex vertical :size="2" class="flex-1 truncate">
                           <p
                             :title="item.user.name"
-                            class="text-[var(--text-xs)] truncate flex-1 leading-tight color-[--tjg-text-primary]">
+                            class="text-[length:var(--text-xs)] truncate flex-1 leading-tight color-[--tjg-text-primary]">
                             {{ item.user.myName ? item.user.myName : item.user.name }}
                           </p>
                           <n-flex

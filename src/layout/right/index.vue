@@ -78,7 +78,7 @@
         <!-- 聊天界面背景图标 -->
         <div
           v-else
-          class="flex-center size-full select-none flex-col gap-16px text-[var(--text-xs)] color-[--tjg-text-tertiary] bg-[--tjg-surface-panel]">
+          class="flex-center size-full select-none flex-col gap-16px text-[length:var(--text-xs)] color-[--tjg-text-tertiary] bg-[--tjg-surface-panel]">
           <n-empty :description="t('home.chat_sidebar.empty.no_chat_selected')" size="huge">
             <template #icon>
               <svg class="size-60px opacity-50 color-[--tjg-text-quaternary]" aria-hidden="true">
@@ -87,7 +87,7 @@
             </template>
             <template #extra>
               <!-- 用普通 span 继承容器 --tjg-text-tertiary；n-text depth=3 在暗色面板上对比度不足 -->
-              <span class="text-[var(--text-xs)] mt-8px inline-block">
+              <span class="text-[length:var(--text-xs)] mt-8px inline-block">
                 {{ t('home.chat_sidebar.empty.select_to_start') }}
               </span>
             </template>

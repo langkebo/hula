@@ -38,7 +38,7 @@
           <div class="mb-16px text-[var(--tjg-color-primary-500)] bg-[var(--tjg-surface-search)] p-16px rounded-full">
             <Icon icon="mdi:qrcode-plus" :width="48" />
           </div>
-          <p class="text-[var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
+          <p class="text-[length:var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
             {{ t('rendezvous.create_hint') }}
           </p>
           <n-button type="primary" :loading="loading" @click="handleCreateSession">
@@ -49,7 +49,7 @@
         <!-- Phase: Creating -->
         <div v-else-if="sessionStatus === 'creating'" class="flex flex-col items-center text-center py-24px">
           <n-spin size="large" />
-          <p class="mt-16px text-[var(--text-sm)] color-[var(--tjg-text-secondary)]">
+          <p class="mt-16px text-[length:var(--text-sm)] color-[var(--tjg-text-secondary)]">
             {{ t('rendezvous.creating') }}
           </p>
         </div>
@@ -70,7 +70,7 @@
 
           <!-- QR 码展示 -->
           <div v-if="qrCodeValue" class="qr-section mb-16px">
-            <div class="text-[var(--text-xs)] color-[var(--tjg-text-tertiary)] mb-8px text-center">
+            <div class="text-[length:var(--text-xs)] color-[var(--tjg-text-tertiary)] mb-8px text-center">
               {{ t('rendezvous.qr_hint') }}
             </div>
             <div class="flex justify-center">
@@ -102,7 +102,7 @@
               <n-list-item v-for="(msg, index) in messages" :key="`${index}-${msg.type}`">
                 <div class="message-item">
                   <Icon icon="mdi:email-outline" :width="16" class="color-[var(--tjg-text-tertiary)]" />
-                  <span class="text-[var(--text-xs)] color-[var(--tjg-text-primary)] truncate flex-1">
+                  <span class="text-[length:var(--text-xs)] color-[var(--tjg-text-primary)] truncate flex-1">
                     {{ formatMessage(msg) }}
                   </span>
                 </div>
@@ -145,10 +145,10 @@
           <div class="mb-16px text-[var(--tjg-color-success-500)]">
             <Icon icon="mdi:check-circle" :width="64" />
           </div>
-          <h3 class="text-[var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
+          <h3 class="text-[length:var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
             {{ t('rendezvous.completed_title') }}
           </h3>
-          <p class="text-[var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
+          <p class="text-[length:var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
             {{ t('rendezvous.completed_desc') }}
           </p>
           <n-button type="primary" @click="handleReset">{{ t('common.close') }}</n-button>
@@ -159,10 +159,10 @@
           <div class="mb-16px text-[var(--tjg-color-danger-500)]">
             <Icon icon="mdi:alert-circle" :width="64" />
           </div>
-          <h3 class="text-[var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
+          <h3 class="text-[length:var(--text-lg)] font-medium color-[var(--tjg-text-primary)] mb-8px">
             {{ t('rendezvous.failed_title') }}
           </h3>
-          <p class="text-[var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
+          <p class="text-[length:var(--text-sm)] color-[var(--tjg-text-secondary)] mb-24px">
             {{ t('rendezvous.failed_desc') }}
           </p>
           <div class="flex gap-12px">

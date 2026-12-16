@@ -26,11 +26,11 @@
 
       <n-flex justify="space-between" align="center">
         <n-flex :size="4" align="center" class="p-18px truncate flex-1 min-w-0">
-          <p class="text-[var(--text-base)] text-[--tjg-text-primary] leading-loose truncate flex-1 min-w-0">
+          <p class="text-[length:var(--text-base)] text-[--tjg-text-primary] leading-loose truncate flex-1 min-w-0">
             {{ t('home.action.plugin_manage') }}
           </p>
           <div
-            class="ml-6px p-[4px_8px] size-fit bg-[--bate-bg] rounded-8px text-[var(--text-xs)] text-[--bate-color] text-center flex-shrink-0">
+            class="ml-6px p-[4px_8px] size-fit bg-[--bate-bg] rounded-8px text-[length:var(--text-xs)] text-[--bate-color] text-center flex-shrink-0">
             Beta
           </div>
         </n-flex>

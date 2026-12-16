@@ -3,7 +3,7 @@
   <div
     v-show="isMainViewReady && chatStore.shouldShowNoMoreMessage"
     class="flex-center gap-6px h-32px flex-shrink-0 cursor-default select-none">
-    <p class="text-[var(--text-sm)] text-[--tjg-text-tertiary]">{{ t('home.chat_main.no_more') }}</p>
+    <p class="text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">{{ t('home.chat_main.no_more') }}</p>
   </div>
 
   <!-- 首屏加载失败：必须与「暂无消息」区分，否则用户会以为这个会话本来就是空的 -->

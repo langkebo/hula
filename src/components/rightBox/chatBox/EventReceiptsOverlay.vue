@@ -18,10 +18,10 @@
               <use href="#check" />
             </svg>
             <div class="flex flex-col min-w-0">
-              <span class="text-[var(--text-base)] font-medium color-[--tjg-text-primary] truncate">
+              <span class="text-[length:var(--text-base)] font-medium color-[--tjg-text-primary] truncate">
                 {{ t('message.event_receipts.title') }}
               </span>
-              <span class="text-[var(--text-xs)] color-[--tjg-text-tertiary] truncate">
+              <span class="text-[length:var(--text-xs)] color-[--tjg-text-tertiary] truncate">
                 {{ t('message.event_receipts.subtitle', { count: readers.length }) }}
               </span>
             </div>
@@ -47,12 +47,12 @@
             v-else-if="state === 'error'"
             class="flex flex-col items-start gap-8px"
             data-testid="event-receipts-error">
-            <span class="text-[var(--text-sm)] color-[--tjg-text-secondary]">
+            <span class="text-[length:var(--text-sm)] color-[--tjg-text-secondary]">
               {{ t('message.event_receipts.error') }}
             </span>
             <button
               type="button"
-              class="text-[var(--text-sm)] color-[--tjg-color-primary-500] bg-transparent border-none cursor-pointer p-0"
+              class="text-[length:var(--text-sm)] color-[--tjg-color-primary-500] bg-transparent border-none cursor-pointer p-0"
               data-testid="event-receipts-retry"
               @click="reload">
               {{ t('common.retry') }}
@@ -61,14 +61,14 @@
 
           <div
             v-else-if="state === 'unsupported'"
-            class="text-[var(--text-sm)] color-[--tjg-text-tertiary]"
+            class="text-[length:var(--text-sm)] color-[--tjg-text-tertiary]"
             data-testid="event-receipts-unsupported">
             {{ t('message.event_receipts.unsupported') }}
           </div>
 
           <div
             v-else-if="state === 'empty'"
-            class="text-[var(--text-sm)] color-[--tjg-text-tertiary]"
+            class="text-[length:var(--text-sm)] color-[--tjg-text-tertiary]"
             data-testid="event-receipts-empty">
             {{ t('message.event_receipts.empty') }}
           </div>
@@ -77,7 +77,7 @@
             <li
               v-for="reader in readers"
               :key="reader.userId"
-              class="flex items-center justify-between gap-8px text-[var(--text-sm)]"
+              class="flex items-center justify-between gap-8px text-[length:var(--text-sm)]"
               data-testid="event-receipts-row">
               <span class="color-[--tjg-text-primary] truncate">{{ reader.userId }}</span>
               <span class="shrink-0 color-[--tjg-text-tertiary]">

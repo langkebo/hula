@@ -54,7 +54,7 @@
               :href="`#${activeUrl === item.url || openWindowsList.has(item.url) ? item.iconAction : item.icon}`"></use>
           </svg>
         </n-badge>
-        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="text-[var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="text-[length:var(--text-xs)] text-center">
           {{ item.shortTitle }}
         </p>
       </div>
@@ -152,7 +152,7 @@
           </template>
           <p>{{ item.title }}</p>
         </n-popover>
-        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="text-[var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="text-[length:var(--text-xs)] text-center">
           {{ item.shortTitle }}
         </p>
       </div>
@@ -194,7 +194,7 @@
             {{ t('home.action.plugin_manage') }}
           </n-flex>
         </n-popover>
-        <p v-if="showMode === ShowModeEnum.TEXT" class="text-[var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT" class="text-[length:var(--text-xs)] text-center">
           {{ t('home.action.plugin') }}
         </p>
       </div>
@@ -254,7 +254,9 @@
               :href="`#${activeUrl === item.url || openWindowsList.has(item.url) ? item.iconAction : item.icon}`"></use>
           </svg>
         </n-badge>
-        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="menu-text text-[var(--text-xs)] text-center">
+        <p
+          v-if="showMode === ShowModeEnum.TEXT && item.title"
+          class="menu-text text-[length:var(--text-xs)] text-center">
           {{ item.shortTitle }}
         </p>
       </div>
@@ -275,7 +277,7 @@
         <svg class="size-22px" aria-hidden="true">
           <use href="#wrench"></use>
         </svg>
-        <p v-if="showMode === ShowModeEnum.TEXT" class="menu-text text-[var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT" class="menu-text text-[length:var(--text-xs)] text-center">
           {{ t('admin.panel') }}
         </p>
       </div>
@@ -319,7 +321,7 @@
             </div>
           </div>
         </n-popover>
-        <p v-if="showMode === ShowModeEnum.TEXT" class="text-[var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT" class="text-[length:var(--text-xs)] text-center">
           {{ t('home.action.more') }}
         </p>
       </div>

@@ -19,10 +19,10 @@
         align="center"
         justify="space-between"
         class="px-12px py-8px shrink-0 border-b border-[--tjg-border-default]">
-        <span class="text-[var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
+        <span class="text-[length:var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
           {{ t('home.chat_sidebar.quota.title') }}
         </span>
-        <span class="text-[var(--text-xs)] color-[--tjg-color-primary-500]" data-test="chat-sidebar-quota-text">
+        <span class="text-[length:var(--text-xs)] color-[--tjg-color-primary-500]" data-test="chat-sidebar-quota-text">
           {{ quotaText }}
         </span>
       </n-flex>
@@ -84,7 +84,7 @@
             data-test="chat-sidebar-files-empty" />
           <p
             v-if="nextToken"
-            class="mt-4px mb-0 text-[var(--text-xs)] color-[--tjg-text-quaternary]"
+            class="mt-4px mb-0 text-[length:var(--text-xs)] color-[--tjg-text-quaternary]"
             data-test="chat-sidebar-files-scope-hint">
             {{ t('home.chat_sidebar.files.scope_hint') }}
           </p>
@@ -110,7 +110,7 @@
             </svg>
             <div class="flex-1 min-w-0">
               <p
-                class="mb-0 text-[var(--text-xs)] color-[--tjg-text-primary] truncate"
+                class="mb-0 text-[length:var(--text-xs)] color-[--tjg-text-primary] truncate"
                 :title="file.name || file.eventId">
                 {{ file.name || t('home.chat_sidebar.files.unnamed') }}
               </p>

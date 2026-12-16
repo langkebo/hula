@@ -8,7 +8,7 @@
       <svg class="size-14px color-[--tjg-text-secondary]" aria-hidden="true">
         <use href="#federation"></use>
       </svg>
-      <span class="text-[var(--text-sm)] font-medium color-[--tjg-text-primary] truncate">
+      <span class="text-[length:var(--text-sm)] font-medium color-[--tjg-text-primary] truncate">
         {{ t('home.chat_sidebar.external_ids.title') }}
       </span>
     </header>
@@ -19,10 +19,10 @@
         class="flex items-center gap-6px min-w-0"
         data-testid="room-external-id-row">
         <span
-          class="shrink-0 px-6px py-1px rounded-4px text-[var(--text-xs)] bg-[--tjg-surface-search] color-[--tjg-text-tertiary]">
+          class="shrink-0 px-6px py-1px rounded-4px text-[length:var(--text-xs)] bg-[--tjg-surface-search] color-[--tjg-text-tertiary]">
           {{ typeLabel(item.type) }}
         </span>
-        <span class="text-[var(--text-xs)] color-[--tjg-text-secondary] truncate" :title="item.value">
+        <span class="text-[length:var(--text-xs)] color-[--tjg-text-secondary] truncate" :title="item.value">
           {{ item.value }}
         </span>
       </li>

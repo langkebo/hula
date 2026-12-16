@@ -16,7 +16,7 @@
               <svg class="size-38px color-[--tjg-text-quaternary]" aria-hidden="true">
                 <use :href="`#${plugin.icon}`"></use>
               </svg>
-              <p class="text-[var(--text-xs)] text-[--tjg-text-secondary]">{{ plugin.title }}</p>
+              <p class="text-[length:var(--text-xs)] text-[--tjg-text-secondary]">{{ plugin.title }}</p>
 
               <!-- 在下载中进度条 -->
               <n-flex
@@ -35,12 +35,12 @@
                   ]"
                   v-if="plugin.state === PluginEnum.DOWNLOADING"
                   class="bg-[--tjg-color-info-400]">
-                  <p class="absolute-center text-[var(--text-xs)] text-[--tjg-color-info-500]">
+                  <p class="absolute-center text-[length:var(--text-xs)] text-[--tjg-color-info-500]">
                     {{ plugin?.progress }}%
                   </p>
                 </div>
 
-                <p v-else class="text-[var(--text-xs)] text-[--tjg-color-info-500] text-center">
+                <p v-else class="text-[length:var(--text-xs)] text-[--tjg-color-info-500] text-center">
                   {{ t('home.plugins.actions.install') }}
                 </p>
               </n-flex>
@@ -70,12 +70,12 @@
               <svg class="size-38px color-[--tjg-text-secondary]" aria-hidden="true">
                 <use :href="`#${plugin.iconAction || plugin.icon}`"></use>
               </svg>
-              <p class="text-[var(--text-xs)] text-[--tjg-text-secondary]">{{ plugin.title }}</p>
+              <p class="text-[length:var(--text-xs)] text-[--tjg-text-secondary]">{{ plugin.title }}</p>
 
               <n-flex
                 v-if="plugin.state === PluginEnum.UNINSTALLING"
                 class="relative rounded-22px border-(1px solid [--tjg-color-danger-500]) bg-[--tjg-color-danger-100] p-[4px_8px]">
-                <p class="text-[var(--text-xs)] text-[--tjg-color-danger-500] text-center">
+                <p class="text-[length:var(--text-xs)] text-[--tjg-color-danger-500] text-center">
                   {{ t('home.plugins.status.uninstalling') }}
                 </p>
               </n-flex>
@@ -83,7 +83,7 @@
               <n-flex
                 v-if="plugin.state === PluginEnum.BUILTIN"
                 class="relative rounded-22px border-(1px solid [--tjg-text-tertiary]) bg-[--tjg-surface-subtle] size-fit p-[4px_8px]">
-                <p class="text-[var(--text-xs)] text-[--tjg-text-tertiary] text-center">
+                <p class="text-[length:var(--text-xs)] text-[--tjg-text-tertiary] text-center">
                   {{ t('home.plugins.status.builtin') }}
                 </p>
               </n-flex>
@@ -91,7 +91,7 @@
               <n-flex
                 v-if="plugin.state === PluginEnum.INSTALLED"
                 class="relative rounded-22px border-(1px solid [--tjg-color-info-500]) bg-[--tjg-color-info-100] p-[4px_8px]">
-                <p class="text-[var(--text-xs)] text-[--tjg-color-info-500] text-center">{{ plugin.version }}</p>
+                <p class="text-[length:var(--text-xs)] text-[--tjg-color-info-500] text-center">{{ plugin.version }}</p>
               </n-flex>
 
               <!-- 闪光效果 -->

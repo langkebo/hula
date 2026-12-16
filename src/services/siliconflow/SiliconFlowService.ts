@@ -9,66 +9,18 @@
 import { ref } from 'vue'
 import { HttpClient, HttpClientError } from '@/utils/HttpClient'
 import { createLogger } from '@/utils/Logger'
+import {
+  AVAILABLE_MODELS,
+  type ConnectionState,
+  DEFAULT_BASE_URL,
+  DEFAULT_MODEL,
+  type ModelInfo,
+  type SiliconFlowConfig,
+  type SiliconFlowMessage,
+  type StreamChunk
+} from './siliconFlowTypes'
 
 const logger = createLogger('SiliconFlow')
-
-// ============ 类型定义 ============
-
-interface SiliconFlowMessage {
-  role: 'user' | 'assistant' | 'system'
-  content: string
-}
-
-interface SiliconFlowConfig {
-  apiKey: string
-  baseUrl: string
-  model: string
-  temperature?: number
-  maxTokens?: number
-}
-
-interface StreamChunk {
-  choices?: { delta: { content: string } }[]
-  done?: boolean
-  content: string
-}
-
-interface ConnectionState {
-  connected: boolean
-  connecting: boolean
-  error: string | null
-  lastConnectedAt: number | null
-}
-
-interface ModelInfo {
-  id: string
-  name: string
-  provider?: string
-}
-
-// ============ 常量 ============
-
-const DEFAULT_BASE_URL = 'https://api.siliconflow.cn'
-const DEFAULT_MODEL = 'deepseek-ai/DeepSeek-V3'
-
-// SiliconFlow 支持的模型列表
-const AVAILABLE_MODELS: ModelInfo[] = [
-  { id: 'deepseek-ai/DeepSeek-V3', name: 'DeepSeek V3', provider: 'DeepSeek' },
-  { id: 'deepseek-ai/DeepSeek-R1', name: 'DeepSeek R1', provider: 'DeepSeek' },
-  { id: 'Qwen/Qwen2.5-7B-Instruct', name: 'Qwen 2.5 7B', provider: 'Qwen' },
-  { id: 'Qwen/Qwen2.5-14B-Instruct', name: 'Qwen 2.5 14B', provider: 'Qwen' },
-  { id: 'Qwen/Qwen2.5-72B-Instruct', name: 'Qwen 2.5 72B', provider: 'Qwen' },
-  { id: 'Anthropic/claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', provider: 'Anthropic' },
-  { id: 'Anthropic/claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic' },
-  { id: 'OpenAI/gpt-4o', name: 'GPT-4o', provider: 'OpenAI' },
-  { id: 'OpenAI/gpt-4o-mini', name: 'GPT-4o Mini', provider: 'OpenAI' },
-  { id: 'Google/gemini-pro', name: 'Gemini Pro', provider: 'Google' },
-  { id: 'Google/gemini-flash', name: 'Gemini Flash', provider: 'Google' },
-  { id: 'mistral/mistral-7B-instruct', name: 'Mistral 7B', provider: 'Mistral' },
-  { id: 'mistral/mixtral-8x7B-instruct', name: 'Mixtral 8x7B', provider: 'Mistral' },
-  { id: 'meta-llama/Llama-3.1-8B-Instruct', name: 'Llama 3.1 8B', provider: 'Meta' },
-  { id: 'meta-llama/Llama-3.1-70B-Instruct', name: 'Llama 3.1 70B', provider: 'Meta' }
-]
 
 // ============ 核心类 ============
 

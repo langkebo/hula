@@ -22,63 +22,15 @@ function isFriendEndpointMissingError(err: unknown): boolean {
 const FRIEND_LIST_PAGE_SIZE = 200
 const MAX_FRIEND_LIST_PAGES = 10
 
-export interface SynapseFriendInfo {
-  user_id: string
-  display_name?: string
-  displayname?: string
-  username?: string
-  avatar_url?: string
-  since: number
-  status?: string
-  presence?: string
-  online?: boolean
-  last_active?: number
-  last_active_ts?: number
-  note?: string
-  dm_room_id?: string
-  is_private?: boolean
-}
+export type { SynapseFriendInfo, SynapseFriendRequest } from '@/types/synapseFriendExtension'
 
-/** 好友请求条目。REST 实测形状：`{user_id, message, timestamp, status}`（按对端视角建模）。 */
-export interface SynapseFriendRequest {
-  /** 对端用户 ID（incoming = 发起人；outgoing = 接收人） */
-  user_id?: string
-  message?: string
-  /** 毫秒时间戳（REST 字段名） */
-  timestamp?: number
-  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'declined'
-  /** @deprecated 旧形状：请求序号（REST 不再返回） */
-  request_id?: number | string
-  /** @deprecated 旧形状：发起人（改用 `user_id`） */
-  requester?: string
-  /** @deprecated 旧形状：接收人（改用 `user_id`） */
-  recipient?: string
-  /** @deprecated 旧形状：改用 `timestamp` */
-  created_ts?: number
-}
-
-interface SynapsePendingRequests {
-  incoming: SynapseFriendRequest[]
-  outgoing: SynapseFriendRequest[]
-}
-
-interface SynapseFriendSearchResult {
-  user_id: string
-  username?: string
-  displayname?: string
-  avatar_url?: string
-  presence?: string
-  online?: boolean
-  last_active_ts?: number
-  last_seen_ts?: number
-  created_ts?: number
-  match_score?: number
-  match_type?: string
-}
-
-interface SynapseCheckFriendshipResult {
-  are_friends: boolean
-}
+import type {
+  SynapseCheckFriendshipResult,
+  SynapseFriendInfo,
+  SynapseFriendRequest,
+  SynapseFriendSearchResult,
+  SynapsePendingRequests
+} from '@/types/synapseFriendExtension'
 
 /** synapse-rust 好友关系扩展（`/_matrix/vendor/v1/friends/*`），仅承载好友域方法。 */
 class SynapseFriendExtensionService extends SynapseExtensionHttpBase {

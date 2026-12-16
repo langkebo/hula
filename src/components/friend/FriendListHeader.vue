@@ -3,7 +3,7 @@
     <n-flex vertical :size="12">
       <n-flex align="center" justify="space-between">
         <n-flex align="center" :size="8">
-          <span class="text-[var(--text-base)] font-semibold">{{ title }}</span>
+          <span class="text-[length:var(--text-base)] font-semibold">{{ title }}</span>
           <n-badge :value="requestCount" :max="99" :show="requestCount > 0" />
         </n-flex>
         <n-flex :size="8">
@@ -34,7 +34,7 @@
         <n-flex align="center" justify="space-between" class="mb-8px">
           <n-flex align="center" :size="6">
             <svg class="size-14px color-[--tjg-color-primary-500]" aria-hidden="true"><use href="#bell" /></svg>
-            <span class="text-[var(--text-sm)] font-medium color-[--tjg-color-primary-500]">
+            <span class="text-[length:var(--text-sm)] font-medium color-[--tjg-color-primary-500]">
               {{ t('friend.list.pending_requests', { count: requestCount }) }}
             </span>
           </n-flex>

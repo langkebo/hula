@@ -12,7 +12,7 @@
         <use href="#close"></use>
       </svg>
       <div class="flex flex-col gap-30px p-[22px_10px_10px_22px] select-none">
-        <span class="text-[var(--text-sm)]">{{ tips }}</span>
+        <span class="text-[length:var(--text-sm)]">{{ tips }}</span>
 
         <n-flex justify="end">
           <n-button @click="$emit('confirm')" class="w-78px" type="primary">
@@ -35,7 +35,7 @@
           :disabled="groupNicknameSubmitting"
           clearable
           @keydown.enter.prevent="$emit('groupNicknameConfirm')" />
-        <p v-if="groupNicknameError" class="text-[var(--text-sm)] text-[--tjg-color-danger-500]">
+        <p v-if="groupNicknameError" class="text-[length:var(--text-sm)] text-[--tjg-color-danger-500]">
           {{ groupNicknameError }}
         </p>
       </div>
@@ -73,21 +73,21 @@
   <!-- 私密模式确认对话框 -->
   <n-modal v-model:show="showPrivateConfirm" class="w-360px border-rd-8px" role="dialog" aria-modal="true">
     <div class="bg-[--tjg-surface-panel] w-360px p-24px box-border flex flex-col gap-16px">
-      <span class="text-[var(--text-base)] text-[--tjg-text-primary] font-500">
+      <span class="text-[length:var(--text-base)] text-[--tjg-text-primary] font-500">
         {{ t('chat.header.private_mode_enter') }}
       </span>
       <div class="flex flex-col gap-8px" data-testid="private-confirm-features">
         <div
           v-for="feature in privateModeFeatures"
           :key="feature.textKey"
-          class="flex items-center gap-8px text-[var(--text-sm)] text-[--tjg-text-secondary]">
+          class="flex items-center gap-8px text-[length:var(--text-sm)] text-[--tjg-text-secondary]">
           <svg class="size-16px flex-shrink-0" :class="feature.iconClass" aria-hidden="true">
             <use :href="feature.icon"></use>
           </svg>
           <span>{{ t(feature.textKey) }}</span>
         </div>
       </div>
-      <p class="text-[var(--text-sm)] text-[--tjg-text-tertiary]">
+      <p class="text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">
         {{ t('chat.header.private_mode_confirm_question') }}
       </p>
       <n-flex justify="end" :size="12">

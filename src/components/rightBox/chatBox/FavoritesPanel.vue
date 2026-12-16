@@ -5,7 +5,7 @@
       align="center"
       justify="space-between"
       class="px-12px py-8px shrink-0 border-b border-[--tjg-border-default]">
-      <span class="text-[var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
+      <span class="text-[length:var(--text-xs)] font-medium color-[--tjg-text-tertiary]">
         {{ t('home.chat_sidebar.favorites.total', { count: totalCount }) }}
       </span>
       <n-flex :size="4" align="center">
@@ -48,7 +48,7 @@
         size="small"
         spellCheck="false"
         autoComplete="off"
-        class="flex-1 bg-[--tjg-surface-search] border-none rounded-[var(--tjg-radius-md)] text-[var(--text-xs)]">
+        class="flex-1 bg-[--tjg-surface-search] border-none rounded-[var(--tjg-radius-md)] text-[length:var(--text-xs)]">
         <template #prefix>
           <svg class="size-12px color-[--tjg-text-tertiary]" aria-hidden="true">
             <use href="#search"></use>
@@ -65,12 +65,12 @@
           :key="item.eventId"
           class="favorites-panel__item flex flex-col gap-2px px-8px py-6px mb-4px rounded-8px bg-[--tjg-surface-search] cursor-pointer hover:bg-[color-mix(in_srgb,var(--tjg-color-primary-500)_8%,var(--tjg-surface-panel))] transition-colors">
           <n-flex align="center" :size="6">
-            <span class="text-[var(--text-xs)] font-medium color-[--tjg-color-primary-500] truncate max-w-120px">
+            <span class="text-[length:var(--text-xs)] font-medium color-[--tjg-color-primary-500] truncate max-w-120px">
               {{ item.sender }}
             </span>
             <span class="text-[10px] color-[--tjg-text-tertiary]">{{ formatTime(item.timestamp) }}</span>
           </n-flex>
-          <p class="text-[var(--text-xs)] color-[--tjg-text-primary] line-clamp-2 break-all">{{ item.body }}</p>
+          <p class="text-[length:var(--text-xs)] color-[--tjg-text-primary] line-clamp-2 break-all">{{ item.body }}</p>
         </div>
       </template>
       <div v-else class="flex-1 flex items-center justify-center h-full">

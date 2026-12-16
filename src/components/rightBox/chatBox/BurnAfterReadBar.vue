@@ -5,7 +5,7 @@
       v-if="needsUpgrade"
       data-test="burn-needs-upgrade"
       class="flex-shrink-0 px-12px py-4px flex items-center gap-8px border-t border-[--tjg-border-default]">
-      <span class="text-[var(--text-sm)] text-[--tjg-text-tertiary]">
+      <span class="text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">
         {{ t('chat.header.private_mode_requires_upgrade') }}
       </span>
     </div>
@@ -14,13 +14,13 @@
         :enabled="enabled"
         @update:enabled="$emit('update:enabled', $event)"
         @select-duration="$emit('select-duration', $event)" />
-      <span class="text-[var(--text-sm)] text-[--tjg-text-tertiary]">
+      <span class="text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">
         {{ enabled ? t('editor.burn_after_read_enabled') : t('editor.burn_after_read_disabled') }}
       </span>
       <span
         v-if="enabled"
         data-test="burn-receipt-disclosure"
-        class="text-[var(--text-xs)] text-[--tjg-text-quaternary]">
+        class="text-[length:var(--text-xs)] text-[--tjg-text-quaternary]">
         {{ t('editor.burn_receipt_disclosure') }}
       </span>
     </div>

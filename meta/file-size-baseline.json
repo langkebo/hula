@@ -1,11 +1,11 @@
 {
   "comment": "File size baseline: files >400 lines tracked here. Count must never grow, only shrink. Regenerate with `node scripts/check-file-size.mjs --update` after refactor batches.",
-  "updated_at": "2026-12-14T14:18:48.910Z",
+  "updated_at": "2026-12-16T04:57:34.570Z",
   "new_file_limit": 400,
   "warn_limit": 500,
   "red_line": 800,
   "critical_limit": 1000,
-  "total_oversized_files": 109,
+  "total_oversized_files": 103,
   "files": [
     {
       "file": "src/plugins/robot/layout/Left.vue",
@@ -200,10 +200,6 @@
       "lines": 492
     },
     {
-      "file": "src/services/matrix/crypto/CryptoKeyBackupAdapter.ts",
-      "lines": 490
-    },
-    {
       "file": "src/components/common/NaiveProvider.vue",
       "lines": 489
     },
@@ -213,6 +209,10 @@
     },
     {
       "file": "src/components/rightBox/VoiceRecorder.vue",
+      "lines": 486
+    },
+    {
+      "file": "src/services/matrix/crypto/CryptoKeyBackupAdapter.ts",
       "lines": 486
     },
     {
@@ -344,10 +344,6 @@
       "lines": 432
     },
     {
-      "file": "src/services/matrix/messaging/MatrixMessageService.ts",
-      "lines": 431
-    },
-    {
       "file": "src/stores/domains/chat/chat/session.ts",
       "lines": 431
     },
@@ -400,10 +396,6 @@
       "lines": 419
     },
     {
-      "file": "src/services/siliconflow/SiliconFlowService.ts",
-      "lines": 417
-    },
-    {
       "file": "src/stores/domains/chat/group/members.ts",
       "lines": 417
     },
@@ -424,24 +416,8 @@
       "lines": 406
     },
     {
-      "file": "src/stores/domains/chat/chat/messageInsertMutations.ts",
-      "lines": 404
-    },
-    {
-      "file": "src/composables/encryption/useEncryption.ts",
-      "lines": 403
-    },
-    {
-      "file": "src/services/matrix/extensions/SynapseFriendExtensionService.ts",
-      "lines": 403
-    },
-    {
       "file": "src/mobile/views/my/MobileStorageSettings.vue",
       "lines": 402
-    },
-    {
-      "file": "src/services/matrix/user/MatrixPresenceService.ts",
-      "lines": 401
     }
   ]
 }

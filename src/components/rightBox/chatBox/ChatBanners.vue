@@ -4,7 +4,7 @@
     v-if="networkBannerText"
     align="center"
     justify="center"
-    class="z-999 w-full h-40px rounded-4px text-[var(--text-sm)] text-[--tjg-color-danger-500] bg-[--tjg-color-danger-100] flex-shrink-0">
+    class="z-999 w-full h-40px rounded-4px text-[length:var(--text-sm)] text-[--tjg-color-danger-500] bg-[--tjg-color-danger-100] flex-shrink-0">
     <svg class="size-16px" aria-hidden="true">
       <use href="#cloudError"></use>
     </svg>
@@ -30,12 +30,12 @@
             <svg class="size-16px flex-shrink-0" aria-hidden="true">
               <use href="#Loudspeaker"></use>
             </svg>
-            <div class="flex-1 min-w-0 line-clamp-1 text-[var(--text-sm)] text-[--tjg-text-tertiary]">
+            <div class="flex-1 min-w-0 line-clamp-1 text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">
               {{ topAnnouncement.content }}
             </div>
           </n-flex>
           <div v-clickable class="flex-shrink-0 w-60px select-none" @click="$emit('viewAnnouncement')">
-            <p class="text-[var(--text-sm)] text-[--tjg-color-primary-500] cursor-pointer">
+            <p class="text-[length:var(--text-sm)] text-[--tjg-color-primary-500] cursor-pointer">
               {{ t('home.chat_main.announcement.view_all') }}
             </p>
           </div>
