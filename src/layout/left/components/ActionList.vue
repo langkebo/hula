@@ -254,9 +254,7 @@
               :href="`#${activeUrl === item.url || openWindowsList.has(item.url) ? item.iconAction : item.icon}`"></use>
           </svg>
         </n-badge>
-        <p
-          v-if="showMode === ShowModeEnum.TEXT && item.title"
-          class="menu-text text-[length:var(--text-xs)] text-center">
+        <p v-if="showMode === ShowModeEnum.TEXT && item.title" class="menu-text text-[length:var(--text-xs)]">
           {{ item.shortTitle }}
         </p>
       </div>
