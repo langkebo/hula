@@ -223,6 +223,13 @@ export function useSpaceRooms(spaceId: () => string): UseSpaceRoomsResult {
                   type: 'm.room.encryption',
                   state_key: '',
                   content: { algorithm: 'm.megolm.v1.aes-sha2' }
+                },
+                {
+                  // K-38：私密房必须在建房时写入服务端权威的私密标记，
+                  // 否则阅后即焚准入会因 is_private 缺失被拒绝。
+                  type: 'com.hula.privacy',
+                  state_key: '',
+                  content: { is_private: true }
                 }
               ]
             }

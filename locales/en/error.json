@@ -22,6 +22,11 @@
     "friend_exists": "Already friends",
     "friend_pending": "Friend request pending",
     "burn_requires_direct_room": "Burn after reading is only available in 1:1 private chats with friends",
+    "burn_requires_two_members": "Burn after reading is only available in 1:1 chats with exactly two members",
+    "burn_requires_unique_peer": "Unable to identify the chat partner; burn after reading is only available in 1:1 chats",
+    "burn_requires_private_room": "Burn after reading is only available in private chats",
+    "burn_requires_mutual_friend": "Burn after reading is only available between mutual friends",
+    "burn_requires_encryption": "Burn after reading is only available in encrypted chats",
     "network": "Network disconnected, please check your connection",
     "server_unavailable": "Server temporarily unavailable, please try later",
     "unknown": "Operation failed, please try again"

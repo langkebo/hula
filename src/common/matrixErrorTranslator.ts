@@ -131,6 +131,41 @@ const LOGIN_FORBIDDEN_ERROR: TranslatedError = {
 }
 
 /**
+ * K-38：阅后即焚准入失败的原因码 → 对应 i18n key。
+ *
+ * 服务端按「成员数 → 唯一 peer → 私密标记 → 互为好友 → 已加密」顺序返回 403
+ * 与具体原因码；保留旧的 `burn_after_read_requires_direct_room` 兼容旧服务端。
+ */
+const BURN_AFTER_READ_ERROR_I18N_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['burn_after_read_requires_two_members', 'error.matrix.burn_requires_two_members'],
+  ['burn_after_read_requires_unique_peer', 'error.matrix.burn_requires_unique_peer'],
+  ['burn_after_read_requires_private_room', 'error.matrix.burn_requires_private_room'],
+  ['burn_after_read_requires_mutual_friend', 'error.matrix.burn_requires_mutual_friend'],
+  ['burn_after_read_requires_encryption', 'error.matrix.burn_requires_encryption'],
+  ['burn_after_read_requires_direct_room', 'error.matrix.burn_requires_direct_room']
+]
+
+/**
+ * 从任意错误对象中提取后端错误描述文本，用于匹配非标准原因码。
+ * 同时覆盖 `{ error }`、`{ data: { error } }`、Error.message 以及 SDK 序列化后的 message。
+ */
+function extractErrorDetail(err: unknown): string {
+  if (!err) return ''
+  if (typeof err === 'string') return err
+  const errObj = err as Record<string, unknown>
+  const data = (errObj.data ?? {}) as Record<string, unknown>
+  const parts = [errObj.error, data.error, err instanceof Error ? err.message : errObj.message]
+  return parts.filter((value): value is string => typeof value === 'string').join(' ')
+}
+
+/** 识别阅后即焚准入失败的 i18n key；非该类错误返回 undefined。 */
+export function resolveBurnAfterReadErrorI18nKey(err: unknown): string | undefined {
+  const detail = extractErrorDetail(err)
+  if (!detail) return undefined
+  return BURN_AFTER_READ_ERROR_I18N_KEYS.find(([code]) => detail.includes(code))?.[1]
+}
+
+/**
  * @deprecated Use `toAppError()` from `@/common/errors` instead. This function will be removed in a future version.
  */
 export function translateMatrixError(
@@ -171,12 +206,11 @@ export function translateMatrixError(
     return LOGIN_FORBIDDEN_ERROR
   }
 
-  // K-38：服务端仅允许 direct room 开启阅后即焚；非 DM 房间返回该错误码，
-  // 给出明确提示而不是笼统的「权限不足」。
-  const errorDetail = `${(errObj.error as string) || ''} ${err instanceof Error ? err.message : ''}`
-  if (errorDetail.includes('burn_after_read_requires_direct_room')) {
+  // K-38：阅后即焚准入失败返回具体原因码，给出明确提示而不是笼统的「权限不足」。
+  const burnI18nKey = resolveBurnAfterReadErrorI18nKey(err)
+  if (burnI18nKey) {
     return {
-      userMessage: 'error.matrix.burn_requires_direct_room',
+      userMessage: burnI18nKey,
       level: 'toast',
       recoverable: false,
       action: 'none'

@@ -11,7 +11,7 @@
  */
 
 import { AppException, ErrorType } from './exception'
-import { translateMatrixError } from './matrixErrorTranslator'
+import { resolveBurnAfterReadErrorI18nKey, translateMatrixError } from './matrixErrorTranslator'
 import { notImplementedError, resolveUnknownErrcodeSemantics } from './matrixUnknownSemantics'
 
 export type AppErrorAuth = {
@@ -237,6 +237,19 @@ export function toAppError(err: unknown, options: { resource?: string; field?: s
   }
 
   // 3. Matrix-level errcode.
+
+  // K-38：阅后即焚准入失败（403 + 具体原因码）必须先于通用 M_FORBIDDEN 分支处理，
+  // 否则会被吞成笼统的「权限不足」，用户无法得知实际未满足的准入条件。
+  const burnI18nKey = resolveBurnAfterReadErrorI18nKey(e)
+  if (burnI18nKey) {
+    return {
+      kind: 'auth',
+      code: errcode || 'M_FORBIDDEN',
+      recoverable: false,
+      message: e.message || burnI18nKey,
+      i18nKey: burnI18nKey
+    }
+  }
 
   // BE-7：M_UNKNOWN 按 HTTP 状态消歧（与后端 M_UNKNOWN_MEANINGS 同口径）
   const unknown = resolveUnknownErrcodeSemantics(errcode, httpStatus, e.message)

@@ -115,6 +115,11 @@ describe('useSpaceRooms', () => {
           type: 'm.room.encryption',
           state_key: '',
           content: { algorithm: 'm.megolm.v1.aes-sha2' }
+        },
+        {
+          type: 'com.hula.privacy',
+          state_key: '',
+          content: { is_private: true }
         }
       ]
     })

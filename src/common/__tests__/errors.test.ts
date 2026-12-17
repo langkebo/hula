@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// Mock matrixErrorTranslator before importing errors.ts
-vi.mock('@/common/matrixErrorTranslator', () => ({
-  translateMatrixError: vi.fn().mockReturnValue({ recoverable: false, userMessage: 'translated error' })
-}))
+// Mock translateMatrixError before importing errors.ts；保留真实的
+// resolveBurnAfterReadErrorI18nKey，避免 K-38 映射被 mock 掩盖。
+vi.mock('@/common/matrixErrorTranslator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/common/matrixErrorTranslator')>()
+  return {
+    ...actual,
+    translateMatrixError: vi.fn().mockReturnValue({ recoverable: false, userMessage: 'translated error' })
+  }
+})
 
 // Mock useActionFeedback (used by AppException)
 vi.mock('@/composables/common/useActionFeedback', () => ({
@@ -209,6 +214,18 @@ describe('errors', () => {
       const result = toAppError(err)
       expect(result.kind).toBe('auth')
       expect((result as AppErrorAuth).recoverable).toBe(false)
+    })
+
+    it('keeps burn after read reason instead of generic M_FORBIDDEN (K-38)', () => {
+      const err = Object.assign(new Error('burn_after_read_requires_private_room'), {
+        errcode: 'M_FORBIDDEN',
+        httpStatus: 403,
+        error: 'burn_after_read_requires_private_room'
+      })
+      const result = toAppError(err)
+      expect(result.kind).toBe('auth')
+      expect((result as AppErrorAuth).recoverable).toBe(false)
+      expect((result as AppErrorAuth).i18nKey).toBe('error.matrix.burn_requires_private_room')
     })
 
     it('converts M_NOT_FOUND to not_found', () => {

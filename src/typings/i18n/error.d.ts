@@ -27,6 +27,11 @@ export type Messages = {
     "friend_exists": "好友关系已存在",
     "friend_pending": "好友请求待处理中",
     "burn_requires_direct_room": "阅后即焚仅支持好友 1:1 私密聊天",
+    "burn_requires_two_members": "阅后即焚仅支持双人 1:1 聊天",
+    "burn_requires_unique_peer": "无法确认聊天对象，阅后即焚仅支持 1:1 聊天",
+    "burn_requires_private_room": "阅后即焚仅支持私密聊天",
+    "burn_requires_mutual_friend": "阅后即焚仅支持互为好友的聊天",
+    "burn_requires_encryption": "阅后即焚仅支持已加密的聊天",
     "network": "网络连接中断，请检查网络设置",
     "server_unavailable": "服务器暂时不可用，请稍后重试",
     "unknown": "操作失败，请稍后重试"
@@ -104,6 +109,11 @@ export type KeyPaths =
   | "error.matrix.friend_exists"
   | "error.matrix.friend_pending"
   | "error.matrix.burn_requires_direct_room"
+  | "error.matrix.burn_requires_two_members"
+  | "error.matrix.burn_requires_unique_peer"
+  | "error.matrix.burn_requires_private_room"
+  | "error.matrix.burn_requires_mutual_friend"
+  | "error.matrix.burn_requires_encryption"
   | "error.matrix.network"
   | "error.matrix.server_unavailable"
   | "error.matrix.unknown"

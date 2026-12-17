@@ -67,7 +67,7 @@ describe('matrixErrorTranslator', () => {
     expect(translateMatrixError({ errcode: 'FRIEND_REQUEST_PENDING' }).userMessage).toBe('error.matrix.friend_pending')
   })
 
-  it('translates burn after read direct-room restriction (K-38)', () => {
+  it('translates burn after read direct-room restriction (K-38 legacy)', () => {
     const result = translateMatrixError({
       errcode: 'M_FORBIDDEN',
       error: 'burn_after_read_requires_direct_room'
@@ -76,5 +76,32 @@ describe('matrixErrorTranslator', () => {
     expect(result.level).toBe('toast')
     expect(result.recoverable).toBe(false)
     expect(result.action).toBe('none')
+  })
+
+  it.each([
+    ['burn_after_read_requires_two_members', 'error.matrix.burn_requires_two_members'],
+    ['burn_after_read_requires_unique_peer', 'error.matrix.burn_requires_unique_peer'],
+    ['burn_after_read_requires_private_room', 'error.matrix.burn_requires_private_room'],
+    ['burn_after_read_requires_mutual_friend', 'error.matrix.burn_requires_mutual_friend'],
+    ['burn_after_read_requires_encryption', 'error.matrix.burn_requires_encryption']
+  ])('translates burn after read reason %s (K-38)', (serverCode, i18nKey) => {
+    const result = translateMatrixError({ errcode: 'M_FORBIDDEN', error: serverCode })
+    expect(result.userMessage).toBe(i18nKey)
+    expect(result.recoverable).toBe(false)
+    expect(result.action).toBe('none')
+  })
+
+  it('detects burn after read reason from SDK data.error / JSON message (K-38)', () => {
+    const fromData = translateMatrixError({
+      errcode: 'M_FORBIDDEN',
+      message: '[403] Forbidden',
+      data: { errcode: 'M_FORBIDDEN', error: 'burn_after_read_requires_mutual_friend' }
+    })
+    expect(fromData.userMessage).toBe('error.matrix.burn_requires_mutual_friend')
+
+    const fromMessage = new Error(
+      'MatrixError: [403] {"errcode":"M_FORBIDDEN","error":"burn_after_read_requires_encryption"}'
+    )
+    expect(translateMatrixError(fromMessage).userMessage).toBe('error.matrix.burn_requires_encryption')
   })
 })
