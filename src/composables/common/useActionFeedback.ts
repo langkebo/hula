@@ -45,10 +45,10 @@ export function useActionFeedback() {
    * §9.3.5 展示错误反馈，优先从 `AppError.i18nKey` 解析 vue-i18n 文案；
    * key 缺失或未注册时回落到 errcode 文案表。
    *
-   * @param err errcode 字符串、AppError 或原始 Error 对象
+   * @param err errcode 字符串、AppError、原始 Error 或其他抛出值
    * @param type 反馈类型，默认 'error'
    */
-  const showError = (err: AppError | Error | string, type: ActionFeedbackType = 'error') => {
+  const showError = (err: unknown, type: ActionFeedbackType = 'error') => {
     let message: string
     if (typeof err === 'string') {
       message = resolveErrorMessage(err)
@@ -58,8 +58,9 @@ export function useActionFeedback() {
       // 此时保留既有 errcode 表行为，保证原本文案不变。
       message = localized === err.message ? getLocalizedMessageFromAppError(err) : localized
     } else {
-      const errcode = (err as { errcode?: string })?.errcode
-      message = errcode ? resolveErrorMessage(errcode) : err.message || resolveErrorMessage('UNKNOWN')
+      const errcode = (err as { errcode?: string } | null | undefined)?.errcode
+      const fallbackMessage = err instanceof Error ? err.message : ''
+      message = errcode ? resolveErrorMessage(errcode) : fallbackMessage || resolveErrorMessage('UNKNOWN')
     }
     showFeedback(message, type)
   }

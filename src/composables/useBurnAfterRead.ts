@@ -89,14 +89,16 @@ export function useBurnAfterRead() {
     }
   }
 
-  const toggleRoomBurn = async (roomId?: string): Promise<boolean> => {
+  const toggleRoomBurn = async (roomId?: string, throwOnError = false): Promise<boolean> => {
     const targetRoomId = roomId || currentRoomId.value
     if (!targetRoomId) return false
 
     const isEnabled = isRoomBurnEnabled(targetRoomId)
     try {
       if (isEnabled) {
-        const result = await matrixBurnAfterReadService.disableBurn(targetRoomId)
+        const result = throwOnError
+          ? await matrixBurnAfterReadService.disableBurn(targetRoomId, true)
+          : await matrixBurnAfterReadService.disableBurn(targetRoomId)
         // 仅在服务端确认成功时更新缓存，避免乐观更新导致状态不一致
         if (result !== null && result !== undefined) {
           burnSettingsCache.value = { ...burnSettingsCache.value, [targetRoomId]: false }
@@ -104,7 +106,9 @@ export function useBurnAfterRead() {
           return true
         }
       } else {
-        const result = await matrixBurnAfterReadService.enableBurn(targetRoomId)
+        const result = throwOnError
+          ? await matrixBurnAfterReadService.enableBurn(targetRoomId, undefined, true)
+          : await matrixBurnAfterReadService.enableBurn(targetRoomId)
         if (result !== null && result !== undefined) {
           burnSettingsCache.value = { ...burnSettingsCache.value, [targetRoomId]: true }
           // Fix 3: 同步更新时长缓存（服务返回 burnAfterMs 毫秒，转秒存储）
@@ -117,8 +121,9 @@ export function useBurnAfterRead() {
           return true
         }
       }
-    } catch {
-      // 服务端返回错误时不更新缓存，保持原有状态
+    } catch (error) {
+      // 服务端返回错误时不更新缓存，保持原有状态；显式要求时把原始错误透出给 UI
+      if (throwOnError) throw error
     }
     return false
   }
@@ -251,11 +256,13 @@ export function useBurnAfterRead() {
     }
   }
 
-  const enableBurn = async (roomId?: string, burnAfterMs?: number): Promise<boolean> => {
+  const enableBurn = async (roomId?: string, burnAfterMs?: number, throwOnError = false): Promise<boolean> => {
     const targetRoomId = roomId || currentRoomId.value
     if (!targetRoomId) return false
     try {
-      const result = await matrixBurnAfterReadService.enableBurn(targetRoomId, burnAfterMs)
+      const result = throwOnError
+        ? await matrixBurnAfterReadService.enableBurn(targetRoomId, burnAfterMs, true)
+        : await matrixBurnAfterReadService.enableBurn(targetRoomId, burnAfterMs)
       if (result !== null && result !== undefined) {
         burnSettingsCache.value = { ...burnSettingsCache.value, [targetRoomId]: true }
         // Fix 3: 同步更新时长缓存，优先使用传入的 burnAfterMs，否则用服务返回值
@@ -271,24 +278,28 @@ export function useBurnAfterRead() {
         syncRoomBurnPreference(targetRoomId, true, durationSeconds)
         return true
       }
-    } catch {
-      // 服务端返回错误时不更新缓存
+    } catch (error) {
+      // 服务端返回错误时不更新缓存；显式要求时把原始错误透出给 UI
+      if (throwOnError) throw error
     }
     return false
   }
 
-  const disableBurn = async (roomId?: string): Promise<boolean> => {
+  const disableBurn = async (roomId?: string, throwOnError = false): Promise<boolean> => {
     const targetRoomId = roomId || currentRoomId.value
     if (!targetRoomId) return false
     try {
-      const result = await matrixBurnAfterReadService.disableBurn(targetRoomId)
+      const result = throwOnError
+        ? await matrixBurnAfterReadService.disableBurn(targetRoomId, true)
+        : await matrixBurnAfterReadService.disableBurn(targetRoomId)
       if (result !== null && result !== undefined) {
         burnSettingsCache.value = { ...burnSettingsCache.value, [targetRoomId]: false }
         syncRoomBurnPreference(targetRoomId, false, 0)
         return true
       }
-    } catch {
-      // 服务端返回错误时不更新缓存
+    } catch (error) {
+      // 服务端返回错误时不更新缓存；显式要求时把原始错误透出给 UI
+      if (throwOnError) throw error
     }
     return false
   }

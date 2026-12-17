@@ -116,7 +116,7 @@ const privateModeActive = ref(false)
 const { t } = useI18n()
 
 const isMobileRef = useIsMobile()
-const { showFeedback } = useActionFeedback()
+const { showFeedback, showError } = useActionFeedback()
 
 const props = withDefaults(
   defineProps<{
@@ -303,14 +303,19 @@ const toggleBurnAfterRead = async () => {
   // 关闭不受门禁限制（已启用房间可能因隐私降级不再满足条件，仍必须允许关闭）
   if (!burnEligible.value && !burnAfterReadEnabled.value) return
   try {
-    await burnAfterRead.toggleRoomBurn()
+    const ok = await burnAfterRead.toggleRoomBurn(undefined, true)
+    if (!ok) {
+      showFeedback(t('room.burn.update_failed'), 'error')
+      return
+    }
     if (burnAfterReadEnabled.value) {
       showFeedback(t('editor.burn_after_read_enabled'), 'success')
     } else {
       showFeedback(t('editor.burn_after_read_disabled'), 'info')
     }
-  } catch {
-    showFeedback(t('editor.burn_after_read_disabled'), 'error')
+  } catch (error) {
+    logger.error('Failed to toggle burn after read:', error)
+    showError(error, 'error')
   }
 }
 

@@ -6,6 +6,7 @@ import ChatFooter from '../ChatFooter.vue'
 
 const {
   showFeedbackMock,
+  showErrorMock,
   toggleRoomBurnMock,
   sendEmojiDirectMock,
   sendFilesDirectMock,
@@ -17,6 +18,7 @@ const {
   mittEmitMock
 } = vi.hoisted(() => ({
   showFeedbackMock: vi.fn(),
+  showErrorMock: vi.fn(),
   toggleRoomBurnMock: vi.fn(),
   sendEmojiDirectMock: vi.fn(),
   sendFilesDirectMock: vi.fn(),
@@ -68,7 +70,8 @@ vi.mock('@/common/constants', () => ({
 
 vi.mock('@/composables/common/useActionFeedback', () => ({
   useActionFeedback: () => ({
-    showFeedback: showFeedbackMock
+    showFeedback: showFeedbackMock,
+    showError: showErrorMock
   })
 }))
 
@@ -257,6 +260,7 @@ describe('ChatFooter', () => {
 
     toggleRoomBurnMock.mockImplementation(async () => {
       burnAfterReadState.value = !burnAfterReadState.value
+      return true
     })
     sendEmojiDirectMock.mockResolvedValue(undefined)
     sendFilesDirectMock.mockResolvedValue(undefined)
@@ -280,13 +284,29 @@ describe('ChatFooter', () => {
   })
 
   it('uses action feedback for burn-after-read toggle failure', async () => {
-    toggleRoomBurnMock.mockRejectedValueOnce(new Error('toggle failed'))
+    const failure = Object.assign(new Error('burn_after_read_requires_mutual_friend'), {
+      errcode: 'burn_after_read_requires_mutual_friend'
+    })
+    toggleRoomBurnMock.mockRejectedValueOnce(failure)
     const wrapper = mountComponent()
 
     await (wrapper.vm as unknown as { toggleBurnAfterRead: () => Promise<void> }).toggleBurnAfterRead()
     await flushPromises()
 
-    expect(showFeedbackMock).toHaveBeenCalledWith('editor.burn_after_read_disabled', 'error')
+    // K-38：透传原始错误给 showError 统一映射错误码，不能误报「已关闭」
+    expect(showErrorMock).toHaveBeenCalledWith(failure, 'error')
+    expect(showFeedbackMock).not.toHaveBeenCalledWith('editor.burn_after_read_disabled', 'info')
+  })
+
+  it('shows error instead of disabled toast when toggleRoomBurn resolves false', async () => {
+    toggleRoomBurnMock.mockResolvedValueOnce(false)
+    const wrapper = mountComponent()
+
+    await (wrapper.vm as unknown as { toggleBurnAfterRead: () => Promise<void> }).toggleBurnAfterRead()
+    await flushPromises()
+
+    expect(showFeedbackMock).toHaveBeenCalledWith('room.burn.update_failed', 'error')
+    expect(showFeedbackMock).not.toHaveBeenCalledWith('editor.burn_after_read_disabled', 'info')
   })
 
   it('uses action feedback for mobile send-file failure', async () => {

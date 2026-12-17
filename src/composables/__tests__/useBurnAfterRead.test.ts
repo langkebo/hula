@@ -265,6 +265,17 @@ describe('useBurnAfterRead', () => {
       await expect(enableBurn('room-1')).resolves.toBe(false)
       expect(isRoomBurnEnabled('room-1')).toBe(false)
     })
+
+    it('throwOnError 为 true 时把原始错误透出给调用方', async () => {
+      const failure = Object.assign(new Error('burn_after_read_requires_mutual_friend'), {
+        errcode: 'burn_after_read_requires_mutual_friend'
+      })
+      enableBurnMock.mockRejectedValueOnce(failure)
+      const { enableBurn, isRoomBurnEnabled } = useBurnAfterRead()
+      await expect(enableBurn('room-1', 60000, true)).rejects.toBe(failure)
+      expect(enableBurnMock).toHaveBeenCalledWith('room-1', 60000, true)
+      expect(isRoomBurnEnabled('room-1')).toBe(false)
+    })
   })
 
   describe('disableBurn', () => {
@@ -304,6 +315,14 @@ describe('useBurnAfterRead', () => {
       disableBurnMock.mockRejectedValue(new Error('server error'))
       const { disableBurn } = useBurnAfterRead()
       await expect(disableBurn('room-1')).resolves.toBe(false)
+    })
+
+    it('throwOnError 为 true 时把原始错误透出给调用方', async () => {
+      const failure = new Error('forbidden')
+      disableBurnMock.mockRejectedValueOnce(failure)
+      const { disableBurn } = useBurnAfterRead()
+      await expect(disableBurn('room-1', true)).rejects.toBe(failure)
+      expect(disableBurnMock).toHaveBeenCalledWith('room-1', true)
     })
   })
 
@@ -349,6 +368,17 @@ describe('useBurnAfterRead', () => {
       enableBurnMock.mockRejectedValue(new Error('server error'))
       const { toggleRoomBurn, isRoomBurnEnabled } = useBurnAfterRead()
       await expect(toggleRoomBurn('room-1')).resolves.toBe(false)
+      expect(isRoomBurnEnabled('room-1')).toBe(false)
+    })
+
+    it('throwOnError 为 true 时把原始错误透出给调用方', async () => {
+      const failure = Object.assign(new Error('burn_after_read_requires_private_room'), {
+        errcode: 'burn_after_read_requires_private_room'
+      })
+      enableBurnMock.mockRejectedValueOnce(failure)
+      const { toggleRoomBurn, isRoomBurnEnabled } = useBurnAfterRead()
+      await expect(toggleRoomBurn('room-1', true)).rejects.toBe(failure)
+      expect(enableBurnMock).toHaveBeenCalledWith('room-1', undefined, true)
       expect(isRoomBurnEnabled('room-1')).toBe(false)
     })
   })

@@ -64,7 +64,7 @@ import PendingBurnMessages from './PendingBurnMessages.vue'
 
 const props = defineProps<{ roomId: string }>()
 const { t } = useI18n()
-const { showFeedback } = useActionFeedback()
+const { showFeedback, showError } = useActionFeedback()
 const burn = useBurnAfterRead()
 // 与聊天页同一能力门禁：非好友 1:1 私密加密房间不允许开启；已开启的仍允许关闭
 const { eligible, hintKey } = useBurnEligibility(computed(() => props.roomId))
@@ -104,14 +104,17 @@ async function handleToggle(val: boolean) {
   toggling.value = true
   try {
     const ok = val
-      ? await burn.enableBurn(props.roomId, durationSeconds.value * 1000)
-      : await burn.disableBurn(props.roomId)
+      ? await burn.enableBurn(props.roomId, durationSeconds.value * 1000, true)
+      : await burn.disableBurn(props.roomId, true)
     if (!ok) {
       showFeedback(t('room.burn.update_failed'), 'error')
       return
     }
     enabled.value = val
     await loadState()
+  } catch (error) {
+    // K-38：把服务端 403 具体原因码（非好友/非私密/未加密…）透出给用户
+    showError(error, 'error')
   } finally {
     toggling.value = false
   }
@@ -121,13 +124,18 @@ async function handleDurationChange(val: number) {
   const previousSeconds = durationSeconds.value
   durationSeconds.value = val
   if (!enabled.value) return
-  const ok = await burn.enableBurn(props.roomId, val * 1000)
-  if (!ok) {
+  try {
+    const ok = await burn.enableBurn(props.roomId, val * 1000, true)
+    if (!ok) {
+      durationSeconds.value = previousSeconds
+      showFeedback(t('room.burn.update_failed'), 'error')
+      return
+    }
+    await loadState()
+  } catch (error) {
     durationSeconds.value = previousSeconds
-    showFeedback(t('room.burn.update_failed'), 'error')
-    return
+    showError(error, 'error')
   }
-  await loadState()
 }
 
 onMounted(loadState)

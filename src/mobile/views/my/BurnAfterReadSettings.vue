@@ -129,6 +129,7 @@
 import { showToast } from 'vant'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { toAppError } from '@/common/errors'
 import { useBurnAfterReadSettings } from '@/composables/useBurnAfterReadSettings'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 
@@ -191,17 +192,26 @@ function handleDurationConfirm({ selectedValues }: { selectedValues: number[] })
   showDurationPicker.value = false
 }
 
+function resolveRoomToggleErrorFeedback(error: unknown): string {
+  const appError = toAppError(error)
+  if (appError.i18nKey) return t(appError.i18nKey)
+  return t('mobile_burn.room_toggle_failed')
+}
+
 async function handleRoomToggle(room: { roomId: string; duration: number }, val: boolean) {
   if (busyRooms.value[room.roomId]) return
   busyRooms.value[room.roomId] = true
   try {
-    const ok = await toggleRoomBurn(room.roomId, val, room.duration)
+    const ok = await toggleRoomBurn(room.roomId, val, room.duration, true)
     if (!ok) {
       // 失败时不改动列表状态（开关值为受控的 true），即回滚到服务端实际值
       showToast(t('mobile_burn.room_toggle_failed'))
       return
     }
     showToast(val ? t('mobile_burn.room_enabled') : t('mobile_burn.room_disabled'))
+  } catch (error) {
+    // K-38：把服务端 403 具体原因码（非好友/非私密/未加密…）透出给用户
+    showToast(resolveRoomToggleErrorFeedback(error))
   } finally {
     busyRooms.value[room.roomId] = false
   }

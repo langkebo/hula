@@ -96,9 +96,20 @@ export function useBurnAfterReadSettings() {
     }
   }
 
-  /** 切换房间级开关，返回服务端是否确认成功 */
-  const toggleRoomBurn = async (roomId: string, enabled: boolean, durationSeconds: number): Promise<boolean> => {
-    const ok = enabled ? await enableBurn(roomId, durationSeconds * 1000) : await disableBurn(roomId)
+  /** 切换房间级开关，返回服务端是否确认成功；throwOnError 为真时把原始错误透出给调用方 */
+  const toggleRoomBurn = async (
+    roomId: string,
+    enabled: boolean,
+    durationSeconds: number,
+    throwOnError = false
+  ): Promise<boolean> => {
+    const ok = enabled
+      ? throwOnError
+        ? await enableBurn(roomId, durationSeconds * 1000, true)
+        : await enableBurn(roomId, durationSeconds * 1000)
+      : throwOnError
+        ? await disableBurn(roomId, true)
+        : await disableBurn(roomId)
     if (ok) await loadBurnStats()
     return ok
   }

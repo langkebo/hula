@@ -172,7 +172,7 @@ describe('BurnAfterReadSettings', () => {
     await flushPromises()
     const room = (wrapper.vm as any).burnRooms[0]
     await (wrapper.vm as any).handleRoomToggle(room, true)
-    expect(enableBurnMock).toHaveBeenCalledWith('r1', 60 * 1000)
+    expect(enableBurnMock).toHaveBeenCalledWith('r1', 60 * 1000, true)
     expect(showToastMock).toHaveBeenCalled()
   })
 
@@ -182,7 +182,7 @@ describe('BurnAfterReadSettings', () => {
     await flushPromises()
     const room = (wrapper.vm as any).burnRooms[0]
     await (wrapper.vm as any).handleRoomToggle(room, false)
-    expect(disableBurnMock).toHaveBeenCalledWith('r1')
+    expect(disableBurnMock).toHaveBeenCalledWith('r1', true)
     expect(showToastMock).toHaveBeenCalled()
   })
 
@@ -195,6 +195,21 @@ describe('BurnAfterReadSettings', () => {
     await (wrapper.vm as any).handleRoomToggle(room, true)
     expect(enableBurnMock).toHaveBeenCalled()
     expect(showToastMock).toHaveBeenCalled()
+  })
+
+  it('shows specific reason toast when enableBurn rejects with burn_after_read error code', async () => {
+    enableBurnMock.mockRejectedValueOnce(
+      Object.assign(new Error('burn_after_read_requires_mutual_friend'), {
+        errcode: 'burn_after_read_requires_mutual_friend'
+      })
+    )
+    settingStoreMock.burnRooms = [{ roomId: 'r1', duration: 60 }]
+    const wrapper = mount(BurnAfterReadSettings)
+    await flushPromises()
+    const room = (wrapper.vm as any).burnRooms[0]
+    await (wrapper.vm as any).handleRoomToggle(room, true)
+    expect(showToastMock).toHaveBeenCalled()
+    expect(showToastMock).not.toHaveBeenCalledWith('mobile_burn.room_toggle_failed')
   })
 
   it('ignores duplicate toggle while saving and clears busy state afterwards', async () => {

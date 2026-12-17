@@ -20,6 +20,7 @@ vi.mock('@/composables/useBurnAfterRead', () => ({
 }))
 
 const showFeedbackMock = vi.fn()
+const showErrorMock = vi.fn()
 
 // 房间能力门禁单独测试，这里统一放行为「符合开启条件」，
 // 否则 NSwitch 触发 toggle 时会先被门禁拦截，走不到 enableBurn。
@@ -34,7 +35,7 @@ vi.mock('@/composables/useBurnEligibility', async () => {
 })
 
 vi.mock('@/composables/common/useActionFeedback', () => ({
-  useActionFeedback: () => ({ showFeedback: showFeedbackMock })
+  useActionFeedback: () => ({ showFeedback: showFeedbackMock, showError: showErrorMock })
 }))
 
 vi.mock('naive-ui', () => ({
@@ -80,7 +81,7 @@ describe('RoomBurnSettings', () => {
     await flushPromises()
     await wrapper.findComponent({ name: 'NSwitch' }).vm.$emit('update:value', true)
     await flushPromises()
-    expect(enableBurnMock).toHaveBeenCalledWith('!room1:server', expect.any(Number))
+    expect(enableBurnMock).toHaveBeenCalledWith('!room1:server', expect.any(Number), true)
   })
 
   it('calls disableBurn when toggle turned off', async () => {
@@ -91,7 +92,7 @@ describe('RoomBurnSettings', () => {
     await flushPromises()
     await wrapper.findComponent({ name: 'NSwitch' }).vm.$emit('update:value', false)
     await flushPromises()
-    expect(disableBurnMock).toHaveBeenCalledWith('!room1:server')
+    expect(disableBurnMock).toHaveBeenCalledWith('!room1:server', true)
   })
 
   it('refreshes settings on mount', async () => {
@@ -183,6 +184,45 @@ describe('RoomBurnSettings', () => {
     await flushPromises()
 
     expect(showFeedbackMock).toHaveBeenCalledWith('room.burn.update_failed', 'error')
+    expect(wrapper.findComponent({ name: 'NSelect' }).props('value')).toBe(initialValue)
+  })
+
+  it('开启被服务端错误码拒绝时透出原始错误', async () => {
+    const failure = Object.assign(new Error('burn_after_read_requires_mutual_friend'), {
+      errcode: 'burn_after_read_requires_mutual_friend'
+    })
+    enableBurnMock.mockRejectedValueOnce(failure)
+    const wrapper = mount(RoomBurnSettings, {
+      props: { roomId: '!room1:server' },
+      global: { stubs: ['n-switch', 'n-select', 'n-spin'] }
+    })
+    await flushPromises()
+
+    await wrapper.findComponent({ name: 'NSwitch' }).vm.$emit('update:value', true)
+    await flushPromises()
+
+    expect(showErrorMock).toHaveBeenCalledWith(failure, 'error')
+    expect(wrapper.findComponent({ name: 'NSwitch' }).props('value')).toBe(false)
+  })
+
+  it('修改时长被服务端拒绝时回滚原值并透出原始错误', async () => {
+    roomBurnEnabled = true
+    const failure = Object.assign(new Error('burn_after_read_requires_encryption'), {
+      errcode: 'burn_after_read_requires_encryption'
+    })
+    enableBurnMock.mockRejectedValueOnce(failure)
+    const wrapper = mount(RoomBurnSettings, {
+      props: { roomId: '!room1:server' },
+      global: { stubs: ['n-switch', 'n-select', 'n-spin'] }
+    })
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'NSelect' })
+    const initialValue = select.props('value')
+    await select.vm.$emit('update:value', 300)
+    await flushPromises()
+
+    expect(showErrorMock).toHaveBeenCalledWith(failure, 'error')
     expect(wrapper.findComponent({ name: 'NSelect' }).props('value')).toBe(initialValue)
   })
 })
