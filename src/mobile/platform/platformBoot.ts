@@ -3,6 +3,7 @@ import { pinia } from '@/stores'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { invokeSilently } from '@/utils/TauriInvokeHandler'
 import { startMobileBadgeSync } from './mobileBadgeSync'
+import { startMobileNotificationAction } from './notificationAction'
 
 const initDebugConsole = (): void => {
   if (process.env.NODE_ENV !== 'development') return
@@ -23,6 +24,7 @@ const notifyFrontendReady = async (): Promise<void> => {
 export const mobilePlatformBoot: PlatformBoot = {
   afterPlatformInitialize: () => {
     initDebugConsole()
+    startMobileNotificationAction()
     if (document.readyState === 'loading') {
       window.addEventListener('DOMContentLoaded', () => void notifyFrontendReady(), { once: true })
     } else {

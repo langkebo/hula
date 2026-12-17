@@ -153,4 +153,43 @@ describe('useDeviceSessions', () => {
     await expect(startVerification('OTHER')).resolves.toBe('tx-1')
     expect(startSasVerificationMock).toHaveBeenCalledWith('@alice:example.com', 'OTHER')
   })
+
+  it('服务端返回重复设备行时按 deviceId 去重（K-42）', async () => {
+    getDevicesMock.mockResolvedValue([
+      { device_id: 'CURRENT', display_name: 'This device', last_seen_ts: 1000 },
+      { device_id: 'OTHER', display_name: 'Laptop', last_seen_ts: 2000 },
+      { deviceId: 'OTHER', displayName: 'Duplicate Laptop', lastSeenTs: 3000 }
+    ])
+    const { devices, loadDevices } = useDeviceSessions()
+
+    await expect(loadDevices()).resolves.toBe(true)
+    expect(devices.value.map((device) => device.deviceId)).toEqual(['CURRENT', 'OTHER'])
+    expect(devices.value[1]?.displayName).toBe('Laptop')
+  })
+
+  it('并发加载时旧请求结果不覆盖新结果（K-42）', async () => {
+    let resolveFirst: (value: unknown) => void = () => {}
+    const firstRequest = new Promise((resolve) => {
+      resolveFirst = resolve
+    })
+    getDevicesMock
+      .mockImplementationOnce(() => firstRequest)
+      .mockResolvedValueOnce([
+        { device_id: 'CURRENT', display_name: 'This device' },
+        { device_id: 'NEW', display_name: 'New device' }
+      ])
+    const { devices, loading, loadDevices } = useDeviceSessions()
+
+    const firstLoad = loadDevices()
+    const secondLoad = loadDevices()
+    await secondLoad
+    resolveFirst([
+      { device_id: 'CURRENT', display_name: 'This device' },
+      { device_id: 'STALE', display_name: 'Stale device' }
+    ])
+    await firstLoad
+
+    expect(devices.value.map((device) => device.deviceId)).toEqual(['CURRENT', 'NEW'])
+    expect(loading.value).toBe(false)
+  })
 })

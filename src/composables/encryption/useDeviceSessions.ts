@@ -56,6 +56,7 @@ export function useDeviceSessions() {
   const devices = ref<DeviceSessionInfo[]>([])
   const currentDeviceId = ref('')
   const userId = ref('')
+  let loadSequence = 0
 
   const otherDevices = computed(() => devices.value.filter((device) => !isCurrentDevice(device.deviceId)))
 
@@ -91,6 +92,7 @@ export function useDeviceSessions() {
    */
   async function loadDevices(options: { silent?: boolean } = {}): Promise<boolean> {
     const silent = options.silent === true
+    const sequence = ++loadSequence
     if (!silent) {
       loading.value = true
     }
@@ -100,7 +102,16 @@ export function useDeviceSessions() {
       currentDeviceId.value = matrixDeviceService.getCurrentDeviceId() ?? ''
 
       const rawDevices = (await matrixDeviceService.getDevices()) as Array<Device & DeviceSessionRecord>
-      const rows = rawDevices.map(normalizeDevice).filter((row): row is DeviceSessionInfo => row !== null)
+      // K-42：并发加载（van-list @load 与 onMounted/刷新同时触发）或服务端重复行会导致同一设备渲染两次，
+      // 按 deviceId 去重，只保留首次出现的行。
+      const seen = new Set<string>()
+      const rows: DeviceSessionInfo[] = []
+      for (const raw of rawDevices) {
+        const row = normalizeDevice(raw)
+        if (!row || seen.has(row.deviceId)) continue
+        seen.add(row.deviceId)
+        rows.push(row)
+      }
 
       await Promise.all(
         rows.map(async (row) => {
@@ -110,16 +121,17 @@ export function useDeviceSessions() {
         })
       )
 
+      if (sequence !== loadSequence) return true
       devices.value = rows
       return true
     } catch (err) {
       logger.error('Failed to load device sessions:', err)
-      if (!silent) {
+      if (!silent && sequence === loadSequence) {
         devices.value = []
       }
       return false
     } finally {
-      if (!silent) {
+      if (!silent && sequence === loadSequence) {
         loading.value = false
       }
     }

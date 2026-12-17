@@ -26,6 +26,7 @@ export type Messages = {
     "incompatible_room_version": "不兼容的房间版本",
     "friend_exists": "好友关系已存在",
     "friend_pending": "好友请求待处理中",
+    "burn_requires_direct_room": "阅后即焚仅支持好友 1:1 私密聊天",
     "network": "网络连接中断，请检查网络设置",
     "server_unavailable": "服务器暂时不可用，请稍后重试",
     "unknown": "操作失败，请稍后重试"
@@ -102,6 +103,7 @@ export type KeyPaths =
   | "error.matrix.incompatible_room_version"
   | "error.matrix.friend_exists"
   | "error.matrix.friend_pending"
+  | "error.matrix.burn_requires_direct_room"
   | "error.matrix.network"
   | "error.matrix.server_unavailable"
   | "error.matrix.unknown"

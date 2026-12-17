@@ -86,22 +86,21 @@ class SpaceService extends BaseMatrixService {
       logger.info(`[Space] Space 已创建: ${room_id}`)
       // ⚠️ 建 m.space 房时后端**已自动登记**进空间注册表；再无条件 createSpace 会插第二条
       // （同 room_id、不同 space_id）⇒ 列表出现重复卡片。故先查后登记。
-      let spaceId = room_id
+      // 以真实 Matrix 房间 ID 作为空间标识：后端注册表返回的 space_id 是别名（!space_...），
+      // 没有对应的 Matrix 房间状态，按它调用 /state /children 会 404 并导致子房间挂载到伪空间。
+      const spaceId = room_id
       try {
         const manager = this.getSpaceManager()
         const existing = (await manager.query.getUserSpaces(true)).find((s) => s.room_id === room_id)
-        if (existing?.space_id) {
-          spaceId = existing.space_id
-        } else {
-          const created = await manager.lifecycle.createSpace({
+        if (!existing?.space_id) {
+          await manager.lifecycle.createSpace({
             room_id,
             name: options.name,
             ...(options.topic !== undefined ? { topic: options.topic } : {}),
             ...(options.avatarUrl !== undefined ? { avatar_url: options.avatarUrl } : {}),
             visibility: options.visibility === 'public' ? 'public' : 'private'
           })
-          spaceId = created?.space_id || room_id
-          logger.info(`[Space] Space 已注册到后端: ${spaceId}`)
+          logger.info(`[Space] Space 已注册到后端: ${room_id}`)
         }
       } catch (mgrErr) {
         logger.info(`[Space] SpaceManager 注册失败（非致命）: ${mgrErr}`)

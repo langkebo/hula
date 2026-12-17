@@ -35,9 +35,11 @@ export function isDirectMessageRoom(client: MatrixClient | null | undefined, roo
 
   // 1. 检查 m.direct account data
   const directAccount = client.getAccountData('m.direct')
-  const directMap = directAccount?.getContent() as Record<string, { room_id: string }[]> | undefined
+  const directMap = directAccount?.getContent() as Record<string, Array<string | { room_id?: string }>> | undefined
   if (directMap) {
-    const isDm = Object.values(directMap).some((rooms) => rooms?.some((r) => r?.room_id === roomId))
+    const isDm = Object.values(directMap).some((rooms) =>
+      rooms?.some((r) => (typeof r === 'string' ? r === roomId : r?.room_id === roomId))
+    )
     if (isDm) return true
   }
 
@@ -152,9 +154,11 @@ export function isDirectMessageRoomFromRoom(client: MatrixClient | null | undefi
 
   // 1. 检查 m.direct account data（测试替身/精简 client 未必暴露 getAccountData）
   const directAccount = typeof client.getAccountData === 'function' ? client.getAccountData('m.direct') : undefined
-  const directMap = directAccount?.getContent() as Record<string, { room_id: string }[]> | undefined
+  const directMap = directAccount?.getContent() as Record<string, Array<string | { room_id?: string }>> | undefined
   if (directMap) {
-    const isDm = Object.values(directMap).some((rooms) => rooms?.some((r) => r?.room_id === room.roomId))
+    const isDm = Object.values(directMap).some((rooms) =>
+      rooms?.some((r) => (typeof r === 'string' ? r === room.roomId : r?.room_id === room.roomId))
+    )
     if (isDm) return true
   }
 

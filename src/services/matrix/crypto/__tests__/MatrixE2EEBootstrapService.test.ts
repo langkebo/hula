@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MatrixClient } from '@/services/matrix/sdk'
+import { RoomMemberEvent } from '@/services/matrix/sdk'
 import type { VerificationRequest } from '@/types/matrix-extensions'
 import { matrixClientService } from '../../MatrixClientService'
 import { CryptoHealthMonitor } from '../CryptoHealthMonitor'
@@ -19,11 +20,22 @@ const hoisted = vi.hoisted(() => ({
     warn: vi.fn(),
     info: vi.fn(),
     debug: vi.fn()
+  },
+  verification: {
+    initialize: vi.fn(),
+    reset: vi.fn()
   }
 }))
 
 vi.mock('@/utils/Logger', () => ({
   createLogger: () => hoisted.logger
+}))
+
+vi.mock('../MatrixVerificationService', () => ({
+  matrixVerificationService: {
+    initialize: () => hoisted.verification.initialize(),
+    reset: () => hoisted.verification.reset()
+  }
 }))
 
 vi.mock('@/common/matrixErrorTranslator', () => ({
@@ -97,7 +109,14 @@ const healthMonitorInstance = (
 }
 
 function mockClient(client?: Record<string, unknown>): void {
-  mockedClientService.getClient.mockReturnValue((client ?? {}) as unknown as MatrixClient)
+  const base = {
+    getUserId: vi.fn().mockReturnValue('@alice:matrix.org'),
+    on: vi.fn(),
+    off: vi.fn(),
+    getCrypto: vi.fn().mockReturnValue({ forceDiscardSession: vi.fn().mockResolvedValue(undefined) }),
+    ...client
+  }
+  mockedClientService.getClient.mockReturnValue(base as unknown as MatrixClient)
 }
 
 type LogSpy = { mock: { calls: unknown[][] } }
@@ -477,6 +496,79 @@ describe('MatrixE2EEBootstrapService', () => {
 
       expect(takeCrossSigningLoginPassword()).toBeNull()
       expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('idle')
+    })
+  })
+
+  describe('K-39 成员移除后轮换 outbound 群会话', () => {
+    function createRotationClient() {
+      const forceDiscardSession = vi.fn().mockResolvedValue(undefined)
+      const on = vi.fn()
+      const off = vi.fn()
+      mockClient({ on, off, getCrypto: () => ({ forceDiscardSession }) })
+      mockedCryptoService.initializeCrypto.mockResolvedValue(undefined)
+      mockedSDKAdapter.isEncryptionAvailable.mockResolvedValue(true)
+      mockedCryptoService.getCryptoStatus.mockResolvedValue({
+        crossSigningReady: true,
+        keyBackupEnabled: true
+      })
+      return { forceDiscardSession, on, off }
+    }
+
+    it('bootstrap 初始化验证服务并监听成员事件，非本人 leave 触发 forceDiscardSession', async () => {
+      const { forceDiscardSession, on } = createRotationClient()
+
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+
+      expect(hoisted.verification.initialize).toHaveBeenCalled()
+      const entry = (on.mock.calls as unknown[][]).find((call) => call[0] === RoomMemberEvent.Membership)
+      expect(entry).toBeTruthy()
+      const handler = entry?.[1] as (event: unknown) => void
+
+      handler({
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      expect(forceDiscardSession).toHaveBeenCalledWith('!room:matrix.org')
+
+      forceDiscardSession.mockClear()
+      handler({
+        getContent: () => ({ membership: 'ban' }),
+        getStateKey: () => '@charlie:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      expect(forceDiscardSession).toHaveBeenCalledWith('!room:matrix.org')
+
+      forceDiscardSession.mockClear()
+      handler({
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@alice:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      handler({
+        getContent: () => ({ membership: 'join' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      expect(forceDiscardSession).not.toHaveBeenCalled()
+    })
+
+    it('重复 bootstrap 不重复注册监听，reset 时解绑并重置验证服务', async () => {
+      const { on, off } = createRotationClient()
+
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+
+      const membershipRegistrations = (on.mock.calls as unknown[][]).filter(
+        (call) => call[0] === RoomMemberEvent.Membership
+      )
+      expect(membershipRegistrations).toHaveLength(1)
+
+      hoisted.verification.reset.mockClear()
+      matrixE2EEBootstrapService.reset()
+
+      expect(hoisted.verification.reset).toHaveBeenCalled()
+      expect(off).toHaveBeenCalledWith(RoomMemberEvent.Membership, membershipRegistrations[0][1])
     })
   })
 })

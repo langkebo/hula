@@ -60,11 +60,10 @@ export function buildSessionFromRoom(room: Room, dmRoomInfo: DmRoomInfo | null, 
   // 否则下游按 detailId 的去重会退回 roomId，导致同一联系人的多个 DM 房间在消息列表重复出现。
   // findDmCounterpart 优先 join 成员、回退 invite/任意成员，且不会误取自己。
   const selfId = client.getUserId() || undefined
-  const joinedMemberCount = typeof room.getJoinedMemberCount === 'function' ? room.getJoinedMemberCount() : 0
-  // 判型必须与 `RealtimeService.convertRoomToSession` 用同一判据（m.direct / DM 标记 或 2 人房），
-  // 不能看「是否存在除自己外的成员」——群聊同样有对方成员，那样会把所有群聊判成单聊
-  // （症状：群组会话列表恒空；群聊还会被当私聊按 counterpart 去重合并）。
-  const isSingle = dmRoomInfo !== null || joinedMemberCount === 2 || isDirectMessageRoomFromRoom(client, room)
+  // 判型必须与 `RealtimeService.convertRoomToSession` 用同一判据（m.direct / DM 标记），
+  // 不能看成员数量——2 人私密房/小群并非 DM，按 2 人判单聊会被下游按 counterpart 去重，
+  // 导致房间从会话列表消失、路由与通知无法定位到来源房间。
+  const isSingle = dmRoomInfo !== null || isDirectMessageRoomFromRoom(client, room)
   // counterpart 只属于单聊：给群聊填 detailId 会让 `id`/`account` 指向某个成员，
   // 下游按该键去重与「进入私聊」动作都会错位。
   const otherMember = isSingle ? findDmCounterpart(room, selfId) : undefined

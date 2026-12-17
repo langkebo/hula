@@ -146,23 +146,17 @@ where
     match user {
         Some(user) => {
             if let (Some(enc_token), Some(enc_refresh_token)) = (user.token, user.refresh_token) {
-                // 尝试解密 token
-                let token = crypto::decrypt(&enc_token).unwrap_or_else(|_| {
+                // 解密失败且像密文时（如钥匙串锁定）视为不可用，绝不把密文当明文 token 返回（K-36）
+                let Some(token) = crypto::decrypt_secret_or_plain(&enc_token) else {
                     warn!(
-                        "Failed to decrypt token for {}, assuming plain text (migration)",
+                        "Failed to decrypt token for {}, treating as unavailable",
                         login_uid
                     );
-                    enc_token
-                });
+                    return Ok(None);
+                };
 
-                // 尝试解密 refresh_token
-                let refresh_token = crypto::decrypt(&enc_refresh_token).unwrap_or_else(|_| {
-                    warn!(
-                        "Failed to decrypt refresh_token for {}, assuming plain text (migration)",
-                        login_uid
-                    );
-                    enc_refresh_token
-                });
+                let refresh_token =
+                    crypto::decrypt_secret_or_plain(&enc_refresh_token).unwrap_or_default();
 
                 Ok(Some((token, refresh_token)))
             } else {
@@ -271,25 +265,16 @@ where
     }
 
     let uid = user.id.clone();
-    // 与 `get_user_tokens` 同口径：解密失败按明文处理（兼容旧数据/迁移前写入）
-    let token = crypto::decrypt(&enc_token).unwrap_or_else(|_| {
-        warn!(
-            "Failed to decrypt stored token for {}, assuming plain text",
-            uid
-        );
-        enc_token
-    });
+    // 与 `get_user_tokens` 同口径：仅旧版明文可回退，密文解密失败视为不可用（K-36）
+    let Some(token) = crypto::decrypt_secret_or_plain(&enc_token) else {
+        warn!("Failed to decrypt stored token for {}, skipping user", uid);
+        return Ok(None);
+    };
     let encrypted_refresh = user.refresh_token.unwrap_or_default();
     let refresh_token = if encrypted_refresh.is_empty() {
         String::new()
     } else {
-        crypto::decrypt(&encrypted_refresh).unwrap_or_else(|_| {
-            warn!(
-                "Failed to decrypt stored refresh_token for {}, assuming plain text",
-                uid
-            );
-            encrypted_refresh
-        })
+        crypto::decrypt_secret_or_plain(&encrypted_refresh).unwrap_or_default()
     };
 
     Ok(Some((uid, token, refresh_token)))

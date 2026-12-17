@@ -55,6 +55,7 @@ function createRoom(options: {
   notificationSettings?: Record<string, unknown> | null
   joinedMembers?: Array<{ userId: string }>
   createType?: string
+  isDirect?: boolean
 }) {
   const {
     roomId = '!room:example.com',
@@ -66,8 +67,13 @@ function createRoom(options: {
     tags,
     notificationSettings = null,
     joinedMembers,
-    createType
+    createType,
+    isDirect
   } = options
+  const createContent = {
+    ...(createType ? { type: createType } : {}),
+    ...(isDirect ? { is_direct: true } : {})
+  }
 
   return {
     roomId,
@@ -76,12 +82,15 @@ function createRoom(options: {
     getUnreadNotificationCount: vi.fn(() => unreadCount),
     getJoinedMemberCount: vi.fn(() => joinedMemberCount),
     getJoinedMembers: vi.fn(() => joinedMembers ?? []),
-    ...(createType
+    ...(createType || isDirect
       ? {
           currentState: {
-            getStateEvents: vi.fn((eventType: string) =>
-              eventType === 'm.room.create' ? [{ getContent: () => ({ type: createType }) }] : []
-            )
+            // 与真实 SDK 对齐：传 stateKey 返回单个事件，不传返回数组
+            getStateEvents: vi.fn((eventType: string, stateKey?: string) => {
+              if (eventType !== 'm.room.create') return []
+              const event = { getContent: () => createContent }
+              return stateKey === undefined ? [event] : event
+            })
           }
         }
       : {}),
@@ -420,7 +429,8 @@ describe('MatrixSessionService', () => {
       avatar: 'mxc://example.com/bob',
       unreadCount: 2,
       events: [createEvent(1713000000000, 'cached hi')],
-      joinedMembers: [{ userId: '@me:example.com' }, { userId: '@bob:example.com' }]
+      joinedMembers: [{ userId: '@me:example.com' }, { userId: '@bob:example.com' }],
+      isDirect: true
     })
     mockClient.getRooms.mockReturnValueOnce([room] as unknown as Room[])
     mockClient.getUserId.mockReturnValue('@me:example.com')

@@ -6,6 +6,7 @@ import MobileDeviceVerifyDialog from '../MobileDeviceVerifyDialog.vue'
 // Shared reactive state used by the composable mock so tests can manipulate it
 const mockStep = ref<string>('intro')
 const mockEmojis = ref<Array<{ emoji: string; description: string }>>([])
+const mockSasDecimal = ref<string[]>([])
 const mockPendingRequests = ref<
   Array<{ transactionId: string; userId: string; deviceId: string; methods: string[]; timestamp: number }>
 >([])
@@ -21,6 +22,7 @@ vi.mock('@/composables/encryption/useDeviceVerifyFlow', () => ({
   useDeviceVerifyFlow: () => ({
     step: mockStep,
     emojis: mockEmojis,
+    sasDecimal: mockSasDecimal,
     pendingRequests: mockPendingRequests,
     errorMessage: mockErrorMessage,
     startSas: mockStartSas,
@@ -85,6 +87,7 @@ describe('MobileDeviceVerifyDialog', () => {
   beforeEach(() => {
     mockStep.value = 'intro'
     mockEmojis.value = []
+    mockSasDecimal.value = []
     mockPendingRequests.value = []
     mockErrorMessage.value = null
     // 默认确认成功：P0-2 之后 match() 会检查返回值，默认 undefined 会被判为失败
@@ -110,7 +113,9 @@ describe('MobileDeviceVerifyDialog', () => {
     const buttons = wrapper.findAll('.van-button-stub')
     // First button is the SAS verification button
     await buttons[0].trigger('click')
-    expect(mockStartSas).toHaveBeenCalled()
+    expect(mockStartSas).toHaveBeenCalledTimes(1)
+    // K-35：点击事件对象不得被当作方法参数透传
+    expect(mockStartSas.mock.calls[0]).toEqual([])
   })
 
   it('transitions to showKey state and displays emoji grid', () => {
@@ -124,6 +129,14 @@ describe('MobileDeviceVerifyDialog', () => {
     expect(wrapper.text()).toContain('verification.sas.mismatch')
     expect(wrapper.text()).toContain('Dog')
     expect(wrapper.text()).toContain('Cat')
+  })
+
+  it('展示 SAS 十进制数字（用于跨端核对）', () => {
+    mockStep.value = 'showKey'
+    mockSasDecimal.value = ['1234', '5678', '9012']
+    const wrapper = createWrapper()
+    expect(wrapper.text()).toContain('setting.encryption.device_verify_dialog.sas_decimal_label')
+    expect(wrapper.text()).toContain('1234 5678 9012')
   })
 
   it('emits verified event when match button is clicked', async () => {

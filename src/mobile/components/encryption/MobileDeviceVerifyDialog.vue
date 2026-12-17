@@ -9,7 +9,7 @@
     <div class="px-4 py-4">
       <!-- intro: Select verification mode -->
       <div v-if="step === 'intro'" class="flex flex-col gap-3">
-        <van-button block @click="startSas">
+        <van-button block @click="() => startSas()">
           {{ $t('verification.methods.sas') }}
         </van-button>
       </div>
@@ -28,6 +28,12 @@
             <span class="text-2xl">{{ emoji.emoji }}</span>
             <p class="text-xs text-[--text-secondary]">{{ emoji.description }}</p>
           </div>
+        </div>
+        <div v-if="sasDecimal.length > 0" class="flex flex-col items-center gap-1">
+          <span class="text-xs text-[--text-secondary]">
+            {{ $t('setting.encryption.device_verify_dialog.sas_decimal_label') }}
+          </span>
+          <span class="font-mono text-base font-bold tracking-wider">{{ sasDecimal.join(' ') }}</span>
         </div>
         <div class="flex gap-3">
           <van-button type="danger" @click="mismatch">{{ $t('verification.sas.mismatch') }}</van-button>
@@ -105,6 +111,7 @@ const warningColor = 'var(--tjg-color-warning-500)'
 const {
   step,
   emojis,
+  sasDecimal,
   pendingRequests,
   errorMessage,
   startSas,

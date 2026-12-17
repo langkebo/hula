@@ -14,7 +14,19 @@
            axe 判 `aria-required-attr`（critical）。改为自己出 h2，语义等价且合规。 -->
       <h2 class="local-unlock-dialog__title">{{ dialogTitle }}</h2>
       <p class="local-unlock-dialog__desc">
-        {{ needsConfigure ? t('setting.security.local_unlock_setup_desc') : t('setting.security.local_unlock_desc') }}
+        {{
+          needsConfigure
+            ? t(
+                backendUnavailable
+                  ? 'setting.security.local_unlock_setup_desc'
+                  : 'setting.security.local_unlock_setup_desc_keychain'
+              )
+            : t(
+                backendUnavailable
+                  ? 'setting.security.local_unlock_desc'
+                  : 'setting.security.local_unlock_desc_keychain'
+              )
+        }}
       </p>
 
       <!-- P-05：后端是真不可用（fallback 已拒绝静默落盘），给出可操作出路 -->

@@ -593,3 +593,94 @@ describe('SessionRestoreService.waitSyncPrepared', () => {
     expect(clientOffMock).toHaveBeenCalled()
   })
 })
+
+describe('SessionRestoreService.getStoredTokensForUser（K-36）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    hasTauriRuntimeMock.mockReturnValue(true)
+    switchUserDatabaseMock.mockResolvedValue(undefined)
+  })
+
+  it('未指定 uid 或令牌归属一致时直接返回当前令牌，不切换用户库', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@alice:test', 'token-a', 'refresh-a')) as unknown as Awaited<
+        ReturnType<typeof invokeWithResult>
+      >
+    )
+    const { host } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.getStoredTokensForUser()).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    await expect(service.getStoredTokensForUser('@alice:test')).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    expect(switchUserDatabaseMock).not.toHaveBeenCalled()
+  })
+
+  it('令牌归属其他账号时切换用户库并重读匹配令牌', async () => {
+    invokeWithResultMock
+      .mockResolvedValueOnce(
+        ok(makeStoredTokens('@bob:test', 'token-b', 'refresh-b')) as unknown as Awaited<
+          ReturnType<typeof invokeWithResult>
+        >
+      )
+      .mockResolvedValueOnce(
+        ok(makeStoredTokens('@alice:test', 'token-a', 'refresh-a')) as unknown as Awaited<
+          ReturnType<typeof invokeWithResult>
+        >
+      )
+    const { host } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.getStoredTokensForUser('@alice:test')).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+    expect(invokeWithResultMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('切换用户库后仍不匹配时返回空令牌，禁止跨账号复用', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@bob:test', 'token-b')) as unknown as Awaited<ReturnType<typeof invokeWithResult>>
+    )
+    const { host } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.getStoredTokensForUser('@alice:test')).resolves.toEqual({
+      uid: null,
+      token: null,
+      refreshToken: null
+    })
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+  })
+
+  it('切换用户库失败时返回空令牌而不抛出', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@bob:test', 'token-b')) as unknown as Awaited<ReturnType<typeof invokeWithResult>>
+    )
+    switchUserDatabaseMock.mockRejectedValueOnce(new Error('db switch failed'))
+    const { host } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.getStoredTokensForUser('@alice:test')).resolves.toEqual({
+      uid: null,
+      token: null,
+      refreshToken: null
+    })
+  })
+
+  it('非 Tauri 环境不回退切换用户库', async () => {
+    hasTauriRuntimeMock.mockReturnValue(false)
+    const { host, mocks } = createMockHost()
+    mocks.getAccessToken.mockReturnValue('web-token')
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.getStoredTokensForUser('@alice:test')).resolves.toEqual({
+      token: 'web-token',
+      refreshToken: null
+    })
+    expect(switchUserDatabaseMock).not.toHaveBeenCalled()
+  })
+})

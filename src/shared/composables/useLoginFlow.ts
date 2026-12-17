@@ -319,7 +319,8 @@ export const useLoginFlow = () => {
 
     try {
       if (auto && uid) {
-        const tokens = await sessionOrchestrator.getStoredTokens()
+        // 按当前持久化 uid 读取令牌：若默认库水合的是其他账号，先切换该用户库重读（K-36）
+        const tokens = await sessionOrchestrator.getStoredTokensForUser(uid)
         // 后端存储的 token 可能属于其他账号（默认库为上次活跃用户），跨账号 token 不得用于恢复当前会话
         const tokenMatchesUser = !tokens.uid || tokens.uid === uid
         if (tokens.token && tokenMatchesUser) {

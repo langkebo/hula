@@ -21,6 +21,7 @@
     "incompatible_room_version": "Incompatible room version",
     "friend_exists": "Already friends",
     "friend_pending": "Friend request pending",
+    "burn_requires_direct_room": "Burn after reading is only available in 1:1 private chats with friends",
     "network": "Network disconnected, please check your connection",
     "server_unavailable": "Server temporarily unavailable, please try later",
     "unknown": "Operation failed, please try again"

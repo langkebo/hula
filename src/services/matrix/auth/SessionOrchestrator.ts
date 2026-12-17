@@ -116,7 +116,12 @@ export function createSessionStorePort(): SessionStorePort {
     },
     user: {
       getUserInfo() {
-        return getCurrentUserInfo()
+        // 冷启动时 currentUserState 是内存 ref（恒为 undefined），需回退到 Pinia 持久化的
+        // userInfo，否则 SessionBootstrapService 拿不到 uid，只能读取默认库里旧账号的 token（K-36）。
+        const current = getCurrentUserInfo()
+        if (current) return current
+        const persisted = userStore().userInfo
+        return persisted ? (persisted as UserInfoType) : undefined
       },
       initUserInfo(uid, displayName) {
         userStore().initUserInfo(uid, displayName)

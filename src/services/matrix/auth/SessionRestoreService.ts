@@ -64,6 +64,32 @@ export class SessionRestoreService {
   }
 
   /**
+   * 获取指定用户的持久化令牌（K-36）。
+   *
+   * 冷启动时 Rust 默认库可能按「上次活跃用户」水合出旧账号，若读取到的 token 归属
+   * 与当前持久化 uid 不一致，则在 Tauri 环境下切换到该用户库后重读；仍不匹配时
+   * 返回空令牌，禁止拿其他账号的 token 恢复当前会话。
+   */
+  async getStoredTokensForUser(uid?: string): Promise<StoredMatrixTokens> {
+    const tokens = await this.getStoredTokens()
+    if (!uid || !tokens.token) return tokens
+    if (!tokens.uid || tokens.uid === uid) return tokens
+    if (!hasTauriRuntime()) return tokens
+    try {
+      await switchUserDatabase(uid)
+      const switched = await this.getStoredTokens()
+      if (switched.token && (!switched.uid || switched.uid === uid)) {
+        return switched
+      }
+      logger.warn(`用户库中未找到 ${uid} 的匹配令牌`)
+      return { uid: null, token: null, refreshToken: null }
+    } catch (err) {
+      logger.error(`切换用户库读取令牌失败: ${err}`)
+      return { uid: null, token: null, refreshToken: null }
+    }
+  }
+
+  /**
    * Rust 侧没有 token 时，回退到浏览器 at-rest 凭证。
    *
    * 为什么需要：`hasTauriRuntime()` 为真不代表 Rust 存储可用 —— 浏览器里的 Tauri shim

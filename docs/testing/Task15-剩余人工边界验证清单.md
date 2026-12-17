@@ -260,3 +260,75 @@
 | 移动端 dev 断网恢复 | observed（dev 环境现象） | `adb` 断网恢复后 Vite HMR 重连触发整页 reload，弹出本地解锁门禁；生产包无 HMR 链路 | K-31 |
 
 **结论**：本轮 P1 剩余项中，K-28 冷重启恢复已在工作区修复并补单测，且经 Android 模拟器复测 PASS（`am force-stop` 后 `am start`，UI 本地解锁后自动恢复 `/mobile/message`，uid / deviceId / rooms 19 与重启前一致）；A4 改走统一登出入口（移动端设置页「退出登录」）在 Android 模拟器复测 PASS（登出清空本地状态并跳登录页、换号 `testuser2` 数据隔离、重登 `testuser1` 设备与房间与基线一致），复测期间暴露的 `sessionUnread` 登出未清内存 store 问题已按 K-34 在工作区修复并补单测；K3 ~ K6 因 SAS UI 链路阻塞（K-30）保持 blocked，不得记为通过；K-29 / K-31 分别登记归属与缓解方式。注：本轮复测均在 Android 模拟器（`emulator-5554`）完成，非实体真机。详细问题明细见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34。
+
+---
+
+## 9. P0 与 P1 优化后复测回执（2026-12-17，HEAD `baaa46009`）
+
+> 环境：后端 `http://127.0.0.1:8008`；桌面 dev `http://127.0.0.1:6130`（持久化 profile `/tmp/t15-p1/desktop-profile-r2`，账号 `@testuser2:matrix.test` / `DEVICEXehXQOfmvd`）；Android 模拟器 `Medium_Phone`（`com.tjg.app` 重建 dev 壳 APK，webview `http://tauri.localhost`，CDP 9222）；移动端账号 `@testuser1:matrix.test` / `DEVICEVsHHhyQxNX`。本轮证据归档 `/tmp/t15-evidence/r3/`（JSON、日志、截图），取证脚本 `/tmp/t15-p1/r3_*.mjs`（临时产物不入库）。本轮未改仓库源码，仅做复测与文档登记。Android 侧结论均来自模拟器，非实体真机；iOS 无真机 / 模拟器现场，相关项记 not-run。
+
+### 9.1 P0
+
+| 条目 | 结果 | 事实 | 证据 |
+| :--- | :--- | :--- | :--- |
+| G5 后台加密通知 / 锁屏无明文 | observed（存在未达标现象） | 1) 应用退 HOME 后被 Android 冻结，`dumpsys notification` 无 `com.tjg.app` 系统通知，marker 命中 0（仅 AppSettings 记录）；2) 前台异房触发关键词通知：标题仅发送者 `@testuser2:matrix.test`，正文“内容已隐藏”，marker 命中 0；3) 锁屏仅时钟无通知内容，下拉通知面板显示 `@testuser2:matrix.test` + “内容已隐藏”；4) 服务端事件全部 `m.room.encrypted` / `m.megolm.v1.aes-sha2`，无 marker 明文（event `$1zk2BbdeuO9dSYr83IQzLwYKaFeaqMCwG4crOJWfkec`，cipherLen 339）；5) 进入 e2e 房手动可解出 G5 消息明文；6) 异常：点击通知仅打开 MainActivity 并停留在旧会话，未跳转到来源 e2e 房 | `r3-G5-dumpsys-notif.txt`、`r3-G5-fg-notif.txt`、`r3-G5-lockscreen3-ui.xml`、`r3-G5-fg-shade-ui.xml`、`r3-G5-server-events.json`、`r3-G5-after-click-notif.json`、`shots/r3-G5-fg-shade.png`、`shots/r3-G5-lockscreen3.png`；问题 K-37 / K-41 |
+| S-01 安全存储后端（Android） | observed | `secureStorage` 可用：`backend=android_keystore`、`nativeAvailable=true`、`degraded=false`；移动端登录态 `uid=@testuser1:matrix.test`、`sync=SYNCING`、`crypto=true` | `r3-S01-final.json` |
+| S-01 通知权限申请 / 拒绝 | observed（存在未达标现象） | 拒绝系统权限弹窗后可拒绝；通知设置页显示“系统通知权限 未开启，所有通知都不会送达。点击前往开启”，点击提示未打开系统设置；重建后 APK 现场运行中 `adb pm grant` + HOME/回前台：logcat 已出现 `[LIFECYCLE] System resumed from background, notifying frontend` 与 `[MatrixClient] System resumed`，但页面仍显示未开启 / `Notification.permission=denied`（K-33 修复本轮复测未生效）；force-stop 重启后才刷新为已授权（`jsPerm=granted`、`warned=false`） | `r3-S01-perm.json`、`r3-S01-perm-fixverify.json`、`r3-S01-perm-restart.json`、`shots/r3-S01-*`；问题 K-33（复测未通过） |
+| S-01 冷启动 / 掉电后密钥可用（Android） | observed（存在未达标现象） | 1) 屏幕锁定状态下 `am force-stop` 冷启动：native 恢复旧账号 `@s01cmxq0mg8w9nj:matrix.test` 的 active token，与前端 localStorage 的 testuser1 不一致，最终 `uid=null / sync=null / conn=DISCONNECTED / tokenLen=0 / rooms=0`，80s 未恢复；2) 解锁屏幕并修复登录现场后再次冷启动：2s 内恢复 `uid=@testuser1:matrix.test / sync=SYNCING / conn=CONNECTED / crypto=true / roomCount=23`；3) 冷启动后解密今日消息成功：e2e 今日 3/5 条 G5 加密消息解出明文（1 条旧事件 UTD），C1 新群 `R3-K2` 消息解出明文 | `r3-S01-coldstart-fail.json/.log`、`r3-S01-coldstart2.json/.log`、`r3-S01-decrypt-check2.json`、`r3-c1-decrypt.json`；问题 K-36（并关联 A4） |
+| S-01 iOS Keychain | not-run | 本机无可用 iOS 真机 / 模拟器运行现场，未执行 Keychain 后端与冷启动密钥可用性验证；不得记为通过 | — |
+
+### 9.2 P1 E2EE 组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| K1a 移动端发起 SAS 验证 | blocked | 移动端 `MobileDeviceVerifyDialog.vue:12` 为 `@click="startSas"`，DOM 点击会把 MouseEvent 作为首个参数传入 `startSas(targetUserId?, targetDeviceId?)`，用户 ID 变成事件对象，无法进入 SAS 通道；另 `MatrixVerificationService.initialize()` 在 `src/` 中无调用点；桌面侧运行时设备查询返回 0 设备 / `Not a known device` / pending `/keys/query` | `src/mobile/components/encryption/MobileDeviceVerifyDialog.vue:12`、`src/composables/encryption/useDeviceVerifyFlow.ts`；问题 K-35 |
+| K1b SAS 验证方式（emoji / 数字） | blocked | 依赖 K1a 进入 SAS；静态可见弹窗仅渲染 emoji 网格，未见 decimal 模式入口或切换控件 | `src/mobile/components/encryption/MobileDeviceVerifyDialog.vue`；问题 K-35 |
+| K2 未验证设备提示 | observed | 移动端 C1 加密房间顶部显示“本房间有 89/92 台未验证设备”与“仅向已验证设备发送”，未阻断发送（UI 发送成功，服务端事件为 `m.room.encrypted`）；`crossSigningReady=false`、`keyBackupEnabled=true` | `r3-K2-K3.json` |
+| K3 信任标识 UI | observed（部分） | 未验证设备提示与发送提示可见；因 SAS 链路阻塞无法到达验证完成态，无法核对已验证绿锁状态；u2 3 台设备均 `verified=false / crossSigningVerified=false / tofu=false`，u1 多台设备未验证 | `r3-K2-K3.json`；问题 K-35 |
+| K4 SAS 断网 / 超时失败 | blocked | 依赖 SAS 流程建立（K1a 阻塞），本轮未能发起 SAS | 同 K1a；问题 K-35 |
+| K5 跨账号信任缓存隔离 | blocked | 依赖完成一次设备验证后的信任状态，SAS 流程阻塞 | 同 K1a；问题 K-35 |
+| K6 设备删除 / 撤销验证 | blocked | 依赖已完成设备验证的前置状态，SAS 流程阻塞 | 同 K1a；问题 K-35 |
+| K7 密钥备份恢复 | observed（入口存在，恢复验证 not-run） | 移动端加密设置页可见“密钥备份状态 已备份”“验证您的设备”等入口，安全密钥页提供“开始设置”向导；`cryptoStatus.keyBackupEnabled=true`；本轮未执行“新建备份 → 换设备恢复 → 验证历史消息可解”的完整链路，不记为通过 | `r3-K7-entry.json`、`shots/r3-K7-encryption.png`、`shots/r3-K7-securityKey.png`、`r3-K2-K3.json` |
+| K8 不可解密消息提示 | observed | e2e 房解锁后 UI 出现 15 个 UTD 卡片：文案“无法解密这条消息 / 设备上缺少解密所需的密钥，重试可能从备份恢复密钥后成功。”并带“重试”“查看原始事件”入口，不静默空白；历史事件批量解密统计：25 条中 20 条消息，17 条旧历史 UTD、3 条今日 G5 消息解出明文 | `r3-K8.json`、`r3-F5-final.json`、`r3-e2e-timeline-all.json`、`shots/r3-F5-e2e-unlocked-utd.png` |
+| E4 私密房间隐私状态 / 通知不泄露 | observed（聚合，未单独走完 UI 流程） | 服务端 `m.room.com.hula.privacy` 为 `is_private:true` + `m.room.encryption` `m.megolm.v1.aes-sha2`；通知正文隐藏为“内容已隐藏”；e2e 房间开启房间级焚毁返回 403 `burn_after_read_requires_direct_room`（缺 `m.direct` / `is_direct` 映射） | `r3-E4.json`、`r3-F6-search.json`、`r3-F1-desktop-enable.mjs` 报错；问题 K-38 |
+
+### 9.3 P1 阅后即焚与私密聊天组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| F1 房间级焚毁开关与生效 | observed（部分未达标） | 1) 桌面端对好友 DM `!8fPJGlrb5khDITnOq7wNaEDugYGXujN6U1mX1ElzwO0` 调 `enableBurn(rid, 60000, true)` 成功：46ms，服务端 200，`enabled=true`；2) 移动端轮询 `getBurnSettings` 12 次均为 `enabled=true`（首次 51ms 即 true，未捕获切换瞬间，无法精确给出传播耗时）；3) e2e 私密房调用 `enableBurn` 返回 403 `burn_after_read_requires_direct_room`（无 `is_direct`/`m.direct`）；4) 移动端 e2e 房间内未找到焚毁开关 UI，尝试路由进 friendDm 被重定向 `/mobile/message` | `r3-F1-desktop-enable.json`、`r3-F1-mobile-obs.json`、`r3-F1-mobile.json`、`shots/r3-F1-mobile-friendDm.png`；问题 K-37 / K-38 |
+| F3 到期遮罩与销毁 | blocked | 私密房无法开启房间级焚毁（403）；friendDm 虽已开启，但移动端无法进入该会话（两成员房被归 SINGLE 去重后直接路由重定向），无法完成两端到期遮罩观察 | 同 F1；问题 K-37 / K-38 |
+| F5 私密聊天重锁 | observed | 重载 / 冷启动后仍要求输入私密聊天密码；错误密码不放行并保持弹窗；正确密码解锁后进入 e2e 房（`已加密`）；重载后先经本地解锁门禁，再进入仍需私密解锁 | `r3-F5-now.json`、`r3-F5-final.json`、`shots/r3-F5-wrong.png`、`shots/r3-F5-unlock.png`、`shots/r3-F5-after-reload-locked.png` |
+| F6 搜索与列表隔离 | observed | 普通搜索 `e2e-live` 无命中（`rows=[]`），对照组 `health` 命中 `health-check-room`；普通消息列表 body 不含 `e2e-live-encrypted`；服务端 privacy + encryption 事件存在；执行中普通列表一度显示“暂无会话”（状态刷新中的界面表现） | `r3-F6-search.json`、`shots/r3-F6-search.png` |
+
+### 9.4 P1 其他与弱网组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| A4 登出后数据不串 | observed（复现隔离缺陷，未重走完整换号流程） | 冷启动复现 native active token 残留上一测试账号 `@s01cmxq0mg8w9nj:matrix.test`，与前端持久化 `@testuser1:matrix.test` 不一致导致恢复失败（uid=null，80s 未恢复）；说明账号切换后 native token 清理 / 隔离仍存在缺陷；本轮未重走“登出 → 登录 testuser2 → 回登 testuser1”全流程（上一轮 §8 通过），不标通过 | `r3-S01-coldstart-fail.json/.log`；问题 K-36 |
+| B4 移动端建 DM | observed | 移动端创建 DM 耗时 3ms；服务端 `m.room.encryption` `m.megolm.v1.aes-sha2`、`m.room.com.hula.privacy`、`is_direct:true`（creator u1），成员 u1 join、`@p1probeuser` invite；房间 `!V3KOrX1KBv3tdUqJxW-SbRtPVwUBBFBg0vc4Gpezc5A` | `r3-B4.json` |
+| C1 移动端建 2 人群 | observed（存在未达标现象） | 加密新群创建成功（encryption + name，u1 join / u2 invite，房间 `!l8h1Fx-BDvpHJEVwBP_mS21Z-t6mX0psTADCm8K1V3w`）；但 `getSessionList` 中缺失该会话，`sessionRoomMapper` 把 `joinedMemberCount===2` 归为 `SINGLE` 并按对端 `identityKey` 去重，直接路由被重定向 `/mobile/message`；房间内直接查 timeline 可解出今日加密消息 | `r3-C1.json`、`r3-c1-decrypt.json`、`r3-chat-debug*.json`；问题 K-37 |
+| C4 群成员移除 | observed（安全缺陷） | 加密新群 `!JhIGpRUeIchKtAEGbyoKlv7i2_9uWDL8ylJIqu333zI` 创建成功、u2 join；踢出 u2 成功（afterKick、`u2JoinedRooms=false`）；踢人后发送 msg2（event `$9SsSG8ofAPWgETzSd5O36h2TCSN8wHOnqRPzzognENU`）与踢人前 msg1（`$Kfg762IJFx8MZyFbSNa05ftnogAju4vqHHizXIOeVgM`）使用同一 Megolm session `yijDcDgmbeziqAgvUpsI1+LHzfwWFgNPWIF20eILLvk`，`sessionRotated:false` | `r3-C4.json`；问题 K-39 |
+| H6 创建空间与子房间 | observed（缺陷） | 移动端创建空间返回伪 id `!space_bfb8bb4b-...:matrix.test`（服务端 404），`memberCount=1 / childCount=0`；创建子房间 `!Liy9OAYC9FznU9cnj881tYBYNOZtgpjhajMUTSGeG2w` 并 attach 成功，但子房间服务端无 `m.room.encryption`，发送明文 `m.room.message`（`P1-H6 子房间消息 ...`） | `r3-H6.json`；问题 K-40 |
+| K1n 断网发送恢复 | not-run | 本轮未重跑；移动端会话路由缺陷（K-37）与私密解锁门禁使跨端编排未完成；上一轮证据不作为本轮结论 | — |
+| K2n 离线期间消息恢复后解密 | not-run | 本轮未重跑（同上，且桌面 profile 需重建 crypto 上下文后才能编排） | — |
+| K3n 快速连发 5 条顺序与丢失 | not-run | 本轮未重跑（同上） | — |
+
+**本轮结论**：P0 中 G5 的“通知 / 锁屏无明文 + 服务端密文”成立，但后台被系统冻结收不到通知、点击通知不跳来源房间；S-01 Android `android_keystore` 可用、屏幕解锁状态冷启动 2s 恢复且今日消息可解，但屏幕锁定冷启动复现 native token 旧账号残留导致 80s 无法恢复，且重建 APK 上运行中授予通知权限后页面仍未刷新（K-33 复测未通过）。P1 中 K2/K3（未验证提示）/K7（入口）/K8（UTD 卡片）/F5/F6/B4 等为 observed；K1a/K1b/K4/K5/K6、F3 为 blocked；K1n/K2n/K3n、K7 恢复链路、S-01 iOS 为 not-run。新发现问题登记 K-35 ~ K-42，详见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md`。
+
+### 9.5 K-35 ~ K-42 代码修复回执（2026-12-17，工作区未提交）
+
+> 本轮仅完成代码修复与单测，未重建 APK、未在 Android 模拟器 / 桌面运行时重新取证。下表只记录代码与单测结论；§9.1 ~ §9.4 的运行态结果保持原样，相关条目在模拟器回归前不得记为通过。
+
+| 问题 | 修复内容（SDK 优先） | 单测与守门 | 模拟器 / 运行时复测 |
+| :--- | :--- | :--- | :--- |
+| K-35 移动端 SAS 链路 | `MobileDeviceVerifyDialog.vue` 改 `@click="() => startSas()"` 并展示 `sasDecimal`（新增 i18n 文案）；`MatrixE2EEBootstrapService.bootstrapE2EE()` 接入 `matrixVerificationService.initialize()`（`reset()` 对应 reset） | `MobileDeviceVerifyDialog.test.ts`、`MatrixE2EEBootstrapService.test.ts` 通过 | 未复测（K1a / K1b / K3 ~ K6 仍待回归） |
+| K-36 冷启动旧账号 token 残留 | 前端 `SessionOrchestrator.user.getUserInfo` 回退 Pinia 持久化 `userStore().userInfo`；`SessionRestoreService.getStoredTokensForUser(uid?)` 在 uid 不匹配时 `switchUserDatabase(uid)` 重读并按 uid 校验；Rust 新增 `decrypt_secret_or_plain`（密文解密失败返回 None，不回退密文）并接入 `user_service` / `im_user_repository` token 读取 | `SessionRestoreService.test.ts` 5 项、`useLogin.test.ts`、Rust `test_decrypt_secret_or_plain_rejects_ciphertext_fallback` 通过 | 未复测（S-01 冷启动 / A4 换号待回归） |
+| K-37 两成员房间误归 SINGLE | DM 判型统一为 `roomTypeUtils.isDirectMessageRoomFromRoom`（`m.direct` 兼容 string / `{room_id}`、`getDMInviter`、`m.room.create.is_direct`），`sessionRoomMapper`、`RealtimeService`、`MatrixSessionService.findLocalDirectRoom` 不再用 `joinedMemberCount === 2` 判 SINGLE | `RealtimeService.test.ts`、`MatrixSessionService.test.ts` 更新通过 | 未复测（C1 / e2e 可达性、通知跳转待回归） |
+| K-38 私密房焚毁 403 / 缺开关 | `matrixErrorTranslator` 映射 403 `burn_after_read_requires_direct_room` → `error.matrix.burn_requires_direct_room`（中英文案 + 类型）；服务端 direct room 限制按 R1 不绕过，保留为服务端边界 | `matrixErrorTranslator.test.ts` 通过 | 未复测（F1 / F3 待回归；私密房策略需服务端确认） |
+| K-39 踢人后 Megolm 未轮换 | `MatrixE2EEBootstrapService` 监听 `RoomMemberEvent.Membership`，非本人 leave/ban 调用 SDK `getCrypto().forceDiscardSession(roomId)`；防重复注册、`reset()` 解绑 | `MatrixE2EEBootstrapService.test.ts` K-39 用例组通过 | 未复测（C4 msg1 / msg2 session id 待回归） |
+| K-40 空间伪 ID / 子房间明文 | `MatrixSpaceService.createSpace` 以真实 `room_id` 为 `spaceId`，仅在无 `existing.space_id` 时调用 SDK `lifecycle.createSpace` 注册；`useSpaceRooms.createRoomInSpace` 对私密子房注入 `m.room.encryption` | `MatrixSpaceService.test.ts`、`useSpaceRooms.test.ts` 通过 | 未复测（H6 待回归；后端伪 id 需服务端对齐） |
+| K-41 通知点击不跳转 | 新增 `src/mobile/platform/notificationAction.ts`，用 `@tauri-apps/plugin-notification` `onAction` 解析 `extra.roomId` 并在 `router.isReady()` 后跳 `mobileChatMain`，`platformBoot.afterPlatformInitialize` 接入 | `notificationAction.test.ts`、`platformBoot.test.ts` 通过 | 未复测（G5 通知点击待回归；冷启动 action 丢失为已知边界） |
+| K-42 本地解锁文案 / 设备重复 | `LocalUnlockDialog.vue` 按 `needsConfigure` / `backendUnavailable` 选 4 组 i18n（新增 keystore 可用文案）；`useDeviceSessions` 按 `deviceId` 去重并加 `loadSequence` 防并发旧结果覆盖 | `useDeviceSessions.test.ts` 新增 2 项通过 | 未复测（文案与列表待回归） |
+
+**修复轮结论**：K-35 ~ K-42 代码与单测已落地并通过 `vue-tsc` 等守门命令（全量 `pnpm test:run` 1151 文件 / 12912 用例通过；`TAURI_ENV_PLATFORM=android pnpm build` 成功产出，`src/mobile/**` 与构建产物均无 admin / AI 入口）；K-38 服务端 403 限制、K-40 后端伪 space_id、K-41 冷启动 action 投递为明确边界（遵循 R1 未绕过 / 未造假）；所有条目均需在 Android 模拟器 / 桌面运行时复测后才能从 observed / blocked 改判通过。

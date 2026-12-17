@@ -66,4 +66,15 @@ describe('matrixErrorTranslator', () => {
     expect(translateMatrixError({ errcode: 'FRIEND_ALREADY_EXISTS' }).userMessage).toBe('error.matrix.friend_exists')
     expect(translateMatrixError({ errcode: 'FRIEND_REQUEST_PENDING' }).userMessage).toBe('error.matrix.friend_pending')
   })
+
+  it('translates burn after read direct-room restriction (K-38)', () => {
+    const result = translateMatrixError({
+      errcode: 'M_FORBIDDEN',
+      error: 'burn_after_read_requires_direct_room'
+    })
+    expect(result.userMessage).toBe('error.matrix.burn_requires_direct_room')
+    expect(result.level).toBe('toast')
+    expect(result.recoverable).toBe(false)
+    expect(result.action).toBe('none')
+  })
 })

@@ -171,6 +171,18 @@ export function translateMatrixError(
     return LOGIN_FORBIDDEN_ERROR
   }
 
+  // K-38：服务端仅允许 direct room 开启阅后即焚；非 DM 房间返回该错误码，
+  // 给出明确提示而不是笼统的「权限不足」。
+  const errorDetail = `${(errObj.error as string) || ''} ${err instanceof Error ? err.message : ''}`
+  if (errorDetail.includes('burn_after_read_requires_direct_room')) {
+    return {
+      userMessage: 'error.matrix.burn_requires_direct_room',
+      level: 'toast',
+      recoverable: false,
+      action: 'none'
+    }
+  }
+
   if (errcode && ERROR_MAP[errcode]) {
     const translated = { ...ERROR_MAP[errcode] }
     if (errcode === 'M_LIMIT_EXCEEDED') {

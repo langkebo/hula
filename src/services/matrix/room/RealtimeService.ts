@@ -116,11 +116,11 @@ export class MatrixRoomRealtimeService {
   convertRoomToSession(room: Room): RoomSession {
     const name = room.name || 'Unknown Room'
     const avatar = room.getMxcAvatarUrl() || ''
-    // 判断是否为单聊：优先检查 m.direct account data（DM 标记），
-    // 回退到 getJoinedMemberCount() === 2（成员数判断）
+    // 判断是否为单聊：只认 DM 标记（m.direct / is_direct），不得按 2 人成员数推断，
+    // 否则 2 人私密房/小群会被按 counterpart 去重而从会话列表消失
     const client = matrixClientService.getClient()
     const isDm = isDirectMessageRoomFromRoom(client, room)
-    const type = isDm || room.getJoinedMemberCount() === 2 ? RoomTypeEnum.SINGLE : RoomTypeEnum.GROUP
+    const type = isDm ? RoomTypeEnum.SINGLE : RoomTypeEnum.GROUP
     const unreadCount = matrixReadStateService.getUnreadCount(room.roomId)
     const lastEvent = room.getLiveTimeline().getEvents().slice(-1)[0]
     const activeTime = lastEvent?.getTs?.() || 0

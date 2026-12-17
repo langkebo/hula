@@ -67,11 +67,16 @@ describe('MatrixRoomRealtimeService', () => {
   })
 
   describe('convertRoomToSession', () => {
-    const mockClient = () => ({ getUserId: () => '@me:e', getAccountData: () => undefined }) as never
+    const mockClient = (directRoomId?: string) =>
+      ({
+        getUserId: () => '@me:e',
+        getAccountData: (type: string) =>
+          type === 'm.direct' && directRoomId ? { getContent: () => ({ '@other:e': [directRoomId] }) } : undefined
+      }) as never
 
-    it('maps fields, chooses SINGLE type when 2 members, fills detailId with counterpart', () => {
+    it('maps fields, chooses SINGLE type for DM, fills detailId with counterpart', () => {
       getUnreadCountMock.mockReturnValueOnce(7)
-      vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient())
+      vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient('!r:e'))
       const room = makeRoom({ getJoinedMemberCount: () => 2 })
       expect(service.convertRoomToSession(room)).toEqual({
         roomId: '!r:e',
@@ -87,7 +92,7 @@ describe('MatrixRoomRealtimeService', () => {
 
     it('SINGLE 房间用「除自己外的另一名成员」填充 detailId（供下游 counterpart 去重）', () => {
       getUnreadCountMock.mockReturnValueOnce(0)
-      vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient())
+      vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient('!r:e'))
       const room = makeRoom({
         getJoinedMemberCount: () => 2,
         getJoinedMembers: () => [{ userId: '@me:e' }, { userId: '@test1:matrix.test' }] as never
@@ -96,6 +101,19 @@ describe('MatrixRoomRealtimeService', () => {
       expect(session.type).toBe(RoomTypeEnum.SINGLE)
       expect(session.detailId).toBe('@test1:matrix.test')
       expect(session.account).toBe('@test1:matrix.test')
+    })
+
+    it('K-37：2 人私密房/小群没有 DM 标记时仍判 GROUP 且不填 detailId', () => {
+      getUnreadCountMock.mockReturnValueOnce(0)
+      vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient())
+      const room = makeRoom({
+        roomId: '!private:e',
+        getJoinedMemberCount: () => 2,
+        getJoinedMembers: () => [{ userId: '@me:e' }, { userId: '@test1:matrix.test' }] as never
+      })
+      const session = service.convertRoomToSession(room)
+      expect(session.type).toBe(RoomTypeEnum.GROUP)
+      expect(session.detailId).toBeUndefined()
     })
 
     it('chooses GROUP type when !== 2 members (no detailId)', () => {

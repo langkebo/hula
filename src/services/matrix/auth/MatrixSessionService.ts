@@ -4,6 +4,7 @@ import { createLogger } from '@/utils/Logger'
 import { resolveDmIdentityKey } from '@/utils/userIdentity'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixDirectMessageService } from '../room/MatrixDirectMessageService'
+import { isDirectMessageRoomFromRoom } from '../room/roomTypeUtils'
 import type { SessionDetail, SessionDetailQuery, SessionInfo } from './sessionRoomMapper'
 import { buildSessionFromRoom, getUnreadCount, isSystemContainerRoom } from './sessionRoomMapper'
 
@@ -261,6 +262,11 @@ class MatrixSessionService extends BaseMatrixService {
     for (const room of client.getRooms() ?? []) {
       try {
         if (room.isSpaceRoom?.()) {
+          continue
+        }
+        // K-37：判型与 buildSessionFromRoom / RealtimeService 保持一致，
+        // 不能只看 2 人成员数——2 人私密群不是 DM，误当本地私聊会把群聊详情错跳成单聊。
+        if (!isDirectMessageRoomFromRoom(client, room)) {
           continue
         }
         const memberCount = typeof room.getJoinedMemberCount === 'function' ? room.getJoinedMemberCount() : 0

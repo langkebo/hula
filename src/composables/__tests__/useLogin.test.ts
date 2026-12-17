@@ -38,6 +38,7 @@ const mockMatrixStore = reactive({
 
 const mockSessionOrchestrator = {
   getStoredTokens: vi.fn(),
+  getStoredTokensForUser: vi.fn(),
   restoreWithAccessToken: vi.fn(),
   loginWithPassword: vi.fn(),
   applyDesktopLoginState: vi.fn(),
@@ -174,7 +175,7 @@ describe('useLoginFlow', () => {
     }
     mockMatrixStore.userId = ''
     mockEnsureAppStateReady.mockResolvedValue(undefined)
-    mockSessionOrchestrator.getStoredTokens.mockResolvedValue({
+    mockSessionOrchestrator.getStoredTokensForUser.mockResolvedValue({
       token: 'access-token',
       refreshToken: 'refresh-token'
     })
@@ -188,7 +189,7 @@ describe('useLoginFlow', () => {
 
     await normalLogin('PC', true, true)
 
-    expect(mockSessionOrchestrator.getStoredTokens).toHaveBeenCalledTimes(1)
+    expect(mockSessionOrchestrator.getStoredTokensForUser).toHaveBeenCalledWith('@alice:example.com')
     expect(mockSessionOrchestrator.restoreWithAccessToken).toHaveBeenCalledWith({
       uid: '@alice:example.com',
       accessToken: 'access-token',
@@ -212,7 +213,7 @@ describe('useLoginFlow', () => {
       name: 'Alice',
       email: ''
     }
-    mockSessionOrchestrator.getStoredTokens.mockResolvedValue({
+    mockSessionOrchestrator.getStoredTokensForUser.mockResolvedValue({
       token: null,
       refreshToken: null
     })

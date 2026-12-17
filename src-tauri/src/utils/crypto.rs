@@ -453,6 +453,33 @@ pub(crate) fn looks_like_ciphertext(value: &str) -> bool {
     value.starts_with(CIPHERTEXT_PREFIX_V2) || STANDARD.decode(value).is_ok()
 }
 
+/// 解密持久化的敏感值；解密失败时仅对旧版明文做兼容回退。
+///
+/// 关键约束：如果失败值看起来是本模块产出的密文（例如钥匙串锁定导致主密钥不可用），
+/// 绝不能把密文当成明文 token 返回给调用方，否则会把密文直接发给 Matrix 服务端并产生
+/// 401 与无意义的会话恢复（K-36）。此时返回 `None`，让上层按「无可用凭证」处理。
+pub fn decrypt_secret_or_plain(value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    match decrypt(value) {
+        Ok(plain) => Some(plain),
+        Err(err) => {
+            if looks_like_ciphertext(value) {
+                warn!(
+                    "Failed to decrypt secret that looks like ciphertext: {}",
+                    err
+                );
+                None
+            } else {
+                debug!("Secret is not encrypted (legacy plaintext), using as-is");
+                Some(value.to_string())
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -522,6 +549,27 @@ mod tests {
             "corrupted-garbage-data-not-valid-encrypted-content"
         ));
         assert!(!looks_like_ciphertext(""));
+    }
+
+    /// K-36：解密失败时密文不得回退为明文；旧版非密文文本仍按明文兼容。
+    #[test]
+    fn test_decrypt_secret_or_plain_rejects_ciphertext_fallback() {
+        let encrypted = encrypt("syt_secret").expect("Encryption failed");
+        assert_eq!(
+            decrypt_secret_or_plain(&encrypted).as_deref(),
+            Some("syt_secret")
+        );
+
+        // 篡改后的真实密文形态：解密失败且看起来是密文，必须返回 None
+        let tampered = format!("{}{}", CIPHERTEXT_PREFIX_V2, STANDARD.encode(vec![0u8; 64]));
+        assert_eq!(decrypt_secret_or_plain(&tampered), None);
+
+        // 旧版明文 token（非密文形态）保持兼容
+        assert_eq!(
+            decrypt_secret_or_plain("syt_legacy_token").as_deref(),
+            Some("syt_legacy_token")
+        );
+        assert_eq!(decrypt_secret_or_plain("   "), None);
     }
 
     /// 新密文必须带 v2 前缀，且每份密文使用不同随机盐（盐随密文存储）。

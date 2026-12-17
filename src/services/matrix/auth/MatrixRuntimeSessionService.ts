@@ -112,6 +112,11 @@ class MatrixRuntimeSessionService {
     return this.restoreService.getStoredTokens()
   }
 
+  /** 获取指定用户的持久化令牌（跨账号隔离，K-36） */
+  async getStoredTokensForUser(uid?: string): Promise<StoredMatrixTokens> {
+    return this.restoreService.getStoredTokensForUser(uid)
+  }
+
   /** 判断当前是否存在已认证会话 */
   async hasAuthenticatedSession(): Promise<boolean> {
     return this.restoreService.hasAuthenticatedSession()

@@ -132,17 +132,14 @@ impl UserService {
         match user {
             Some(u) => match (u.token, u.refresh_token) {
                 (Some(enc_tok), Some(enc_ref)) => {
-                    let token = crypto::decrypt(&enc_tok).unwrap_or_else(|_| {
-                        warn!("Failed to decrypt token for {}, assuming plain text", uid);
-                        enc_tok
-                    });
-                    let refresh = crypto::decrypt(&enc_ref).unwrap_or_else(|_| {
+                    let Some(token) = crypto::decrypt_secret_or_plain(&enc_tok) else {
                         warn!(
-                            "Failed to decrypt refresh_token for {}, assuming plain text",
+                            "Failed to decrypt token for {}, treating as unavailable",
                             uid
                         );
-                        enc_ref
-                    });
+                        return Ok(None);
+                    };
+                    let refresh = crypto::decrypt_secret_or_plain(&enc_ref).unwrap_or_default();
                     Ok(Some((token, refresh)))
                 }
                 _ => Ok(None),

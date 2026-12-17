@@ -216,6 +216,17 @@ export function useSpaceRooms(spaceId: () => string): UseSpaceRoomsResult {
       const room = await matrixClientService.createRoom({
         name: input.name,
         visibility,
+        ...(visibility === Visibility.Private
+          ? {
+              initial_state: [
+                {
+                  type: 'm.room.encryption',
+                  state_key: '',
+                  content: { algorithm: 'm.megolm.v1.aes-sha2' }
+                }
+              ]
+            }
+          : {}),
         ...(input.topic === undefined ? {} : { topic: input.topic })
       })
       // 建房成功即意味着变更已有产物：挂载失败只算中间态，不能写 `error`（房间已存在，重试会重复建房）
