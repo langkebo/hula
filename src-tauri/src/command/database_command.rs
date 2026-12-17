@@ -58,7 +58,10 @@ pub async fn switch_user_database(
         // 切库后从目标用户库重读该用户的持久化 token 到内存。
         // 运行期刷新后的 token 只写入当前（用户）库，默认库仍残留登录时的旧 refresh token；
         // 若内存继续沿用旧凭证，冷启动恢复会重放已轮换的 refresh token，触发服务端
-        // refresh_token_reuse_detected 并吊销整个会话。目标库没有该用户凭证时保留内存现值。
+        // refresh_token_reuse_detected 并吊销整个会话。
+        // 目标库暂时读不到可用凭证（例如本地解锁门禁未解锁导致加密 token 无法解密）时，
+        // 必须清空内存中的旧账号凭证，否则 `get_user_tokens` 会把其他账号的 token 暴露给
+        // 前端（K-48）。解锁后再次切库 / `get_user_tokens` 的空内存兜底会从当前用户库水合。
         let persisted = {
             let conn = state.db_conn.read().await;
             UserService::get_tokens(&*conn, &uid).await.ok().flatten()
@@ -69,6 +72,15 @@ pub async fn switch_user_database(
             user_info.token = token;
             user_info.refresh_token = refresh_token;
             info!("Reloaded persisted tokens from user database for: {}", uid);
+        } else {
+            let mut user_info = state.user_info.lock().await;
+            user_info.uid = uid.clone();
+            user_info.token.clear();
+            user_info.refresh_token.clear();
+            warn!(
+                "No decryptable persisted tokens in user database for: {}, cleared in-memory credentials",
+                uid
+            );
         }
 
         info!("Successfully switched to database for user: {}", uid);

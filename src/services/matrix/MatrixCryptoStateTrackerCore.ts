@@ -100,6 +100,32 @@ export abstract class MatrixCryptoStateTrackerCore {
   protected storageKeySecureRetryGeneration: number | null = null
 
   /**
+   * 延迟 crypto 初始化就绪回调（K-45）：由生命周期注入。
+   *
+   * 锁定态冷启动时 startClient 早于 crypto 初始化，SDK 的 SlidingSyncSdk / SyncApi
+   * 会把空的 cryptoBackend 永久捕获为 cryptoCallbacks；本地解锁补初始化成功后
+   * 必须由回调重建 sync，才能让 to-device / e2ee 扩展绑定到新的 cryptoBackend。
+   */
+  private lateCryptoReadyHandler: ((client: MatrixClient) => void) | null = null
+
+  /** 注入延迟 crypto 初始化就绪回调（传 null 取消）。 */
+  setLateCryptoReadyHandler(handler: ((client: MatrixClient) => void) | null): void {
+    this.lateCryptoReadyHandler = handler
+  }
+
+  /** 通知外部：延迟 crypto 初始化已成功挂载到 client（仅当代次仍有效且句柄存在）。 */
+  protected notifyLateCryptoReady(cryptoClient: RustCryptoCapableClient, generation: number): void {
+    if (!this.lateCryptoReadyHandler || !this.isCurrentGeneration(generation)) return
+    const cryptoHandle = typeof cryptoClient.getCrypto === 'function' ? cryptoClient.getCrypto() : null
+    if (!cryptoHandle) return
+    try {
+      this.lateCryptoReadyHandler(cryptoClient)
+    } catch (err) {
+      logger.warn(`延迟 crypto 初始化就绪回调失败: ${err}`)
+    }
+  }
+
+  /**
    * 把状态归属绑定到调用方传入的 client（D9）。
    *
    * 换绑时递增代次并清空旧状态：旧 client 的后台续跑任务持有旧代次，

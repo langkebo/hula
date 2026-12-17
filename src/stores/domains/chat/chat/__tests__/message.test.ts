@@ -1062,6 +1062,7 @@ describe('ChatMessageStore', () => {
       const store = useChatStore()
 
       await store.pushMsg(mentionMessage('8', 'plain hello'), { isActiveChatView: false })
+      await flushPromises()
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
       expect(lastSentOptions().body).toBe('plain hello')

@@ -79,6 +79,20 @@ describe('roomPreviewText', () => {
       expect(result).toBe('room_preview.media.file#translated')
     })
 
+    it('m.bad.encrypted 不泄露 SDK 英文错误，返回翻译后的解密失败预览', () => {
+      const result = getRoomTimelinePreview('m.room.message', {
+        msgtype: 'm.bad.encrypted',
+        body: '** Unable to decrypt: The sender may have muted this session - utd-36'
+      })
+      expect(result).toBe('room_preview.media.decrypt_failed#translated')
+      expect(tMock).toHaveBeenCalledWith('room_preview.media.decrypt_failed')
+    })
+
+    it('未解密的 m.room.encrypted 事件返回解密失败预览', () => {
+      const result = getRoomTimelinePreview('m.room.encrypted', { ciphertext: 'xxx-37' })
+      expect(result).toBe('room_preview.media.decrypt_failed#translated')
+    })
+
     it('m.room.member join 事件返回加入房间预览', () => {
       const result = getRoomTimelinePreview('m.room.member', { membership: 'join', uniq: 9 })
       expect(result).toBe('room_preview.membership.join#translated')

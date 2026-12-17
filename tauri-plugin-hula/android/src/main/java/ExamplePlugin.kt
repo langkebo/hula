@@ -1,9 +1,11 @@
 package com.plugin.hula
 
 import android.app.Activity
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.webkit.WebView
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -47,6 +49,66 @@ class ExamplePlugin(private val activity: Activity): Plugin(activity) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         private const val GCM_IV_BYTES = 12
+
+        // 与 tauri-plugin-notification Android 端 TauriNotificationManager 中的 Intent extra 键保持一致
+        private const val NOTIFICATION_ID_EXTRA = "NotificationId"
+        private const val NOTIFICATION_ACTION_EXTRA = "NotificationUserAction"
+    }
+
+    /** 已捕获过点击的 Intent 引用，避免 webview 重建等场景重复上报同一次点击 */
+    private var lastCapturedIntent: Intent? = null
+    private var pendingNotificationId: Int? = null
+    private var pendingNotificationActionId: String? = null
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        captureNotificationTap(activity.intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        captureNotificationTap(intent)
+    }
+
+    /**
+     * 从通知点击产生的 Intent 中捕获通知 ID 与动作（K-46）。
+     *
+     * 通知插件的点击事件载荷里 `notification` 恒为 null（Android 端 `sourceJson` 未落到
+     * `NotificationData`），JS 侧拿不到 `extra.roomId`。这里直接读 Activity Intent 上的
+     * `NotificationId` / `NotificationUserAction`（主启动 Intent 同样会被冷启动读取），
+     * 由前端据通知 ID 反查会话。
+     */
+    @Synchronized
+    private fun captureNotificationTap(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_MAIN) {
+            return
+        }
+        if (intent === lastCapturedIntent) {
+            return
+        }
+        val notificationId = intent.getIntExtra(NOTIFICATION_ID_EXTRA, Int.MIN_VALUE)
+        if (notificationId == Int.MIN_VALUE) {
+            return
+        }
+        lastCapturedIntent = intent
+        pendingNotificationId = notificationId
+        pendingNotificationActionId = intent.getStringExtra(NOTIFICATION_ACTION_EXTRA)
+    }
+
+    /** 取走并清空原生侧待处理的系统通知点击事件。 */
+    @Command
+    fun takeNotificationTap(invoke: Invoke) {
+        val ret = JSObject()
+        synchronized(this) {
+            val notificationId = pendingNotificationId
+            if (notificationId != null) {
+                ret.put("notificationId", notificationId)
+                pendingNotificationActionId?.let { ret.put("actionId", it) }
+                pendingNotificationId = null
+                pendingNotificationActionId = null
+            }
+        }
+        invoke.resolve(ret)
     }
 
     @Command

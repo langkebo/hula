@@ -433,6 +433,52 @@ describe('MatrixCryptoStateTracker - storageKey 原语与加密状态可观测�
     expect(initRustCrypto).toHaveBeenCalledTimes(1)
   })
 
+  // K-45：解锁后补初始化成功必须通知生命周期重建 sync（此前 startClient 捕获的 cryptoCallbacks 为空）
+  it('无密钥 fail-closed 后本地解锁补齐 crypto 时触发延迟就绪回调，且仅回调一次', async () => {
+    unlockState.configured = true
+    unlockState.unlocked = false
+    getOrCreateCryptoStorageKeyMock.mockResolvedValueOnce(null).mockResolvedValue(new Uint8Array(32).fill(9))
+    let cryptoReady = false
+    const initRustCrypto = vi.fn().mockImplementation(async () => {
+      cryptoReady = true
+    })
+    const client = {
+      getUserId: vi.fn().mockReturnValue('@user:test.com'),
+      getDeviceId: vi.fn().mockReturnValue('device-A'),
+      getCrypto: vi.fn().mockImplementation(() => (cryptoReady ? {} : null)),
+      initRustCrypto
+    } as unknown as Parameters<MatrixCryptoStateTracker['ensureCrypto']>[0]
+    const onLateReady = vi.fn()
+    tracker.setLateCryptoReadyHandler(onLateReady)
+
+    await tracker.ensureCrypto(client, true)
+    expect(onLateReady).not.toHaveBeenCalled()
+
+    unlockState.emit(true)
+    await vi.waitFor(() => expect(onLateReady).toHaveBeenCalledTimes(1))
+    expect(onLateReady).toHaveBeenCalledWith(client)
+    await Promise.resolve()
+    expect(onLateReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('解锁后补初始化仍未拿到 crypto 句柄时不触发延迟就绪回调', async () => {
+    unlockState.configured = true
+    unlockState.unlocked = false
+    // 解锁后仍取不到 storageKey（安全存储不可用）
+    getOrCreateCryptoStorageKeyMock.mockResolvedValue(null)
+    const { client, initRustCrypto } = createMockClient('@user:test.com', 'device-A')
+    const onLateReady = vi.fn()
+    tracker.setLateCryptoReadyHandler(onLateReady)
+
+    await tracker.ensureCrypto(client, true)
+    unlockState.emit(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(initRustCrypto).not.toHaveBeenCalled()
+    expect(onLateReady).not.toHaveBeenCalled()
+  })
+
   it('未配置本地解锁时不挂「解锁补初始化」监听', async () => {
     unlockState.configured = false
     getOrCreateCryptoStorageKeyMock.mockResolvedValue(null)

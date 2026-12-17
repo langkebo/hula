@@ -36,5 +36,7 @@ export enum TauriCommand {
   /** 检查管理员状态 */
   CHECK_ADMIN_STATUS = 'check_admin_status',
   /** 打开外部链接（Rust 侧做协议白名单校验） */
-  OPEN_EXTERNAL_URL = 'open_external_url'
+  OPEN_EXTERNAL_URL = 'open_external_url',
+  /** 取走移动端原生侧捕获的系统通知点击事件（K-46） */
+  TAKE_NOTIFICATION_TAP = 'take_notification_tap'
 }

@@ -18,6 +18,7 @@ export type Messages = {
     "location": "[位置]",
     "beacon": "[实时位置共享]",
     "link_preview": "[链接预览]",
+    "decrypt_failed": "[无法解密的消息]",
     "message": "[消息]"
   },
   "membership": {
@@ -49,6 +50,7 @@ export type KeyPaths =
   | "room_preview.media.location"
   | "room_preview.media.beacon"
   | "room_preview.media.link_preview"
+  | "room_preview.media.decrypt_failed"
   | "room_preview.media.message"
   | "room_preview.membership.join"
   | "room_preview.membership.leave"

@@ -18,6 +18,7 @@ type RoomPreviewKey =
   | 'media.location'
   | 'media.beacon'
   | 'media.link_preview'
+  | 'media.decrypt_failed'
 
 const ROOM_PREVIEW_FALLBACKS: Record<RoomPreviewKey, string> = {
   'media.image': '[图片]',
@@ -33,6 +34,7 @@ const ROOM_PREVIEW_FALLBACKS: Record<RoomPreviewKey, string> = {
   'media.location': '[位置]',
   'media.beacon': '[实时位置共享]',
   'media.link_preview': '[链接预览]',
+  'media.decrypt_failed': '[无法解密的消息]',
   'media.message': '[消息]',
   'membership.join': '加入了房间',
   'membership.leave': '离开了房间'
@@ -84,6 +86,9 @@ export function getRoomTimelinePreview(eventType: string, content: RoomEventCont
     result = translateRoomPreview('media.audio')
   } else if (msgType === 'm.file') {
     result = translateRoomPreview('media.file')
+  } else if (msgType === 'm.bad.encrypted' || (eventType === 'm.room.encrypted' && msgType === undefined)) {
+    // UTD 占位事件的 body 是 SDK 的英文错误（"** Unable to decrypt ..."），不能直接透出到预览
+    result = translateRoomPreview('media.decrypt_failed')
   } else if (eventType === 'm.room.member') {
     result =
       content.membership === 'join' ? translateRoomPreview('membership.join') : translateRoomPreview('membership.leave')

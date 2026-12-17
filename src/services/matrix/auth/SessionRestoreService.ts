@@ -90,6 +90,33 @@ export class SessionRestoreService {
   }
 
   /**
+   * 将原生账号上下文对齐到前端持久化的当前用户（K-48）。
+   *
+   * 冷启动时 Rust 默认库可能水合出旧账号 token；门禁解锁前当前用户库的加密凭证
+   * 也可能暂时无法解密。此方法只返回归属当前持久化 uid 的令牌，切换后仍不可用
+   * 时返回空令牌，绝不把旧账号 token 当作当前会话凭证。
+   */
+  async alignStoredTokensWithPersistedUser(): Promise<StoredMatrixTokens> {
+    const expectedUid = this.host.port.user.getUserInfo()?.uid
+    if (!expectedUid) return this.getStoredTokens()
+    const tokens = await this.getStoredTokens()
+    if (tokens.token && (!tokens.uid || tokens.uid === expectedUid)) return tokens
+    if (!hasTauriRuntime()) return tokens
+    try {
+      await switchUserDatabase(expectedUid)
+      const reloaded = await this.getStoredTokens()
+      if (reloaded.token && (!reloaded.uid || reloaded.uid === expectedUid)) {
+        return reloaded
+      }
+      logger.warn(`账号对齐后仍未读取到 ${expectedUid} 的匹配令牌`)
+      return { uid: null, token: null, refreshToken: null }
+    } catch (err) {
+      logger.error(`切换用户库对齐账号令牌失败: ${err}`)
+      return { uid: null, token: null, refreshToken: null }
+    }
+  }
+
+  /**
    * Rust 侧没有 token 时，回退到浏览器 at-rest 凭证。
    *
    * 为什么需要：`hasTauriRuntime()` 为真不代表 Rust 存储可用 —— 浏览器里的 Tauri shim
@@ -132,9 +159,21 @@ export class SessionRestoreService {
       }
 
       const tokens = await this.getStoredTokens()
-      const hasSession = !!tokens.token
-      this.state.cachedHasSession = hasSession ? true : null
-      return hasSession
+      if (!tokens.token) {
+        this.state.cachedHasSession = null
+        return false
+      }
+      const expectedUid = port.user.getUserInfo()?.uid
+      if (expectedUid && tokens.uid && tokens.uid !== expectedUid) {
+        logger.warn(
+          `门禁阶段存储 token 归属 ${tokens.uid} 与当前持久化账号 ${expectedUid} 不一致，切换到当前用户库对齐`
+        )
+        // 本地解锁门禁未解锁时当前用户库凭证暂不可解密：保持乐观已登录（ADR-003），
+        // 不把旧账号 token 当作当前会话凭证；解锁后 App 会立即对齐并重新水合。
+        await this.alignStoredTokensWithPersistedUser()
+      }
+      this.state.cachedHasSession = true
+      return true
     } catch (err) {
       logger.error(`检查认证会话失败: ${err}`)
       return false

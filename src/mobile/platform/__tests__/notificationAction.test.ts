@@ -5,6 +5,7 @@ const hoisted = vi.hoisted(() => ({
   onAction: vi.fn(),
   isReady: vi.fn(),
   push: vi.fn(),
+  invokeSilently: vi.fn(),
   logger: {
     error: vi.fn(),
     warn: vi.fn(),
@@ -28,10 +29,15 @@ vi.mock('@/utils/AppHarness', () => ({
   hasTauriRuntime: () => hoisted.hasTauriRuntime()
 }))
 
+vi.mock('@/utils/TauriInvokeHandler', () => ({
+  invokeSilently: (...args: unknown[]) => hoisted.invokeSilently(...args)
+}))
+
 vi.mock('@/utils/Logger', () => ({
   createLogger: () => hoisted.logger
 }))
 
+import { registerNotificationRoom } from '@/utils/notificationTapRegistry'
 import { extractNotificationRoomId, startMobileNotificationAction } from '../notificationAction'
 
 describe('extractNotificationRoomId（K-41）', () => {
@@ -58,12 +64,14 @@ describe('extractNotificationRoomId（K-41）', () => {
   })
 })
 
-describe('startMobileNotificationAction（K-41）', () => {
+describe('startMobileNotificationAction（K-41 / K-46）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     hoisted.hasTauriRuntime.mockReturnValue(true)
     hoisted.isReady.mockResolvedValue(undefined)
     hoisted.push.mockResolvedValue(undefined)
+    hoisted.invokeSilently.mockResolvedValue(null)
   })
 
   it('非 Tauri 环境不注册监听并返回可调用的清理函数', () => {
@@ -100,7 +108,7 @@ describe('startMobileNotificationAction（K-41）', () => {
 
   it('非法载荷不触发路由跳转', async () => {
     hoisted.onAction.mockResolvedValue({ unregister: vi.fn() })
-    startMobileNotificationAction()
+    const dispose = startMobileNotificationAction()
     await Promise.resolve()
 
     const handler = hoisted.onAction.mock.calls[0]?.[0] as (payload: unknown) => void
@@ -108,6 +116,44 @@ describe('startMobileNotificationAction（K-41）', () => {
     await Promise.resolve()
 
     expect(hoisted.push).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('载荷 notification 为 null 时按原生捕获的通知 ID 反查房间并跳转（K-46）', async () => {
+    const roomId = '!room:example.com'
+    const notificationId = registerNotificationRoom(roomId)
+    hoisted.invokeSilently.mockResolvedValueOnce(null).mockResolvedValueOnce({ notificationId, actionId: 'open' })
+    hoisted.onAction.mockResolvedValue({ unregister: vi.fn() })
+
+    const dispose = startMobileNotificationAction()
+    await Promise.resolve()
+    const handler = hoisted.onAction.mock.calls[0]?.[0] as (payload: unknown) => void
+    handler({ actionId: 'open', notification: null })
+
+    await vi.waitFor(() => {
+      expect(hoisted.push).toHaveBeenCalledWith({
+        name: 'mobileChatMain',
+        params: { roomId }
+      })
+    })
+    dispose()
+  })
+
+  it('冷启动时主动消费原生待处理的通知点击事件（K-46）', async () => {
+    const roomId = '!cold:example.com'
+    const notificationId = registerNotificationRoom(roomId)
+    hoisted.invokeSilently.mockResolvedValue({ notificationId, actionId: 'open' })
+    hoisted.onAction.mockResolvedValue({ unregister: vi.fn() })
+
+    const dispose = startMobileNotificationAction()
+
+    await vi.waitFor(() => {
+      expect(hoisted.push).toHaveBeenCalledWith({
+        name: 'mobileChatMain',
+        params: { roomId }
+      })
+    })
+    dispose()
   })
 
   it('注册完成前调用清理函数，监听就绪后立即注销', async () => {

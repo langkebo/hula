@@ -28,8 +28,12 @@ export function useDeviceTrust() {
     try {
       const rawDevices = await cryptoSDKAdapter.getDevices(userId)
 
+      const seen = new Set<string>()
       const enrichedDevices: DeviceTrustInfo[] = []
       for (const device of rawDevices) {
+        const key = `${device.userId}:${device.deviceId}`
+        if (seen.has(key)) continue
+        seen.add(key)
         try {
           const status = await matrixCryptoService.getDeviceVerificationStatus(userId, device.deviceId)
           enrichedDevices.push({

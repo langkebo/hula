@@ -117,6 +117,11 @@ class MatrixRuntimeSessionService {
     return this.restoreService.getStoredTokensForUser(uid)
   }
 
+  /** 对齐原生账号上下文与前端持久化当前用户（K-48） */
+  async alignStoredTokensWithPersistedUser(): Promise<StoredMatrixTokens> {
+    return this.restoreService.alignStoredTokensWithPersistedUser()
+  }
+
   /** 判断当前是否存在已认证会话 */
   async hasAuthenticatedSession(): Promise<boolean> {
     return this.restoreService.hasAuthenticatedSession()
@@ -156,6 +161,11 @@ class MatrixRuntimeSessionService {
    */
   async ensureClientReady(options?: MatrixPostLoginBootstrapOptions): Promise<void> {
     return this.bootstrapService.ensureClientReady(options)
+  }
+
+  /** 等待初始 sync 进入 PREPARED / SYNCING，供冷启动深链在拉取房间前确认同步已就绪 */
+  async waitSyncPrepared(timeoutMs?: number): Promise<void> {
+    return this.restoreService.waitSyncPrepared(timeoutMs)
   }
 
   /** 初始化登录后状态

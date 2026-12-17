@@ -49,7 +49,7 @@
                 v-for="device in devices"
                 :key="device.deviceId"
                 :title="device.displayName || device.deviceId"
-                :label="device.deviceId"
+                :label="device.displayName && device.displayName !== device.deviceId ? device.deviceId : ''"
                 is-link
                 @click="handleDeviceClick(device)">
                 <template #value>
@@ -57,8 +57,11 @@
                     <van-tag v-if="device.deviceId === currentDeviceId" type="primary" size="medium">
                       {{ t('setting.encryption.current') }}
                     </van-tag>
-                    <van-tag v-if="device.isVerified" type="success" size="medium">
+                    <van-tag v-if="device.crossSigningVerified" type="success" size="medium">
                       {{ t('setting.encryption.verified') }}
+                    </van-tag>
+                    <van-tag v-else-if="device.isVerified" type="default" size="medium">
+                      {{ t('setting.encryption.local_verified') }}
                     </van-tag>
                   </div>
                 </template>

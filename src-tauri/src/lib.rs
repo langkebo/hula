@@ -680,6 +680,8 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
     use crate::command::markdown_command::parse_markdown;
     #[cfg(mobile)]
     use crate::command::set_complete;
+    #[cfg(mobile)]
+    use crate::command::take_notification_tap;
     use crate::command::upload_command::copy_file_to_app_scope;
     use crate::command::upload_command::upload_file_put;
     use crate::command::user_command::begin_token_refresh;
@@ -771,6 +773,8 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         set_complete,
         #[cfg(mobile)]
         hide_splash_screen,
+        #[cfg(mobile)]
+        take_notification_tap,
         #[cfg(target_os = "ios")]
         set_ios_badge,
         #[cfg(target_os = "ios")]

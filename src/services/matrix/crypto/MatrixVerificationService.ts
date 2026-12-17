@@ -49,6 +49,13 @@ interface TransactionEntry {
   request: SDKVerificationRequest
 }
 
+export type VerificationTerminalState = 'done' | 'cancelled'
+
+export interface VerificationTerminalEvent {
+  transactionId: string
+  state: VerificationTerminalState
+}
+
 /**
  * 设备验证服务。
  *
@@ -68,7 +75,49 @@ export class VerificationService extends BaseMatrixService {
   private readonly startPromises: Map<string, Promise<string>> = new Map()
   /** 每个请求对象上的 change 处理器缓存（WeakMap 避免请求终态后仍被持有） */
   private readonly changeHandlers = new WeakMap<SDKVerificationRequest, Map<string, () => void>>()
+  /** 订阅事务终态（done / cancelled）的回调，用于 UI 在远端取消时及时收尾 */
+  private readonly terminalListeners: Map<string, Set<(event: VerificationTerminalEvent) => void>> = new Map()
   private readonly sasStarts = new SasStartCoordinator(this, this.transactions)
+
+  /**
+   * 订阅某个验证事务进入终态（完成 / 取消）。
+   *
+   * 远端取消时 SDK 只会触发请求对象的 Change 事件并进入 Cancelled，UI 侧若没有
+   * 订阅就只能停留在旧步骤（如 showKey）等用户操作，随后取消还会撞上 request not found。
+   *
+   * @returns 取消订阅函数
+   */
+  subscribeTransactionTerminal(
+    transactionId: string,
+    listener: (event: VerificationTerminalEvent) => void
+  ): () => void {
+    if (!transactionId) return () => {}
+    let listeners = this.terminalListeners.get(transactionId)
+    if (!listeners) {
+      listeners = new Set()
+      this.terminalListeners.set(transactionId, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      const current = this.terminalListeners.get(transactionId)
+      if (!current) return
+      current.delete(listener)
+      if (current.size === 0) this.terminalListeners.delete(transactionId)
+    }
+  }
+
+  private notifyTransactionTerminal(transactionId: string, state: VerificationTerminalState): void {
+    const listeners = this.terminalListeners.get(transactionId)
+    if (!listeners) return
+    this.terminalListeners.delete(transactionId)
+    for (const listener of [...listeners]) {
+      try {
+        listener({ transactionId, state })
+      } catch (err) {
+        logger.warn(`[Verification] 事务终态回调执行失败: ${transactionId}/${state}: ${err}`)
+      }
+    }
+  }
 
   /**
    * 取出已登记的 SDK 验证请求。
@@ -85,13 +134,18 @@ export class VerificationService extends BaseMatrixService {
     return entry.request
   }
 
-  private unregister(transactionId?: string): void {
+  private unregister(transactionId?: string, terminalState?: VerificationTerminalState): void {
     if (!transactionId) return
     // D11：终态后一并清 verifyPromises，避免只等 SDK Change 的 Promise 永久滞留。
     this.verifyPromises.delete(transactionId)
     this.verifyVerifiers.delete(transactionId)
-    if (!this.transactions.delete(transactionId)) return
-    logger.info(`[Verification] 注销验证请求: ${transactionId}`)
+    const removed = this.transactions.delete(transactionId)
+    if (removed) {
+      logger.info(`[Verification] 注销验证请求: ${transactionId}`)
+    }
+    if (terminalState) {
+      this.notifyTransactionTerminal(transactionId, terminalState)
+    }
   }
 
   /** 登记一个 SDK 验证请求，并接管其阶段变化；同一 id 重复到达时以最新对象为准 */
@@ -145,7 +199,7 @@ export class VerificationService extends BaseMatrixService {
       this.changeHandlers.delete(request)
       this.verifyPromises.delete(transactionId)
       this.verifyVerifiers.delete(transactionId)
-      this.unregister(transactionId)
+      this.unregister(transactionId, phase === VerificationPhase.Done ? 'done' : 'cancelled')
       return
     }
 
@@ -259,6 +313,7 @@ export class VerificationService extends BaseMatrixService {
       entry.request.off(VerificationRequestEvent.Change, this.getChangeHandler(entry.view.transactionId, entry.request))
     }
     this.transactions.clear()
+    this.terminalListeners.clear()
     this.verifyPromises.clear()
     this.verifyVerifiers.clear()
     this.startPromises.clear()
@@ -486,7 +541,7 @@ export class VerificationService extends BaseMatrixService {
         throw new Error(`Cannot reject SAS: verification ${transactionId} has no SAS to reject`)
       }
       showSas.mismatch()
-      this.unregister(transactionId)
+      this.unregister(transactionId, 'cancelled')
       logger.warn(`[Verification] SAS 不匹配，已取消: ${transactionId}`)
     } catch (err) {
       logger.error(`[Verification] 标记 SAS 不匹配失败: ${err}`)
@@ -494,14 +549,37 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /** 取消请求时 SDK / rust-crypto 可能因对端已先结束而报 request not found，应视为幂等成功 */
+  private isRequestGoneError(err: unknown): boolean {
+    const errcode = (err as { errcode?: unknown } | null)?.errcode
+    if (errcode === 'M_NOT_FOUND') return true
+    const message = err instanceof Error ? err.message : String(err)
+    return /verification request .*not found|request not found/i.test(message)
+  }
+
   async cancelVerification(transactionId: string, reason: string): Promise<void> {
     this.getVerificationClient()
+    const entry = this.transactions.get(transactionId)
+    if (!entry) {
+      // 远端已取消 / 事务已自然结束时，本地取消按钮不应再报错
+      logger.info(`[Verification] 验证请求已结束，取消操作按幂等成功处理: ${transactionId}`)
+      this.notifyTransactionTerminal(transactionId, 'cancelled')
+      return
+    }
+    if (entry.request.phase === VerificationPhase.Done || entry.request.phase === VerificationPhase.Cancelled) {
+      this.unregister(transactionId, entry.request.phase === VerificationPhase.Done ? 'done' : 'cancelled')
+      return
+    }
     try {
-      const verification = this.requireRequest(transactionId, 'cancel verification request')
-      await verification.cancel({ reason })
-      this.unregister(transactionId)
+      await entry.request.cancel({ reason })
+      this.unregister(transactionId, 'cancelled')
       logger.info(`[Verification] 验证已取消: ${transactionId}, 原因: ${reason}`)
     } catch (err) {
+      if (this.isRequestGoneError(err)) {
+        logger.info(`[Verification] 取消时请求已不存在，按幂等成功处理: ${transactionId}: ${err}`)
+        this.unregister(transactionId, 'cancelled')
+        return
+      }
       logger.error(`[Verification] 取消验证失败: ${err}`)
       throw err
     }
@@ -520,7 +598,7 @@ export class VerificationService extends BaseMatrixService {
     for (const [transactionId, entry] of this.transactions) {
       const { phase } = entry.request
       if (phase === VerificationPhase.Done || phase === VerificationPhase.Cancelled) {
-        this.unregister(transactionId)
+        this.unregister(transactionId, phase === VerificationPhase.Done ? 'done' : 'cancelled')
         continue
       }
       pending.push(entry.view)

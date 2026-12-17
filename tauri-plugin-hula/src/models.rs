@@ -32,3 +32,11 @@ pub struct KeystoreDecryptRequest {
 pub struct KeystorePayloadResponse {
     pub payload: Option<String>,
 }
+
+/// 原生侧捕获的系统通知点击事件（Android，K-46）。
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationTapResponse {
+    pub notification_id: Option<i32>,
+    pub action_id: Option<String>,
+}

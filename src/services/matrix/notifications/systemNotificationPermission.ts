@@ -1,12 +1,59 @@
+import { invoke } from '@tauri-apps/api/core'
 import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification'
+import { hasTauriRuntime } from '@/utils/AppHarness'
 import { openExternalUrl } from '@/utils/ExternalUrl'
 import { createLogger } from '@/utils/Logger'
 import { isMac, isWindows } from '@/utils/PlatformConstants'
 
 const logger = createLogger('SystemNotificationPermission')
 
+/** 申请权限的超时上限；超时后回查原生状态，避免 Android 已授权时 Promise 永久挂起（K-47）。 */
+const REQUEST_PERMISSION_TIMEOUT_MS = 5000
+
 /** 系统通知权限状态（插件只区分是否已授权，其余情况统一视为未授权）。 */
 export type SystemNotificationPermissionStatus = 'granted' | 'denied' | 'unsupported'
+
+/**
+ * 直接向原生层查询通知权限（K-47）。
+ *
+ * 插件 JS 侧在启动时把 `is_permission_granted` 结果缓存到闭包与 `window.Notification.permission`
+ * （`configurable: false`，外部无法重置），用户到系统设置授权后 `isPermissionGranted()` 仍返回旧值。
+ * 这里绕过插件 JS 缓存直查原生命令；非 Tauri 环境或命令不可用时返回 null，由调用方回退插件实现。
+ */
+async function queryNativePermissionGranted(): Promise<boolean | null> {
+  if (!hasTauriRuntime()) return null
+  try {
+    const granted = await invoke<boolean | null>('plugin:notification|is_permission_granted')
+    return typeof granted === 'boolean' ? granted : null
+  } catch (err) {
+    logger.warn(`[MatrixNotification] 原生通知权限查询失败: ${err}`)
+    return null
+  }
+}
+
+/**
+ * 带超时保护的权限申请（K-47）。
+ *
+ * Android 端原生 `requestPermissions` 在已授权时既不 resolve 也不回调，直接 await 会永久挂起；
+ * 超时返回 null 后由调用方回查原生状态确认最终结果。
+ */
+async function requestPermissionWithTimeout(): Promise<NotificationPermission | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const requestPromise = requestPermission().catch((err) => {
+    logger.warn(`[MatrixNotification] 系统通知权限申请调用失败: ${err}`)
+    return null
+  })
+  try {
+    return await Promise.race([
+      requestPromise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), REQUEST_PERMISSION_TIMEOUT_MS)
+      })
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
 
 /**
  * 发送系统通知前的权限门。
@@ -22,6 +69,8 @@ export type SystemNotificationPermissionStatus = 'granted' | 'denied' | 'unsuppo
  * 非 Tauri 运行时 / 插件不可用时 `isPermissionGranted()` 会抛错：降级为「无权限」并记日志。
  */
 export async function isSystemNotificationPermissionGranted(): Promise<boolean> {
+  const native = await queryNativePermissionGranted()
+  if (native !== null) return native
   try {
     return await isPermissionGranted()
   } catch (err) {
@@ -36,6 +85,8 @@ export async function isSystemNotificationPermissionGranted(): Promise<boolean> 
  * 插件没有「未决定」概念：未授权即 `denied`，用户只能通过系统设置或再次触发申请改变。
  */
 export async function getSystemNotificationPermissionStatus(): Promise<SystemNotificationPermissionStatus> {
+  const native = await queryNativePermissionGranted()
+  if (native !== null) return native ? 'granted' : 'denied'
   try {
     return (await isPermissionGranted()) ? 'granted' : 'denied'
   } catch (err) {
@@ -49,8 +100,14 @@ export async function getSystemNotificationPermissionStatus(): Promise<SystemNot
  */
 export async function requestSystemNotificationPermission(): Promise<boolean> {
   try {
-    if (await isPermissionGranted()) return true
-    return (await requestPermission()) === 'granted'
+    // 先原生直查：Android 已授权时 requestPermissions 不 resolve 也不返回，
+    // 必须绕开插件缓存并在调用申请前短路（K-47）。
+    if ((await queryNativePermissionGranted()) === true) return true
+
+    if ((await requestPermissionWithTimeout()) === 'granted') return true
+
+    // 兜底复核原生状态：授权结果可能来自系统设置页或超时挂起后已生效
+    return (await queryNativePermissionGranted()) === true
   } catch (err) {
     logger.warn(`[MatrixNotification] 申请系统通知权限失败: ${err}`)
     return false

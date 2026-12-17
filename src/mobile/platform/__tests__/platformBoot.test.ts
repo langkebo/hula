@@ -12,6 +12,10 @@ vi.mock('@/mobile/platform/mobileBadgeSync', () => ({
   startMobileBadgeSync: badgeSyncMock
 }))
 
+vi.mock('@/mobile/platform/notificationAction', () => ({
+  startMobileNotificationAction: vi.fn()
+}))
+
 vi.mock('@/stores', () => ({
   pinia: piniaMock
 }))

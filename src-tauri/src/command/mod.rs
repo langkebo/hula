@@ -1,4 +1,6 @@
 use tauri::{AppHandle, Manager};
+#[cfg(mobile)]
+use tauri_plugin_hula::{HulaExt, NotificationTapResponse};
 
 use crate::AppData;
 
@@ -42,4 +44,29 @@ pub async fn set_complete(app: AppHandle, task: String) -> Result<(), ()> {
     tracing::info!("set_complete {}: {:?}", task, state.frontend_task);
     tracing::info!("set_complete {}: {:?}", task, state.backend_task);
     Ok(())
+}
+
+/// 取走原生侧捕获的系统通知点击事件（K-46）。
+///
+/// Android 通知插件的 `actionPerformed` 载荷缺少 `extra`（`notification` 为 null），
+/// 改由本地 hula 插件从 Activity Intent 读取 `NotificationId` / `NotificationUserAction`，
+/// 前端通过该命令取回后按通知 ID 反查会话。无待处理点击时返回 None。
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn take_notification_tap(
+    app: AppHandle,
+) -> Result<Option<NotificationTapResponse>, String> {
+    // 插件命令依赖 Android 主线程回调，切到阻塞线程池等待；不占用 async worker。
+    let tapped = tauri::async_runtime::spawn_blocking(move || app.hula().take_notification_tap())
+        .await
+        .map_err(|err| format!("take_notification_tap join error: {err}"))?;
+
+    match tapped {
+        Ok(tap) if tap.notification_id.is_some() => Ok(Some(tap)),
+        Ok(_) => Ok(None),
+        Err(err) => {
+            tracing::warn!("take_notification_tap failed: {err}");
+            Err(err.to_string())
+        }
+    }
 }

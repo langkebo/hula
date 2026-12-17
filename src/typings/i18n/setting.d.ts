@@ -569,8 +569,9 @@ export type Messages = {
     "enabled": "已启用",
     "disabled": "未启用",
     "device_verified": "设备验证",
-    "device_verified_desc": "验证您的设备以确保通信安全",
+    "device_verified_desc": "当前设备已完成本机验证；跨设备信任需额外配置交叉签名",
     "verified": "已验证",
+    "local_verified": "本机已验证",
     "not_verified": "未验证",
     "backup_status": "密钥备份状态",
     "backup_enabled_desc": "您的加密密钥已安全备份",
@@ -1712,6 +1713,7 @@ export type KeyPaths =
   | "setting.encryption.device_verified"
   | "setting.encryption.device_verified_desc"
   | "setting.encryption.verified"
+  | "setting.encryption.local_verified"
   | "setting.encryption.not_verified"
   | "setting.encryption.backup_status"
   | "setting.encryption.backup_enabled_desc"

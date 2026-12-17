@@ -401,6 +401,8 @@ class SpaceService extends BaseMatrixService {
     const via = options?.via || []
     const suggested = options?.suggested || false
     const order = options?.order
+    const content = { via, suggested, ...(order === undefined ? {} : { order }) }
+    const client = this.getClient()
     try {
       await this.getSpaceManager().child.addChild(spaceId, {
         room_id: roomId,
@@ -408,17 +410,32 @@ class SpaceService extends BaseMatrixService {
         suggested,
         ...(order === undefined ? {} : { order })
       })
-      logger.info(`[Space] 子房间已添加: ${roomId} 到 ${spaceId}`)
+      // manager 走 vendor 端点，后端可能返回 200 却未写入 m.space.child，
+      // 因此以服务端 state 校验为准，缺失时回退到标准状态写入。
+      if (await this.hasSpaceChildState(spaceId, roomId)) {
+        logger.info(`[Space] 子房间已添加: ${roomId} 到 ${spaceId}`)
+        return
+      }
+      logger.info(`[Space] SpaceManager 添加子房间未写入服务端状态，回退到状态事件: ${roomId} 到 ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 添加子房间失败，回退到状态事件: ${err}`)
-      try {
-        const content = { via, suggested, ...(order === undefined ? {} : { order }) }
-        await this.getClient().sendStateEvent(spaceId, 'm.space.child', content, roomId)
-        logger.info(`[Space] 子房间已添加（回退）: ${roomId} 到 ${spaceId}`)
-      } catch (fallbackErr) {
-        logger.error(`[Space] 添加子房间失败: ${fallbackErr}`)
-        throw fallbackErr
-      }
+    }
+    try {
+      await client.sendStateEvent(spaceId, 'm.space.child', content, roomId)
+      logger.info(`[Space] 子房间已添加（回退）: ${roomId} 到 ${spaceId}`)
+    } catch (fallbackErr) {
+      logger.error(`[Space] 添加子房间失败: ${fallbackErr}`)
+      throw fallbackErr
+    }
+  }
+
+  /** 校验服务端是否存在有效的 m.space.child 状态（空对象表示已移除）。 */
+  private async hasSpaceChildState(spaceId: string, roomId: string): Promise<boolean> {
+    try {
+      const state = await this.getClient().getStateEvent(spaceId, 'm.space.child', roomId)
+      return Boolean(state) && Object.keys(state).length > 0
+    } catch {
+      return false
     }
   }
 

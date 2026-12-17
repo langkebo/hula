@@ -13,6 +13,7 @@
     "location": "[Location]",
     "beacon": "[Live Location]",
     "link_preview": "[Link Preview]",
+    "decrypt_failed": "[Unable to Decrypt]",
     "message": "[Message]"
   },
   "membership": {

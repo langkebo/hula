@@ -204,6 +204,56 @@ describe('MatrixVerificationService', () => {
       // 已注销：再次操作必须报「未找到」
       await expect(service.acceptVerification('txn-4')).rejects.toThrow(/was not found/)
     })
+
+    it('远端取消进入 Cancelled 时通知终态订阅并以 cancelled 清理事务', async () => {
+      const request = makeSdkRequest({ transactionId: 'txn-remote-cancel', phase: VerificationPhase.Started })
+      receivedHandler?.(request)
+      const listener = vi.fn()
+      service.subscribeTransactionTerminal('txn-remote-cancel', listener)
+
+      request.phase = VerificationPhase.Cancelled
+      emitChange(request)
+
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(listener).toHaveBeenCalledWith({ transactionId: 'txn-remote-cancel', state: 'cancelled' })
+      await expect(service.acceptVerification('txn-remote-cancel')).rejects.toThrow(/was not found/)
+    })
+
+    it('远端完成进入 Done 时通知终态订阅为 done', async () => {
+      const request = makeSdkRequest({ transactionId: 'txn-remote-done', phase: VerificationPhase.Started })
+      receivedHandler?.(request)
+      const listener = vi.fn()
+      service.subscribeTransactionTerminal('txn-remote-done', listener)
+
+      request.phase = VerificationPhase.Done
+      emitChange(request)
+
+      expect(listener).toHaveBeenCalledWith({ transactionId: 'txn-remote-done', state: 'done' })
+    })
+
+    it('取消不存在的事务按幂等成功处理，不抛 request not found', async () => {
+      const listener = vi.fn()
+      service.subscribeTransactionTerminal('txn-missing', listener)
+
+      await expect(service.cancelVerification('txn-missing', 'user_cancelled')).resolves.toBeUndefined()
+      expect(listener).toHaveBeenCalledWith({ transactionId: 'txn-missing', state: 'cancelled' })
+    })
+
+    it('SDK 取消报 request not found 时按幂等成功处理并注销事务', async () => {
+      const request = makeSdkRequest({
+        transactionId: 'txn-gone',
+        cancel: vi.fn(async () => {
+          throw new Error('Cannot cancel: verification request txn-gone was not found')
+        })
+      })
+      receivedHandler?.(request)
+      const listener = vi.fn()
+      service.subscribeTransactionTerminal('txn-gone', listener)
+
+      await expect(service.cancelVerification('txn-gone', 'user_cancelled')).resolves.toBeUndefined()
+      expect(listener).toHaveBeenCalledWith({ transactionId: 'txn-gone', state: 'cancelled' })
+      await expect(service.acceptVerification('txn-gone')).rejects.toThrow(/was not found/)
+    })
   })
 
   describe('SAS 自动驱动（D10）', () => {

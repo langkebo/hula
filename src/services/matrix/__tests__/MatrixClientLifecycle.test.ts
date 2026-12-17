@@ -129,7 +129,8 @@ function makeLifecycle(overrides: Record<string, unknown> = {}) {
     resetState: vi.fn(),
     ensureCrypto: vi.fn(async () => undefined),
     releaseStoppedCryptoBinding: vi.fn(() => true),
-    handleEventDecrypted: vi.fn()
+    handleEventDecrypted: vi.fn(),
+    setLateCryptoReadyHandler: vi.fn()
   }
   const tokenManager = { clear: vi.fn(), schedule: vi.fn() }
   const startClientGuard = makeGuard()
@@ -486,6 +487,63 @@ describe('MatrixClientLifecycle', () => {
       expect(orderOf(cryptoTracker.releaseStoppedCryptoBinding)).toBeLessThan(orderOf(cryptoTracker.resetState))
       expect(orderOf(cryptoTracker.resetState)).toBeLessThan(orderOf(cryptoTracker.ensureCrypto))
       expect(orderOf(cryptoTracker.ensureCrypto)).toBeLessThan(orderOf(vi.mocked(client.startClient)))
+    })
+
+    it('K-45 延迟 crypto 就绪后立即重建 sync 绑定 cryptoCallbacks（跳过退避等待）', async () => {
+      vi.useFakeTimers()
+      const { lifecycle, connectionManager, cryptoTracker, syncManager } = makeLifecycle()
+      const client = makeClient()
+      connectionManager.client = client
+      connectionManager.config = { homeserverUrl: 'https://hs', accessToken: 'tok' }
+
+      const startPromise = lifecycle.startClient()
+      await vi.advanceTimersByTimeAsync(0)
+      await startPromise
+
+      const handler = cryptoTracker.setLateCryptoReadyHandler.mock.calls[0]?.[0] as
+        | ((lateClient: unknown) => void)
+        | undefined
+      expect(typeof handler).toBe('function')
+
+      vi.mocked(client.stopClient).mockClear()
+      vi.mocked(client.startClient).mockClear()
+      syncManager.create.mockClear()
+      cryptoTracker.ensureCrypto.mockClear()
+
+      handler!(client)
+      // 不推进 1s 退避计时器，应当立即完成重建
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(client.stopClient).toHaveBeenCalledTimes(1)
+      expect(cryptoTracker.ensureCrypto).toHaveBeenCalledWith(client, true)
+      expect(syncManager.create).toHaveBeenCalledTimes(1)
+      expect(client.startClient).toHaveBeenCalledTimes(1)
+      expect(connectionManager.updateConnectionState).toHaveBeenCalledWith('RECONNECTING')
+    })
+
+    it('K-45 延迟 crypto 就绪回调忽略非当前会话 client', async () => {
+      vi.useFakeTimers()
+      const { lifecycle, connectionManager, cryptoTracker } = makeLifecycle()
+      const client = makeClient()
+      connectionManager.client = client
+      connectionManager.config = { homeserverUrl: 'https://hs', accessToken: 'tok' }
+
+      const startPromise = lifecycle.startClient()
+      await vi.advanceTimersByTimeAsync(0)
+      await startPromise
+
+      const handler = cryptoTracker.setLateCryptoReadyHandler.mock.calls[0]?.[0] as
+        | ((lateClient: unknown) => void)
+        | undefined
+      expect(typeof handler).toBe('function')
+      vi.mocked(client.stopClient).mockClear()
+      cryptoTracker.ensureCrypto.mockClear()
+
+      handler!(makeClient())
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(client.stopClient).not.toHaveBeenCalled()
+      expect(cryptoTracker.ensureCrypto).not.toHaveBeenCalled()
     })
 
     it('并发唤醒只触发一次重连（single-flight，H-11）', async () => {

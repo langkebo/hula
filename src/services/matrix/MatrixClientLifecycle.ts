@@ -55,10 +55,22 @@ export class MatrixClientLifecycle {
   /** 系统唤醒重连协调器（single-flight + 指数退避，H-11）。 */
   private readonly reconnectCoordinator: MatrixReconnectCoordinator
 
+  /** 当前已成功 startClient 的 client；用于判定延迟 crypto 就绪回调是否仍属本会话。 */
+  private startedClient: MatrixClient | null = null
+
   constructor(private readonly deps: MatrixClientLifecycleDeps) {
     // 必须在构造函数体内构造：字段初始化器会早于参数属性赋值执行，
     // 此时 `this.deps` 仍为 undefined。
     this.reconnectCoordinator = new MatrixReconnectCoordinator(deps)
+
+    // K-45：锁定态冷启动时 startClient 先于 crypto 初始化完成，SDK 把空的
+    // cryptoCallbacks 捕获进 SlidingSyncSdk / SyncApi；本地解锁补初始化成功后
+    // 必须重建 sync，才能让入站 to-device（Megolm 密钥）重新走 crypto。
+    deps.cryptoTracker.setLateCryptoReadyHandler?.((client) => {
+      if (this.startedClient !== client) return
+      logger.info('[LIFECYCLE] crypto 延迟初始化就绪，重建 sync 以绑定加密回调')
+      void this.reconnectCoordinator.reconnectForCryptoReady()
+    })
   }
 
   /**
@@ -84,6 +96,7 @@ export class MatrixClientLifecycle {
       }
       syncManager.stop()
       cryptoTracker.resetState()
+      this.startedClient = null
       // 重建 client 时重置启动守卫，允许新 client 重新走 startClient 流程
       startClientGuard.reset()
     }
@@ -98,6 +111,7 @@ export class MatrixClientLifecycle {
       eventRouter.detach(previousClient, syncManager)
       syncManager.stop()
       cryptoTracker.resetState()
+      this.startedClient = null
       startClientGuard.reset()
     }
 
@@ -238,6 +252,7 @@ export class MatrixClientLifecycle {
 
       eventRouter.setup(client, syncManager)
       await client.startClient(startOpts)
+      this.startedClient = client
 
       // crypto 后端随 startClient 建立；这里只做引导，不阻塞启动。
       // 用 .then/.catch 而非 await：动态 import 失败只应降级 E2EE，不能落进下方
@@ -268,6 +283,7 @@ export class MatrixClientLifecycle {
       // 必须先注销系统唤醒监听器，否则下次 startClient 会叠加新的监听器。
       connectionManager.cleanupResumeListener()
       const client = connectionManager.getClient()
+      this.startedClient = null
       if (client) {
         eventRouter.detach(client, syncManager)
         syncManager.stop()

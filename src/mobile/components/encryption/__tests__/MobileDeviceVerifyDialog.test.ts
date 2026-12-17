@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import MobileDeviceVerifyDialog from '../MobileDeviceVerifyDialog.vue'
 
 // Shared reactive state used by the composable mock so tests can manipulate it
@@ -231,5 +231,18 @@ describe('MobileDeviceVerifyDialog', () => {
     await cancelButton!.trigger('click')
 
     expect(mockCancelVerification).toHaveBeenCalledWith('user_cancelled')
+  })
+
+  it('远端取消进入 cancelled 时自动关闭 showKey 弹窗', async () => {
+    mockStep.value = 'showKey'
+    const wrapper = createWrapper()
+    expect(wrapper.emitted('update:modelValue')).toBeFalsy()
+
+    mockStep.value = 'cancelled'
+    await nextTick()
+
+    const emittedEvents = wrapper.emitted('update:modelValue')
+    expect(emittedEvents).toBeTruthy()
+    expect(emittedEvents?.[emittedEvents.length - 1]).toEqual([false])
   })
 })

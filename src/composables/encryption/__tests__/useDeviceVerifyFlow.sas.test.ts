@@ -15,7 +15,8 @@ const svc = vi.hoisted(() => ({
   mismatchSas: vi.fn(),
   cancelVerification: vi.fn(),
   getPendingVerifications: vi.fn(),
-  startSasVerification: vi.fn()
+  startSasVerification: vi.fn(),
+  subscribeTransactionTerminal: vi.fn()
 }))
 
 vi.mock('@/services/matrix/crypto/MatrixVerificationService', () => ({
@@ -41,6 +42,7 @@ describe('useDeviceVerifyFlow SAS 生命周期', () => {
     svc.mismatchSas.mockResolvedValue(undefined)
     svc.cancelVerification.mockResolvedValue(undefined)
     svc.getPendingVerifications.mockResolvedValue([])
+    svc.subscribeTransactionTerminal = vi.fn(() => () => {})
   })
 
   it('接受验证请求后载入可展示的 SAS（emoji + decimal）', async () => {
@@ -115,5 +117,46 @@ describe('useDeviceVerifyFlow SAS 生命周期', () => {
     expect(ok).toBe(false)
     expect(flow.step.value).toBe('awaiting')
     expect(flow.isFinished.value).toBe(true)
+  })
+
+  it('远端取消时清空当前事务、进入 cancelled 并刷新待处理列表', async () => {
+    svc.waitForSasView.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
+    let terminalListener: ((event: { transactionId: string; state: 'done' | 'cancelled' }) => void) | undefined
+    svc.subscribeTransactionTerminal.mockImplementation(
+      (_transactionId: string, listener: (event: { transactionId: string; state: 'done' | 'cancelled' }) => void) => {
+        terminalListener = listener
+        return vi.fn()
+      }
+    )
+
+    const flow = useDeviceVerifyFlow()
+    await flow.acceptVerification('txn-remote')
+    expect(flow.step.value).toBe('showKey')
+    expect(flow.currentTransactionId.value).toBe('txn-remote')
+
+    expect(terminalListener).toBeTypeOf('function')
+    terminalListener?.({ transactionId: 'txn-remote', state: 'cancelled' })
+
+    expect(flow.step.value).toBe('cancelled')
+    expect(flow.currentTransactionId.value).toBeNull()
+    expect(flow.errorMessage.value).toBeNull()
+    await vi.waitFor(() => expect(svc.getPendingVerifications).toHaveBeenCalled())
+  })
+
+  it('本地取消后再次取消按幂等处理，不重复请求 SDK', async () => {
+    svc.waitForSasView.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
+
+    const flow = useDeviceVerifyFlow()
+    await flow.acceptVerification('txn-local')
+    await flow.cancelVerification('user_cancelled')
+
+    expect(svc.cancelVerification).toHaveBeenCalledTimes(1)
+    expect(svc.cancelVerification).toHaveBeenCalledWith('txn-local', 'user_cancelled')
+    expect(flow.step.value).toBe('cancelled')
+    expect(flow.currentTransactionId.value).toBeNull()
+
+    await flow.cancelVerification('user_cancelled')
+    expect(svc.cancelVerification).toHaveBeenCalledTimes(1)
+    expect(flow.step.value).toBe('cancelled')
   })
 })

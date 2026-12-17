@@ -255,9 +255,12 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
           return
         }
         logger.info('本地解锁完成，补一次 Rust Crypto 初始化（此前 storageKey 缺失已 fail-closed）')
-        void this.doEnsureCrypto(cryptoClient, generation).catch((err: unknown) =>
-          logger.warn(`本地解锁后的 crypto 补初始化失败: ${normalizeCryptoError(err)}`)
-        )
+        void this.doEnsureCrypto(cryptoClient, generation)
+          .then(() => {
+            // K-45：sync 已在无 cryptoCallbacks 的前提下启动过，需重建以绑定新 cryptoBackend。
+            this.notifyLateCryptoReady(cryptoClient, generation)
+          })
+          .catch((err: unknown) => logger.warn(`本地解锁后的 crypto 补初始化失败: ${normalizeCryptoError(err)}`))
       })
       this.disarmStorageKeyRetry = () => {
         unsubscribe()
@@ -291,6 +294,7 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
         }
         logger.info('安全存储已恢复，补一次 Rust Crypto 初始化（此前 storageKey 缺失已 fail-closed）')
         await this.doEnsureCrypto(cryptoClient, generation)
+        this.notifyLateCryptoReady(cryptoClient, generation)
       })().catch((err: unknown) => logger.warn(`安全存储恢复后的 crypto 补初始化失败: ${normalizeCryptoError(err)}`))
     }, SECURE_STORAGE_RETRY_DELAY_MS)
     this.disarmStorageKeyRetry = () => {

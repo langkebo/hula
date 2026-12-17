@@ -30,6 +30,21 @@ impl<R: Runtime> Hula<R> {
             .run_mobile_plugin("ping", payload)
             .map_err(Into::into)
     }
+
+    /// 取走原生侧待处理的系统通知点击事件（K-46）。
+    ///
+    /// 仅 Android 插件实现了 Intent 捕获；iOS 暂未接入，返回空载荷由前端忽略。
+    #[cfg(target_os = "android")]
+    pub fn take_notification_tap(&self) -> crate::Result<NotificationTapResponse> {
+        self.0
+            .run_mobile_plugin("takeNotificationTap", ())
+            .map_err(Into::into)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn take_notification_tap(&self) -> crate::Result<NotificationTapResponse> {
+        Ok(NotificationTapResponse::default())
+    }
 }
 
 /// Android Keystore 后端（D2）：keyring 没有 Android 实现，SecureStore 通过这里落到

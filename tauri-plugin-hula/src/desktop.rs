@@ -19,4 +19,9 @@ impl<R: Runtime> Hula<R> {
       value: payload.value,
     })
   }
+
+  /// 桌面端不支持系统通知点击事件的原生捕获（K-46），返回空载荷。
+  pub fn take_notification_tap(&self) -> crate::Result<NotificationTapResponse> {
+    Ok(NotificationTapResponse::default())
+  }
 }

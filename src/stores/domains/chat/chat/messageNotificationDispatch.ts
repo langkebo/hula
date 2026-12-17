@@ -2,6 +2,7 @@ import { sendNotification } from '@tauri-apps/plugin-notification'
 import { useI18nGlobal } from '@/services/i18n'
 import { matrixNotificationService } from '@/services/matrix/notifications/MatrixNotificationService'
 import { createLogger } from '@/utils/Logger'
+import { registerNotificationRoom } from '@/utils/notificationTapRegistry'
 import type { MessageType } from './types'
 
 const logger = createLogger('ChatMessageMutations')
@@ -95,7 +96,9 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
       }
       // extra 携带定位信息：插件桌面端暂不回调点击事件（见 F-04 技术债），
       // 先保证载荷完整，接入点击回调时无需再改发送侧。
+      // id 供 Android 原生 Intent 回传（K-46：点击载荷丢失 extra，只能按通知 ID 反查房间）。
       sendNotification({
+        id: registerNotificationRoom(msg.message.roomId),
         title: display.title,
         body: display.body,
         extra: { roomId: msg.message.roomId, messageId: msg.message.id }

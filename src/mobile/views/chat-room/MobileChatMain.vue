@@ -68,10 +68,12 @@ import MobileForwardDialog from '#/views/chat-room/MobileForwardDialog.vue'
 import RoomEncryptionBanner from '@/components/encryption/RoomEncryptionBanner.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
+import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
 import { useRoomEncryptionStatus } from '@/composables/encryption/useRoomEncryptionStatus'
 import { useBurnEligibility } from '@/composables/useBurnEligibility'
 import { MittEnum, RoomTypeEnum } from '@/enums'
 import router from '@/router'
+import { sessionOrchestrator } from '@/services/matrix/auth/SessionOrchestrator'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { useChatSession } from '@/shared/composables/useChatSession'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -132,26 +134,59 @@ const resolveRoomId = (raw?: string): string | null => {
   return matched?.roomId ?? null
 }
 
+/** 冷启动深链等待初始 sync 就绪的超时 */
+const ROUTE_SESSION_SYNC_TIMEOUT_MS = 10_000
+/** sync 就绪后 Sliding Sync 房间列表仍可能异步投递，短暂重试次数与间隔 */
+const ROUTE_SESSION_RETRY_COUNT = 4
+const ROUTE_SESSION_RETRY_INTERVAL_MS = 500
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** 仅保留最新一次路由选房流程，防止切房/卸载后旧的异步流程覆盖结果 */
+let routeOpenAttempt = 0
+
 /**
  * 打开路由指定的会话（深链 / 刷新 / 进程重建的唯一入口）。
  *
  * 此前移动端进会话完全靠列表页把 `currentSessionRoomId` 写进内存，路由参数形同虚设：
  * 刷新或系统回收后落在 `/mobile/chatRoom/chatMain`，房间丢了就是空白聊天页。
+ *
+ * 冷启动直达深链时（通知点击 / 外部链接），本窗口的 client 可能尚未恢复、初始 sync
+ * 也未完成，此时直接查 `chatStore.getSession` 必然为空并误跳消息列表。必须先等待窗口
+ * 会话就绪与 sync PREPARED 后再刷新列表，避免把「尚未同步」误判成「房间不存在」。
  */
 const openRoomFromRoute = async (raw?: string) => {
-  const roomId = resolveRoomId(raw)
-  if (!roomId) return
+  const attempt = ++routeOpenAttempt
+  if (!raw?.trim()) return
 
-  let session = chatStore.getSession(roomId)
+  const findRouteSession = () => {
+    const roomId = resolveRoomId(raw)
+    return roomId ? chatStore.getSession(roomId) : undefined
+  }
+
+  let session = findRouteSession()
   if (!session) {
-    // 冷启动深链：会话列表还没拉过（列表页不在路由栈上），先补一次。
+    const readyState = await useWindowSessionReady().ensureSessionReady()
+    if (attempt !== routeOpenAttempt) return
+    if (readyState === 'ready') {
+      await sessionOrchestrator.waitSyncPrepared(ROUTE_SESSION_SYNC_TIMEOUT_MS)
+      if (attempt !== routeOpenAttempt) return
+    }
     // 失败反馈统一交给会话列表的错误态（`getSessionList` 不 reject，错误落在 store 的
     // `loadError` 上；回落消息列表后按同一套分级文案展示），此处不再单独弹 toast。
     await chatStore.getSessionList(true)
-    session = chatStore.getSession(roomId)
+    session = findRouteSession()
+    for (let i = 0; readyState === 'ready' && !session && i < ROUTE_SESSION_RETRY_COUNT; i++) {
+      await sleep(ROUTE_SESSION_RETRY_INTERVAL_MS)
+      if (attempt !== routeOpenAttempt) return
+      await chatStore.getSessionList(true)
+      session = findRouteSession()
+    }
   }
+  if (attempt !== routeOpenAttempt) return
   if (!session) {
-    logger.warn('route session not found, falling back to message list:', roomId, raw)
+    const roomId = resolveRoomId(raw)
+    logger.warn('route session not found, falling back to message list:', roomId ?? raw, raw)
     showFeedback(t('mobile_chat.room_unavailable'), 'warning')
     await router.replace('/mobile/message')
     return
@@ -174,6 +209,7 @@ watch(
 )
 
 onUnmounted(() => {
+  routeOpenAttempt += 1
   useMitt.off(MittEnum.PRIVATE_MODE_CHANGED, onPrivateModeChanged)
   if (readReceiptTimer) {
     clearTimeout(readReceiptTimer)

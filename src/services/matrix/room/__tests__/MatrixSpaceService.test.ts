@@ -249,6 +249,120 @@ describe('MatrixSpaceService', () => {
     })
   })
 
+  describe('addChildToSpace', () => {
+    it('manager 调用成功且服务端存在子房间状态时不再回退写入', async () => {
+      const addChild = vi.fn().mockResolvedValue(undefined)
+      const sendStateEvent = vi.fn()
+      const getStateEvent = vi.fn().mockResolvedValue({ via: ['matrix.test'], suggested: false })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild } }),
+          getStateEvent,
+          sendStateEvent
+        })
+      )
+
+      await matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test', { via: ['matrix.test'] })
+
+      expect(addChild).toHaveBeenCalledWith('!space:matrix.test', {
+        room_id: '!room:matrix.test',
+        via_servers: ['matrix.test'],
+        suggested: false
+      })
+      expect(getStateEvent).toHaveBeenCalledWith('!space:matrix.test', 'm.space.child', '!room:matrix.test')
+      expect(sendStateEvent).not.toHaveBeenCalled()
+    })
+
+    it('manager 静默失败（未写入服务端状态）时回退 sendStateEvent', async () => {
+      const addChild = vi.fn().mockResolvedValue(undefined)
+      const sendStateEvent = vi.fn().mockResolvedValue({ event_id: '$evt' })
+      const getStateEvent = vi.fn().mockRejectedValue(new Error('M_NOT_FOUND'))
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild } }),
+          getStateEvent,
+          sendStateEvent
+        })
+      )
+
+      await matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test', {
+        via: ['matrix.test'],
+        suggested: true,
+        order: '01'
+      })
+
+      expect(addChild).toHaveBeenCalled()
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!space:matrix.test',
+        'm.space.child',
+        { via: ['matrix.test'], suggested: true, order: '01' },
+        '!room:matrix.test'
+      )
+    })
+
+    it('服务端子房间状态为空对象时视为未写入并回退', async () => {
+      const addChild = vi.fn().mockResolvedValue(undefined)
+      const sendStateEvent = vi.fn().mockResolvedValue({ event_id: '$evt' })
+      const getStateEvent = vi.fn().mockResolvedValue({})
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild } }),
+          getStateEvent,
+          sendStateEvent
+        })
+      )
+
+      await matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test')
+
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!space:matrix.test',
+        'm.space.child',
+        { via: [], suggested: false },
+        '!room:matrix.test'
+      )
+    })
+
+    it('manager 抛错时直接回退 sendStateEvent', async () => {
+      const addChild = vi.fn().mockRejectedValue(new Error('vendor endpoint 404'))
+      const sendStateEvent = vi.fn().mockResolvedValue({ event_id: '$evt' })
+      const getStateEvent = vi.fn()
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild } }),
+          getStateEvent,
+          sendStateEvent
+        })
+      )
+
+      await matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test', { via: ['matrix.test'] })
+
+      expect(getStateEvent).not.toHaveBeenCalled()
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!space:matrix.test',
+        'm.space.child',
+        { via: ['matrix.test'], suggested: false },
+        '!room:matrix.test'
+      )
+    })
+
+    it('回退写入也失败时向上抛出错误', async () => {
+      const addChild = vi.fn().mockResolvedValue(undefined)
+      const sendStateEvent = vi.fn().mockRejectedValue(new Error('M_FORBIDDEN'))
+      const getStateEvent = vi.fn().mockResolvedValue({})
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild } }),
+          getStateEvent,
+          sendStateEvent
+        })
+      )
+
+      await expect(matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test')).rejects.toThrow(
+        'M_FORBIDDEN'
+      )
+    })
+  })
+
   describe('空间成员权限管理', () => {
     it('removeFromSpace 复用 kickUser', async () => {
       const kickSpy = vi.spyOn(matrixRoomActionFacade, 'kickUser').mockResolvedValue()

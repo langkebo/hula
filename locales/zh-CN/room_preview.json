@@ -13,6 +13,7 @@
     "location": "[位置]",
     "beacon": "[实时位置共享]",
     "link_preview": "[链接预览]",
+    "decrypt_failed": "[无法解密的消息]",
     "message": "[消息]"
   },
   "membership": {

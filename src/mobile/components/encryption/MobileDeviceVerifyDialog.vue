@@ -141,6 +141,13 @@ watch(
   { immediate: true }
 )
 
+// 远端取消或本地取消后自动关闭 showKey / pending 弹窗，避免停留在已失效的事务上
+watch(step, (value) => {
+  if (value === 'cancelled' && props.modelValue) {
+    visible.value = false
+  }
+})
+
 const dialogTitle = computed(() => {
   switch (step.value) {
     case 'intro':

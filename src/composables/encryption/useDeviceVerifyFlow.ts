@@ -55,6 +55,13 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
   // `awaiting` 也算终态：流程已交回给用户，只是结果还没判定为成功。
   const isFinished = computed(() => ['success', 'awaiting', 'rejected', 'cancelled', 'failed'].includes(step.value))
 
+  let unsubscribeTerminal: (() => void) | null = null
+
+  const clearTerminalSubscription = (): void => {
+    unsubscribeTerminal?.()
+    unsubscribeTerminal = null
+  }
+
   const refreshPendingRequests = async (): Promise<void> => {
     try {
       const list = (await matrixVerificationService.getPendingVerifications?.()) as PendingRequest[]
@@ -62,6 +69,30 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     } catch (err) {
       logger.warn('Failed to load pending verifications', err)
     }
+  }
+
+  /**
+   * 订阅当前事务的终态：远端取消 / 本地取消时清理 pending 与当前事务，
+   * 避免界面停留在 showKey 等旧步骤，随后再点取消撞上 request not found。
+   */
+  const bindTransactionTerminal = (transactionId: string | null): void => {
+    clearTerminalSubscription()
+    if (!transactionId) return
+    if (typeof matrixVerificationService.subscribeTransactionTerminal !== 'function') return
+    const boundId = transactionId
+    unsubscribeTerminal = matrixVerificationService.subscribeTransactionTerminal(boundId, (event) => {
+      if (currentTransactionId.value !== boundId) return
+      clearTerminalSubscription()
+      if (event.state === 'cancelled') {
+        logger.info('Verification transaction cancelled', boundId)
+        currentTransactionId.value = null
+        errorMessage.value = null
+        if (!['success', 'awaiting', 'rejected'].includes(step.value)) {
+          step.value = 'cancelled'
+        }
+      }
+      void refreshPendingRequests()
+    })
   }
 
   /**
@@ -109,6 +140,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     try {
       txnId = await matrixVerificationService.startSasVerification(uid, did)
       currentTransactionId.value = txnId
+      bindTransactionTerminal(txnId)
       targetUserId.value = uid
       targetDeviceId.value = did
     } catch (err) {
@@ -131,6 +163,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     try {
       await matrixVerificationService.acceptVerification(transactionId)
       currentTransactionId.value = transactionId
+      bindTransactionTerminal(transactionId)
       // 补齐对端身份：接受入站请求时 options 里没有 userId/deviceId，若沿用空值，
       // 后续「等待设备已验证」无法定位目标，验证成功也会被判成 awaiting。
       let resolved = pendingRequests.value.find((req) => req.transactionId === transactionId)
@@ -190,6 +223,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
       step.value = verified ? 'success' : 'awaiting'
       return verified
     } catch (err) {
+      if (currentTransactionId.value !== transactionId) return false
       logger.error('confirmSas failed', err)
       showFeedback(t('verification.errors.confirm_failed'), 'error')
       step.value = 'failed'
@@ -200,21 +234,33 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
   }
 
   const cancelVerification = async (reason: string = 'user_cancelled'): Promise<void> => {
-    if (!currentTransactionId.value) {
+    const transactionId = currentTransactionId.value
+    if (!transactionId) {
       step.value = 'cancelled'
+      void refreshPendingRequests()
       return
     }
     try {
-      await matrixVerificationService.cancelVerification(currentTransactionId.value, reason)
+      await matrixVerificationService.cancelVerification(transactionId, reason)
+      // 服务在本地取消成功时会广播 terminal 事件；若事务早已结束则这里是唯一清理点
+      if (currentTransactionId.value === transactionId) {
+        clearTerminalSubscription()
+        currentTransactionId.value = null
+        step.value = 'cancelled'
+        void refreshPendingRequests()
+      }
     } catch (err) {
       logger.warn('cancelVerification failed', err)
     } finally {
+      if (currentTransactionId.value === transactionId) {
+        currentTransactionId.value = null
+      }
       step.value = 'cancelled'
-      currentTransactionId.value = null
     }
   }
 
   const reset = (): void => {
+    clearTerminalSubscription()
     step.value = 'intro'
     emojis.value = []
     sasDecimal.value = []
@@ -222,15 +268,20 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     currentTransactionId.value = options.transactionId ?? null
     targetUserId.value = options.userId ?? ''
     targetDeviceId.value = options.deviceId ?? ''
+    bindTransactionTerminal(currentTransactionId.value)
   }
 
   onUnmounted(() => {
+    clearTerminalSubscription()
     if (isVerifying.value && currentTransactionId.value) {
       void cancelVerification('component_unmounted').catch(() => {
         /* swallow */
       })
     }
   })
+
+  // 选项直接传入 transactionId（如外部指定事务）时同样订阅终态
+  bindTransactionTerminal(currentTransactionId.value)
 
   return {
     // state

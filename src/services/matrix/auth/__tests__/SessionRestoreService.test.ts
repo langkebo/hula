@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { err, ok } from '@/common/result'
 import { TauriCommand } from '@/enums'
+import type { UserInfoType } from '@/services/types/user'
 import { SessionRestoreService } from '../SessionRestoreService'
 import type { SessionRuntimeHost } from '../sessionRuntimeInternal'
 import { SessionRuntimeState } from '../sessionRuntimeInternal'
@@ -360,6 +361,50 @@ describe('SessionRestoreService.hasAuthenticatedSession', () => {
     expect(getStoredTokensSpy).toHaveBeenCalledTimes(2)
   })
 
+  it('冷启动门禁阶段持久化账号与默认库旧账号 token 不一致时切换用户库并保持已登录（K-48）', async () => {
+    const { host, mocks } = createMockHost()
+    mocks.isLoggedIn.mockReturnValue(false)
+    mocks.isInitialized.mockReturnValue(false)
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    let activeAccount = '@bob:test'
+    switchUserDatabaseMock.mockImplementationOnce(async (uid: string) => {
+      activeAccount = uid
+    })
+    invokeWithResultMock.mockImplementation(
+      async () =>
+        ok(
+          activeAccount === '@alice:test'
+            ? makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+            : makeStoredTokens('@bob:test', 'token-b', 'refresh-b')
+        ) as unknown as Awaited<ReturnType<typeof invokeWithResult>>
+    )
+    const state = new SessionRuntimeState()
+    const service = new SessionRestoreService(host, state)
+
+    expect(await service.hasAuthenticatedSession()).toBe(true)
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+    expect(invokeWithResultMock).toHaveBeenCalledTimes(3)
+    expect(state.cachedHasSession).toBe(true)
+  })
+
+  it('门禁未解锁导致当前用户库凭证暂不可读时保持乐观已登录，不采用旧账号 token（K-48）', async () => {
+    const { host, mocks } = createMockHost()
+    mocks.isLoggedIn.mockReturnValue(false)
+    mocks.isInitialized.mockReturnValue(false)
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@bob:test', 'token-b', 'refresh-b')) as unknown as Awaited<
+        ReturnType<typeof invokeWithResult>
+      >
+    )
+    const state = new SessionRuntimeState()
+    const service = new SessionRestoreService(host, state)
+
+    expect(await service.hasAuthenticatedSession()).toBe(true)
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+    expect(state.cachedHasSession).toBe(true)
+  })
+
   it('returns false when getStoredTokens throws', async () => {
     const { host, mocks } = createMockHost()
     mocks.isLoggedIn.mockReturnValue(false)
@@ -682,5 +727,91 @@ describe('SessionRestoreService.getStoredTokensForUser（K-36）', () => {
       refreshToken: null
     })
     expect(switchUserDatabaseMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('SessionRestoreService.alignStoredTokensWithPersistedUser（K-48）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    hasTauriRuntimeMock.mockReturnValue(true)
+    switchUserDatabaseMock.mockResolvedValue(undefined)
+  })
+
+  it('无持久化用户或令牌归属一致时直接返回当前令牌，不切换用户库', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@alice:test', 'token-a', 'refresh-a')) as unknown as Awaited<
+        ReturnType<typeof invokeWithResult>
+      >
+    )
+    const { host } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.alignStoredTokensWithPersistedUser()).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    await expect(service.alignStoredTokensWithPersistedUser()).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    expect(switchUserDatabaseMock).not.toHaveBeenCalled()
+  })
+
+  it('旧账号 token 与持久化 uid 不一致时切换用户库并对齐重读', async () => {
+    let activeAccount = '@bob:test'
+    switchUserDatabaseMock.mockImplementationOnce(async (uid: string) => {
+      activeAccount = uid
+    })
+    invokeWithResultMock.mockImplementation(
+      async () =>
+        ok(
+          activeAccount === '@alice:test'
+            ? makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+            : makeStoredTokens('@bob:test', 'token-b', 'refresh-b')
+        ) as unknown as Awaited<ReturnType<typeof invokeWithResult>>
+    )
+    const { host } = createMockHost()
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.alignStoredTokensWithPersistedUser()).resolves.toEqual(
+      makeStoredTokens('@alice:test', 'token-a', 'refresh-a')
+    )
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+  })
+
+  it('门禁锁定导致目标用户库凭证不可解密时返回空令牌，不暴露旧账号 token', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@bob:test', 'token-b', 'refresh-b')) as unknown as Awaited<
+        ReturnType<typeof invokeWithResult>
+      >
+    )
+    const { host } = createMockHost()
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.alignStoredTokensWithPersistedUser()).resolves.toEqual({
+      uid: null,
+      token: null,
+      refreshToken: null
+    })
+    expect(switchUserDatabaseMock).toHaveBeenCalledWith('@alice:test')
+  })
+
+  it('切换用户库失败时返回空令牌而不抛出', async () => {
+    invokeWithResultMock.mockResolvedValue(
+      ok(makeStoredTokens('@bob:test', 'token-b', 'refresh-b')) as unknown as Awaited<
+        ReturnType<typeof invokeWithResult>
+      >
+    )
+    switchUserDatabaseMock.mockRejectedValueOnce(new Error('db switch failed'))
+    const { host } = createMockHost()
+    vi.mocked(host.port.user.getUserInfo).mockReturnValue({ uid: '@alice:test' } as UserInfoType)
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await expect(service.alignStoredTokensWithPersistedUser()).resolves.toEqual({
+      uid: null,
+      token: null,
+      refreshToken: null
+    })
   })
 })

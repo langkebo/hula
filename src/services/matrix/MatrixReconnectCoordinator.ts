@@ -48,12 +48,28 @@ export class MatrixReconnectCoordinator {
    * 并按连续失败次数退避（1s → 2s → … → 30s 上限），避免唤醒风暴打出并发连接。
    */
   forceReconnect(): Promise<void> {
+    return this.startReconnect(false)
+  }
+
+  /**
+   * 本地解锁后 crypto 延迟初始化就绪时重建 sync（K-45）。
+   *
+   * 锁定态冷启动时 startClient 早于 crypto 初始化，SlidingSyncSdk / SyncApi 捕获的
+   * `cryptoCallbacks` 为 undefined，入站 to-device（Megolm 密钥）不会被处理；
+   * crypto 晚就绪后必须重建 sync 实例重新绑定新的 cryptoBackend。
+   * 与唤醒重连同路径，但跳过退避等待。
+   */
+  reconnectForCryptoReady(): Promise<void> {
+    return this.startReconnect(true)
+  }
+
+  private startReconnect(immediate: boolean): Promise<void> {
     if (this.reconnectInFlight) {
       logger.info('[LIFECYCLE] 重连已在进行中，复用现有任务（single-flight）')
       return this.reconnectInFlight
     }
 
-    const task = this.doForceReconnect().finally(() => {
+    const task = this.doForceReconnect(immediate).finally(() => {
       if (this.reconnectInFlight === task) {
         this.reconnectInFlight = null
       }
@@ -62,7 +78,7 @@ export class MatrixReconnectCoordinator {
     return task
   }
 
-  private async doForceReconnect(): Promise<void> {
+  private async doForceReconnect(immediate: boolean): Promise<void> {
     const { connectionManager, eventRouter, syncManager, cryptoTracker } = this.deps
     const client = connectionManager.getClient()
     if (!client) return
@@ -81,13 +97,15 @@ export class MatrixReconnectCoordinator {
       // ensureCrypto 重新初始化成功后，状态才会再次变为 initialized=true。
       cryptoTracker.resetState()
 
-      const backoffDelay = computeBackoffDelay({
-        baseDelayMs: RECONNECT_BASE_DELAY_MS,
-        maxDelayMs: RECONNECT_MAX_DELAY_MS,
-        attempt: this.reconnectAttempt
-      })
-      this.reconnectAttempt += 1
-      await sleep(backoffDelay)
+      if (!immediate) {
+        const backoffDelay = computeBackoffDelay({
+          baseDelayMs: RECONNECT_BASE_DELAY_MS,
+          maxDelayMs: RECONNECT_MAX_DELAY_MS,
+          attempt: this.reconnectAttempt
+        })
+        this.reconnectAttempt += 1
+        await sleep(backoffDelay)
+      }
 
       // 退避期间客户端可能已被 stopClient 或实例切换，此时放弃本次重连，
       // 否则会对已废弃的 client 重新 startClient，导致泄漏的连接与事件。

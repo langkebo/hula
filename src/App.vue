@@ -429,6 +429,22 @@ async function seedContactStateCache(): Promise<void> {
   }
 }
 
+/**
+ * 解锁门禁完成后立即把原生账号上下文对齐到前端持久化的当前用户（K-48）。
+ *
+ * 锁定态冷启动时门禁阶段用户库加密凭证无法解密，原生可能仍停留在旧账号；
+ * 解锁后立即切库并水合令牌，避免等到首帧恢复阶段才切换。
+ */
+async function alignPersistedAccountAfterUnlock(): Promise<void> {
+  if (!hasTauriRuntime() || skipMatrixInit) return
+  try {
+    const { sessionOrchestrator } = await import('@/services/matrix/auth/SessionOrchestrator')
+    await sessionOrchestrator.alignStoredTokensWithPersistedUser()
+  } catch (err) {
+    logger.warn('Align persisted account after unlock failed:', err)
+  }
+}
+
 /** 冷启动会话恢复的最大尝试次数（有界，避免无会话时无限重试）。 */
 const COLD_START_SESSION_RECOVERY_ATTEMPTS = 5
 
@@ -507,6 +523,7 @@ onMounted(async () => {
   // bootstrap 内部失败会 re-throw，必须 catch 避免未处理 rejection 中断后续初始化。
   // bootstrap 内部已将错误存入 state.error，SplashScreen 会展示重试入口。
   await runLocalUnlockPreflight()
+  await alignPersistedAccountAfterUnlock()
   try {
     await bootstrap()
   } catch (err) {

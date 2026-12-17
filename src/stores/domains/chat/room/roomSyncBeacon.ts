@@ -1,3 +1,4 @@
+import { getRoomTimelinePreview } from '@/services/matrix/room/roomPreviewText'
 import type { RoomInfo } from '@/services/types'
 
 /**
@@ -50,6 +51,8 @@ export function applyTimelinePreview(room: RoomInfo, latestEvent: TimelineEvent)
     room.lastMessage = '[实时位置共享]'
   } else if (latestEvent.type === 'm.room.member') {
     room.lastMessage = latestEvent.content?.membership === 'join' ? '加入了房间' : '离开了房间'
+  } else if (msgtype === 'm.bad.encrypted' || (latestEvent.type === 'm.room.encrypted' && msgtype === undefined)) {
+    room.lastMessage = getRoomTimelinePreview(latestEvent.type ?? 'm.room.message', latestEvent.content ?? {})
   } else {
     room.lastMessage = (latestEvent.content?.body as string) ?? null
   }
