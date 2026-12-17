@@ -1,3 +1,4 @@
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useI18nGlobal } from '@/services/i18n'
@@ -8,6 +9,10 @@ import {
   requestSystemNotificationPermission,
   type SystemNotificationPermissionStatus
 } from '@/services/matrix/notifications/systemNotificationPermission'
+import { hasTauriRuntime } from '@/utils/AppHarness'
+import { createLogger } from '@/utils/Logger'
+
+const logger = createLogger('SystemNotificationPermission')
 
 /**
  * 系统通知权限状态（C-12）。
@@ -45,14 +50,47 @@ export const useSystemNotificationPermission = () => {
     }
   }
 
+  let disposed = false
+  let unlistenSystemResumed: UnlistenFn | null = null
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      void refresh()
+    }
+  }
+
+  const handleSystemResumed = () => {
+    void refresh()
+  }
+
   onMounted(() => {
     void refresh()
-    // 从系统设置返回时窗口重新获得焦点，刷新一次以反映真实状态
+    // 从系统设置返回时窗口重新获得焦点 / 页面重新可见，刷新一次以反映真实状态
     window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    // 移动端跳系统设置授权后切回，WebView 不一定派发 focus/visibilitychange，
+    // 用 Tauri 的 system-resumed（移动端由 WindowEvent::Resumed 转发）兜底，避免要重启页面才刷新权限状态
+    if (hasTauriRuntime()) {
+      void listen('system-resumed', handleSystemResumed)
+        .then((unlisten) => {
+          if (disposed) {
+            unlisten()
+            return
+          }
+          unlistenSystemResumed = unlisten
+        })
+        .catch((error) => {
+          logger.warn('[notification] Failed to listen system-resumed for permission refresh', error)
+        })
+    }
   })
 
   onUnmounted(() => {
+    disposed = true
     window.removeEventListener('focus', refresh)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    unlistenSystemResumed?.()
+    unlistenSystemResumed = null
   })
 
   return { permissionStatus, canOpenSystemSettings, permissionStatusText, refresh, request, openSystemSettings }

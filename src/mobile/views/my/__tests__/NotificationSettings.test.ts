@@ -1,14 +1,23 @@
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import NotificationSettings from '../NotificationSettings.vue'
 
-const { showToastMock, getPushRulesMock, setPushRuleEnabledMock, setPushRuleActionsMock } = vi.hoisted(() => {
+const {
+  showToastMock,
+  getPushRulesMock,
+  setPushRuleEnabledMock,
+  setPushRuleActionsMock,
+  getPermissionStatusMock,
+  requestSystemPermissionMock
+} = vi.hoisted(() => {
   return {
     showToastMock: vi.fn(),
     getPushRulesMock: vi.fn().mockResolvedValue({ global: {} }),
     setPushRuleEnabledMock: vi.fn().mockResolvedValue(undefined),
-    setPushRuleActionsMock: vi.fn().mockResolvedValue(undefined)
+    setPushRuleActionsMock: vi.fn().mockResolvedValue(undefined),
+    getPermissionStatusMock: vi.fn().mockResolvedValue('granted'),
+    requestSystemPermissionMock: vi.fn().mockResolvedValue(true)
   }
 })
 
@@ -55,6 +64,13 @@ vi.mock('@/mobile/components/chat-room/HeaderBar.vue', () => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() })
+}))
+
+vi.mock('@/services/matrix/notifications/systemNotificationPermission', () => ({
+  canOpenSystemNotificationSettings: () => false,
+  getSystemNotificationPermissionStatus: () => getPermissionStatusMock(),
+  openSystemNotificationSettings: vi.fn().mockResolvedValue(false),
+  requestSystemNotificationPermission: () => requestSystemPermissionMock()
 }))
 
 vi.mock('@/router', () => ({
@@ -120,6 +136,8 @@ describe('NotificationSettings', () => {
     vi.clearAllMocks()
     localStorage.clear()
     getPushRulesMock.mockResolvedValue({ global: {} })
+    getPermissionStatusMock.mockResolvedValue('granted')
+    requestSystemPermissionMock.mockResolvedValue(true)
   })
 
   it('renders correctly', () => {
@@ -347,5 +365,78 @@ describe('NotificationSettings', () => {
     const vm = wrapper.vm as any
     await vm.handleNotificationsToggle(false)
     expect(vm.notificationsEnabled).toBe(true)
+  })
+
+  describe('system notification permission', () => {
+    const permissionTitle = 'mobile_notifications.permission_title'
+
+    it('shows the permission entry when access is denied', async () => {
+      getPermissionStatusMock.mockResolvedValue('denied')
+      const wrapper = mountComponent()
+      await flushPromises()
+
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeDefined()
+      wrapper.unmount()
+    })
+
+    it('refreshes permission state when the page becomes visible again', async () => {
+      getPermissionStatusMock.mockResolvedValue('denied')
+      const wrapper = mountComponent()
+      await flushPromises()
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeDefined()
+
+      getPermissionStatusMock.mockResolvedValue('granted')
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('refreshes permission state when the window regains focus', async () => {
+      getPermissionStatusMock.mockResolvedValue('denied')
+      const wrapper = mountComponent()
+      await flushPromises()
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeDefined()
+
+      getPermissionStatusMock.mockResolvedValue('granted')
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('hides the permission entry after a successful request', async () => {
+      getPermissionStatusMock.mockResolvedValue('denied')
+      const wrapper = mountComponent()
+      await flushPromises()
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeDefined()
+
+      requestSystemPermissionMock.mockImplementation(async () => {
+        getPermissionStatusMock.mockResolvedValue('granted')
+        return true
+      })
+      await (wrapper.vm as any).handleRequestNotificationPermission()
+      await flushPromises()
+
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    it('toasts and keeps the entry when the request is not granted', async () => {
+      getPermissionStatusMock.mockResolvedValue('denied')
+      requestSystemPermissionMock.mockResolvedValue(false)
+      const wrapper = mountComponent()
+      await flushPromises()
+
+      await (wrapper.vm as any).handleRequestNotificationPermission()
+      await flushPromises()
+
+      expect(showToastMock).toHaveBeenCalledWith('mobile_notifications.permission_desc')
+      expect(cellWithTitle(wrapper, permissionTitle)).toBeDefined()
+      wrapper.unmount()
+    })
   })
 })

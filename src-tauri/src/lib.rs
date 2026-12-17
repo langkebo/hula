@@ -486,7 +486,7 @@ fn setup_mobile() {
     //     // Create the cache.
     //     .build();
 
-    if let Err(e) = tauri::Builder::default()
+    let app = match tauri::Builder::default()
         .init_plugin()
         .setup(move |app| {
             let app_handle = app.handle().clone();
@@ -505,11 +505,35 @@ fn setup_mobile() {
             Ok(())
         })
         .invoke_handler(get_invoke_handlers())
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
     {
-        tracing::log::error!("Failed to run mobile application: {}", e);
-        std::process::exit(1);
-    }
+        Ok(app) => app,
+        Err(e) => {
+            tracing::log::error!("Failed to run mobile application: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    app.run(|app_handle, event| {
+        // 移动端（Android/iOS）tao 的 Resume 在 tauri-runtime-wry 中映射为
+        // RunEvent::WindowEvent(WindowEvent::Resumed)，而不是桌面端的 RunEvent::Resumed；
+        // 两者都接住并转发 system-resumed，否则前端（权限状态刷新、Matrix 重连等）
+        // 收不到恢复事件，只能重启页面才能刷新状态。
+        let resumed = matches!(
+            event,
+            tauri::RunEvent::Resumed
+                | tauri::RunEvent::WindowEvent {
+                    event: tauri::WindowEvent::Resumed,
+                    ..
+                }
+        );
+        if resumed {
+            tracing::info!("[LIFECYCLE] System resumed from background, notifying frontend");
+            if let Err(e) = app_handle.emit("system-resumed", ()) {
+                tracing::warn!("Failed to emit system-resumed event: {}", e);
+            }
+        }
+    });
 }
 
 // 公共的 setup 函数

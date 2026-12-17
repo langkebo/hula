@@ -200,12 +200,12 @@
 </template>
 
 <script setup lang="ts">
-import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification'
 import { showToast } from 'vant'
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useNotificationDisplayPreferences } from '@/composables/settings/useNotificationDisplayPreferences'
+import { useSystemNotificationPermission } from '@/composables/settings/useSystemNotificationPermission'
 import type { IPushRule } from '@/services/matrix/notifications/MatrixPushService'
 import { matrixPushService } from '@/services/matrix/notifications/MatrixPushService'
 import {
@@ -217,42 +217,36 @@ import { MOBILE_SETTINGS_PUSH_PATH } from './settingsRoutes'
 
 const logger = createLogger('NotificationSettings')
 
+const { t } = useI18n()
+const router = useRouter()
+
+// 权限状态与刷新时机统一收敛到共享 composable：挂载、窗口聚焦、页面重新可见、
+// 移动端切回前台（system-resumed）都会重读真实状态，无需重启页面/app。
+const {
+  permissionStatus,
+  refresh: refreshNotificationPermission,
+  request: requestNotificationPermission
+} = useSystemNotificationPermission()
+
 /**
  * 系统通知权限是否已授予。
  *
- * 默认 true：首帧不闪警示；真实值由 refreshNotificationPermission() 在挂载/激活时回填。
- * 非 Tauri 环境（浏览器、单测）没有该插件，catch 后同样保持 true，不打扰用户。
+ * permissionStatus 首帧/非 Tauri 环境为 'unsupported'，按已授权处理以不闪警示；
+ * 仅明确 'denied' 才展示「前往开启」入口。
  */
-const notificationPermissionGranted = ref(true)
-
-const refreshNotificationPermission = async () => {
-  try {
-    notificationPermissionGranted.value = await isPermissionGranted()
-  } catch (error) {
-    // 浏览器/单测环境没有该插件，属预期情况，不用 warn 级别污染日志
-    logger.debug('[notification] Failed to read permission state, assuming granted', error)
-    notificationPermissionGranted.value = true
-  }
-}
+const notificationPermissionGranted = computed(() => permissionStatus.value !== 'denied')
 
 const handleRequestNotificationPermission = async () => {
-  try {
-    const result = await requestPermission()
-    notificationPermissionGranted.value = result === 'granted'
-    if (result !== 'granted') {
-      showToast(t('mobile_notifications.permission_desc'))
-    }
-  } catch (error) {
-    logger.warn('[notification] Failed to request notification permission', error)
+  const granted = await requestNotificationPermission()
+  if (!granted) {
+    showToast(t('mobile_notifications.permission_desc'))
   }
 }
 
-onMounted(refreshNotificationPermission)
 // keep-alive 下从系统设置返回时不会重新挂载，用 onActivated 再读一次
-onActivated(refreshNotificationPermission)
-
-const { t } = useI18n()
-const router = useRouter()
+onActivated(() => {
+  void refreshNotificationPermission()
+})
 
 const notificationsEnabled = ref(true)
 const soundEnabled = ref(true)

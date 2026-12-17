@@ -104,8 +104,9 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 | K-30 | P1 | SAS 验证 UI 链路阻塞：桌面 `phase=2`、移动端 `phase=4` / `verifier=true`；rust 侧取消重复验证请求并忽略未在 rust 侧启动的请求；移动端 UI 调 `startSas` 出现 wasm 越界（OOB） | 已记录：归属 rust-crypto / SDK wasm 侧；K3 / K4 / K5 / K6 blocked，待 SDK 侧修复后回归 |
 | K-31 | P3 | dev 模式 webview 在 adb 断网恢复后因 Vite HMR 重连整页重载，弹出本地解锁门禁 | 已记录：dev 环境现象，生产包无 HMR；测试时重新输入本地解锁密码继续 |
 | K-32 | P3 | A4 取证脚本经 CDP 直接调用低层 `useMatrixStore().logout()` 后页面停留 `/message` 未跳登录页 | 已关闭（取证方式问题，非产品缺陷）：统一登出入口为 `SessionOrchestrator.logoutCurrentSession` / `SessionLogoutService`（桌面开登录窗 / 移动端 `LOGOUT` 事件并跳转），低层 `logout()` 不承担导航职责 |
+| K-33 | P1 | 移动端运行中授予通知权限后 WebView 内权限状态不刷新（需重启页面 / app）：Android 回前台不派发 `visibilitychange` / `focus`，且移动端 Rust 入口未接管恢复事件（移动端 tao Resume 映射为 `RunEvent::WindowEvent(WindowEvent::Resumed)`），`system-resumed` 永不送达（页面内监听计数 0、app 日志无 `[LIFECYCLE]`） | 已修复（工作区，未提交）：共享 `useSystemNotificationPermission` 增加 `focus` / `visibilitychange` / `system-resumed` 刷新与卸载清理；移动端 `NotificationSettings.vue` 改用共享 composable；`src-tauri/src/lib.rs` 移动端入口 `.build().run(...)` 承接 `RunEvent::Resumed` 与 `RunEvent::WindowEvent(WindowEvent::Resumed)` 并 `emit("system-resumed")`；单测 35 项通过；重建 Android dev 壳 APK 后模拟器复测 PASS（运行中 `pm grant` 后回前台页面自动刷新，pid / probe 标记保留） |
 
-> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-32 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8。
+> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-33 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8。
 
 ---
 
@@ -113,7 +114,7 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 
 | 用例 | 说明 |
 |---|---|
-| P1 剩余项 | 2026-12-17 执行：冷重启会话恢复（K-28，已修复工作区，待真机复测）、旧桌面 profile 设备密钥缓存（K-29，登记归属）、SAS UI 阻塞致 K3/K4/K5/K6 blocked（K-30）、dev HMR 重载门禁（K-31）、A4 低层 logout 取证方式问题（K-32）；详见 §3.3 与清单 §8 |
+| P1 剩余项 | 2026-12-17 执行：冷重启会话恢复（K-28，已修复工作区，待真机复测）、旧桌面 profile 设备密钥缓存（K-29，登记归属）、SAS UI 阻塞致 K3/K4/K5/K6 blocked（K-30）、dev HMR 重载门禁（K-31）、A4 低层 logout 取证方式问题（K-32）、运行中授予通知权限后 WebView 权限状态不刷新（K-33，已修复工作区、补单测并通过 Android 模拟器复测）；详见 §3.3 与清单 §8 |
 | P4/P5 | 双方校时；确认 DM 房间 ID 与移动端列表条目一一对应（未执行） |
 | S1 | 协议层 L4 设备密钥链路全通，双端两端均上报 `device_keys`；交叉签名已随 K-22 修复并 live 回归通过（`e2e/cross-signing-live.spec.ts` 1 passed）；K1/K2/K3 协议与服务层已由 `e2ee-client-interactions.mjs` 自动化覆盖（K2 验证前两端 `verified=false`；K1 两端 SAS emoji 7 项 / decimal 3 项 JSON 完全一致；K3 验证后 `isDeviceVerified=true` 且状态明细一致；期间发现并修复 SAS 双端并发 start 相互取消缺陷，见 `MatrixVerificationService.ts` 按设备 ID 字典序主启动 + 6s 兜底，单测更新通过）；K1 SAS UI 人工比对、K2 未验证提示 UI 人工确认、K5 账号切换缓存仍待人工验收 |
 | S2 | `e2ee-two-device.mjs` 双向文本通过：Android UI 真实点击发送 → 服务端 `m.room.encrypted`、SDK 直发、服务端 `encrypted=2 / plaintext=0`、Chromium 解密渲染；反向 Chromium → Android 解密渲染；脚本汇总 12 passed / 0 failed / 1 skipped |
