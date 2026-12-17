@@ -402,6 +402,18 @@ export const useSessionUnreadStore = defineStore(
       }
     }
 
+    /**
+     * 清空全部账号的未读账本（显式登出 / 账号重置用）。
+     *
+     * 只在 localStorage 上 `removeItem('sessionUnread')` 不够：store 持久化订阅的是内存状态，
+     * 换号登录后任何一次写入都会把内存里的旧账号条目重新写回 localStorage（实测历史 uid 的
+     * `cacheStore` 条目在登出后重新出现）。必须从内存状态清掉，下一次持久化才只剩当前账号数据。
+     */
+    const reset = () => {
+      cacheStore.value = {}
+      lastReadActiveTimeStore.value = {}
+    }
+
     return {
       cacheStore,
       lastReadActiveTimeStore,
@@ -410,7 +422,8 @@ export const useSessionUnreadStore = defineStore(
       settle,
       markRead,
       setLastRead,
-      remove
+      remove,
+      reset
     }
   },
   {

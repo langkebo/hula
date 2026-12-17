@@ -197,4 +197,26 @@ describe('MobileDeviceVerifyDialog', () => {
     expect(wrapper.text()).toContain('verification.actions.reject')
     expect(wrapper.text()).toContain('verification.actions.accept')
   })
+
+  it('打开时重置状态并刷新入站待处理请求', async () => {
+    const wrapper = createWrapper({ modelValue: false })
+    expect(mockReset).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ modelValue: true })
+
+    expect(mockReset).toHaveBeenCalledTimes(1)
+    expect(mockRefreshPendingRequests).toHaveBeenCalledTimes(1)
+  })
+
+  it('pending 状态提供取消按钮并取消当前验证', async () => {
+    mockStep.value = 'pending'
+    const wrapper = createWrapper()
+    const buttons = wrapper.findAll('.van-button-stub')
+    const cancelButton = buttons.find((b) => b.text().includes('common.cancel'))
+    expect(cancelButton).toBeDefined()
+
+    await cancelButton!.trigger('click')
+
+    expect(mockCancelVerification).toHaveBeenCalledWith('user_cancelled')
+  })
 })

@@ -146,6 +146,13 @@ export interface CryptoApi {
   getUserDeviceInfo(userIds: string[], downloadUncached?: boolean): Promise<Map<string, Map<string, Device>>>
   setDeviceVerified(userId: string, deviceId: string, verified?: boolean): Promise<void>
   createRecoveryKeyFromPassphrase(password?: string): Promise<GeneratedSecretStorageKey>
+  /**
+   * 标记所有已跟踪用户的设备密钥为脏，促使 SDK 重新拉取设备密钥（K-29）。
+   *
+   * SDK 真身：`CryptoApi.markAllTrackedUsersAsDirty()`（`RustCrypto` 委托 olmMachine），
+   * 返回 `Promise<void>`。用于修复持久化 profile 中过期的设备密钥缓存。
+   */
+  markAllTrackedUsersAsDirty?(): Promise<void>
 }
 
 export interface KeyBackupRestoreOpts {

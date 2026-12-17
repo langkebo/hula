@@ -1071,6 +1071,13 @@ export type Messages = {
     "enable_encryption_first": "请先启用加密功能",
     "keys_exported": "密钥已导出，请妥善保管",
     "export_key_failed": "导出密钥失败",
+    "refresh_device_keys": "刷新设备密钥",
+    "refresh_device_keys_desc": "重新拉取设备密钥，修复设备密钥变更后仍显示旧设备或无法解密的问题",
+    "refresh_device_keys_action": "刷新",
+    "refresh_device_keys_confirm": "将重新拉取所有已知用户的设备密钥，确定继续吗？",
+    "refresh_device_keys_success": "已触发设备密钥刷新",
+    "refresh_device_keys_failed": "刷新设备密钥失败",
+    "refresh_device_keys_unavailable": "当前环境未启用加密，无法刷新设备密钥",
     "online_status_shown": "已显示在线状态",
     "online_status_hidden": "已隐藏在线状态",
     "typing_status_shown": "已显示输入状态",
@@ -2171,6 +2178,13 @@ export type KeyPaths =
   | "setting.security.enable_encryption_first"
   | "setting.security.keys_exported"
   | "setting.security.export_key_failed"
+  | "setting.security.refresh_device_keys"
+  | "setting.security.refresh_device_keys_desc"
+  | "setting.security.refresh_device_keys_action"
+  | "setting.security.refresh_device_keys_confirm"
+  | "setting.security.refresh_device_keys_success"
+  | "setting.security.refresh_device_keys_failed"
+  | "setting.security.refresh_device_keys_unavailable"
   | "setting.security.online_status_shown"
   | "setting.security.online_status_hidden"
   | "setting.security.typing_status_shown"

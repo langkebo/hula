@@ -78,6 +78,7 @@ export function useEncryptionSettings() {
     devices: sessions.devices,
     devicesLoading: sessions.loading,
     currentDeviceId: sessions.currentDeviceId,
+    userId: sessions.userId,
     loadDevices: sessions.loadDevices,
     deleteDevice: sessions.deleteDevice,
     startDeviceVerification: sessions.startVerification,

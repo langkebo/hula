@@ -1,5 +1,6 @@
 import { emit } from '@tauri-apps/api/event'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { nextTick } from 'vue'
 import { useWindow } from '@/composables/common/useWindow'
 import { stopPresenceHeartbeat } from '@/composables/user/usePresenceHeartbeat'
 import { EventEnum, TauriCommand } from '@/enums'
@@ -54,6 +55,11 @@ export class SessionLogoutService {
       // bootstrap 在每次冷启动自动登录时都会跑，清掉它会让跨重启的已读纠正只生效一次。
       // 这里是显式登出 / 账号重置路径，与 preserveTokens 无关：即使保留令牌，本地未读账本也随
       // 当前会话一起作废（换账号后旧 uid 的数据本就不会被新账号读到，这里是主动回收）。
+      // 同时清内存 store：store 持久化订阅的是内存状态，只 removeItem 会在下次写入时
+      // 把旧账号（含历史 uid）条目重新写回 localStorage。
+      port.unread.reset()
+      // 等持久化订阅（微任务）把空账本写回后再删键，否则空 store 的写回会把键重新建出来
+      await nextTick()
       localStorage.removeItem('sessionUnread')
 
       // 邀请策略缓存按 userId 隔离，登出必须回收当前账号那一条：

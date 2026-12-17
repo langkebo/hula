@@ -18,6 +18,7 @@
       <div v-else-if="step === 'pending'" class="flex flex-col items-center gap-3">
         <van-loading />
         <span>{{ $t('verification.sas.waiting') }}</span>
+        <van-button size="small" @click="cancel">{{ $t('common.cancel') }}</van-button>
       </div>
 
       <!-- showKey: SAS emoji display -->
@@ -74,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDeviceVerifyFlow } from '@/composables/encryption/useDeviceVerifyFlow'
 import { matrixVerificationService } from '@/services/matrix/crypto/MatrixVerificationService'
@@ -110,8 +111,28 @@ const {
   confirmSas,
   cancelVerification,
   acceptVerification,
-  refreshPendingRequests
-} = useDeviceVerifyFlow({ userId: props.userId, deviceId: props.deviceId })
+  refreshPendingRequests,
+  reset
+} = useDeviceVerifyFlow({
+  // 用 getter 读取 props：父组件复用同一个弹窗实例切换目标设备时，reset 能拿到最新目标
+  get userId() {
+    return props.userId
+  },
+  get deviceId() {
+    return props.deviceId
+  }
+})
+
+// 每次打开都回到初始态并刷新入站验证请求，避免上一轮残留的 step / transactionId
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) return
+    reset()
+    void refreshPendingRequests()
+  },
+  { immediate: true }
+)
 
 const dialogTitle = computed(() => {
   switch (step.value) {
@@ -139,6 +160,10 @@ async function match() {
 
 async function mismatch() {
   await confirmSas(false)
+}
+
+async function cancel() {
+  await cancelVerification('user_cancelled')
 }
 
 function handleClose() {

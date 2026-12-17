@@ -19,7 +19,8 @@ const {
   contactStoreMock,
   loginHistoryStoreMock,
   emojiStoreMock,
-  settingStoreMock
+  settingStoreMock,
+  sessionUnreadStoreMock
 } = vi.hoisted(() => ({
   getMatrixClientMock: vi.fn(),
   getMatrixAccessTokenMock: vi.fn(),
@@ -78,6 +79,9 @@ const {
   },
   settingStoreMock: {
     closeAutoLogin: vi.fn()
+  },
+  sessionUnreadStoreMock: {
+    reset: vi.fn()
   }
 }))
 
@@ -143,6 +147,10 @@ vi.mock('@/stores/domains/chat/emoji', () => ({
   useEmojiStore: vi.fn(() => emojiStoreMock)
 }))
 
+vi.mock('@/stores/domains/chat/sessionUnread', () => ({
+  useSessionUnreadStore: vi.fn(() => sessionUnreadStoreMock)
+}))
+
 vi.mock('@/stores/domains/settings/setting', () => ({
   useSettingStore: vi.fn(() => settingStoreMock)
 }))
@@ -194,6 +202,15 @@ describe('createSessionStorePort', () => {
 
     // 不再手删 membersMap：只删成员会留下按 roomId 累积的 loadErrors（幽灵 partial，§19.19）
     expect(groupStoreMock.clearAllData).toHaveBeenCalledTimes(1)
+  })
+
+  it('unread.reset 走 sessionUnread store 的内存清理（只删 localStorage 会让旧账号条目复活）', () => {
+    const port = createSessionStorePort()
+    sessionUnreadStoreMock.reset.mockClear()
+
+    port.unread.reset()
+
+    expect(sessionUnreadStoreMock.reset).toHaveBeenCalledTimes(1)
   })
 
   it('chat.clearMessages 走 store 的 clearAllMessages（单一实现点）', () => {

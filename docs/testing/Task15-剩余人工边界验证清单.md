@@ -248,13 +248,15 @@
 
 | 条目 / 场景 | 结果 | 事实摘要 | 关联问题 |
 | :--- | :--- | :--- | :--- |
-| 移动端冷重启会话恢复（force-stop 后重启） | blocked → 已修复待真机复测 | 冷重启时 Rust 默认库水合出其他账号 token 与 JS 本地 uid 不一致；恢复未传 deviceId，whoami 401 后随机生成新 deviceId，服务器无该设备密钥导致 sync ERROR；已在工作区修复并补单测，待真机复测 | K-28（已修复，工作区） |
+| 移动端冷重启会话恢复（force-stop 后重启） | PASS（Android 模拟器复测） | 修复前：冷重启时 Rust 默认库水合出其他账号 token 与 JS 本地 uid 不一致；恢复未传 deviceId，whoami 401 后随机生成新 deviceId，服务器无该设备密钥导致 sync ERROR。复测：`am force-stop` 后 `am start`（新 pid 11301），UI 输入本地解锁密码后自动恢复 `/mobile/message`，pid / 页面未重载，uid `@testuser1:matrix.test`、deviceId `DEVICEVsHHhyQxNX`、sync `SYNCING`、rooms 19 与重启前一致（证据 `/tmp/t15-p1/out/K28-after-unlock.json`） | K-28（已修复，Android 模拟器复测通过） |
 | 旧桌面持久化 profile 解密（K2n v4） | observed（非缺陷，新 profile 通过） | 旧桌面持久化 profile 缓存了过期移动端设备密钥导致 K2n v4 解密失败；新建干净 profile 复测同一账号与移动端设备正常解密 | K-29（已记录，归属 SDK / rust-crypto） |
 | K3 信任标识 UI | blocked | SAS 验证 UI 链路阻塞：桌面 `phase=2`、移动端 `phase=4` / `verifier=true`，无法到达验证完成态核对绿锁 | K-30 |
 | K4 SAS 断网 / 超时失败 | blocked | 同上，SAS 流程无法稳定建立；rust 侧取消重复验证请求并忽略未在 rust 侧启动的请求 | K-30 |
 | K5 跨账号信任缓存隔离 | blocked | 依赖 K3 验证完成后的信任状态，SAS UI 阻塞导致无法建立验证后状态 | K-30 |
 | K6 设备删除 / 撤销验证 | blocked | 依赖已完成设备验证的前置状态，SAS UI 阻塞 | K-30 |
-| A4 登出后数据不串（自动化取证） | 取证方式问题（已关闭） | 脚本经 CDP 直接调用低层 `useMatrixStore().logout()`，页面停留 `/message` 未跳登录页；产品统一登出入口为 `SessionOrchestrator.logoutCurrentSession` / `SessionLogoutService`（桌面开登录窗 / 移动端 `LOGOUT` 事件并跳转），低层 `logout()` 不承担导航职责 | K-32 |
+| A4 登出后数据不串（自动化取证，低层 logout） | 取证方式问题（已关闭） | 脚本经 CDP 直接调用低层 `useMatrixStore().logout()`，页面停留 `/message` 未跳登录页；产品统一登出入口为 `SessionOrchestrator.logoutCurrentSession` / `SessionLogoutService`（桌面开登录窗 / 移动端 `LOGOUT` 事件并跳转），低层 `logout()` 不承担导航职责 | K-32 |
+| A4 登出后数据不串（统一登出入口复测，Android 模拟器） | PASS | 移动端 `/mobile/mobileMy/settings` 点「退出登录」→「确定」约 2s 跳 `/mobile/login`，client 为空、native tokenLen 0，`sessionUnread` / `user` / `tjg-offline-queue` / `tjg-push-dnd-owner` 清空、`matrix` 快照 userId/deviceId 为 null；登录 `testuser2` → `@testuser2:matrix.test` / `DEVICEW495XkZUOT` / 11 rooms（不含 A 独有 10 房，共享 9 房）；B 登出约 1s 跳登录页、native tokenLen 0；重登 `testuser1` → `DEVICEVsHHhyQxNX` / 19 rooms 与基线完全相等（证据 `/tmp/t15-p1/out/A4-after-logout.json`、`A4-login-testuser2.json`、`A4-step3-4.json`、截图 `/tmp/t15-shots/`）；共享 9 房中 5 条 UTD 为既有历史加密消息（同 deviceId 无历史密钥、无 key backup，B 侧同样存在，非回归） | K-32 关闭；A4 通过 |
+| A4 复测暴露：登出后 `sessionUnread` 旧账号条目在换号后复活 | 已修复（单测 65 项通过，未做模拟器复测） | 登出只 `localStorage.removeItem('sessionUnread')` 未清内存 Pinia store，换号后任意写入会把旧 uid 条目重新写回 localStorage；`useSessionUnreadStore` 新增 `reset()`，经 `SessionStorePort.unread.reset()` 由 `SessionLogoutService.resetLocalSessionState()` 调用，`await nextTick()` 后删除持久化键 | K-34（已修复，工作区） |
 | 移动端 dev 断网恢复 | observed（dev 环境现象） | `adb` 断网恢复后 Vite HMR 重连触发整页 reload，弹出本地解锁门禁；生产包无 HMR 链路 | K-31 |
 
-**结论**：本轮 P1 剩余项中，可自动化的冷重启恢复缺陷已按 K-28 在工作区修复并补单测；K3 ~ K6 因 SAS UI 链路阻塞（K-30）保持 blocked，不得记为通过；A4 需改走统一登出入口重新取证；K-29 / K-31 分别登记归属与缓解方式。详细问题明细见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-32。
+**结论**：本轮 P1 剩余项中，K-28 冷重启恢复已在工作区修复并补单测，且经 Android 模拟器复测 PASS（`am force-stop` 后 `am start`，UI 本地解锁后自动恢复 `/mobile/message`，uid / deviceId / rooms 19 与重启前一致）；A4 改走统一登出入口（移动端设置页「退出登录」）在 Android 模拟器复测 PASS（登出清空本地状态并跳登录页、换号 `testuser2` 数据隔离、重登 `testuser1` 设备与房间与基线一致），复测期间暴露的 `sessionUnread` 登出未清内存 store 问题已按 K-34 在工作区修复并补单测；K3 ~ K6 因 SAS UI 链路阻塞（K-30）保持 blocked，不得记为通过；K-29 / K-31 分别登记归属与缓解方式。注：本轮复测均在 Android 模拟器（`emulator-5554`）完成，非实体真机。详细问题明细见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34。

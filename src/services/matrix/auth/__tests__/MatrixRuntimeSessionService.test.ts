@@ -55,6 +55,9 @@ const mockPort = {
     clearGroupStore: vi.fn(),
     updateUserPresence: vi.fn()
   },
+  unread: {
+    reset: vi.fn()
+  },
   contact: {
     updateContactPresence: vi.fn()
   },

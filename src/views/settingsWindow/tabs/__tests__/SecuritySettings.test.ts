@@ -20,6 +20,7 @@ const {
   invitePolicyState,
   isEncryptionAvailableMock,
   getKeyBackupInfoMock,
+  refreshTrackedDeviceKeysMock,
   isSecretChatConfiguredMock,
   verifySecretChatPasswordMock,
   setSecretChatPasswordMock,
@@ -65,6 +66,7 @@ const {
 
   const isEncryptionAvailableMock = vi.fn().mockResolvedValue(false)
   const getKeyBackupInfoMock = vi.fn().mockResolvedValue(null)
+  const refreshTrackedDeviceKeysMock = vi.fn().mockResolvedValue(true)
 
   const isSecretChatConfiguredMock = vi.fn().mockReturnValue(false)
   const verifySecretChatPasswordMock = vi.fn().mockResolvedValue(true)
@@ -96,6 +98,7 @@ const {
     messageWarningMock,
     messageErrorMock,
     dialogWarningMock,
+    refreshTrackedDeviceKeysMock,
     getIgnoredUsersMock,
     setIgnoredUsersMock,
     getInvitePolicyMock,
@@ -193,6 +196,12 @@ vi.mock('@/services/matrix/crypto/MatrixEncryptionService', () => ({
   matrixEncryptionService: {
     isEncryptionAvailable: (...args: unknown[]) => isEncryptionAvailableMock(...args),
     getKeyBackupInfo: (...args: unknown[]) => getKeyBackupInfoMock(...args)
+  }
+}))
+
+vi.mock('@/services/matrix/crypto/MatrixCryptoService', () => ({
+  matrixCryptoService: {
+    refreshTrackedDeviceKeys: (...args: unknown[]) => refreshTrackedDeviceKeysMock(...args)
   }
 }))
 
@@ -512,5 +521,40 @@ describe('SecuritySettings', () => {
     vm.secretChatForm.confirmPassword = '12'
     await vm.handleSaveSecretChat()
     expect(messageErrorMock).toHaveBeenCalledWith('密码长度不能少于4位')
+  })
+
+  it('refreshes tracked device keys after confirmation', async () => {
+    refreshTrackedDeviceKeysMock.mockResolvedValue(true)
+    const wrapper = mount(SecuritySettings)
+    await vi.dynamicImportSettled()
+    const vm = wrapper.vm as unknown as SecuritySettingsVm & { handleRefreshDeviceKeys: () => void }
+    vm.handleRefreshDeviceKeys()
+    expect(dialogWarningMock).toHaveBeenCalledWith(expect.objectContaining({ onPositiveClick: expect.any(Function) }))
+    const options = dialogWarningMock.mock.calls[0][0] as { onPositiveClick: () => Promise<void> }
+    await options.onPositiveClick()
+    expect(refreshTrackedDeviceKeysMock).toHaveBeenCalledTimes(1)
+    expect(messageSuccessMock).toHaveBeenCalled()
+  })
+
+  it('warns when tracked device keys refresh is unavailable', async () => {
+    refreshTrackedDeviceKeysMock.mockResolvedValue(false)
+    const wrapper = mount(SecuritySettings)
+    await vi.dynamicImportSettled()
+    const vm = wrapper.vm as unknown as SecuritySettingsVm & { handleRefreshDeviceKeys: () => void }
+    vm.handleRefreshDeviceKeys()
+    const options = dialogWarningMock.mock.calls[0][0] as { onPositiveClick: () => Promise<void> }
+    await options.onPositiveClick()
+    expect(messageWarningMock).toHaveBeenCalled()
+  })
+
+  it('shows error feedback when refreshing tracked device keys fails', async () => {
+    refreshTrackedDeviceKeysMock.mockRejectedValue(new Error('boom'))
+    const wrapper = mount(SecuritySettings)
+    await vi.dynamicImportSettled()
+    const vm = wrapper.vm as unknown as SecuritySettingsVm & { handleRefreshDeviceKeys: () => void }
+    vm.handleRefreshDeviceKeys()
+    const options = dialogWarningMock.mock.calls[0][0] as { onPositiveClick: () => Promise<void> }
+    await options.onPositiveClick()
+    expect(messageErrorMock).toHaveBeenCalled()
   })
 })

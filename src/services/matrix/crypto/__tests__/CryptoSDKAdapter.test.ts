@@ -569,4 +569,34 @@ describe('CryptoSDKAdapter', () => {
       expect(result).toBe(mockEncodedKey)
     })
   })
+
+  describe('refreshTrackedDeviceKeys', () => {
+    it('应调用 SDK CryptoApi.markAllTrackedUsersAsDirty 并返回 true', async () => {
+      const markAllTrackedUsersAsDirty = vi.fn().mockResolvedValue(undefined)
+      mockClient.getCrypto = vi.fn(() => ({ markAllTrackedUsersAsDirty }))
+
+      await expect(cryptoSDKAdapter.refreshTrackedDeviceKeys()).resolves.toBe(true)
+      expect(markAllTrackedUsersAsDirty).toHaveBeenCalledTimes(1)
+    })
+
+    it('加密未启用时返回 false', async () => {
+      mockClient.getCrypto = vi.fn(() => null)
+
+      await expect(cryptoSDKAdapter.refreshTrackedDeviceKeys()).resolves.toBe(false)
+    })
+
+    it('SDK 不提供 markAllTrackedUsersAsDirty 时返回 false', async () => {
+      mockClient.getCrypto = vi.fn(() => ({}))
+
+      await expect(cryptoSDKAdapter.refreshTrackedDeviceKeys()).resolves.toBe(false)
+    })
+
+    it('SDK 调用失败时向上抛出异常', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        markAllTrackedUsersAsDirty: vi.fn().mockRejectedValue(new Error('mark dirty failed'))
+      }))
+
+      await expect(cryptoSDKAdapter.refreshTrackedDeviceKeys()).rejects.toThrow('mark dirty failed')
+    })
+  })
 })

@@ -382,4 +382,38 @@ describe('useSessionUnreadStore', () => {
       expect(restarted.cacheStore['uid-1']?.['room-a']?.count).toBe(1)
     })
   })
+
+  describe('reset', () => {
+    const bootPersistedPinia = () => {
+      const pinia = createPinia()
+      pinia.use(createPersistedState({ auto: false }))
+      createApp({}).use(pinia)
+      setActivePinia(pinia)
+    }
+
+    it('清空内存账本：换号后写入不会把旧账号条目重新写回 localStorage', async () => {
+      localStorage.clear()
+      bootPersistedPinia()
+      useSettingStore().setSendReadReceiptsEnabled(false)
+      const first = useSessionUnreadStore()
+      first.set('uid-old', 'room-a', 2)
+      first.setLastRead('uid-old', 'room-a', 100)
+      await nextTick()
+      expect(localStorage.getItem('sessionUnread')).toContain('uid-old')
+
+      // 显式登出：清内存 store 再删持久化键（SessionLogoutService 的顺序）
+      first.reset()
+      expect(first.cacheStore).toEqual({})
+      expect(first.lastReadActiveTimeStore).toEqual({})
+      localStorage.removeItem('sessionUnread')
+
+      // 下一个账号登录后的任何一次写入：持久化只应包含新账号，旧账号条目不得复活
+      const second = useSessionUnreadStore()
+      second.set('uid-new', 'room-b', 1)
+      await nextTick()
+      const persisted = JSON.parse(localStorage.getItem('sessionUnread') ?? '{}')
+      expect(Object.keys(persisted.cacheStore ?? {})).toEqual(['uid-new'])
+      expect(persisted.lastReadActiveTimeStore?.['uid-old']).toBeUndefined()
+    })
+  })
 })

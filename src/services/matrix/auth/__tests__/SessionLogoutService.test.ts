@@ -182,6 +182,9 @@ function createMockHost(overrides?: Partial<SessionRuntimeHost>): {
       clearGroupStore: vi.fn(),
       updateUserPresence: vi.fn()
     },
+    unread: {
+      reset: vi.fn()
+    },
     contact: {
       updateContactPresence: vi.fn()
     },
@@ -267,6 +270,25 @@ describe('SessionLogoutService.resetLocalSessionState', () => {
     expect(host.port.group.clearGroupDetails).toHaveBeenCalledTimes(1)
     // 消息缓存同理：此前登出只删 localStorage 分片，对内存里的 messageMap 一无所知
     expect(host.port.chat.clearMessages).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears the in-memory sessionUnread store and its persisted key on logout', async () => {
+    localStorage.setItem(
+      'sessionUnread',
+      JSON.stringify({
+        cacheStore: { '@alice:test': { '!room:test': { count: 2, updatedAt: 1 } } },
+        lastReadActiveTimeStore: { '@alice:test': { '!room:test': 10 } }
+      })
+    )
+
+    const { host } = createMockHost()
+    const service = new SessionLogoutService(host, new SessionRuntimeState())
+
+    await service.resetLocalSessionState()
+
+    // 内存 store 必须清：否则换号后下一次持久化会把旧 uid 条目重新写回 localStorage
+    expect(host.port.unread.reset).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('sessionUnread')).toBeNull()
   })
 
   it('resets the bootstrap idempotency guard', async () => {

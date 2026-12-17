@@ -382,4 +382,34 @@ describe('MatrixCryptoService', () => {
       expect(manager.sendToDevice).not.toHaveBeenCalled()
     })
   })
+
+  describe('refreshTrackedDeviceKeys', () => {
+    it('应调用 SDK 标记设备密钥为脏并返回 true', async () => {
+      const markAllTrackedUsersAsDirty = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => ({ markAllTrackedUsersAsDirty }))
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.refreshTrackedDeviceKeys()).resolves.toBe(true)
+      expect(markAllTrackedUsersAsDirty).toHaveBeenCalledTimes(1)
+    })
+
+    it('加密未启用时返回 false', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => null)
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.refreshTrackedDeviceKeys()).resolves.toBe(false)
+    })
+
+    it('SDK 调用失败时向上抛出异常', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => ({
+          markAllTrackedUsersAsDirty: vi.fn().mockRejectedValue(new Error('refresh failed'))
+        }))
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.refreshTrackedDeviceKeys()).rejects.toThrow('refresh failed')
+    })
+  })
 })

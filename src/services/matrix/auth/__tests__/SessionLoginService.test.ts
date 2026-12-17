@@ -135,6 +135,9 @@ function createMockHost(overrides?: Partial<SessionRuntimeHost>): {
       clearGroupStore: vi.fn(),
       updateUserPresence: vi.fn()
     },
+    unread: {
+      reset: vi.fn()
+    },
     contact: {
       updateContactPresence: vi.fn()
     },

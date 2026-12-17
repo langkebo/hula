@@ -90,6 +90,15 @@
         {{ t('setting.security.manage') }}
       </n-button>
     </div>
+    <div class="setting-item">
+      <div class="setting-info">
+        <span class="setting-label">{{ t('setting.security.refresh_device_keys') }}</span>
+        <span class="setting-desc">{{ t('setting.security.refresh_device_keys_desc') }}</span>
+      </div>
+      <n-button size="small" :loading="deviceKeysRefreshing" @click="emit('refresh-device-keys')">
+        {{ t('setting.security.refresh_device_keys_action') }}
+      </n-button>
+    </div>
   </div>
 </template>
 
@@ -117,6 +126,7 @@ const props = defineProps<{
   backupInfo: BackupInfo | null
   backupLoading: boolean
   exportLoading: boolean
+  deviceKeysRefreshing: boolean
 }>()
 
 const emit = defineEmits<{
@@ -124,6 +134,7 @@ const emit = defineEmits<{
   (e: 'export-key'): void
   (e: 'manage-security-key'): void
   (e: 'manage-secure-backup'): void
+  (e: 'refresh-device-keys'): void
 }>()
 
 const { t } = useI18n()

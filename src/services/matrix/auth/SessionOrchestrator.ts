@@ -16,6 +16,7 @@ import { useGroupStore } from '@/stores/domains/chat/group'
 import { useLocationStore } from '@/stores/domains/chat/location'
 import { useMatrixStore } from '@/stores/domains/chat/matrix'
 import { useRoomStore } from '@/stores/domains/chat/room'
+import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useLoginHistoriesStore } from '@/stores/domains/user/loginHistory'
 import { useUserStore } from '@/stores/domains/user/user'
@@ -41,6 +42,7 @@ export function createSessionStorePort(): SessionStorePort {
   const roomStore = () => useRoomStore(pinia)
   const chatStore = () => useChatStore(pinia)
   const groupStore = () => useGroupStore(pinia)
+  const sessionUnreadStore = () => useSessionUnreadStore(pinia)
   const locationStore = () => useLocationStore(pinia)
   const loginHistoryStore = () => useLoginHistoriesStore(pinia)
   const emojiStore = () => useEmojiStore(pinia)
@@ -184,6 +186,11 @@ export function createSessionStorePort(): SessionStorePort {
         // 只删 membersMap 会留下「幽灵 partial」—— 错误映射按 roomId 累积，
         // 换账号后进同一 roomId 仍会读到上一个账号的加载失败（§19.17/§19.19）。
         groupStore().clearAllData()
+      }
+    },
+    unread: {
+      reset() {
+        sessionUnreadStore().reset()
       }
     },
     global: {

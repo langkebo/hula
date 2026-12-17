@@ -8,10 +8,12 @@
       :backup-info="backupInfo"
       :backup-loading="backupLoading"
       :export-loading="exportLoading"
+      :device-keys-refreshing="deviceKeysRefreshing"
       @setup-backup="handleSetupBackup"
       @export-key="handleExportKey"
       @manage-security-key="showSecurityKeyDialog = true"
-      @manage-secure-backup="showSecureBackupDialog = true" />
+      @manage-secure-backup="showSecureBackupDialog = true"
+      @refresh-device-keys="handleRefreshDeviceKeys" />
 
     <n-divider />
 
@@ -46,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { NCard, NDivider } from 'naive-ui'
+import { NCard, NDivider, useDialog } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import KeyBackupSetupDialog from '@/components/encryption/KeyBackupSetupDialog.vue'
@@ -72,6 +74,7 @@ defineOptions({
 
 const { showFeedback } = useActionFeedback()
 const { t } = useI18n()
+const dialog = useDialog()
 const { ensureSessionReady } = useWindowSessionReady()
 const {
   encryptionEnabled,
@@ -80,10 +83,12 @@ const {
   backupInfo,
   backupLoading,
   exportLoading,
+  deviceKeysRefreshing,
   refreshEncryptionStatus,
   refreshBackupStatus,
   markSecurityKeyConfigured,
-  exportRecoveryKeys
+  exportRecoveryKeys,
+  refreshTrackedDeviceKeys
 } = useSecuritySettings()
 
 // 弹窗可见性属桌面布局细节，留在组件内；加密/备份状态统一由 useSecuritySettings 提供（与移动端同源）
@@ -133,6 +138,30 @@ async function handleExportKey() {
     logger.error('Failed to export recovery key', error)
     showFeedback(t('setting.security.export_key_failed'), 'error')
   }
+}
+
+// 刷新设备密钥：确认后调用 SDK 标准能力重新拉取设备密钥（K-29）
+function handleRefreshDeviceKeys() {
+  if (deviceKeysRefreshing.value) return
+  dialog.warning({
+    title: t('setting.security.refresh_device_keys'),
+    content: t('setting.security.refresh_device_keys_confirm'),
+    positiveText: t('setting.common.confirm'),
+    negativeText: t('setting.common.cancel'),
+    onPositiveClick: async () => {
+      try {
+        const refreshed = await refreshTrackedDeviceKeys()
+        if (refreshed) {
+          showFeedback(t('setting.security.refresh_device_keys_success'), 'success')
+        } else if (!deviceKeysRefreshing.value) {
+          showFeedback(t('setting.security.refresh_device_keys_unavailable'), 'warning')
+        }
+      } catch (error) {
+        logger.error('Failed to refresh tracked device keys', error)
+        showFeedback(t('setting.security.refresh_device_keys_failed'), 'error')
+      }
+    }
+  })
 }
 </script>
 

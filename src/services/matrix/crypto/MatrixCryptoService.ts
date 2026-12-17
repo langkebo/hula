@@ -69,6 +69,24 @@ class MatrixCryptoService extends BaseMatrixService {
   }
 
   /**
+   * 触发 SDK 重新拉取所有已知用户的设备密钥，修复过期设备密钥缓存。
+   *
+   * @returns `true` 已触发刷新；`false` 加密未启用或 SDK 不提供该能力
+   */
+  async refreshTrackedDeviceKeys(): Promise<boolean> {
+    try {
+      const refreshed = await cryptoSDKAdapter.refreshTrackedDeviceKeys()
+      if (refreshed) {
+        logger.info('[MatrixCrypto] 已触发设备密钥刷新')
+      }
+      return refreshed
+    } catch (err) {
+      logger.error(`[MatrixCrypto] 刷新设备密钥失败: ${err}`)
+      throw err
+    }
+  }
+
+  /**
    * 把设备标记为已验证。
    * 只写**本地 crypto store**，不上报服务端；其他设备看不到该判定。
    */

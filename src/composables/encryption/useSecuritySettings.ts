@@ -1,4 +1,5 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 import { useKeyExport } from './useKeyExport'
 
@@ -21,6 +22,9 @@ type RecoveryKeyExportResult = { ok: true } | { ok: false; reason: 'encryption-d
 export function useSecuritySettings() {
   const encryptionStore = useEncryptionStore()
   const { isExporting, exportKeys } = useKeyExport()
+
+  /** 设备密钥刷新是否进行中（用于按钮 loading 与防重入） */
+  const deviceKeysRefreshing = ref(false)
 
   const encryptionEnabled = computed(() => encryptionStore.encryptionEnabled)
   const securityKeyConfigured = computed(() => encryptionStore.securityKeyConfigured)
@@ -60,6 +64,22 @@ export function useSecuritySettings() {
     return data ? { ok: true } : { ok: false, reason: 'empty' }
   }
 
+  /**
+   * 触发 SDK 重新拉取所有已知用户的设备密钥（修复过期设备密钥缓存）。
+   *
+   * 返回 `false` 表示加密未启用、SDK 不支持或上一次刷新仍在进行中。
+   * SDK 异常向上抛出，由调用方决定日志与提示。
+   */
+  async function refreshTrackedDeviceKeys(): Promise<boolean> {
+    if (deviceKeysRefreshing.value) return false
+    deviceKeysRefreshing.value = true
+    try {
+      return await matrixCryptoService.refreshTrackedDeviceKeys()
+    } finally {
+      deviceKeysRefreshing.value = false
+    }
+  }
+
   return {
     encryptionEnabled,
     securityKeyConfigured,
@@ -67,9 +87,11 @@ export function useSecuritySettings() {
     backupInfo,
     backupLoading,
     exportLoading: isExporting,
+    deviceKeysRefreshing,
     refreshEncryptionStatus,
     refreshBackupStatus,
     markSecurityKeyConfigured,
-    exportRecoveryKeys
+    exportRecoveryKeys,
+    refreshTrackedDeviceKeys
   }
 }

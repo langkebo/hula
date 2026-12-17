@@ -39,6 +39,11 @@ export class SasStartCoordinator {
 
   /** 事务进入 Ready 且对端支持 SAS 时调用：主启动侧立即启动，另一侧挂宽限兜底 */
   ensureStarted(transactionId: string, request: SDKVerificationRequest): void {
+    // 已有 verifier 说明 SAS 方法已创建，只需驱动 verify()，绝不能再 start 一次
+    if (request.verifier) {
+      this.host.driveVerifier(transactionId, request.verifier)
+      return
+    }
     if (this.shouldStartNow(request)) {
       this.triggerStart(transactionId)
     } else {

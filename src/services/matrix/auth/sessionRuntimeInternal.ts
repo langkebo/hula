@@ -129,6 +129,10 @@ export interface SessionStorePort {
     clearGroupDetails(): void
     clearGroupStore(): void
   }
+  unread: {
+    /** 清空内存中的未读账本（sessionUnread 持久化 store，登出 / 账号重置用） */
+    reset(): void
+  }
   global: {
     getCurrentSessionRoomId(): string | undefined
     updateCurrentSessionRoomId(roomId: string): void

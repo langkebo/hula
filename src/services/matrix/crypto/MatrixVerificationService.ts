@@ -62,6 +62,10 @@ export class VerificationService extends BaseMatrixService {
   private readonly transactions: Map<string, TransactionEntry> = new Map()
   /** 每个事务的 `Verifier.verify()` 进行中 Promise，用于确认后等待 MAC 交换结束 */
   private readonly verifyPromises: Map<string, Promise<void>> = new Map()
+  /** 每个事务当前正在驱动的 verifier 实例，用于区分同一事务重建出的新 verifier */
+  private readonly verifyVerifiers: Map<string, Verifier> = new Map()
+  /** 同一目标设备进行中的发起请求，避免并发重复 start 触发 rust-crypto 取消 */
+  private readonly startPromises: Map<string, Promise<string>> = new Map()
   /** 每个请求对象上的 change 处理器缓存（WeakMap 避免请求终态后仍被持有） */
   private readonly changeHandlers = new WeakMap<SDKVerificationRequest, Map<string, () => void>>()
   private readonly sasStarts = new SasStartCoordinator(this, this.transactions)
@@ -85,6 +89,7 @@ export class VerificationService extends BaseMatrixService {
     if (!transactionId) return
     // D11：终态后一并清 verifyPromises，避免只等 SDK Change 的 Promise 永久滞留。
     this.verifyPromises.delete(transactionId)
+    this.verifyVerifiers.delete(transactionId)
     if (!this.transactions.delete(transactionId)) return
     logger.info(`[Verification] 注销验证请求: ${transactionId}`)
   }
@@ -139,6 +144,7 @@ export class VerificationService extends BaseMatrixService {
       request.off(VerificationRequestEvent.Change, handler)
       this.changeHandlers.delete(request)
       this.verifyPromises.delete(transactionId)
+      this.verifyVerifiers.delete(transactionId)
       this.unregister(transactionId)
       return
     }
@@ -156,17 +162,28 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
-  /** 对已创建的 verifier 调用 `verify()`（幂等：同一事务只驱动一次） */
+  /**
+   * 对已创建的 verifier 调用 `verify()`（幂等：同一 verifier 实例只驱动一次）。
+   *
+   * 按实例而非仅按 transactionId 去重：同一事务在重新登记后可能拿到新的 verifier，
+   * 旧实现的 `verifyPromises.has()` 会把新 verifier 误判为「已驱动」而直接跳过；
+   * 旧 Promise 收尾时也只清理属于它自己的记录，不覆盖新 verifier 的状态。
+   */
   driveVerifier(transactionId: string, verifier: Verifier): void {
-    if (this.verifyPromises.has(transactionId)) return
+    if (this.verifyVerifiers.get(transactionId) === verifier) return
 
+    this.verifyVerifiers.set(transactionId, verifier)
     const promise = verifier
       .verify()
       .then(() => logger.info(`[Verification] 验证完成: ${transactionId}`))
       .catch((err: unknown) => {
         logger.warn(`[Verification] verify() 未正常结束: ${transactionId}: ${err}`)
       })
-      .finally(() => this.verifyPromises.delete(transactionId))
+      .finally(() => {
+        if (this.verifyVerifiers.get(transactionId) !== verifier) return
+        this.verifyPromises.delete(transactionId)
+        this.verifyVerifiers.delete(transactionId)
+      })
 
     this.verifyPromises.set(transactionId, promise)
   }
@@ -181,6 +198,16 @@ export class VerificationService extends BaseMatrixService {
 
     logger.info(`[Verification] 对端已接受，启动 m.sas.v1: ${transactionId}`)
     const verifier = await request.startVerification('m.sas.v1')
+    // await 期间请求可能已被取消/替换：对已失效的 request 继续驱动会操作 wasm 侧已释放对象
+    const latest = this.transactions.get(transactionId)
+    if (!latest || latest.request !== request) {
+      logger.warn(`[Verification] 请求在启动 SAS 期间已失效，丢弃 verifier: ${transactionId}`)
+      return
+    }
+    if (request.phase === VerificationPhase.Done || request.phase === VerificationPhase.Cancelled) {
+      logger.warn(`[Verification] 请求已进入终态，丢弃 verifier: ${transactionId}`)
+      return
+    }
     this.driveVerifier(transactionId, verifier)
   }
 
@@ -233,6 +260,8 @@ export class VerificationService extends BaseMatrixService {
     }
     this.transactions.clear()
     this.verifyPromises.clear()
+    this.verifyVerifiers.clear()
+    this.startPromises.clear()
   }
 
   getCurrentUserId(): string | null {
@@ -255,7 +284,27 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /**
+   * 向指定设备发起 SAS 验证。
+   *
+   * 同一目标设备的并发调用复用同一个进行中 Promise：重复 `requestDeviceVerification`
+   * 会生成多条验证请求，rust-crypto 侧会以重复请求为由取消（K-30 日志中的取消来源之一）。
+   */
   async startSasVerification(userId: string, deviceId: string): Promise<string> {
+    const key = `${userId}:${deviceId}`
+    const inflight = this.startPromises.get(key)
+    if (inflight) return inflight
+
+    const promise = this.doStartSasVerification(userId, deviceId)
+    this.startPromises.set(key, promise)
+    const clear = (): void => {
+      if (this.startPromises.get(key) === promise) this.startPromises.delete(key)
+    }
+    promise.then(clear, clear)
+    return promise
+  }
+
+  private async doStartSasVerification(userId: string, deviceId: string): Promise<string> {
     const client = this.getVerificationClient()
     try {
       const crypto = client.getCrypto()
@@ -358,6 +407,15 @@ export class VerificationService extends BaseMatrixService {
         return await this.getSasView(transactionId)
       } catch (err) {
         lastError = err
+        // 事务已注销或进入终态时没有恢复可能，立即抛错而不是空转到超时
+        const entry = this.transactions.get(transactionId)
+        if (
+          !entry ||
+          entry.request.phase === VerificationPhase.Done ||
+          entry.request.phase === VerificationPhase.Cancelled
+        ) {
+          throw err
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, intervalMs))
     }

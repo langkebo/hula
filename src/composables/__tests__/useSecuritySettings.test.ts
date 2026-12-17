@@ -4,6 +4,7 @@ import { useSecuritySettings } from '@/composables/encryption/useSecuritySetting
 
 const mocks = vi.hoisted(() => ({
   exportKeys: vi.fn(),
+  refreshTrackedDeviceKeys: vi.fn(),
   store: {} as Record<string, unknown>
 }))
 
@@ -11,6 +12,12 @@ vi.mock('@/composables/encryption/useKeyExport', async () => {
   const { ref: refImpl } = await import('vue')
   return { useKeyExport: () => ({ isExporting: refImpl(false), exportKeys: mocks.exportKeys }) }
 })
+
+vi.mock('@/services/matrix/crypto/MatrixCryptoService', () => ({
+  matrixCryptoService: {
+    refreshTrackedDeviceKeys: (...args: unknown[]) => mocks.refreshTrackedDeviceKeys(...args)
+  }
+}))
 
 vi.mock('@/stores/domains/settings/encryption', () => ({
   useEncryptionStore: () => mocks.store
@@ -88,5 +95,43 @@ describe('useSecuritySettings', () => {
 
     const { exportRecoveryKeys } = useSecuritySettings()
     await expect(exportRecoveryKeys('keys.json')).rejects.toThrow('boom')
+  })
+
+  describe('refreshTrackedDeviceKeys', () => {
+    it('调用服务层刷新设备密钥并返回结果', async () => {
+      mocks.refreshTrackedDeviceKeys.mockResolvedValue(true)
+
+      const { refreshTrackedDeviceKeys } = useSecuritySettings()
+      await expect(refreshTrackedDeviceKeys()).resolves.toBe(true)
+      expect(mocks.refreshTrackedDeviceKeys).toHaveBeenCalledTimes(1)
+    })
+
+    it('刷新进行中时防重入并返回 false', async () => {
+      let resolveRefresh: (value: boolean) => void = () => {}
+      mocks.refreshTrackedDeviceKeys.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveRefresh = resolve
+          })
+      )
+
+      const { refreshTrackedDeviceKeys, deviceKeysRefreshing } = useSecuritySettings()
+      const first = refreshTrackedDeviceKeys()
+      expect(deviceKeysRefreshing.value).toBe(true)
+      await expect(refreshTrackedDeviceKeys()).resolves.toBe(false)
+      expect(mocks.refreshTrackedDeviceKeys).toHaveBeenCalledTimes(1)
+
+      resolveRefresh(true)
+      await expect(first).resolves.toBe(true)
+      expect(deviceKeysRefreshing.value).toBe(false)
+    })
+
+    it('服务层异常时复位 loading 并向上抛出', async () => {
+      mocks.refreshTrackedDeviceKeys.mockRejectedValue(new Error('boom'))
+
+      const { refreshTrackedDeviceKeys, deviceKeysRefreshing } = useSecuritySettings()
+      await expect(refreshTrackedDeviceKeys()).rejects.toThrow('boom')
+      expect(deviceKeysRefreshing.value).toBe(false)
+    })
   })
 })

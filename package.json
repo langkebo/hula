@@ -24,6 +24,8 @@
     "idev:mac": "TAURI_ENV_PLATFORM=ios vite",
     "adev": "tauri android dev --config src-tauri/tauri.dev.conf.json",
     "idev": "tauri ios dev --config src-tauri/tauri.dev.conf.json",
+    "adev:no-hmr": "TJG_DISABLE_HMR=1 tauri android dev --config src-tauri/tauri.dev.conf.json",
+    "idev:no-hmr": "TJG_DISABLE_HMR=1 tauri ios dev --config src-tauri/tauri.dev.conf.json",
     "adev:reverse": "adb reverse tcp:5210 tcp:5210 && tauri android dev --config src-tauri/tauri.dev.conf.json",
     "idev:mac-host": "echo 'iOS 真机需要手动设置系统代理或使用 ngrok/局域网直连' && exit 1",
     "tb": "node scripts/interactive-build-inquirer.js",

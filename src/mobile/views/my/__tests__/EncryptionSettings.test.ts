@@ -322,6 +322,11 @@ describe('Mobile EncryptionSettings', () => {
           'van-action-sheet': {
             props: ['show', 'title'],
             template: '<div v-if="show" data-test="van-action-sheet"><span>{{ title }}</span><slot /></div>'
+          },
+          MobileDeviceVerifyDialog: {
+            props: ['modelValue', 'userId', 'deviceId'],
+            emits: ['update:modelValue', 'verified'],
+            template: '<div v-if="modelValue" data-test="device-verify-dialog" />'
           }
         }
       }
@@ -363,9 +368,13 @@ describe('Mobile EncryptionSettings', () => {
     await vm.handleDeleteDevice()
     await flushPromises()
 
-    expect(startSasVerificationMock).toHaveBeenCalledWith('@alice:example.com', 'OTHER_DEVICE')
+    // 「验证」只打开 SAS 弹窗并把目标设备交给弹窗，不得在页面层直接发请求后仅弹 toast
+    expect(startSasVerificationMock).not.toHaveBeenCalled()
+    expect((wrapper.vm as any).showVerifyDialog).toBe(true)
+    expect((wrapper.vm as any).verifyTargetUserId).toBe('@alice:example.com')
+    expect((wrapper.vm as any).verifyTargetDeviceId).toBe('OTHER_DEVICE')
     expect(deleteDeviceMock).toHaveBeenCalledWith('OTHER_DEVICE')
-    expect(showToastMock).toHaveBeenCalledWith('mobile_devices.verification_started')
+    expect(showToastMock).not.toHaveBeenCalledWith('mobile_devices.verification_started')
     expect(showToastMock).toHaveBeenCalledWith('setting.encryption.delete_device_success')
     expect((wrapper.vm as any).showDeviceSheet).toBe(false)
   })
@@ -456,7 +465,6 @@ describe('Mobile EncryptionSettings', () => {
   it('在校验设备、验证设备和删除设备失败时提示兜底消息', async () => {
     isDeviceVerifiedMock.mockRejectedValue(new Error('verify status failed'))
     getDeviceVerificationStatusMock.mockRejectedValue(new Error('verify status failed'))
-    startSasVerificationMock.mockRejectedValue(new Error('verify failed'))
     deleteDeviceMock.mockRejectedValue(new Error('delete failed'))
 
     const wrapper = mountComponent()
@@ -466,10 +474,13 @@ describe('Mobile EncryptionSettings', () => {
 
     ;(wrapper.vm as any).handleDeviceClick((wrapper.vm as any).devices[1])
     const vm = wrapper.vm as any
+    // 没有会话用户时无法发起验证，必须提示失败且不打开弹窗
+    ;(wrapper.vm as any).userId = ''
     await vm.handleVerifyDevice()
     await vm.handleDeleteDevice()
 
     expect(showToastMock).toHaveBeenCalledWith('setting.encryption.verify_device_failed')
+    expect((wrapper.vm as any).showVerifyDialog).toBe(false)
     expect(showToastMock).toHaveBeenCalledWith('setting.encryption.delete_device_failed')
   })
 

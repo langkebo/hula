@@ -95,7 +95,7 @@
                     :title="device.displayName || device.deviceId"
                     :label="`${device.userId} / ${device.deviceId}`"
                     is-link
-                    @click="handleVerifyClick()">
+                    @click="handleVerifyClick(device)">
                     <template #icon>
                       <div class="device-icon-cell">
                         <svg class="w-20px h-20px color-[--tjg-color-warning-500]" aria-hidden="true">
@@ -173,6 +173,9 @@
           </van-cell-group>
 
           <div class="device-actions-sheet">
+            <van-button v-if="canVerifySelectedDevice" type="primary" block @click="handleVerifyFromSheet">
+              {{ t('setting.encryption.verify') }}
+            </van-button>
             <van-button
               v-if="selectedDevice && !selectedDevice.isVerified"
               type="primary"
@@ -204,6 +207,13 @@
           </div>
         </div>
       </van-action-sheet>
+
+      <!-- SAS 设备验证弹窗 -->
+      <MobileDeviceVerifyDialog
+        v-model="showVerifyDialog"
+        :user-id="verifyTargetUserId"
+        :device-id="verifyTargetDeviceId"
+        @verified="handleDeviceVerified" />
     </div>
   </van-popup>
 </template>
@@ -214,6 +224,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type DeviceTrustInfo, useDeviceTrust } from '@/composables/encryption/useDeviceTrust'
 import MobileAsyncState from '@/mobile/components/common/MobileAsyncState.vue'
+import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import type { DeviceInfo } from '@/services/matrix/crypto/cryptoAdapterTypes'
 import { matrixEncryptionService } from '@/services/matrix/crypto/MatrixEncryptionService'
@@ -289,8 +300,19 @@ const activeTab = ref('devices')
 const showDeviceSheet = ref(false)
 const selectedDevice = ref<DeviceTrustInfo | null>(null)
 const actionLoading = ref<string | null>(null)
+// SAS 设备验证弹窗
+const showVerifyDialog = ref(false)
+const verifyTargetUserId = ref('')
+const verifyTargetDeviceId = ref('')
 
 const currentDeviceId = computed(() => matrixEncryptionService.getCurrentDeviceId() || '')
+
+/** 非本机、未被屏蔽且未通过交叉签名的设备才可发起 SAS 验证 */
+const canVerifySelectedDevice = computed(() => {
+  const device = selectedDevice.value
+  if (!device) return false
+  return device.deviceId !== currentDeviceId.value && !device.isCrossSigningVerified && !device.isBlocked
+})
 
 const loadCurrentUserDevices = async () => {
   const userId = matrixClientService.getUserId()
@@ -302,7 +324,10 @@ const loadCurrentUserDevices = async () => {
 watch(
   () => props.show,
   async (visible) => {
-    if (!visible) return
+    if (!visible) {
+      showVerifyDialog.value = false
+      return
+    }
     showDeviceSheet.value = false
     await loadCurrentUserDevices()
     // 未验证 Tab 也必须有数据，否则空列表会被读成「全部设备都已验证」
@@ -326,9 +351,36 @@ function handleDeviceClick(device: DeviceTrustInfo) {
   showDeviceSheet.value = true
 }
 
-function handleVerifyClick() {
-  // 跳转到设备验证流程
-  showToast(t('mobile_devices.verification_started'))
+/**
+ * 打开 SAS 验证弹窗。
+ *
+ * 此前这里只弹 toast，从未真正进入 emoji 对比流程 —— 未验证设备点进去什么都不会发生。
+ */
+function openVerifyDialog(userId: string, deviceId: string) {
+  if (!userId || !deviceId) {
+    showToast(t('setting.encryption.verify_device_failed'))
+    return
+  }
+  verifyTargetUserId.value = userId
+  verifyTargetDeviceId.value = deviceId
+  showDeviceSheet.value = false
+  showVerifyDialog.value = true
+}
+
+function handleVerifyClick(device: DeviceInfo) {
+  openVerifyDialog(device.userId, device.deviceId)
+}
+
+function handleVerifyFromSheet() {
+  if (!selectedDevice.value) return
+  openVerifyDialog(selectedDevice.value.userId, selectedDevice.value.deviceId)
+}
+
+async function handleDeviceVerified() {
+  showToast(t('verification.result.success_desc'))
+  await handleRefresh()
+  await loadAllUnverifiedDevices()
+  emit('complete')
 }
 
 /**

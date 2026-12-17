@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
-import { type ConfigEnv, defineConfig, loadEnv, mergeConfig } from 'vite'
+import { type ConfigEnv, defineConfig, loadEnv, mergeConfig, type Plugin } from 'vite'
 import { atStartup } from './build/config/console.ts'
 import { getLocalIP } from './build/config/utils.ts'
 import { desktopConfig } from './build/config/vite.config.desktop.ts'
@@ -136,6 +136,32 @@ export default defineConfig(({ mode }: ConfigEnv) => {
   // 6. 启动信息打印
   const host = isPC ? 'localhost' : getLocalIP() || '127.0.0.1'
   atStartup(config, mode, host)()
+
+  // 7. 移动端可选关闭 HMR（K-31）
+  //    Vite dev client 在 WebSocket 断开重连成功后会执行 `location.reload()`，
+  //    移动端 WebView 切后台时 WS 被系统回收，回到前台即整页重载丢状态。
+  //    设置 TJG_DISABLE_HMR=1 时显式关闭 HMR：不注入 HMR client、不建立 WS，
+  //    改动代码后手动刷新页面即可；默认开发流程保持 HMR 开启。
+  //    Vite 8 中仅设置 hmr: false 仍会注入 /@vite/client 并保留 WS 服务，
+  //    因此同时显式关闭 ws，并在 HTML 转换后移除 client 脚本标签。
+  if (!isPC && process.env.TJG_DISABLE_HMR === '1') {
+    const stripViteClientPlugin: Plugin = {
+      name: 'tjg:strip-vite-client',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          return html.replace(/[ \t]*<script\b[^>]*\bsrc="[^"]*\/@vite\/client"[^>]*><\/script>\r?\n?/g, '')
+        }
+      }
+    }
+    viteConfig = mergeConfig(viteConfig, {
+      server: {
+        hmr: false,
+        ws: false
+      },
+      plugins: [stripViteClientPlugin]
+    })
+  }
 
   return viteConfig
 })

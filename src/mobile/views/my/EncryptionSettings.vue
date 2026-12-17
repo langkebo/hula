@@ -206,6 +206,13 @@
         v-model="showCrossSigningSetup"
         @completed="handleCrossSigningCompleted"
         @needs-security-key="handleNeedsSecurityKey" />
+
+      <!-- SAS 设备验证弹窗：设备详情「验证」入口进入 emoji 对比流程 -->
+      <MobileDeviceVerifyDialog
+        v-model="showVerifyDialog"
+        :user-id="verifyTargetUserId"
+        :device-id="verifyTargetDeviceId"
+        @verified="handleDeviceVerified" />
     </template>
   </AutoFixHeightPage>
 </template>
@@ -225,11 +232,9 @@ import HeaderBar from '@/mobile/components/chat-room/HeaderBar.vue'
 import MobileCrossSigningSetup from '@/mobile/components/encryption/MobileCrossSigningSetup.vue'
 import MobileDehydratedDeviceDialog from '@/mobile/components/encryption/MobileDehydratedDeviceDialog.vue'
 import MobileDeviceTrustManager from '@/mobile/components/encryption/MobileDeviceTrustManager.vue'
+import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import MobileKeyBackupDialog from '@/mobile/components/encryption/MobileKeyBackupDialog.vue'
-import { createLogger } from '@/utils/Logger'
 import { MOBILE_SETTINGS_SECURITY_KEY_PATH } from './settingsRoutes'
-
-const logger = createLogger('MobileEncryptionSettings')
 
 const { t } = useI18n()
 const router = useRouter()
@@ -248,15 +253,19 @@ const {
   devicesLoading: loading,
   devices,
   currentDeviceId,
+  userId,
   loadDevices: loadDeviceSessions,
   deleteDevice: removeDevice,
-  startDeviceVerification: startVerification,
   strictModeEnabled: strictEnabled,
   setStrictMode: setStrictEnabled,
   refreshEncryptionSettings
 } = useEncryptionSettings()
 const showDeviceSheet = ref(false)
 const selectedDevice = ref<DeviceSessionInfo | null>(null)
+// SAS 验证弹窗
+const showVerifyDialog = ref(false)
+const verifyTargetUserId = ref('')
+const verifyTargetDeviceId = ref('')
 // MobileKeyBackupDialog state
 const showKeyBackupSetup = ref(false)
 const showKeyBackupRestore = ref(false)
@@ -345,17 +354,27 @@ const handleDeviceClick = (device: DeviceSessionInfo) => {
   showDeviceSheet.value = true
 }
 
-const handleVerifyDevice = async () => {
+/**
+ * 打开 SAS 验证弹窗。
+ *
+ * 此前这里只调用 startSasVerification 后弹一条 toast 就结束，用户根本看不到 emoji 对比界面，
+ * 对端也永远等不到本端确认。现在只负责把目标设备交给验证弹窗，由弹窗驱动完整 SAS 流程。
+ */
+const handleVerifyDevice = () => {
   if (!selectedDevice.value) return
-
-  try {
-    const transactionId = await startVerification(selectedDevice.value.deviceId)
-    showToast(t('mobile_devices.verification_started', { transactionId }))
-  } catch (error) {
-    logger.error('Failed to start device verification:', error)
+  if (!userId.value) {
     showToast(t('setting.encryption.verify_device_failed'))
+    return
   }
+  verifyTargetUserId.value = userId.value
+  verifyTargetDeviceId.value = selectedDevice.value.deviceId
   showDeviceSheet.value = false
+  showVerifyDialog.value = true
+}
+
+const handleDeviceVerified = async () => {
+  showToast(t('verification.result.success_desc'))
+  await refreshEncryptionSettings()
 }
 
 const handleDeleteDevice = async () => {

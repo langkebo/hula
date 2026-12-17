@@ -129,6 +129,28 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.deviceAdapter.getDevices(userId)
   }
 
+  /**
+   * 强制 SDK 重新拉取所有已知用户的设备密钥（修复持久化 profile 中的过期设备密钥缓存）。
+   *
+   * 只调用 SDK 标准能力 `CryptoApi.markAllTrackedUsersAsDirty()`，由 rust-crypto
+   * 自行重新查询 `/keys/query` 并更新解密用的设备密钥缓存，不在前端重复实现协议逻辑。
+   *
+   * @returns `true` 已触发刷新；`false` 加密未启用或 SDK 不提供该能力
+   */
+  async refreshTrackedDeviceKeys(): Promise<boolean> {
+    const crypto = this.getCrypto()
+    if (!crypto) {
+      logger.warn('刷新设备密钥失败：加密模块未启用')
+      return false
+    }
+    if (typeof crypto.markAllTrackedUsersAsDirty !== 'function') {
+      logger.warn('刷新设备密钥失败：当前 CryptoApi 不支持 markAllTrackedUsersAsDirty')
+      return false
+    }
+    await crypto.markAllTrackedUsersAsDirty()
+    return true
+  }
+
   /** 获取指定设备信息
    */
   getDevice(userId: string, deviceId: string): Promise<DeviceInfo | null> {

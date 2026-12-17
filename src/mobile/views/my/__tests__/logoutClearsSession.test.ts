@@ -1,9 +1,11 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { patchMatrixSessionSnapshot } from '@/services/matrix/matrixSessionState'
 import { DND_MIRROR_STORAGE_KEYS } from '@/services/matrix/notifications/dndMirror'
 import { INVITE_POLICY_ACCOUNT_DATA_TYPE } from '@/services/matrix/user/invitePolicy'
 import { pinia } from '@/stores'
+import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import MobileSettings from '../MobileSettings.vue'
 
 /**
@@ -123,10 +125,24 @@ describe('移动端设置页登出', () => {
     localStorage.setItem(DND_MIRROR_STORAGE_KEYS.owner, '@me:test')
     localStorage.setItem(INVITE_POLICY_KEY, JSON.stringify({ policy: 'all' }))
 
+    // 先挂载（安装持久化插件），再建 store 水合旧账号账本：只删 localStorage 的话，
+    // 换号后下一次写入会把内存里的旧条目复活
     const wrapper = mountPage()
+    const unreadStore = useSessionUnreadStore(pinia)
+    expect(unreadStore.cacheStore['@me:test']).toBeDefined()
+
     await (wrapper.vm as unknown as { handleLogout: () => Promise<void> }).handleLogout()
 
     expect(localStorage.getItem('sessionUnread')).toBeNull()
+    expect(unreadStore.cacheStore).toEqual({})
+    expect(unreadStore.lastReadActiveTimeStore).toEqual({})
+
+    // 下一个账号登录后的写入：持久化里不得再出现旧账号条目
+    unreadStore.set('@next:test', '!room:test', 1)
+    await nextTick()
+    const persisted = localStorage.getItem('sessionUnread') ?? ''
+    expect(persisted).not.toContain('@me:test')
+    expect(persisted).toContain('@next:test')
     expect(localStorage.getItem(DND_MIRROR_STORAGE_KEYS.enabled)).toBeNull()
     expect(localStorage.getItem(DND_MIRROR_STORAGE_KEYS.updatedAt)).toBeNull()
     expect(localStorage.getItem(DND_MIRROR_STORAGE_KEYS.owner)).toBeNull()
