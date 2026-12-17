@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { RoomMemberEvent } from '@/services/matrix/sdk'
+import { RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
 import type { VerificationRequest } from '@/types/matrix-extensions'
 import { matrixClientService } from '../../MatrixClientService'
 import { CryptoHealthMonitor } from '../CryptoHealthMonitor'
@@ -569,6 +569,45 @@ describe('MatrixE2EEBootstrapService', () => {
 
       expect(hoisted.verification.reset).toHaveBeenCalled()
       expect(off).toHaveBeenCalledWith(RoomMemberEvent.Membership, membershipRegistrations[0][1])
+      expect(off).toHaveBeenCalledWith(RoomStateEvent.Members, membershipRegistrations[0][1])
+    })
+
+    it('K-43 SlidingSync 走 RoomStateEvent.Members 时也能触发轮换，同一事件不重复触发', async () => {
+      const { forceDiscardSession, on } = createRotationClient()
+
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+
+      const memberEntry = (on.mock.calls as unknown[][]).find((call) => call[0] === RoomStateEvent.Members)
+      expect(memberEntry).toBeTruthy()
+      const membershipEntry = (on.mock.calls as unknown[][]).find((call) => call[0] === RoomMemberEvent.Membership)
+      const memberHandler = memberEntry?.[1] as (event: unknown) => void
+      const membershipHandler = membershipEntry?.[1] as (event: unknown) => void
+
+      const leaveEvent = {
+        getId: () => '$leave-event',
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      }
+      memberHandler(leaveEvent)
+      membershipHandler(leaveEvent)
+      expect(forceDiscardSession).toHaveBeenCalledTimes(1)
+      expect(forceDiscardSession).toHaveBeenCalledWith('!room:matrix.org')
+
+      forceDiscardSession.mockClear()
+      memberHandler({
+        getId: () => '$self-leave',
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@alice:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      memberHandler({
+        getId: () => '$join-event',
+        getContent: () => ({ membership: 'join' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      expect(forceDiscardSession).not.toHaveBeenCalled()
     })
   })
 })

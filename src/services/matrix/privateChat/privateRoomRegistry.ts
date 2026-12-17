@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import type { MatrixClient, MatrixEvent } from '@/services/matrix/sdk'
+import { RoomStateEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('PrivateRoomRegistry')
@@ -112,15 +114,40 @@ export function unmarkRoomPrivate(roomId: string): void {
   syncPrivateRoomProjection(roomId, false)
 }
 
+let privacyStateClient: MatrixClient | null = null
+
+/**
+ * 监听 `com.hula.privacy` 状态事件：状态后到达（SlidingSync 增量）或其它端修改私密标记时，
+ * 自动重建投影，避免私密房漏进普通列表/搜索（K-49）。
+ */
+const privacyStateHandler = (event: MatrixEvent): void => {
+  if (event.getType?.() !== 'com.hula.privacy') return
+  void loadPrivateRoomRegistry()
+}
+
+function ensurePrivacyStateListener(client: MatrixClient): void {
+  if (privacyStateClient === client) return
+  if (privacyStateClient && typeof privacyStateClient.off === 'function') {
+    privacyStateClient.off(RoomStateEvent.Events, privacyStateHandler)
+  }
+  privacyStateClient = null
+  if (typeof client.on !== 'function') return
+  client.on(RoomStateEvent.Events, privacyStateHandler)
+  privacyStateClient = client
+}
+
 /**
  * 从本地已同步的房间状态重建私密房间投影（登录后 / 解锁私密页 / 列表首次渲染时调用）。
  *
  * 房间已有 `com.hula.privacy` 状态事件时以其 `is_private` 为准；
  * 尚未同步到该状态事件的房间**保留旧投影**，避免同步未完成时私密房漏进普通列表。
+ *
+ * @returns 是否已应用本次重建结果（client 未就绪或期间切换账号返回 false，调用方可重试）
  */
-export async function loadPrivateRoomRegistry(): Promise<void> {
+export async function loadPrivateRoomRegistry(): Promise<boolean> {
   const client = matrixClientService.getClient()
-  if (!client) return
+  if (!client) return false
+  ensurePrivacyStateListener(client)
   ensureLoaded()
   const userId = cachedUserId
 
@@ -134,7 +161,7 @@ export async function loadPrivateRoomRegistry(): Promise<void> {
   }
 
   // 重建期间账号已切换：丢弃本次结果，避免用旧账号投影覆盖新账号缓存。
-  if (cachedUserId !== userId) return
+  if (cachedUserId !== userId) return false
 
   const changed = next.size !== cachedRoomIds.size || [...next].some((id) => !cachedRoomIds.has(id))
   cachedRoomIds = next
@@ -144,6 +171,7 @@ export async function loadPrivateRoomRegistry(): Promise<void> {
     bumpVersion()
     logger.info(`私密房间投影已重建: ${next.size} 个`)
   }
+  return true
 }
 
 let readyPromise: Promise<void> | null = null
@@ -163,8 +191,7 @@ export function ensurePrivateRoomRegistryReady(): Promise<void> {
       if (!matrixClientService.getClient()) {
         await matrixClientService.waitForClientReady({ timeoutMs: 8000 })
       }
-      await loadPrivateRoomRegistry()
-      settled = matrixClientService.getUserId() !== null
+      settled = await loadPrivateRoomRegistry()
     } catch (err) {
       logger.warn('确保私密房间投影就绪失败，沿用本地缓存:', err)
     }

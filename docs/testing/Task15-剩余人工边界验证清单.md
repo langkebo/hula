@@ -332,3 +332,58 @@
 | K-42 本地解锁文案 / 设备重复 | `LocalUnlockDialog.vue` 按 `needsConfigure` / `backendUnavailable` 选 4 组 i18n（新增 keystore 可用文案）；`useDeviceSessions` 按 `deviceId` 去重并加 `loadSequence` 防并发旧结果覆盖 | `useDeviceSessions.test.ts` 新增 2 项通过 | 未复测（文案与列表待回归） |
 
 **修复轮结论**：K-35 ~ K-42 代码与单测已落地并通过 `vue-tsc` 等守门命令（全量 `pnpm test:run` 1151 文件 / 12912 用例通过；`TAURI_ENV_PLATFORM=android pnpm build` 成功产出，`src/mobile/**` 与构建产物均无 admin / AI 入口）；K-38 服务端 403 限制、K-40 后端伪 space_id、K-41 冷启动 action 投递为明确边界（遵循 R1 未绕过 / 未造假）；所有条目均需在 Android 模拟器 / 桌面运行时复测后才能从 observed / blocked 改判通过。
+
+---
+
+## 9.6 P0 与 P1 优化后二次复测回执（2026-12-17，HEAD `9000810ed`）
+
+> 环境：后端 `http://127.0.0.1:8008`；桌面 dev `http://127.0.0.1:6130`（持久化 profile `/tmp/t15-p1/desktop-profile-r2`，账号 `@testuser2:matrix.test` / `DEVICEXehXQOfmvd`）；Android 模拟器 `Medium_Phone`（`emulator-5554`，`com.tjg.app`，webview `http://tauri.localhost`，CDP 9222）；移动端账号 `@testuser1:matrix.test` / `DEVICEVsHHhyQxNX`。本轮证据归档 `/tmp/t15-evidence/r4/`（`r4-*` JSON、改名 `r4-T15-*` JSON、`shots/` 截图），取证脚本 `/tmp/t15-p1/r4_*.mjs`（临时产物不入库）。本轮未改仓库源码，仅做复测与文档登记。Android 侧结论均来自模拟器，非实体真机；iOS 无真机 / 模拟器现场，相关项记 not-run。
+
+### 9.6.1 P0
+
+| 条目 | 结果 | 事实 | 证据 |
+| :--- | :--- | :--- | :--- |
+| G5 后台加密通知 / 锁屏无明文 | observed（部分达标，存在未达标现象） | 1) 应用退 HOME 后由 `NexusLauncher` 前台，桌面端发送加密 marker（`R4G5-BG-1797507956753 后台明文标记`，服务端 event `$vqWvNzxr86LRcOK-thMISkVbIqM6sVq3ltWz8Lnz7CM`）：`dumpsys notification` 出现 `com.tjg.app` 通知，`android.title=testuser2`、`android.text=内容已隐藏`，marker 命中 0，回到前台路由 `/mobile/message` 且 chat store 命中该 event；2) 前台异房触发关键词通知（`R4G5-KEY-1797507782834 明文泄露标记`，桌面 event `$YZiAd4qrN2v5dU4UjBPoqAHKqXaHw73KRsrdGW0GDsA`）：prefs 关键词命中，`dumpsys notif` 无 marker，标题 testuser2 / 正文内容已隐藏；3) 移动端停留旧 C1 房 `!l8h1Fx...`，桌面向 `!LgzqyHum...` 发加密 marker（`R4G5-ENC-1797507505168`，event `$wFGtf7RMh1q_GzajPOXSxQQTl8mqfrw0IbXyo23hjrE`）：`notif-found null`、通知栏无 marker，点击后仍停留旧房（K-41 复测失败）；4) 加密房事件全为 `m.room.encrypted`，通知配置 `enableDesktop:true / showSender:true / showMessageContent:true`；5) 锁屏截图存在（`lockPng:1236249`） | `r4-G5-bg.json`、`r4-G5-fg2.json`、`r4-G5-fg.json`、`r4-G5-probe2.json`、`r4-G5-inspect.json`、`shots/r4-G5-lockscreen.png`、`shots/r4-G5-shade*.png`、`shots/r4-G5-after-*.png`；问题 K-41（复测失败）、K-46 |
+| S-01 安全存储后端（Android） | observed | `secureStorage`：`backend=android_keystore`、`nativeAvailable=true`、`degraded=false`；解锁后 `uid=@testuser1:matrix.test`、`dev=DEVICEVsHHhyQxNX`、`sync=SYNCING`、`crypto=true`、`rooms=23` | `r4-S01-perm-2.json`、`r4-S01-perm-1.json` |
+| S-01 通知权限申请 / 拒绝 | observed（存在未达标现象） | 1) 拒绝系统权限后 "denied-on-page"：`nativePerm=false / jsPerm=denied / warned=true`，页面文案“系统通知权限 未开启，所有通知都不会送达。点击前往开启”；2) `pm grant` 后 2s 与 HOME 回前台两次采样：`nativePerm=true` 但 `jsPerm=denied / warned=true`，页面仍显示“未开启”（K-33 复测未通过）；3) `Notification.requestPermission()` 5s 超时挂起，页面内无恢复；4) 门禁阶段 native `get_user_tokens` 仍返回旧账号 `@s01cmxq0mg8w9nj:matrix.test`（`hasToken:true`），解锁后切回 testuser1（K-36 部分残留） | `r4-S01-perm-2.json`、`r4-perm-probe.json`；问题 K-47 / K-48（K-33、K-36 复测未通过） |
+| S-01 冷启动 / 掉电后密钥可用（Android） | observed（解锁屏复测通过，锁定屏存在残留现象） | 1) 屏幕解锁状态 `am force-stop` 冷启动：CDP 2s `splashscreen`，4.1s 出现门禁（新文案：“输入本地解锁密码 | 消息密钥由本地解锁密码保护...”，非 K-42 旧文案），解锁后 1.1s `unlocked=true / crypto=false / rooms=0`，2.2s 到 `/mobile/message`（`uid=@testuser1:matrix.test / dev=DEVICEVsHHhyQxNX`，native uid 切回 testuser1），3.5s ready（`crypto=true / rooms=23`）；2) 屏幕锁定状态冷启动：`keyguard showing=true`，1.9s CDP `splashscreen`，3.1s 门禁时 native uid 仍 `@s01cmxq0mg8w9nj:matrix.test`，localStorage 为 testuser1/device，1s 轮询 url `/mobile/message` 但 `needUnlock=true / unlocked=true / crypto=false / rooms=0`，native uid 始终未切换，锁屏下门禁点击 30s 不生效（keyguard 暂停属系统行为）；3) K-42 解锁文案观察：门禁仅见新文案，无“无法访问系统密钥库”旧文案 | `r4-S01-cold-unlocked-newapk.json`、`r4-S01-cold-locked-newapk.json`、`r4-S01-cold-unlocked.json`、`r4-S01-cold-locked-after-wake.json`；问题 K-48 |
+| S-01 iOS Keychain | not-run | 本机无可用 iOS 真机 / 模拟器运行现场，未执行；不得记为通过 | — |
+
+### 9.6.2 P1 E2EE 组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| K1a 移动端发起 SAS 验证 | observed（重连绕过条件下正向通过，存在未达标现象） | 1) 桌面端锁定状态冷启动后 `startClient` 时 crypto 未就绪，解锁后 `armStorageKeyRetry` 仅补调 `doEnsureCrypto`，桌面收不到任何入站 to-device（无 `Received a to-device event` / `[Verification] 登记验证请求`）；执行 `stopClient(); loginWithToken(token, uid); startClient()` 重连后恢复；2) 重连后移动发起 SAS，双端同时出现验证框，7 个 emoji 与名称一致，取消入口可点；3) round1 桌面取消 → 双端 `isVerified:false`，但移动端 showKey 弹窗未自动关闭，再点取消日志报 `取消验证失败: verification request not found`；4) round2 修正 checkbox 时序后双端确认成功，最终双端 `isVerified:true`（`localVerified:true`），但 `crossSigningVerified:false`、`signedByOwner:false`；5) console 残留旧请求日志 `Ignoring just-received verification request <id> which did not start a rust-side verification` 与移动端 `The received verification request was too old or too far into the future from_device="DEVICExyjdDwDqyq"` | `r4-k1ab2.json`、`r4-k1ab3.json`、`r4-k1-reconnect.json`、`r4-k1-diag.json`；问题 K-45、K-51 |
+| K1b SAS 验证方式（decimal） | observed | decimal 模式可用，双端 3 组数字完全一致（`6147 5791 6844`）；取消后双端 `isVerified:false`（同 K1a round1，存在移动弹窗不关闭 / 二次取消失败现象）；重试验证可重新建立并最终确认 | `r4-k1ab2.json`、`r4-k1ab3.json`；问题 K-51 |
+| K2 未验证设备提示 | observed | 加密房顶部显示“本房间有 92 台未验证设备 | 仅向已验证设备发送”；不阻断发送；服务端事件仍为密文；`u2` 桌面设备 `verified:true / crossSigningVerified:false`；`crossSigningReady:false`、`keyBackupEnabled:true` | `r4-T15-K2-K3.json` |
+| K3 信任标识 UI | observed（部分达标） | 验证前设备 `verified:false`；验证后设备级 `isVerified:true`（`localVerified:true`），但 `crossSigningVerified:false / signedByOwner:false`，banner 仍显示大量未验证设备；加密设置页显示“设备验证 已验证 / 密钥备份状态 您的加密密钥已安全备份 已备份”，与 `crossSigningReady:false` 的运行时状态不一致（需核对文案口径） | `r4-k1ab2.json`、`r4-k1ab3.json`、`r4-T15-K2-K3.json`、`r4-Extra.json`；问题 K-51、K-52 |
+| K4 SAS 断网 / 超时失败 | not-run | 本轮未造断网 / 超时现场（已在模拟器完成正向 SAS，但未编排断网中断与超时重试），不得记为通过 | — |
+| K5 跨账号信任缓存隔离 | not-run | 本轮未做换号前的信任状态缓存隔离专项（A4 换号流程本轮亦未重走全流程） | — |
+| K6 设备删除 / 撤销验证 | not-run | 本轮未做删除 / 撤销已验证设备后的信任降级现场 | — |
+| K7 密钥备份恢复 | observed（入口存在，恢复链路 not-run） | 移动端 `/mobile/mobileMy/encryption`：“端到端加密 已启用 / 设备验证 已验证 / 密钥备份状态 您的加密密钥已安全备份 已备份”，设备管理列表可见同 `deviceId` 重复成对条目（如 `DEVICE2nPeVQSmb7`、`DEVICE4P_b_njjkq` 各两次）；`/mobile/mobileMy/securityKey` 显示“安全密钥用于加密你的密钥备份…”与“开始设置”向导；本轮未执行“新建备份 → 换设备恢复 → 验证历史消息可解”，不记为通过 | `r4-Extra.json`、`shots/r4-K7-encryption.png`、`shots/r4-K7-securityKey.png`、`r4-T15-K2-K3.json`；问题 K-52 |
+| K8 不可解密消息提示 | not-run | 本轮未重新进入加密房渲染 UTD 卡片（取证脚本停在安全密钥页，`utdCount:0`）；仅观察到会话列表预览文案 `** Unable to decrypt: DecryptionError: This message was sent before this device logged in, and key backup is not working. **`（`P1-C4-加密群`、`UI验收房间-1125`） | `r4-Extra.json`；问题 K-52 |
+| E4 私密房间隐私状态 / 通知不泄露 | not-run | 本轮未单独走完私密房 E4 UI 流程（未新建私密房并核对接管加密 / 焚毁文案）；上一轮服务端 privacy + encryption 事实保留在 §9.2，不作为本轮结论 | — |
+
+### 9.6.3 P1 阅后即焚与私密聊天组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| F1 房间级焚毁开关与生效 | not-run | 本轮未重走桌面 / 移动焚毁开关与传播耗时测量；受私密房 `burn_after_read_requires_direct_room` 403 与两成员房路由限制（上轮 §9.3 记录）影响，本轮未单独取证 | — |
+| F3 到期遮罩与销毁 | not-run | 本轮未重新编排到期遮罩观察（同上，未完成两端可达性前置） | — |
+| F5 私密聊天重锁 | not-run | 本轮未重设私密聊天密码 / 上锁 / 解锁 / 错密流程；仅在会话列表与搜索时观察到未弹出私密解锁门禁且私密房 `e2e-live-encrypted` 直接出现在普通列表（与 F6 失败相关） | `r4-Extra.json`；问题 K-49 |
+| F6 搜索与列表隔离 | observed（未通过） | 1) 普通会话列表（`/mobile/message`）包含私密房 `e2e-live-encrypted` 及全部普通房，`hasPrivateEntry:false`，未出现私密聊天解锁弹窗；2) 搜索 `e2e-live` 命中 `e2e-live-encrypted`、`e2e-live-group`、`e2e-live-room` 三行；3) 对照组搜索 `P1-C1` 命中 3 个 `P1-C1-群聊-*` 房间（含本轮新建 `!cMmSI7vHBIJcjsO75DdR4_nQybWFxUD7LqAPWcJpu2U`）；本轮复测未通过，与上轮 §9.3 `r3-F6-search.json` 无命中结论不一致，需排查回归 / 现场差异 | `r4-Extra.json`、`shots/r4-F6-list-before.png`、`shots/r4-F6-search-private.png`；问题 K-49 |
+
+### 9.6.4 P1 其他与弱网组
+
+| 条目 | 结果 | 事实 | 证据 / 关联 |
+| :--- | :--- | :--- | :--- |
+| A4 登出后数据不串 | observed（存在残留现象，未重走完整换号流程） | 屏幕锁定状态冷启动门禁阶段 native `get_user_tokens` 仍返回旧账号 `@s01cmxq0mg8w9nj:matrix.test`，前端 localStorage 为 `@testuser1:matrix.test`，解锁后 2.2s native uid 切回 testuser1 并恢复 `rooms=23 / crypto=true`；本轮未重走“登出 → 登录 testuser2 → 回登 testuser1”全流程 | `r4-S01-cold-locked-newapk.json`、`r4-S01-cold-unlocked-newapk.json`；问题 K-48 |
+| B4 移动端建 DM | observed | 新建 DM `!V3KOrX1KBv3tdUqJxW-SbRtPVwUBBFBg0vc4Gpezc5A`：服务端 `m.room.encryption` `m.megolm.v1.aes-sha2`、`is_direct:true`（creator u1） | `r4-T15-B4.json` |
+| C1 移动端建 2 人群 | observed（列表修复生效，直接路由未通过） | 1) 新建两人房 `!cMmSI7vHBIJcjsO75DdR4_nQybWFxUD7LqAPWcJpu2U`（`P1-C1-群聊-1797508944717`）已出现在会话列表（`roomInClient:true / membership:"join" / hasC1Name:true`，K-37 列表修复生效）；2) 直接 `goto /mobile/chatRoom/chatMain/{roomId}` 7s 后仍被重定向 `/mobile/message`（`hasRoomIdInUrl:false`）；3) 另建加密群 `R4-C4-加密群-1797509039343` 已正常入列表 | `r4-C1-route.json`、`r4-T15-C1.json`、`r4-T15-C4.json`、`shots/r4-C1-route.png`；问题 K-50 |
+| C4 群成员移除 | observed（安全缺陷仍在，K-39 复测失败） | 移动建加密群 `!YZhb9bKgZJvM1wwapzW143ahT_s-9Z7cdBz0Z2LdBmk` 邀 u2 join → msg1（session `svHeL86Zppl4JasIRszE/R7KE67gHYlnHgk9DOkw7ow`）→ kick u2 → 5s → msg2，`diagEvents {"ev":[],"fc":[]}`，`session1===session2`，`sessionRotated:false`；SDK 本地房间状态 u2 `currentStateMem:"leave"`、timeline 含 leave 事件 `$m4-Vn7D6thb_l9wIsN1MLBsGWlzrW3paXuWKzL3UjEA`，但 client 级 `RoomMember.membership` 未触发（join 时曾触发 invite→join；旧房间 leave 仅 `RoomState.members`）；手动 `crypto.forceDiscardSession(roomId)` 有效：msg3 `ImEmvfl2IfDLQpklmQp9...` → msg4 `mYUd06Z46zrFSamTNFim0vfwHMm5HbzHrbJxmXVJpBs`，`rotated:true`。根因（观察 + 推断）：`attachSessionRotationListener` 监听 `RoomMemberEvent.Membership`，SlidingSync 仅在成员对象注册时 reEmit，无法收到 leave 变更；SDK `forceDiscardSession` 能力本身有效 | `r4-C4-kickprobe.json`、`r4-C4-roomprobe.json`、`r4-C4-joinprobe.json`、`r4-C4-diag.json`；问题 K-43 |
+| H6 创建空间与子房间 | observed（前半修复生效，attach 未落库） | 1) `createSpace` 返回真实 `spaceId=!C13xLVo_CpdmIhUBwgK21rP4j5VaVxA1VtjN6p0YUTE`；2) 子房 `!cQw-CkgNPYG0eJSfJ_5wrW6u89fwJ_Szng8OJtZ3JUo`；3) `addChildToSpace` 返回成功（`attach:true`）但服务端 `m.space.child` 为空、`childCount:0`；4) 本轮脚本直接 `client.createRoom` 创建子房（未走 `useSpaceRooms.createRoomInSpace`），无 encryption / 明文消息，不能据此判定 K-40 子房加密修复失败，需按实际入口复测 | `r4-T15-H6.json`；问题 K-44 |
+| K1n 断网发送恢复 | not-run | 本轮未造断网 / 弱网发送恢复现场 | — |
+| K2n 离线期间消息恢复后解密 | not-run | 本轮未造离线 / 重连后解密现场 | — |
+| K3n 快速连发 5 条顺序与丢失 | not-run | 本轮未造快速连发顺序与丢失现场 | — |
+
+**本轮结论**：本轮在 HEAD `9000810ed` 上复测 P0 与 P1（Android 模拟器，非实体真机；iOS 全组 not-run）。修复验证生效项：K-35 正向 SAS 链路在重连绕过条件下可用（7 emoji 与 decimal `6147 5791 6844` 一致，确认后设备级 `isVerified:true`）；K-37 会话列表已包含新建两人房与加密群；K-40 `createSpace` 返回真实 spaceId；K-42 解锁门禁新文案生效。复测失败 / 部分失败项：K-33（运行中授权仍不刷新且 `requestPermission()` 挂起）、K-36（门禁阶段 native 仍回旧账号 token）、K-37 直接路由仍重定向 `/mobile/message`、K-39（`RoomMemberEvent.Membership` 未触发，消息沿用同一 session）、K-40 `addChildToSpace` 返回成功但服务端无 `m.space.child`、K-41（通知点击载荷 `notification: null`，仍不跳来源房间）、F6（私密房 `e2e-live-encrypted` 出现在普通列表与搜索）。仍存在项登记为 K-43 ~ K-52，详见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` §2.20 ~ §2.24。

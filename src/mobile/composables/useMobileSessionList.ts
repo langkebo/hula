@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useReplaceMsg } from '@/composables/chat/useReplaceMsg'
 import { MsgEnum, RoomTypeEnum } from '@/enums'
-import { isPrivateRoom, loadPrivateRoomRegistry } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { ensurePrivateRoomRegistryReady, isPrivateRoom } from '@/services/matrix/privateChat/privateRoomRegistry'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
@@ -10,9 +10,6 @@ import type { MatrixRoomMember } from '@/stores/domains/chat/group'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { formatChatTime } from '@/utils/ComputedTime.ts'
-import { createLogger } from '@/utils/Logger'
-
-const logger = createLogger('MobileSessionList')
 
 type SessionMsgCacheItem = { msg: string; isAtMe: boolean; time: number; senderName: string }
 
@@ -134,28 +131,17 @@ export function useMobileSessionList() {
   const hiddenSessionCount = computed(() => sessionList.value.filter((item) => isPrivateRoom(item.roomId)).length)
 
   /**
-   * 同步私密房投影（一次性）。
+   * 同步私密房投影。
    *
    * 冷启动时 `isPrivateRoom` 读的是 localStorage 缓存，换设备新增的私密房要等
    * 房间状态同步后才知道；不重建就会先闪进普通列表（信息泄漏）。
+   * `ensurePrivateRoomRegistryReady` 内部去重并在 client 未就绪/失败时清空 promise，
+   * 因此可在会话变化时安全重复调用以重试（K-49）。
    */
-  let privateRoomsSynced = false
-  const syncPrivateRoomRegistry = async () => {
-    if (privateRoomsSynced) return
-    privateRoomsSynced = true
-    try {
-      await loadPrivateRoomRegistry()
-    } catch (err) {
-      // 失败允许下次会话变化时重试；此时列表按缓存判定，最坏是漏藏而非错藏
-      privateRoomsSynced = false
-      logger.warn('同步私密房投影失败，暂按本地缓存判定:', err)
-    }
-  }
-
   watch(
     () => chatStore.sessionList.length,
     (length) => {
-      if (length > 0) void syncPrivateRoomRegistry()
+      if (length > 0) void ensurePrivateRoomRegistryReady()
     },
     { immediate: true }
   )

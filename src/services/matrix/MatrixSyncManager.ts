@@ -48,6 +48,9 @@ export function detectNetworkType(): NetworkType {
   return 'wifi' // 'wifi' or unknown → use full preset
 }
 
+// required_state 变化（新增 com.hula.privacy）后递增版本，使旧 pos 失效并触发一次完整同步
+export const SLIDING_SYNC_POS_SCHEMA_VERSION = 2
+
 export class MatrixSyncManager {
   private static readonly POS_STORAGE_KEY = 'matrix.sliding_sync.pos'
   // 后端 token time_to_idle=30min，前端 pos TTL 取 25min：超过后被 GC 会得到 400 M_UNKNOWN_POS
@@ -91,7 +94,9 @@ export class MatrixSyncManager {
       ['m.room.encryption', ''],
       ['m.room.create', ''],
       ['m.room.power_levels', ''],
-      ['m.room.member', '*']
+      ['m.room.member', '*'],
+      // 私密房间标记（K-49）：不拉取该状态会导致私密房漏进普通会话列表与搜索
+      ['com.hula.privacy', '']
     ]
 
     const lists = new Map()
@@ -323,7 +328,10 @@ export class MatrixSyncManager {
    */
   private persistPos(pos: string): void {
     try {
-      localStorage.setItem(MatrixSyncManager.POS_STORAGE_KEY, JSON.stringify({ pos, ts: Date.now() }))
+      localStorage.setItem(
+        MatrixSyncManager.POS_STORAGE_KEY,
+        JSON.stringify({ pos, ts: Date.now(), v: SLIDING_SYNC_POS_SCHEMA_VERSION })
+      )
     } catch {
       // localStorage may be unavailable (privacy mode, quota exceeded) — silently skip
       logger.warn('Failed to persist SlidingSync pos to localStorage')
@@ -340,9 +348,14 @@ export class MatrixSyncManager {
       const raw = localStorage.getItem(MatrixSyncManager.POS_STORAGE_KEY)
       if (!raw) return null
 
-      const data = JSON.parse(raw) as { pos: string; ts: number }
+      const data = JSON.parse(raw) as { pos: string; ts: number; v?: number }
       if (typeof data.pos !== 'string' || typeof data.ts !== 'number') {
         localStorage.removeItem(MatrixSyncManager.POS_STORAGE_KEY)
+        return null
+      }
+      if (data.v !== SLIDING_SYNC_POS_SCHEMA_VERSION) {
+        localStorage.removeItem(MatrixSyncManager.POS_STORAGE_KEY)
+        logger.info('SlidingSync pos schema outdated, removing to force full sync')
         return null
       }
 

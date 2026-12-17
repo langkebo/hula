@@ -1,6 +1,6 @@
 import { formatMatrixError } from '@/common/matrixErrorTranslator'
 import type { MatrixClient, MatrixEvent } from '@/services/matrix/sdk'
-import { RoomMemberEvent } from '@/services/matrix/sdk'
+import { RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
 import type { MatrixAuthData, VerificationRequest } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
@@ -49,6 +49,8 @@ class MatrixE2EEManager {
   /** 成员被移除时轮换 outbound 群会话（K-39）的监听句柄 */
   private sessionRotationClient: MatrixClient | null = null
   private membershipRotationHandler: ((event: MatrixEvent) => void) | null = null
+  /** 按房间记录已处理的成员移除事件 ID，避免同一事件经两个事件通道重复轮换（K-43） */
+  private lastRotationEventByRoom = new Map<string, string>()
 
   /**
    * 初始化 E2EE：初始化 crypto → 校验环境 → 启动健康巡检。client 未就绪时跳过（不抛错）。
@@ -359,19 +361,29 @@ class MatrixE2EEManager {
       const roomId = event.getRoomId?.()
       if (!roomId || !target || target === selfId) return
       if (content?.membership !== 'leave' && content?.membership !== 'ban') return
+      const eventId = event.getId?.()
+      if (eventId) {
+        if (this.lastRotationEventByRoom.get(roomId) === eventId) return
+        this.lastRotationEventByRoom.set(roomId, eventId)
+      }
       void this.rotateOutboundSession(roomId)
     }
     this.membershipRotationHandler = handler
     this.sessionRotationClient = client
+    // SlidingSync 下成员 leave/ban 状态经 currentState.setStateEvents 更新，SDK 通过
+    // RoomStateEvent.Members 上抛；保留 RoomMemberEvent.Membership 以兼容其他路径（K-43）。
     client.on(RoomMemberEvent.Membership, handler)
+    client.on(RoomStateEvent.Members, handler)
   }
 
   private detachSessionRotationListener(): void {
     if (this.sessionRotationClient && this.membershipRotationHandler) {
       this.sessionRotationClient.off(RoomMemberEvent.Membership, this.membershipRotationHandler)
+      this.sessionRotationClient.off(RoomStateEvent.Members, this.membershipRotationHandler)
     }
     this.sessionRotationClient = null
     this.membershipRotationHandler = null
+    this.lastRotationEventByRoom.clear()
   }
 
   private async rotateOutboundSession(roomId: string): Promise<void> {

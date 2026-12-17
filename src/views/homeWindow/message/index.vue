@@ -63,7 +63,7 @@ import { useSessionListState } from '@/composables/workbench/useSessionListState
 import { useWorkbenchSessionQuerySync } from '@/composables/workbench/useWorkbenchSessionQuerySync'
 import { MittEnum, RoomTypeEnum } from '@/enums' // Removed MsgEnum, UserType
 import { WORKBENCH_SESSION_ENGAGEMENT_FILTERS, WORKBENCH_SESSION_TYPE_FILTERS } from '@/router/spaceNavigation'
-import { isPrivateRoom, loadPrivateRoomRegistry } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { ensurePrivateRoomRegistryReady, isPrivateRoom } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -162,19 +162,12 @@ let clearUnreadTimer: number | null = null // Moved this up
 const hiddenSessionCount = computed(() => sessionList.value.filter((item) => isPrivateRoom(item.roomId)).length)
 
 // 房间分离同步：按服务端房间状态重建私密房间投影，之后普通列表据此排除。
-// 只需跑一次，避免每次会话变动都重读房间状态。
-let privateRoomsSynced = false
+// ensurePrivateRoomRegistryReady 内部去重，client 未就绪/失败时清空 promise，
+// 因此会话变化时可安全重复调用以重试（K-49）。
 watch(
   () => sessionList.value.length,
-  async (length) => {
-    if (length === 0 || privateRoomsSynced) return
-    privateRoomsSynced = true
-    try {
-      await loadPrivateRoomRegistry()
-    } catch (err) {
-      privateRoomsSynced = false
-      logger.warn('sync private room registry failed (will retry on next session change):', err)
-    }
+  (length) => {
+    if (length > 0) void ensurePrivateRoomRegistryReady()
   },
   { immediate: true }
 )
