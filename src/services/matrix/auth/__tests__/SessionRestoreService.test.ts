@@ -374,6 +374,7 @@ describe('SessionRestoreService.hasAuthenticatedSession', () => {
 describe('SessionRestoreService.restoreWithAccessToken', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     hasTauriRuntimeMock.mockReturnValue(true)
   })
 
@@ -423,6 +424,21 @@ describe('SessionRestoreService.restoreWithAccessToken', () => {
     expect(invokeWithErrorHandlerMock).toHaveBeenCalledWith(TauriCommand.SAVE_USER_INFO, {
       userInfo: { uid: '@alice:test' }
     })
+  })
+
+  it('passes persisted deviceId to initialize and persists the restored device', async () => {
+    localStorage.setItem('tjg.persistedDeviceId:alice', 'PERSISTED-DEV')
+    const { host, mocks } = createMockHost()
+    const service = new SessionRestoreService(host, new SessionRuntimeState())
+
+    await service.restoreWithAccessToken({
+      uid: '@alice:test',
+      accessToken: 'access-token',
+      switchDatabase: false
+    })
+
+    expect(mocks.initialize).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'PERSISTED-DEV' }))
+    expect(localStorage.getItem('tjg.persistedDeviceId:@alice:test')).toBe('DEV1')
   })
 
   it('skips database switch when switchDatabase is false', async () => {

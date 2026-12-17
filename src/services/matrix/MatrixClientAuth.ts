@@ -21,7 +21,12 @@ import { AvatarUtils } from '@/utils/AvatarUtils'
 import type { IdempotencyGuard } from '@/utils/ExecutionGuard'
 import { createLogger } from '@/utils/Logger'
 import { isAuthRejectionError } from './auth/authErrors'
-import { generateDeviceId, getPersistedDeviceId, persistDeviceId } from './deviceIdPersistence'
+import {
+  generateDeviceId,
+  getPersistedDeviceId,
+  persistDeviceId,
+  resolvePersistedDeviceId
+} from './deviceIdPersistence'
 import { loginByHttpFallback, tokenLoginByHttpFallback } from './MatrixClientAuthHttp'
 import type { MatrixClientLifecycle } from './MatrixClientLifecycle'
 import type { MatrixClientConfig, MatrixConnectionManager } from './MatrixConnectionManager'
@@ -361,6 +366,8 @@ export class MatrixClientAuth {
       const reusableDeviceId = existingClient?.getDeviceId?.() ?? config.deviceId
       if (existingClient && reusableDeviceId && connectionManager.shouldReuse({ ...config, userId })) {
         logger.info('[MatrixClientAuth] 客户端已初始化且用户一致，跳过重复 initialize()')
+        // 持久化设备 ID，冷启动恢复时优先复用同一设备，避免生成随机 deviceId 导致无设备密钥
+        persistDeviceId(userId, reusableDeviceId)
         // 返回当前 token 和设备 ID
         const currentAccessToken = existingClient.getAccessToken() ?? token
         return {
@@ -375,13 +382,17 @@ export class MatrixClientAuth {
         // 优先复用配置中已持久化的 deviceId；缺失时通过 whoami 端点（带 token 直连，无需已初始化的 client）
         // 预解析 access token 绑定的设备，再一次性 initialize。
         // 短路：已持久化 deviceId 时不发 whoami 请求，避免多余往返。
-        const whoamiDeviceId = config.deviceId
+        // 冷启动恢复时配置可能未带 deviceId，但本地已持久化上次登录设备，必须优先复用，
+        // 否则会通过 whoami（token 失效时为 401）生成随机 deviceId，新设备无服务器密钥 → sync ERROR。
+        const persistedDeviceId = config.deviceId ?? resolvePersistedDeviceId(userId)
+        const whoamiDeviceId = persistedDeviceId
           ? undefined
           : await lifecycle.resolveDeviceIdByWhoami(token, config.homeserverUrl)
         // 兜底：whoami 也未返回 device_id 时（synapse-rust 的 whoami 端点可能不返回该字段），
         // 本地生成一个稳定 deviceId，避免 createClient 无 deviceId → getDeviceId() 恒为 null
         // → ensureCrypto 因「缺少 userId 或 deviceId」跳过 Rust Crypto 初始化（E2EE 失效）。
-        const stableDeviceId = resolveStableDeviceId(config, whoamiDeviceId) ?? generateDeviceId()
+        // 注意：whoami 401/403 已在 resolveDeviceIdByWhoami 内抛错，不会走到这里生成随机设备。
+        const stableDeviceId = persistedDeviceId ?? whoamiDeviceId ?? generateDeviceId()
 
         await lifecycle.initialize({
           ...config,
@@ -395,6 +406,9 @@ export class MatrixClientAuth {
           { ...config, deviceId: stableDeviceId },
           connectionManager.getClient()?.getDeviceId?.() ?? undefined
         )
+        if (resolvedDeviceId) {
+          persistDeviceId(userId, resolvedDeviceId)
+        }
 
         connectionManager.updateConnectionState('CONNECTED')
 

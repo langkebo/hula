@@ -2,6 +2,7 @@ import { TauriCommand } from '@/enums'
 import { resolveMatrixSessionEndpointConfig } from '@/services/backend/config'
 import { switchUserDatabase } from '@/services/backend/tauriCommand'
 import { useI18nGlobal } from '@/services/i18n'
+import { persistDeviceId, resolvePersistedDeviceId } from '@/services/matrix/deviceIdPersistence'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { readWebAccessToken } from '@/services/matrix/matrixClientPlatform'
 import { patchMatrixSessionSnapshot } from '@/services/matrix/matrixSessionState'
@@ -178,11 +179,15 @@ export class SessionRestoreService {
         })
       }
 
+      // 冷启动恢复必须复用上次登录持久化的 deviceId：缺失时 SDK 会生成随机设备，
+      // 服务器端没有该设备密钥 → keys/query 失败、sync ERROR。
+      const persistedDeviceId = resolvePersistedDeviceId(uid)
       await port.matrix.initialize({
         homeserverUrl,
         identityServerUrl,
         accessToken: effectiveAccessToken,
         userId: uid,
+        ...(persistedDeviceId ? { deviceId: persistedDeviceId } : {}),
         allowInsecureHttp: homeserverUrl.startsWith('http://')
       })
 
@@ -190,9 +195,13 @@ export class SessionRestoreService {
       if (!success) {
         throw new Error(useI18nGlobal().t('matrix_error.auth.session_restore_failed'))
       }
+      const restoredDeviceId = this.host.getCurrentClientDeviceId()
+      if (restoredDeviceId) {
+        persistDeviceId(uid, restoredDeviceId)
+      }
       patchMatrixSessionSnapshot({
         userId: uid,
-        deviceId: this.host.getCurrentClientDeviceId(),
+        deviceId: restoredDeviceId,
         homeserverUrl
       })
 

@@ -31,6 +31,10 @@ vi.mock('@/services/backend/config', () => ({
   })
 }))
 
+vi.mock('@/services/backend/tauriCommand', () => ({
+  switchUserDatabase: vi.fn().mockResolvedValue(undefined)
+}))
+
 vi.mock('@/services/matrix/MatrixClientService', () => ({
   matrixClientService: {
     getClient: vi.fn().mockReturnValue(null),
@@ -277,6 +281,33 @@ describe('SessionBootstrapService', () => {
           bootstrapAfterRestore: false
         })
       )
+    })
+
+    it('后端 token 归属与当前 uid 不一致时切换用户库重读（冷启动跨账号污染）', async () => {
+      const { host, mocks } = createMockHost()
+      mocks.getStoredTokens
+        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
+        .mockResolvedValueOnce({ uid: '@alice:matrix.test', token: 'alice-token', refreshToken: 'alice-rt' })
+      const { switchUserDatabase } = await import('@/services/backend/tauriCommand')
+
+      const service = new SessionBootstrapService(host, state)
+      await service.ensureClientReady()
+
+      expect(switchUserDatabase).toHaveBeenCalledWith('@alice:matrix.test')
+      expect(mocks.restoreWithAccessToken).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: '@alice:matrix.test', accessToken: 'alice-token' })
+      )
+    })
+
+    it('切换用户库后仍无匹配 token 时抛错，不拿他人 token 恢复', async () => {
+      const { host, mocks } = createMockHost()
+      mocks.getStoredTokens
+        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
+        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
+
+      const service = new SessionBootstrapService(host, state)
+      await expect(service.ensureClientReady()).rejects.toThrow('matrix_error.auth.session_restore_failed')
+      expect(mocks.restoreWithAccessToken).not.toHaveBeenCalled()
     })
 
     it('starts the client after restoring a session (D12 cold start)', async () => {

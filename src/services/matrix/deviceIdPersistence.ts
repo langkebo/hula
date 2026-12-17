@@ -9,6 +9,7 @@
  * whoami 预解析（whoami 仅对 token 登录有效），只能依赖本地持久化的 deviceId。
  */
 import { bytesToHex } from '@/utils/StringUtils'
+import { toLocalpart } from '@/utils/userIdentity'
 
 const KEY_PREFIX = 'tjg.persistedDeviceId:'
 
@@ -25,6 +26,22 @@ export function getPersistedDeviceId(identifier: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * 按完整 userId 解析持久化的 deviceId：先查完整 MXID（SSO / 会话恢复写入），
+ * 再回退 localpart（密码登录写入 username）。
+ * @param uid 完整 MXID 或 username
+ */
+export function resolvePersistedDeviceId(uid: string): string | null {
+  if (!uid) return null
+  const direct = getPersistedDeviceId(uid)
+  if (direct) return direct
+  const localpart = toLocalpart(uid)
+  if (localpart && localpart !== uid) {
+    return getPersistedDeviceId(localpart)
+  }
+  return null
 }
 
 /**

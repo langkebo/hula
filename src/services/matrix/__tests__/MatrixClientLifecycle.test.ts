@@ -387,12 +387,20 @@ describe('MatrixClientLifecycle', () => {
       expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
     })
 
-    it('非 ok 响应时返回 undefined', async () => {
+    it('非 ok 非鉴权响应（503）时返回 undefined', async () => {
+      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
+      fetchMock.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+
+      const { lifecycle } = makeLifecycle()
+      expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
+    })
+
+    it('whoami 返回 401 时抛错（token 已失效，不得兜底生成随机设备）', async () => {
       const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
       fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) })
 
       const { lifecycle } = makeLifecycle()
-      expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
+      await expect(lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).rejects.toThrow('401')
     })
 
     it('fetch 异常时返回 undefined', async () => {

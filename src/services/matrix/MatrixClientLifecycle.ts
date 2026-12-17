@@ -324,7 +324,10 @@ export class MatrixClientLifecycle {
    *
    * 失败返回空对象（调用方据此如实报错，不伪造身份）。
    */
-  async resolveIdentityByWhoami(token: string, homeserverUrl: string): Promise<{ userId?: string; deviceId?: string }> {
+  async resolveIdentityByWhoami(
+    token: string,
+    homeserverUrl: string
+  ): Promise<{ userId?: string; deviceId?: string; httpStatus?: number }> {
     const { getRuntimeAwareFetch } = await import('@/services/matrix/network/runtimeFetch')
     const runtimeFetch = getRuntimeAwareFetch()
     const url = `${homeserverUrl.replace(/\/+$/, '')}${PREFIX_V3}/account/whoami`
@@ -335,7 +338,7 @@ export class MatrixClientLifecycle {
       })
       if (!response.ok) {
         logger.warn(`whoami 预解析 identity 失败 (status=${response.status})`)
-        return {}
+        return { httpStatus: response.status }
       }
       const whoami = (await response.json()) as { device_id?: string | null; user_id?: string | null }
       return {
@@ -354,6 +357,11 @@ export class MatrixClientLifecycle {
    */
   async resolveDeviceIdByWhoami(token: string, homeserverUrl: string): Promise<string | undefined> {
     const identity = await this.resolveIdentityByWhoami(token, homeserverUrl)
+    // 401/403 表示 token 已失效或被撤销：必须失败并提示重新登录，
+    // 不能继续兜底生成随机 deviceId —— 新设备在服务器无密钥，sync 会进入 ERROR。
+    if (identity.httpStatus === 401 || identity.httpStatus === 403) {
+      throw new Error(`会话令牌已失效（whoami status=${identity.httpStatus}），请重新登录`)
+    }
     if (!identity.deviceId) {
       logger.warn('whoami 未返回 deviceId，回退 SDK 默认设备')
     }

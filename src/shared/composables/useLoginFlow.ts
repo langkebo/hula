@@ -320,7 +320,9 @@ export const useLoginFlow = () => {
     try {
       if (auto && uid) {
         const tokens = await sessionOrchestrator.getStoredTokens()
-        if (tokens.token) {
+        // 后端存储的 token 可能属于其他账号（默认库为上次活跃用户），跨账号 token 不得用于恢复当前会话
+        const tokenMatchesUser = !tokens.uid || tokens.uid === uid
+        if (tokens.token && tokenMatchesUser) {
           await sessionOrchestrator.restoreWithAccessToken({
             uid,
             accessToken: tokens.token,

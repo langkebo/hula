@@ -2,6 +2,7 @@ import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
 import { startPresenceHeartbeat } from '@/composables/user/usePresenceHeartbeat'
 import { MsgEnum, SexEnum } from '@/enums'
 import { resolveMatrixSessionEndpointConfig } from '@/services/backend/config'
+import { switchUserDatabase } from '@/services/backend/tauriCommand'
 import { useI18nGlobal } from '@/services/i18n'
 import { reconcileContactAliases } from '@/services/matrix/aliases/applyContactAlias'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
@@ -110,11 +111,22 @@ export class SessionBootstrapService {
     // port 的 accessToken 与 client **同源**（B1 起直接从 SDK client 现取，不再有 store 副本），
     // 所以运行时不可能有可用凭证，只能读后端存储；refreshToken 同样没有副本可读
     // （它只在登录响应里出现一次，刷新后由 Rust 侧保管）。
-    const storedTokens = await this.host.getStoredTokens()
+    let storedTokens = await this.host.getStoredTokens()
 
     // 如果 uid 为空但后端返回了 uid，则使用后端 uid
     if (!uid && storedTokens.uid) {
       uid = storedTokens.uid
+    }
+
+    // Rust 侧默认库可能水合出其他账号（如上次活跃用户）的 token，与本地持久化的
+    // uid 不一致时切到当前用户库重读；绝不能把他人 token 用于恢复本账号会话。
+    if (uid && storedTokens.token && storedTokens.uid && storedTokens.uid !== uid) {
+      logger.warn(`后端存储 token 归属 ${storedTokens.uid} 与当前 uid ${uid} 不一致，切换用户库重读`)
+      await switchUserDatabase(uid)
+      storedTokens = await this.host.getStoredTokens()
+      if (!storedTokens.token || (storedTokens.uid && storedTokens.uid !== uid)) {
+        throw new Error(useI18nGlobal().t('matrix_error.auth.session_restore_failed'))
+      }
     }
 
     if (!storedTokens.token) {

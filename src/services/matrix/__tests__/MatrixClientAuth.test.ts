@@ -332,6 +332,13 @@ describe('MatrixClientAuth.completeSSOLogin', () => {
 })
 
 describe('MatrixClientAuth.loginWithToken', () => {
+  beforeEach(() => {
+    // 清理其他用例写入的持久化设备，避免干扰「配置无 deviceId + whoami」路径
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('tjg.persistedDeviceId:')) localStorage.removeItem(key)
+    }
+  })
+
   it('无配置时返回配置未初始化', async () => {
     const { auth } = makeAuth()
     const result = await auth.loginWithToken('tok', '@alice:hs')
@@ -381,6 +388,35 @@ describe('MatrixClientAuth.loginWithToken', () => {
     expect(deps.lifecycle.initialize).toHaveBeenCalledWith(
       expect.objectContaining({ accessToken: 'tok', userId: '@alice:hs', deviceId: result.deviceId })
     )
+  })
+
+  it('配置无 deviceId 但本地已持久化时复用持久化 deviceId 且不调 whoami', async () => {
+    localStorage.setItem('tjg.persistedDeviceId:alice', 'PERSISTED-DEV')
+    const { auth, deps } = makeAuth()
+    deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
+    deps.connectionManager.getClient.mockReturnValue(null)
+
+    const result = await auth.loginWithToken('tok', '@alice:hs')
+
+    expect(deps.lifecycle.resolveDeviceIdByWhoami).not.toHaveBeenCalled()
+    expect(deps.lifecycle.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ accessToken: 'tok', userId: '@alice:hs', deviceId: 'PERSISTED-DEV' })
+    )
+    expect(result.success).toBe(true)
+    expect(result.deviceId).toBe('PERSISTED-DEV')
+  })
+
+  it('whoami 鉴权被拒时返回失败且不生成随机 deviceId', async () => {
+    const { auth, deps } = makeAuth()
+    deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
+    deps.connectionManager.getClient.mockReturnValue(null)
+    deps.lifecycle.resolveDeviceIdByWhoami.mockRejectedValue(new Error('whoami 401'))
+
+    const result = await auth.loginWithToken('tok', '@alice:hs')
+
+    expect(result).toEqual({ success: false, error: 'whoami 401' })
+    expect(deps.lifecycle.initialize).not.toHaveBeenCalled()
+    expect(localStorage.getItem('tjg.persistedDeviceId:@alice:hs')).toBeNull()
   })
 
   it('提供 refreshToken 时刷新并持久化新 token', async () => {
