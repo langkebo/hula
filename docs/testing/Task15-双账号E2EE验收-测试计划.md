@@ -437,3 +437,23 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 - ~~双端脚本 `[S6] UTD 后是否发出 m.room_key_request` 本轮未触发（设备 UTD=0），跳过~~ 已由 `e2ee-client-interactions.mjs` 的 S6 段覆盖（新设备 UTD → 应用真实入口发标准 to-device `m.room_key_request` → 同账号设备 `verifyDevice` 互信 → 旧设备转发密钥 → 新设备自愈解密 `utd=false bodyMatch=true`）；`e2ee-two-device.mjs` 中的 `[S6]` 仍为历史占位（设备无 UTD 时跳过）。
 - 全量 107 条交互矩阵中需人工/媒体/系统能力的项尚未自动化覆盖或仅覆盖协议/服务层：K1 SAS 协议层（两端 emoji/decimal 完全一致、confirm 与信任状态）已由 `e2ee-client-interactions.mjs` 覆盖，但**验证 UI 展示（验证框/比对界面/取消入口）**仍需人工比对；K2 未验证设备提示的**协议/服务层状态**已自动化（两端 `verified=false`），UI 提示展示已由 `e2ee-two-device.mjs` 见弹窗与 `e2ee-mobile-ui.mjs` 间接覆盖，人工复核保留；K3 设备级信任状态已自动化（`isDeviceVerified` + `getDeviceVerificationStatus`），UI 绿锁/信任标识显示仍属人工；D4/D5 的协议与媒体加解密已由 `e2ee-client-interactions.mjs` 覆盖（加密上传/下载解密/密文摘要匹配/服务端无明文），但 UI 气泡图片渲染与文件打开交互仍属人工；D6~D8 语音/视频/位置、G5 系统通知、F 组焚毁/私密聊天、K5 账号切换缓存、真机钥匙串与通知仍留作人工验收与既有缺陷跟踪。E3 / D2 / D9 / D10 / D13 / D14 / D16 与 S6 密钥请求 / 转发自愈的协议与 SDK 层已由 `e2ee-client-interactions.mjs` 覆盖（见上表）；移动端真实 WebView 的 UI 渲染边界（UTD 卡片/展开原始事件/隐藏/点击重试与 `m.room_key_request` 载荷/互信后自愈、D2 换行与横向溢出、D9 链接复制图标与预览卡片、D10 引用块、D13「已编辑」标记、D16 reaction 芯片、D14 撤回态）已由 `e2ee-mobile-ui.mjs` 真实点击断言覆盖（21 passed / 0 failed），其余视觉细节（配色、字号、动画、桌面端渲染）仍属人工/视觉验收边界。
 - 交叉签名现状：已随 K-22 修复并完成 live 回归（`e2e/cross-signing-live.spec.ts` 1 passed），S1 设备密钥与交叉签名链路已具备。
+
+---
+
+## 13. 2026-12-18 清缓存重打包后模拟器复测补记
+
+按「先清除缓存、重新打包再测试」清除应用数据（`pm clear com.tjg.app`）、重装 dev 壳 APK 并重启移动端 Vite dev server 后重新登录 U1，在 Android 模拟器 `emulator-5554`（非实体真机；iOS not-run）补测剩余人工边界，完整回执与证据路径见 `docs/testing/Task15-剩余人工边界验证清单.md` §9.10，问题台账见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-55 ~ K-59（§1、§2.26、§4、§6）与 `docs/testing/Task15-移动端问题记录.md` §3.3。
+
+| 项 | 结果 | 要点 |
+| :--- | :--- | :--- |
+| K4 SAS 设备验证 | observed | 针对有 device_keys 的非当前设备 `DEVICE2x5RaDCMgB` 发起 SAS，约 120s 超时弹窗「获取验证码失败，请重试」+ 取消 / 重试，无指纹降级、无静默成功 |
+| K2 未验证设备提示 | observed | 房间 banner「本房间有 96 台设备未通过交叉签名验证 / 仅向已验证设备发送 / 关闭」，不阻断收发 |
+| K7 安全密钥 / 密钥备份 | blocked | 生成约 31s 失败「生成安全密钥失败，请重试。」，服务端返回 UIA required 且旧备份版本保留；登记 K-55 |
+| K8 新设备 UTD 卡片 | observed | 沿用上一轮 observed（`§9.8` K-52） |
+| E4 私密房 | observed | `m.room.encryption` 与 `com.hula.privacy.is_private:true` 同时生效 |
+| F3 阅后即焚服务端形态 | observed | 服务端事件仍为 `m.room.encrypted`，`/event/$id` 仍返回密文 content，timeline 存在 `m.room.redaction`（`burn_after_read`）；删除语义文案口径不一致登记 K-59 |
+| F4 立即焚毁 | not-run | 仅服务层方法，无 UI 入口 |
+| F6 普通会话列表 / 搜索 | observed | `/mobile/message` 列表无独立 testuser2 DM 行，搜索 `testuser2` 显示「暂无会话」 |
+| 新问题 | K-55 ~ K-59 | K-55 密钥备份 / 安全密钥创建 UIA 失败（P1）；K-56 清缓存重登后首帧假断网横幅（P1）；K-57 加密设置页冷启动 / 深链设备列表加载失败且无重试（P2）；K-58 设备列表旧设备 / 验证报错 / 交叉签名状态展示与 141 台历史设备基线污染（P2）；K-59 阅后即焚删除语义文案口径不一致（P2） |
+
+未覆盖项保持 not-run：K1a / K1b / K3 / K6、F1 / F2 / F5、D 组剩余项（D3 / D4 UI / D5 UI / D6-D8 / D11 / D12 / D15 / D17 / D18）、A 组剩余项（A2 / A5-A10）、B 组、C 组、G 组、H / I / J、K1n-K3n、P4 / P5、V1-V4、真机与 iOS（A13 计划明确不做）。本轮仅文档回写（未改源码 / 服务端 / vendored SDK tarball），门禁结果见清单 §9.10 结论。
