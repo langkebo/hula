@@ -86,6 +86,7 @@
     <BurnAfterReadBar
       v-if="privateModeActive && (burnEligible || burnEnabled)"
       :enabled="burnEnabled"
+      :duration="burnDuration"
       :needs-upgrade="burnNeedsUpgrade"
       @update:enabled="handleBurnToggle"
       @select-duration="handleBurnDurationChange" />
@@ -261,6 +262,7 @@ const {
   privateModeActive,
   showPrivateConfirm,
   burnEnabled,
+  burnDuration,
   privateModeFeatures,
   togglePrivateMode,
   confirmPrivateMode,

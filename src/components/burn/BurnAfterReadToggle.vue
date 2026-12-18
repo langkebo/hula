@@ -29,14 +29,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  enabled: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    enabled: boolean
+    duration?: number | undefined
+  }>(),
+  { duration: 60 }
+)
 
 const emit = defineEmits<{
   'update:enabled': [value: boolean]
@@ -51,14 +55,13 @@ const DURATIONS = [
   { value: 86400, label: '24h' }
 ] as const
 
-const selectedDuration = ref(60)
+const selectedDuration = computed(() => props.duration)
 
 function toggle() {
   emit('update:enabled', !props.enabled)
 }
 
 function selectDuration(seconds: number) {
-  selectedDuration.value = seconds
   emit('select-duration', seconds)
 }
 </script>

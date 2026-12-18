@@ -12,6 +12,7 @@
     <div v-else class="flex-shrink-0 px-12px py-4px flex items-center gap-8px border-t border-[--tjg-border-default]">
       <BurnAfterReadToggle
         :enabled="enabled"
+        :duration="duration"
         @update:enabled="$emit('update:enabled', $event)"
         @select-duration="$emit('select-duration', $event)" />
       <span class="text-[length:var(--text-sm)] text-[--tjg-text-tertiary]">
@@ -46,7 +47,7 @@ import PermissionGuard from '@/components/common/PermissionGuard.vue'
  */
 defineOptions({ name: 'BurnAfterReadBar' })
 
-defineProps<{ enabled: boolean; needsUpgrade?: boolean }>()
+defineProps<{ enabled: boolean; duration?: number; needsUpgrade?: boolean }>()
 defineEmits<{ 'update:enabled': [boolean]; 'select-duration': [number] }>()
 
 const { t } = useI18n()

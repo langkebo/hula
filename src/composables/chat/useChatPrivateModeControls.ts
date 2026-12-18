@@ -137,6 +137,7 @@ export function useChatPrivateModeControls(options?: { canEnableBurn?: () => boo
     privateModeActive,
     showPrivateConfirm,
     burnEnabled,
+    burnDuration,
     privateModeFeatures,
     togglePrivateMode,
     confirmPrivateMode,
