@@ -53,12 +53,23 @@
         <span>{{ $t('verification.result.awaiting_desc') }}</span>
       </div>
 
-      <!-- failed / rejected / cancelled -->
-      <div
-        v-else-if="step === 'failed' || step === 'rejected' || step === 'cancelled'"
-        class="flex flex-col items-center gap-3 py-8">
+      <!-- failed: 明确失败并允许重试（不得静默成功或降级为指纹） -->
+      <div v-else-if="step === 'failed'" class="flex flex-col items-center gap-3 py-8">
         <van-icon name="warning" size="48" :color="dangerColor" />
         <span>{{ errorMessage || $t('verification.result.failed_desc') }}</span>
+        <div class="flex gap-3">
+          <van-button size="small" @click="cancel">{{ $t('common.cancel') }}</van-button>
+          <van-button v-if="canRetry" size="small" type="primary" @click="() => retry()">
+            {{ $t('common.retry') }}
+          </van-button>
+        </div>
+      </div>
+
+      <!-- rejected / cancelled -->
+      <div v-else-if="step === 'rejected' || step === 'cancelled'" class="flex flex-col items-center gap-3 py-8">
+        <van-icon name="warning" size="48" :color="dangerColor" />
+        <span>{{ errorMessage || $t('verification.result.failed_desc') }}</span>
+        <van-button size="small" @click="visible = false">{{ $t('common.close') }}</van-button>
       </div>
 
       <!-- Pending requests list -->
@@ -114,8 +125,10 @@ const {
   sasDecimal,
   pendingRequests,
   errorMessage,
+  canRetry,
   startSas,
   confirmSas,
+  retry,
   cancelVerification,
   acceptVerification,
   refreshPendingRequests,

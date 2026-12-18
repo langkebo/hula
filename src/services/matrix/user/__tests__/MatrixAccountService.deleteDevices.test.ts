@@ -13,7 +13,8 @@ const deviceManager = vi.hoisted(() => ({
 }))
 
 const clientMock = vi.hoisted(() => ({
-  getDeviceManager: vi.fn(() => deviceManager)
+  getDeviceManager: vi.fn(() => deviceManager),
+  getUserId: vi.fn(() => '@alice:matrix.test')
 }))
 
 vi.mock('../../MatrixClientService', () => ({
@@ -21,6 +22,7 @@ vi.mock('../../MatrixClientService', () => ({
   matrixClientService: { getClient: () => clientMock, getClientOrNull: () => clientMock }
 }))
 
+import { matrixCryptoService } from '../../crypto/MatrixCryptoService'
 import { matrixAccountService } from '../MatrixAccountService'
 
 /**
@@ -61,5 +63,14 @@ describe('matrixAccountService.deleteDevices UIA auth', () => {
 
     const callArgs = deviceManager.deleteDevices.mock.calls[0]
     expect(callArgs).toHaveLength(1)
+  })
+
+  it('删除成功后撤销被删设备的本地信任（K6）', async () => {
+    const unverifySpy = vi.spyOn(matrixCryptoService, 'unverifyDevice').mockResolvedValue(undefined)
+
+    await matrixAccountService.deleteDevices(['D1', 'D2'])
+
+    expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'D1')
+    expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'D2')
   })
 })

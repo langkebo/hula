@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, reactive, ref } from 'vue'
 import PartialStateBanner from '@/components/common/PartialStateBanner.vue'
 import { usePrivateMode } from '@/composables/chat/usePrivateMode'
+import {
+  openDeviceVerification,
+  resetDeviceVerificationLauncher,
+  useDeviceVerifyLauncher
+} from '@/composables/encryption/useDeviceVerifyLauncher'
 import { registerCapabilityStoreResolver } from '@/services/matrix/MatrixCapabilityService'
 import { useCapabilityStore } from '@/stores/domains/chat/capability'
 import ChatMain from '../ChatMain.vue'
@@ -405,6 +410,17 @@ describe('ChatMain', () => {
     getGroupAnnouncementListMock.mockResolvedValue({
       records: []
     })
+  })
+
+  it('卸载时清理设备验证单例启动器，返回聊天页不会重开旧弹窗（K6）', () => {
+    resetDeviceVerificationLauncher()
+    openDeviceVerification({ userId: '@bob:example.com' })
+    const wrapper = mountComponent()
+
+    expect(useDeviceVerifyLauncher().visible.value).toBe(true)
+    wrapper.unmount()
+    expect(useDeviceVerifyLauncher().visible.value).toBe(false)
+    expect(useDeviceVerifyLauncher().target.value).toEqual({})
   })
 
   it('uses action feedback while searching reply message and scrolls after it is found', async () => {

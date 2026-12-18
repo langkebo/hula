@@ -9,6 +9,8 @@ import type { IDeviceUpdateRequest, MatrixClient } from 'matrix-js-sdk'
 import type { AuthDict, DeviceManager, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { matrixCryptoService } from '../crypto/MatrixCryptoService'
+import { bumpTrustCacheVersion, clearSenderDeviceCache } from '../crypto/messageTrustCache'
 import type { DeviceListUpdatesRequest, DeviceListUpdatesResponse } from './deviceTypes'
 import { loadDeviceVerification } from './deviceVerification'
 import { UserDevicesCache } from './userDevicesCache'
@@ -224,6 +226,41 @@ class MatrixDeviceService extends BaseMatrixService {
   }
 
   /**
+   * 设备删除后清理本地信任与缓存（K6）。
+   *
+   * SDK 删除设备只移除服务端会话，本地 crypto store 的已验证标记不会自动失效，
+   * 直接回读 `getDeviceVerificationStatus` 仍会得到 verified=true（直到重启重新拉键）。
+   * 这里复用既有 `setDeviceVerified(false)`（matrixCryptoService.unverifyDevice）撤销本地信任，
+   * 并清设备列表缓存与消息信任缓存，避免界面继续显示已验证/绿锁。
+   *
+   * 清理失败不阻断删除结果（失败只记录日志），但必须尝试到每个被删设备。
+   */
+  async cleanupDeletedDevices(deviceIds: string[]): Promise<void> {
+    if (!deviceIds.length) return
+    let currentUserId: string | null = null
+    try {
+      currentUserId = this.getClient().getUserId() ?? null
+    } catch (err) {
+      logger.warn(`[DeviceService] 删除设备后无法获取当前用户，跳过本地信任清理: ${err}`)
+    }
+
+    if (currentUserId) {
+      for (const deviceId of deviceIds) {
+        try {
+          await matrixCryptoService.unverifyDevice(currentUserId, deviceId)
+        } catch (err) {
+          logger.warn(`[DeviceService] 已删除设备本地信任清理失败: ${currentUserId}:${deviceId}, ${err}`)
+        }
+      }
+      this.invalidateUserDevicesCache(currentUserId)
+    } else {
+      this.invalidateUserDevicesCache()
+    }
+    clearSenderDeviceCache()
+    bumpTrustCacheVersion()
+  }
+
+  /**
    * 删除单个设备
    *
    * @param deviceId 设备 ID
@@ -240,6 +277,7 @@ class MatrixDeviceService extends BaseMatrixService {
       logger.error(`[DeviceService] 删除设备失败: ${deviceId}, ${err}`)
       throw err
     }
+    await this.cleanupDeletedDevices([deviceId])
   }
 
   /**
@@ -260,6 +298,7 @@ class MatrixDeviceService extends BaseMatrixService {
       logger.error(`[DeviceService] 批量删除设备失败: ${err}`)
       throw err
     }
+    await this.cleanupDeletedDevices(deviceIds)
   }
 
   /**

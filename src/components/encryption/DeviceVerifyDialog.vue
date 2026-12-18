@@ -60,7 +60,10 @@
         <DeviceVerifyResultStep
           v-else-if="step === 'success' || step === 'awaiting' || step === 'rejected'"
           :status="step === 'success' ? 'success' : step === 'awaiting' ? 'awaiting' : 'rejected'"
-          @close="handleClose" />
+          :error-message="failureMessage"
+          :retryable="canRetry"
+          @close="handleClose"
+          @retry="retryVerification" />
       </div>
     </n-spin>
   </n-modal>
@@ -144,9 +147,11 @@ const {
   targetUserId,
   targetDeviceId,
   targetDevices,
+  failureMessage,
   // getters
   currentStepIndex,
   isVerifyingOtherUser,
+  canRetry,
   // actions
   loadPendingVerifications,
   openPendingList,
@@ -160,7 +165,8 @@ const {
   handleClose,
   startVerification,
   handleConfirm,
-  handleReject
+  handleReject,
+  retryVerification
 } = useDeviceVerifyDialog({ props: dialogProps, emit, visible })
 
 /**

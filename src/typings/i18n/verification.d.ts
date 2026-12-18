@@ -31,7 +31,8 @@ export type Messages = {
   "errors": {
     "start_failed": "发起验证失败",
     "accept_failed": "接受验证请求失败",
-    "confirm_failed": "确认验证失败"
+    "confirm_failed": "确认验证失败",
+    "sas_failed": "获取验证码失败，请重试"
   },
   "pending_requests": {
     "title": "待处理验证请求"
@@ -64,4 +65,5 @@ export type KeyPaths =
   | "verification.errors.start_failed"
   | "verification.errors.accept_failed"
   | "verification.errors.confirm_failed"
+  | "verification.errors.sas_failed"
   | "verification.pending_requests.title"

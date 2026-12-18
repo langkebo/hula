@@ -11,11 +11,21 @@ type DeviceVerifyDialogVm = {
   sasReady: boolean
   sasConfirmed: boolean
   sasEmojis: Array<{ emoji: string; description: string }>
+  failureMessage: string | null
+  canRetry: boolean
   startVerification: () => Promise<void>
   handleConfirm: () => Promise<void>
   handleReject: () => Promise<void>
   handleClose: () => void
   handleCancel: () => Promise<void>
+  retryVerification: () => Promise<void>
+  acceptPendingRequest: (req: {
+    transactionId: string
+    userId: string
+    deviceId: string
+    methods: string[]
+    timestamp: number
+  }) => Promise<void>
 }
 
 const mocks = vi.hoisted(() => ({
@@ -67,6 +77,11 @@ vi.mock('naive-ui', async () => {
     NSpin: passthrough('NSpin'),
     NSteps: passthrough('NSteps'),
     NStep: defineComponent({ name: 'NStep', setup: () => () => h('div') }),
+    NList: passthrough('NList'),
+    NListItem: passthrough('NListItem'),
+    NSelect: passthrough('NSelect'),
+    NSpace: passthrough('NSpace'),
+    NTag: passthrough('NTag'),
     NInput: defineComponent({
       name: 'NInput',
       props: { value: { type: String, default: '' } },
@@ -295,7 +310,87 @@ describe('DeviceVerifyDialog（SAS 比对）', () => {
     await flushPromises()
     await vmOf(wrapper).startVerification()
 
-    expect(mocks.showFeedback).toHaveBeenCalledWith('获取设备密钥失败', 'error')
+    expect(mocks.showFeedback).toHaveBeenCalledWith('发起验证失败', 'error')
     expect(vmOf(wrapper).step).toBe('rejected')
+    expect(vmOf(wrapper).failureMessage).toBe('发起验证失败')
+    expect(vmOf(wrapper).canRetry).toBe(true)
+  })
+
+  it('SAS 不可用时展示失败原因与重试，重试按原事务重载 SAS（K4）', async () => {
+    mocks.waitForSasView.mockRejectedValueOnce(new Error('network timeout'))
+    const wrapper = mountComponent({ deviceId: 'OTHER_DEVICE' })
+    await flushPromises()
+
+    await vmOf(wrapper).startVerification()
+    await flushPromises()
+
+    expect(vmOf(wrapper).step).toBe('rejected')
+    expect(vmOf(wrapper).canRetry).toBe(true)
+    expect(vmOf(wrapper).failureMessage).toContain('无法获取比对码')
+    expect(wrapper.text()).toContain('无法获取比对码')
+    expect(wrapper.text()).not.toContain('指纹不匹配')
+    expect(wrapper.text()).toContain('重试')
+
+    mocks.waitForSasView.mockResolvedValueOnce(SAS_VIEW)
+    await vmOf(wrapper).retryVerification()
+    await flushPromises()
+
+    expect(vmOf(wrapper).step).toBe('showKey')
+    expect(vmOf(wrapper).sasReady).toBe(true)
+    expect(vmOf(wrapper).canRetry).toBe(false)
+    expect(mocks.waitForSasView).toHaveBeenCalledTimes(2)
+  })
+
+  it('接受入站请求失败后明确失败并可重试（不再静默停留 intro，K4）', async () => {
+    const request = {
+      transactionId: 'txn-inbound',
+      userId: '@alice:example.com',
+      deviceId: 'OTHER_DEVICE',
+      methods: ['m.sas.v1'],
+      timestamp: Date.now()
+    }
+    mocks.acceptVerification.mockRejectedValueOnce(new Error('offline'))
+    mocks.getPendingVerifications.mockResolvedValue([request])
+    const wrapper = mountComponent({ inboundRequest: request })
+    await flushPromises()
+
+    await vmOf(wrapper).acceptPendingRequest(request)
+    await flushPromises()
+
+    expect(vmOf(wrapper).step).toBe('rejected')
+    expect(vmOf(wrapper).failureMessage).toBe('接受验证请求失败')
+    expect(vmOf(wrapper).canRetry).toBe(true)
+    expect(wrapper.text()).toContain('接受验证请求失败')
+
+    await vmOf(wrapper).retryVerification()
+    await flushPromises()
+
+    expect(mocks.acceptVerification).toHaveBeenCalledTimes(2)
+    expect(vmOf(wrapper).step).toBe('showKey')
+    expect(vmOf(wrapper).sasReady).toBe(true)
+  })
+
+  it('确认验证失败后展示失败原因与重试，重试完成验证（K4）', async () => {
+    mocks.confirmSas.mockRejectedValueOnce(new Error('network'))
+    const wrapper = mountComponent({ deviceId: 'OTHER_DEVICE' })
+    await flushPromises()
+    await vmOf(wrapper).startVerification()
+    await wrapper.find('[data-testid="sas-confirm-checkbox"]').setValue(true)
+
+    await vmOf(wrapper).handleConfirm()
+    await flushPromises()
+
+    expect(vmOf(wrapper).step).toBe('rejected')
+    expect(vmOf(wrapper).failureMessage).toBe('确认验证失败')
+    expect(vmOf(wrapper).canRetry).toBe(true)
+    expect(wrapper.text()).toContain('确认验证失败')
+    expect(wrapper.emitted('success')).toBeFalsy()
+
+    await vmOf(wrapper).retryVerification()
+    await flushPromises()
+
+    expect(mocks.confirmSas).toHaveBeenCalledTimes(2)
+    expect(vmOf(wrapper).step).toBe('success')
+    expect(wrapper.emitted('success')).toHaveLength(1)
   })
 })

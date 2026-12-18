@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupMswServer } from '@/../tests/msw'
 import type { MatrixClientExtended } from '@/types/matrix-extensions'
 import { cryptoSDKAdapter } from '../../crypto/CryptoSDKAdapter'
+import { matrixCryptoService } from '../../crypto/MatrixCryptoService'
+import { trustCacheVersion } from '../../crypto/messageTrustCache'
 import { matrixClientService } from '../../MatrixClientService'
 import type { Device } from '../MatrixDeviceService'
 import { matrixDeviceService } from '../MatrixDeviceService'
@@ -510,6 +512,29 @@ describe('MatrixDeviceService', () => {
 
       expect(isCurrentDevice).toBe(true)
     })
+
+    it('删除成功后撤销本地信任并刷新消息信任缓存（K6）', async () => {
+      mockClient.getUserId = vi.fn(() => '@alice:matrix.test')
+      mockDeviceManager.deleteDevice.mockResolvedValue(undefined)
+      const unverifySpy = vi.spyOn(matrixCryptoService, 'unverifyDevice').mockResolvedValue(undefined)
+      const versionBefore = trustCacheVersion.value
+
+      await matrixDeviceService.deleteDevice('DEVICE1')
+
+      expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'DEVICE1')
+      expect(trustCacheVersion.value).toBeGreaterThan(versionBefore)
+    })
+
+    it('本地信任清理失败不阻断设备删除（K6）', async () => {
+      mockClient.getUserId = vi.fn(() => '@alice:matrix.test')
+      mockDeviceManager.deleteDevice.mockResolvedValue(undefined)
+      const unverifySpy = vi
+        .spyOn(matrixCryptoService, 'unverifyDevice')
+        .mockRejectedValue(new Error('crypto store unavailable'))
+
+      await expect(matrixDeviceService.deleteDevice('DEVICE1')).resolves.toBeUndefined()
+      expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'DEVICE1')
+    })
   })
 
   describe('deleteDevices', () => {
@@ -527,6 +552,19 @@ describe('MatrixDeviceService', () => {
       const deviceIds = ['DEVICE1', 'DEVICE2']
 
       await expect(matrixDeviceService.deleteDevices(deviceIds)).rejects.toThrow('DeviceManager 不可用')
+    })
+
+    it('批量删除成功后逐台撤销本地信任并刷新消息信任缓存（K6）', async () => {
+      mockClient.getUserId = vi.fn(() => '@alice:matrix.test')
+      mockDeviceManager.deleteDevices.mockResolvedValue(undefined)
+      const unverifySpy = vi.spyOn(matrixCryptoService, 'unverifyDevice').mockResolvedValue(undefined)
+      const versionBefore = trustCacheVersion.value
+
+      await matrixDeviceService.deleteDevices(['DEVICE1', 'DEVICE2'])
+
+      expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'DEVICE1')
+      expect(unverifySpy).toHaveBeenCalledWith('@alice:matrix.test', 'DEVICE2')
+      expect(trustCacheVersion.value).toBeGreaterThan(versionBefore)
     })
   })
 

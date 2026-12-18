@@ -56,12 +56,35 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
 
   const step = ref<DeviceVerifyStep>('intro')
   const loading = ref(false)
+  const failureMessage = ref<string | null>(null)
+  const failedAction = ref<'start' | 'accept' | 'confirm' | 'sas' | null>(null)
+  const failedAcceptRequest = ref<VerificationTransaction | null>(null)
+  const canRetry = computed(() => failedAction.value !== null)
+
+  function clearFailure() {
+    failureMessage.value = null
+    failedAction.value = null
+    failedAcceptRequest.value = null
+  }
+
+  function failVerification(
+    action: 'start' | 'accept' | 'confirm' | 'sas',
+    message: string,
+    acceptRequest: VerificationTransaction | null = null
+  ) {
+    failureMessage.value = message
+    failedAction.value = action
+    failedAcceptRequest.value = acceptRequest
+    step.value = 'rejected'
+  }
+
   const sas = useDeviceVerifySasState({
     waitForSasView: (transactionId, options) => encryption.waitForSasView(transactionId, options),
     onUnavailable: () => {
       logger.error('SAS unavailable; abort (no fingerprint fallback)')
-      showFeedback(t('setting.encryption.device_verify_dialog.sas_unavailable'), 'error')
-      step.value = 'rejected'
+      const message = t('setting.encryption.device_verify_dialog.sas_unavailable')
+      showFeedback(message, 'error')
+      failVerification('sas', message)
     }
   })
   const { sasReady, sasEmojis, sasDecimal, sasConfirmed } = sas
@@ -105,6 +128,7 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
 
   function resetState(initialInboundRequest: VerificationTransaction | null = null) {
     step.value = 'intro'
+    clearFailure()
     sas.reset()
     loading.value = false
     cancelReason.value = ''
@@ -192,6 +216,7 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
   }
 
   async function acceptPendingRequest(req: VerificationTransaction) {
+    clearFailure()
     loading.value = true
     try {
       await encryption.acceptVerification(req.transactionId)
@@ -203,7 +228,9 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
       await loadPendingVerifications()
     } catch (error) {
       logger.error('Failed to accept verification request:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.accepted_failed'), 'error')
+      const message = t('setting.encryption.device_verify_dialog.accepted_failed')
+      showFeedback(message, 'error')
+      failVerification('accept', message, req)
     } finally {
       loading.value = false
     }
@@ -303,6 +330,7 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
       return
     }
 
+    clearFailure()
     loading.value = true
 
     try {
@@ -324,8 +352,11 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
       step.value = 'showKey'
     } catch (error) {
       logger.warn('Failed to start/accept verification:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.load_fingerprint_failed'), 'error')
-      step.value = 'rejected'
+      const message = transactionId.value
+        ? t('verification.errors.accept_failed')
+        : t('verification.errors.start_failed')
+      showFeedback(message, 'error')
+      failVerification('start', message)
     } finally {
       loading.value = false
     }
@@ -374,16 +405,52 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
       showFeedback(t('setting.encryption.verify_success'), 'success')
     } catch (error) {
       logger.error('Device verification failed:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.verify_failed'), 'error')
-      step.value = 'rejected'
+      const message = t('verification.errors.confirm_failed')
+      showFeedback(message, 'error')
+      failVerification('confirm', message)
     } finally {
       loading.value = false
     }
   }
 
   async function handleReject() {
+    clearFailure()
     await cancelActiveVerification('User rejected verification')
     step.value = 'rejected'
+  }
+
+  /**
+   * 失败后按原操作重试，不降级为设备指纹、不静默当作成功。
+   */
+  async function retryVerification() {
+    const action = failedAction.value
+    if (!action || loading.value) return
+    const acceptRequest = failedAcceptRequest.value
+    clearFailure()
+
+    switch (action) {
+      case 'accept':
+        if (acceptRequest) await acceptPendingRequest(acceptRequest)
+        return
+      case 'start':
+        await startVerification()
+        return
+      case 'confirm':
+        await handleConfirm()
+        return
+      case 'sas': {
+        const txId = transactionId.value
+        if (!txId) return
+        loading.value = true
+        step.value = 'showKey'
+        try {
+          await sas.load(txId, () => transactionId.value === txId)
+        } finally {
+          loading.value = false
+        }
+        return
+      }
+    }
   }
 
   return {
@@ -401,9 +468,12 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     showCancelReason,
     pendingVerifications,
     targetDevices,
+    failureMessage,
+    failedAction,
     // getters
     currentStepIndex,
     isVerifyingOtherUser,
+    canRetry,
     // actions
     resetState,
     loadPendingVerifications,
@@ -419,6 +489,7 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     handleClose,
     startVerification,
     handleConfirm,
-    handleReject
+    handleReject,
+    retryVerification
   }
 }

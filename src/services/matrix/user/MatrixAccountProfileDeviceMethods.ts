@@ -2,6 +2,7 @@ import type { MatrixClient } from '@/services/matrix/sdk'
 import type { DeviceManager, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { matrixDeviceService } from './MatrixDeviceService'
 
 const logger = createLogger('MatrixAccountService')
 
@@ -248,6 +249,7 @@ export abstract class MatrixAccountProfileDeviceMethods extends BaseMatrixServic
       const deviceManager = this.getDeviceMgr()
       await deviceManager.deleteDevice(deviceId, authData)
       logger.info(`[MatrixAccount] deleteDevice() 成功: deviceId=${deviceId}`)
+      await matrixDeviceService.cleanupDeletedDevices([deviceId])
       return true
     } catch (err) {
       const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
@@ -274,6 +276,7 @@ export abstract class MatrixAccountProfileDeviceMethods extends BaseMatrixServic
       // 只有对象形式才会读取 auth——位置参数的第二位会被静默丢弃。
       await deviceManager.deleteDevices(authData ? { devices: deviceIds, auth: authData } : { devices: deviceIds })
       logger.info(`[MatrixAccount] deleteDevices() 成功: ${deviceIds.length} 个设备已删除`)
+      await matrixDeviceService.cleanupDeletedDevices(deviceIds)
       return true
     } catch (err) {
       const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err)

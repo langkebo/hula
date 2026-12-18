@@ -127,6 +127,24 @@ interface InitRustCryptoParams {
 type RustCryptoInitOutcome = { ok: true; retried: boolean } | { ok: false; error: string; retried: boolean }
 
 /**
+ * SDK `DeviceKeyMismatchError`（errcode `M_DEVICE_KEY_MISMATCH`）：本地 crypto store
+ * 的 Olm 身份密钥与服务端已发布的同 deviceId 密钥不一致（通常是复用 deviceId 但
+ * store 被重建）。此时清理后以同一 deviceId 重试只会生成又一份冲突密钥（其他客户端
+ * 会永久拒绝该设备更新，导致无法解密与 `m.mismatched_sas`），必须立即停止。
+ *
+ * 不直接 import SDK 运行时类，保持本模块仅类型引用 SDK 的约束；按 name / errorCode 判定。
+ */
+function isDeviceKeyMismatchError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const record = err as { name?: unknown; errorCode?: unknown; errcode?: unknown }
+  return (
+    record.name === 'DeviceKeyMismatchError' ||
+    record.errorCode === 'M_DEVICE_KEY_MISMATCH' ||
+    record.errcode === 'M_DEVICE_KEY_MISMATCH'
+  )
+}
+
+/**
  * 调用 `initRustCrypto`；失败且 IndexedDB 可用时，清理旧 store 后重试一次。
  *
  * WASM 抛出的错误通常是空对象 `{}`（wasm-bindgen 转换），无法按具体错误字符串分支，
@@ -148,6 +166,13 @@ export async function initRustCryptoWithCleanupRetry(
     return { ok: true, retried: false }
   } catch (err) {
     const errMsg = normalizeCryptoError(err)
+
+    if (isDeviceKeyMismatchError(err)) {
+      logger.error(
+        `Rust Crypto 本机设备密钥与服务端不一致，停止以同一 deviceId 清理重试（复用 deviceId 但 crypto store 已重建会导致密钥冲突与 SAS 校验失败，需要清理本地 profile / 重新登录新设备）: ${errMsg}`
+      )
+      return { ok: false, error: errMsg, retried: false }
+    }
 
     if (!useIndexedDB) {
       logger.warn(`Rust Crypto 初始化失败，继续以非加密模式启动: ${errMsg}`)

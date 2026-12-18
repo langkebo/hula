@@ -73,6 +73,61 @@ describe('useDeviceVerifyFlow SAS 生命周期', () => {
     expect(ok).toBe(false)
     expect(flow.step.value).toBe('failed')
     expect(flow.emojis.value).toEqual([])
+    expect(flow.errorMessage.value).toBe('verification.errors.sas_failed')
+    expect(flow.canRetry.value).toBe(true)
+  })
+
+  it('SAS 载入失败后可按原事务重试成功（K4）', async () => {
+    svc.waitForSasView.mockRejectedValueOnce(new Error('network timeout'))
+    const flow = useDeviceVerifyFlow()
+    const ok = await flow.acceptVerification('txn-retry')
+
+    expect(ok).toBe(false)
+    expect(flow.step.value).toBe('failed')
+    expect(flow.errorMessage.value).toBe('verification.errors.sas_failed')
+
+    svc.waitForSasView.mockResolvedValueOnce({ emoji: [['🐶', 'Dog']], decimal: null })
+    const retried = await flow.retry()
+
+    expect(retried).toBe(true)
+    expect(flow.step.value).toBe('showKey')
+    expect(flow.errorMessage.value).toBeNull()
+    expect(flow.canRetry.value).toBe(false)
+    expect(flow.emojis.value).toEqual([{ emoji: '🐶', description: 'Dog' }])
+    expect(svc.waitForSasView).toHaveBeenLastCalledWith('txn-retry', expect.anything())
+  })
+
+  it('接受请求失败后重试会重新调用 acceptVerification（K4）', async () => {
+    svc.acceptVerification.mockRejectedValueOnce(new Error('offline'))
+    svc.waitForSasView.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
+    const flow = useDeviceVerifyFlow()
+
+    expect(await flow.acceptVerification('txn-accept')).toBe(false)
+    expect(flow.step.value).toBe('failed')
+    expect(flow.errorMessage.value).toBe('verification.errors.accept_failed')
+    expect(flow.canRetry.value).toBe(true)
+
+    expect(await flow.retry()).toBe(true)
+    expect(svc.acceptVerification).toHaveBeenCalledTimes(2)
+    expect(flow.step.value).toBe('showKey')
+    expect(flow.errorMessage.value).toBeNull()
+  })
+
+  it('确认失败后重试沿用原判定并完成验证（K4）', async () => {
+    svc.waitForSasView.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
+    svc.confirmSas.mockRejectedValueOnce(new Error('offline'))
+    const flow = useDeviceVerifyFlow({ userId: '@alice:example.org', deviceId: 'DEV_A' })
+
+    await flow.acceptVerification('txn-confirm')
+    expect(await flow.confirmSas(true)).toBe(false)
+    expect(flow.step.value).toBe('failed')
+    expect(flow.errorMessage.value).toBe('verification.errors.confirm_failed')
+    expect(flow.canRetry.value).toBe(true)
+
+    expect(await flow.retry()).toBe(true)
+    expect(svc.confirmSas).toHaveBeenCalledTimes(2)
+    expect(flow.step.value).toBe('success')
+    expect(flow.errorMessage.value).toBeNull()
   })
 
   it('用户判定不匹配时走 mismatchSas（发送 m.mismatched_sas），而非普通取消', async () => {

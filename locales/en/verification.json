@@ -26,7 +26,8 @@
   "errors": {
     "start_failed": "Failed to start verification",
     "accept_failed": "Failed to accept verification request",
-    "confirm_failed": "Failed to confirm verification"
+    "confirm_failed": "Failed to confirm verification",
+    "sas_failed": "Failed to load verification codes. Please try again."
   },
   "pending_requests": {
     "title": "Pending Verification Requests"

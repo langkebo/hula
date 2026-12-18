@@ -31,6 +31,16 @@ interface UseDeviceVerifyFlowOptions {
   transactionId?: string
 }
 
+type VerifyFailureAction = 'start' | 'accept' | 'loadSas' | 'confirm'
+
+interface FailedAttempt {
+  action: VerifyFailureAction
+  transactionId?: string
+  userId?: string
+  deviceId?: string
+  match?: boolean
+}
+
 /**
  * 跨端设备验证流程 composable
  * PC 端 DeviceVerifyDialog.vue 与移动端 MobileDeviceVerifyDialog.vue 共用此逻辑
@@ -49,7 +59,10 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
   const targetUserId = ref<string>(options.userId ?? '')
   const targetDeviceId = ref<string>(options.deviceId ?? '')
   const errorMessage = ref<string | null>(null)
+  /** 记录最近一次失败的操作，供「重试」按原操作重放（不降级为指纹、不静默成功） */
+  const failedAttempt = ref<FailedAttempt | null>(null)
 
+  const canRetry = computed(() => failedAttempt.value !== null)
   const isIdle = computed(() => step.value === 'intro')
   const isVerifying = computed(() => ['pending', 'showKey'].includes(step.value))
   // `awaiting` 也算终态：流程已交回给用户，只是结果还没判定为成功。
@@ -87,6 +100,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
         logger.info('Verification transaction cancelled', boundId)
         currentTransactionId.value = null
         errorMessage.value = null
+        failedAttempt.value = null
         if (!['success', 'awaiting', 'rejected'].includes(step.value)) {
           step.value = 'cancelled'
         }
@@ -111,12 +125,15 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
       // 消费方（MobileDeviceVerifyDialog）读取 emoji.description，保持该字段名
       emojis.value = sas.emoji.map(([emoji, name]) => ({ emoji, description: name }))
       sasDecimal.value = sas.decimal ? [...sas.decimal] : []
+      errorMessage.value = null
+      failedAttempt.value = null
       step.value = 'showKey'
       return true
     } catch (err) {
       if (currentTransactionId.value !== transactionId) return false
       logger.error('loadSas failed', err)
-      errorMessage.value = t('verification.errors.accept_failed')
+      errorMessage.value = t('verification.errors.sas_failed')
+      failedAttempt.value = { action: 'loadSas', transactionId }
       step.value = 'failed'
       showFeedback(errorMessage.value, 'error')
       return false
@@ -135,6 +152,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     loading.value = true
     step.value = 'pending'
     errorMessage.value = null
+    failedAttempt.value = null
 
     let txnId: string | null = null
     try {
@@ -146,6 +164,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     } catch (err) {
       logger.error('startSas failed', err)
       errorMessage.value = t('verification.errors.start_failed')
+      failedAttempt.value = { action: 'start', userId: uid, deviceId: did }
       step.value = 'failed'
       showFeedback(errorMessage.value, 'error')
       return false
@@ -160,6 +179,8 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
   const acceptVerification = async (transactionId: string): Promise<boolean> => {
     if (loading.value) return false
     loading.value = true
+    errorMessage.value = null
+    failedAttempt.value = null
     try {
       await matrixVerificationService.acceptVerification(transactionId)
       currentTransactionId.value = transactionId
@@ -177,8 +198,10 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
       }
     } catch (err) {
       logger.error('acceptVerification failed', err)
-      showFeedback(t('verification.errors.accept_failed'), 'error')
+      errorMessage.value = t('verification.errors.accept_failed')
+      failedAttempt.value = { action: 'accept', transactionId }
       step.value = 'failed'
+      showFeedback(errorMessage.value, 'error')
       return false
     } finally {
       loading.value = false
@@ -202,6 +225,8 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     }
     if (loading.value) return false
     loading.value = true
+    errorMessage.value = null
+    failedAttempt.value = null
     try {
       if (!match) {
         // 不匹配：发送 m.mismatched_sas，让对端明确知道是 SAS 不一致而非普通取消
@@ -225,16 +250,50 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     } catch (err) {
       if (currentTransactionId.value !== transactionId) return false
       logger.error('confirmSas failed', err)
-      showFeedback(t('verification.errors.confirm_failed'), 'error')
+      errorMessage.value = t('verification.errors.confirm_failed')
+      failedAttempt.value = { action: 'confirm', transactionId, match }
       step.value = 'failed'
+      showFeedback(errorMessage.value, 'error')
       return false
     } finally {
       loading.value = false
     }
   }
 
+  /**
+   * 按失败前的操作重放（重试按钮入口）。
+   * `loadSas` 重试保持同一事务重等 SAS；`confirm` 重试沿用用户上次的判定。
+   */
+  const retry = async (): Promise<boolean> => {
+    const attempt = failedAttempt.value
+    if (!attempt || loading.value) return false
+    failedAttempt.value = null
+    errorMessage.value = null
+    switch (attempt.action) {
+      case 'start':
+        return startSas(attempt.userId, attempt.deviceId)
+      case 'accept':
+        return attempt.transactionId ? acceptVerification(attempt.transactionId) : false
+      case 'loadSas': {
+        const transactionId = attempt.transactionId
+        if (!transactionId || currentTransactionId.value !== transactionId) return false
+        loading.value = true
+        step.value = 'pending'
+        try {
+          return await loadSas(transactionId)
+        } finally {
+          loading.value = false
+        }
+      }
+      case 'confirm':
+        return confirmSas(attempt.match ?? true)
+    }
+  }
+
   const cancelVerification = async (reason: string = 'user_cancelled'): Promise<void> => {
     const transactionId = currentTransactionId.value
+    errorMessage.value = null
+    failedAttempt.value = null
     if (!transactionId) {
       step.value = 'cancelled'
       void refreshPendingRequests()
@@ -265,6 +324,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     emojis.value = []
     sasDecimal.value = []
     errorMessage.value = null
+    failedAttempt.value = null
     currentTransactionId.value = options.transactionId ?? null
     targetUserId.value = options.userId ?? ''
     targetDeviceId.value = options.deviceId ?? ''
@@ -295,6 +355,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     targetDeviceId,
     errorMessage,
     // getters
+    canRetry,
     isIdle,
     isVerifying,
     isFinished,
@@ -303,6 +364,7 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
     startSas,
     acceptVerification,
     confirmSas,
+    retry,
     cancelVerification,
     reset
   }

@@ -129,7 +129,7 @@
 
 <script setup lang="ts">
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { computed, nextTick, onMounted, onUnmounted, provide } from 'vue'
+import { computed, nextTick, onDeactivated, onMounted, onUnmounted, provide } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PartialStateBanner from '@/components/common/PartialStateBanner.vue'
 import { useAvatarPreloader } from '@/composables/chat/useAvatarPreloader'
@@ -395,10 +395,16 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  // K6：单例启动器状态不能在会话容器卸载后残留，否则返回聊天页会以旧目标重开验证弹窗
+  closeDeviceVerify()
   cleanupAnnouncementListeners()
   stopWheelListener()
   timerManager.clearAll()
   useMitt.off(MittEnum.NAVIGATE_TO_MESSAGE, onNavigateToMessage)
+})
+
+onDeactivated(() => {
+  closeDeviceVerify()
 })
 </script>
 

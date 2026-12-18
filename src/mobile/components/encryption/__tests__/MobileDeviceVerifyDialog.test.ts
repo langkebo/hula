@@ -11,8 +11,10 @@ const mockPendingRequests = ref<
   Array<{ transactionId: string; userId: string; deviceId: string; methods: string[]; timestamp: number }>
 >([])
 const mockErrorMessage = ref<string | null>(null)
+const mockCanRetry = ref(false)
 const mockStartSas = vi.fn()
 const mockConfirmSas = vi.fn()
+const mockRetry = vi.fn()
 const mockCancelVerification = vi.fn()
 const mockAcceptVerification = vi.fn()
 const mockRefreshPendingRequests = vi.fn()
@@ -25,8 +27,10 @@ vi.mock('@/composables/encryption/useDeviceVerifyFlow', () => ({
     sasDecimal: mockSasDecimal,
     pendingRequests: mockPendingRequests,
     errorMessage: mockErrorMessage,
+    canRetry: mockCanRetry,
     startSas: mockStartSas,
     confirmSas: mockConfirmSas,
+    retry: mockRetry,
     cancelVerification: mockCancelVerification,
     acceptVerification: mockAcceptVerification,
     refreshPendingRequests: mockRefreshPendingRequests,
@@ -90,6 +94,7 @@ describe('MobileDeviceVerifyDialog', () => {
     mockSasDecimal.value = []
     mockPendingRequests.value = []
     mockErrorMessage.value = null
+    mockCanRetry.value = false
     // 默认确认成功：P0-2 之后 match() 会检查返回值，默认 undefined 会被判为失败
     mockConfirmSas.mockResolvedValue(true)
     vi.clearAllMocks()
@@ -185,6 +190,26 @@ describe('MobileDeviceVerifyDialog', () => {
     mockErrorMessage.value = 'Something went wrong'
     const wrapper = createWrapper()
     expect(wrapper.text()).toContain('Something went wrong')
+  })
+
+  it('failed 状态提供重试与取消，重试按原操作重放（K4）', async () => {
+    mockStep.value = 'failed'
+    mockErrorMessage.value = 'verification.errors.sas_failed'
+    mockCanRetry.value = true
+    const wrapper = createWrapper()
+
+    const buttons = wrapper.findAll('.van-button-stub')
+    const retryButton = buttons.find((b) => b.text().includes('common.retry'))
+    expect(retryButton).toBeDefined()
+    await retryButton!.trigger('click')
+    expect(mockRetry).toHaveBeenCalledTimes(1)
+    // 点击事件对象不得被当作方法参数透传
+    expect(mockRetry.mock.calls[0]).toEqual([])
+
+    const cancelButton = buttons.find((b) => b.text().includes('common.cancel'))
+    expect(cancelButton).toBeDefined()
+    await cancelButton!.trigger('click')
+    expect(mockCancelVerification).toHaveBeenCalledWith('user_cancelled')
   })
 
   it('renders cancelled state with fallback error text', () => {
