@@ -400,6 +400,71 @@ pub async fn create_pre_migration_snapshot(
     Ok(snapshot)
 }
 
+/// 活跃用户标记文件名（与数据库文件同目录）。
+///
+/// 冷启动时用于确定应打开哪个用户的数据库：否则只能回退默认库 `db.sqlite`，
+/// 而默认库残留的是历史账号的旧 token（K-48：门禁阶段 native 返回旧账号凭证）。
+const ACTIVE_USER_MARKER_FILE: &str = ".active_user";
+
+/// 纯函数：解析活跃用户标记内容；空内容视为无标记。
+pub(crate) fn parse_active_user_marker(content: &str) -> Option<String> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// 从指定目录读取活跃用户 uid（测试/纯路径调用方使用）。
+pub(crate) fn read_active_user_uid_from_dir(dir: &Path) -> Option<String> {
+    let content = std::fs::read_to_string(dir.join(ACTIVE_USER_MARKER_FILE)).ok()?;
+    parse_active_user_marker(&content)
+}
+
+/// 把活跃用户 uid 写入指定目录。
+pub(crate) fn write_active_user_uid_to_dir(dir: &Path, uid: &str) -> Result<(), CommonError> {
+    let trimmed = uid.trim();
+    if trimmed.is_empty() {
+        return clear_active_user_uid_in_dir(dir);
+    }
+    std::fs::create_dir_all(dir)
+        .map_err(|e| anyhow::anyhow!("failed to create database dir {:?}: {}", dir, e))?;
+    std::fs::write(dir.join(ACTIVE_USER_MARKER_FILE), trimmed)
+        .map_err(|e| anyhow::anyhow!("failed to write active user marker: {}", e))?;
+    Ok(())
+}
+
+/// 清除指定目录中的活跃用户标记；标记本就不存在时视为成功。
+pub(crate) fn clear_active_user_uid_in_dir(dir: &Path) -> Result<(), CommonError> {
+    match std::fs::remove_file(dir.join(ACTIVE_USER_MARKER_FILE)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(anyhow::anyhow!("failed to clear active user marker: {}", e).into()),
+    }
+}
+
+/// 读取当前活跃用户 uid（无标记或读取失败返回 `None`）。
+pub fn read_active_user_uid(app_handle: &AppHandle) -> Option<String> {
+    let dir = database_dir(app_handle).ok()?;
+    read_active_user_uid_from_dir(&dir)
+}
+
+/// 记录当前活跃用户 uid；失败只告警，不阻断切库/登录主流程。
+pub fn write_active_user_uid(app_handle: &AppHandle, uid: &str) {
+    match database_dir(app_handle) {
+        Ok(dir) => {
+            if let Err(err) = write_active_user_uid_to_dir(&dir, uid) {
+                warn!("Failed to persist active user marker for {}: {}", uid, err);
+            }
+        }
+        Err(err) => warn!(
+            "Failed to resolve database dir while persisting active user marker for {}: {}",
+            uid, err
+        ),
+    }
+}
+
 impl Environment {
     /// 将Environment枚举转换为字符串
     /// 用于文件名和路径构建
@@ -1085,6 +1150,63 @@ mod pre_migration_snapshot_tests {
         assert!(result.is_err(), "missing source must surface an error");
 
         let _ = conn.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod active_user_marker_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("tjg-active-user-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn parses_trimmed_marker_and_treats_blank_as_missing() {
+        assert_eq!(
+            parse_active_user_marker("  @testuser1:matrix.test \n"),
+            Some("@testuser1:matrix.test".to_string())
+        );
+        assert_eq!(parse_active_user_marker(""), None);
+        assert_eq!(parse_active_user_marker("   \n"), None);
+    }
+
+    #[test]
+    fn writes_reads_overwrites_and_clears_marker() {
+        let dir = temp_dir("roundtrip");
+        assert_eq!(read_active_user_uid_from_dir(&dir), None);
+
+        write_active_user_uid_to_dir(&dir, "@alice:matrix.test").expect("write marker");
+        assert_eq!(
+            read_active_user_uid_from_dir(&dir).as_deref(),
+            Some("@alice:matrix.test")
+        );
+
+        // 覆盖为另一个账号（切库/重新登录）
+        write_active_user_uid_to_dir(&dir, "@bob:matrix.test").expect("overwrite marker");
+        assert_eq!(
+            read_active_user_uid_from_dir(&dir).as_deref(),
+            Some("@bob:matrix.test")
+        );
+
+        clear_active_user_uid_in_dir(&dir).expect("clear marker");
+        assert_eq!(read_active_user_uid_from_dir(&dir), None);
+        // 重复清除幂等
+        clear_active_user_uid_in_dir(&dir).expect("clear marker twice");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn writing_blank_uid_clears_marker() {
+        let dir = temp_dir("blank");
+        write_active_user_uid_to_dir(&dir, "@alice:matrix.test").expect("write marker");
+        write_active_user_uid_to_dir(&dir, "   ").expect("blank clears marker");
+        assert_eq!(read_active_user_uid_from_dir(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

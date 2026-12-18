@@ -6,6 +6,12 @@
 
     <template #container>
       <div class="encryption-settings">
+        <!-- 信任降级提示：交叉签名已建立但已无任何已验证设备 -->
+        <div v-if="trustDegraded" class="trust-degraded-banner" data-test="trust-degraded-banner" role="alert">
+          <div class="trust-degraded-title">{{ t('setting.encryption.trust_degraded_title') }}</div>
+          <div class="trust-degraded-desc">{{ t('setting.encryption.trust_degraded_desc') }}</div>
+        </div>
+
         <!-- 加密状态 -->
         <van-cell-group :title="t('setting.encryption.status')" inset>
           <van-cell :title="t('setting.encryption.encryption_enabled')" :value="encryptionStatusText">
@@ -257,6 +263,7 @@ const {
   devices,
   currentDeviceId,
   userId,
+  trustDegraded,
   loadDevices: loadDeviceSessions,
   deleteDevice: removeDevice,
   strictModeEnabled: strictEnabled,
@@ -469,6 +476,25 @@ onMounted(async () => {
   :deep(.van-cell-group) {
     margin-bottom: 16px;
   }
+}
+
+.trust-degraded-banner {
+  margin: 0 16px 16px;
+  padding: 12px;
+  border-radius: var(--tjg-radius-sm);
+  background-color: var(--tjg-color-warning-bg);
+  color: var(--tjg-color-warning-700);
+}
+
+.trust-degraded-title {
+  font-size: var(--tjg-font-size-base);
+  font-weight: var(--tjg-font-weight-medium);
+  margin-bottom: 4px;
+}
+
+.trust-degraded-desc {
+  font-size: var(--tjg-font-size-sm);
+  line-height: 1.5;
 }
 
 .device-tags {

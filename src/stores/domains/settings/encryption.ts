@@ -152,16 +152,22 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
 
   async function loadBackupStatus() {
     try {
-      const backupInfo = await matrixKeyBackupService.checkKeyBackup()
-      if (backupInfo) {
+      const [backupInfo, activeVersion] = await Promise.all([
+        matrixKeyBackupService.checkKeyBackup(),
+        matrixKeyBackupService.getActiveSessionBackupVersion()
+      ])
+      backupKeyCount.value = backupInfo?.count ?? 0
+      // 仅当服务端存在备份版本且当前会话已实际接入（已信任/导入密钥）时才视为已备份
+      if (backupInfo && activeVersion) {
         backupEnabled.value = true
-        backupVersion.value = backupInfo.version ?? ''
-        backupKeyCount.value = backupInfo.count ?? 0
+        backupVersion.value = activeVersion
       } else {
         backupEnabled.value = false
+        backupVersion.value = ''
       }
     } catch {
       backupEnabled.value = false
+      backupVersion.value = ''
     }
   }
 

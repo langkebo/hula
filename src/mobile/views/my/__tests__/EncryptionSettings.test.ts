@@ -354,6 +354,31 @@ describe('Mobile EncryptionSettings', () => {
     expect((wrapper.vm as any).formatLastSeen(1710000000000)).toBeTypeOf('string')
   })
 
+  it('删除最后可信设备后展示设备信任降级提示（K-53）', async () => {
+    getDeviceVerificationStatusMock.mockImplementation(async () => ({
+      verified: false,
+      crossSigningVerified: false,
+      tofu: false
+    }))
+    const wrapper = mountComponent()
+
+    await flushPromises()
+
+    expect((wrapper.vm as any).trustDegraded).toBe(true)
+    expect(wrapper.find('[data-test="trust-degraded-banner"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('setting.encryption.trust_degraded_title')
+    expect(wrapper.text()).toContain('setting.encryption.trust_degraded_desc')
+  })
+
+  it('存在已验证设备时不展示信任降级提示', async () => {
+    const wrapper = mountComponent()
+
+    await flushPromises()
+
+    expect((wrapper.vm as any).trustDegraded).toBe(false)
+    expect(wrapper.find('[data-test="trust-degraded-banner"]').exists()).toBe(false)
+  })
+
   it('支持设备点击、验证和删除流程', async () => {
     const wrapper = mountComponent()
 

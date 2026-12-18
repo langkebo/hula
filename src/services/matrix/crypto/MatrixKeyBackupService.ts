@@ -101,6 +101,24 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /**
+   * 获取当前会话实际生效的密钥备份版本。
+   *
+   * 服务端存在备份版本不代表本设备已接入备份：未导入备份密钥或未信任备份时
+   * SDK 返回 null，UI 不应展示“已备份”。
+   */
+  async getActiveSessionBackupVersion(): Promise<string | null> {
+    try {
+      const client: MatrixClientExtended = this.getClient() as MatrixClient & MatrixClientExtended
+      const crypto = client.getCrypto?.()
+      if (!crypto?.getActiveSessionBackupVersion) return null
+      return (await crypto.getActiveSessionBackupVersion()) ?? null
+    } catch (err) {
+      logger.warn(`[KeyBackup] 获取当前会话活跃备份版本失败: ${err}`)
+      return null
+    }
+  }
+
   async createKeyBackupVersion(infoRequest: CreateKeyBackupVersionRequest): Promise<{ version: string }> {
     try {
       const keyBackupManager = this.getKeyBackupManager()

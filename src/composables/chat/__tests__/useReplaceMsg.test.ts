@@ -18,7 +18,7 @@ vi.mock('@/stores/domains/chat/group', () => ({
 }))
 
 vi.mock('@/utils/RenderReplyContent.ts', () => ({
-  renderReplyContent: vi.fn(() => '')
+  renderReplyContent: vi.fn((...args: unknown[]) => String(args[2] ?? ''))
 }))
 
 const createMessage = (atUidList: string[]): MessageType =>
@@ -73,5 +73,35 @@ describe('useReplaceMsg.checkRoomAtMe', () => {
 
   it('空消息列表不提示', () => {
     expect(checkRoomAtMe('!room:server', RoomTypeEnum.GROUP, '!current:server', [], 5)).toBe(false)
+  })
+})
+
+describe('useReplaceMsg.formatMessageContent', () => {
+  const { formatMessageContent } = useReplaceMsg()
+
+  const createBadEncryptedMessage = (): MessageType =>
+    ({
+      message: {
+        id: `$utd:${Math.random()}`,
+        roomId: '!room:server',
+        sendTime: Date.now(),
+        type: MsgEnum.TEXT,
+        body: { content: '** Unable to decrypt: The sender sent an event which could not be decrypted' },
+        isBadEncrypted: true
+      },
+      fromUser: { uid: '@sender:server' }
+    }) as MessageType
+
+  it('UTD 消息使用本地化解密失败提示，不透出 SDK 英文错误', () => {
+    const result = formatMessageContent(createBadEncryptedMessage(), RoomTypeEnum.SINGLE)
+
+    expect(result).toBe('[无法解密的消息]')
+    expect(result).not.toContain('Unable to decrypt')
+  })
+
+  it('普通文本消息保持原文', () => {
+    const result = formatMessageContent(createMessage([]), RoomTypeEnum.SINGLE)
+
+    expect(result).toBe('hello')
   })
 })

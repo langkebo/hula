@@ -13,18 +13,20 @@ const mocks = vi.hoisted(() => ({
   loggerError: vi.fn(),
   devicesRef: null as unknown as {
     value: Array<{ deviceId: string; isVerified: boolean; crossSigningVerified: boolean }>
-  }
+  },
+  crossSigningSetupRef: null as unknown as { value: boolean }
 }))
 
 vi.mock('../useEncryptionOverview', async () => {
   const { ref: refImpl } = await import('vue')
+  mocks.crossSigningSetupRef = refImpl(false)
   return {
     useEncryptionOverview: () => ({
       encryptionEnabled: refImpl(false),
       deviceVerified: refImpl(false),
       backupEnabled: refImpl(false),
       backupVersion: refImpl(''),
-      crossSigningSetup: refImpl(false),
+      crossSigningSetup: mocks.crossSigningSetupRef,
       needsRotation: refImpl(false),
       e2eeFullySetup: refImpl(false),
       loadOverview: mocks.loadOverview,
@@ -91,6 +93,7 @@ describe('useEncryptionSettings', () => {
     ]
     mocks.loadOverview.mockResolvedValue(true)
     mocks.loadDevices.mockResolvedValue(true)
+    mocks.crossSigningSetupRef.value = true
     mocks.getDeviceFingerprint.mockResolvedValue('ABCD1234EFGH5678')
     mocks.getPendingVerifications.mockResolvedValue([pendingTransaction])
     mocks.cancelVerification.mockResolvedValue(undefined)
@@ -151,6 +154,37 @@ describe('useEncryptionSettings', () => {
 
     expect(verifiedDevicesCount.value).toBe(1)
     expect(unverifiedDevicesCount.value).toBe(2)
+  })
+
+  it('交叉签名已建立但无已验证设备且存在未验证设备时为信任降级态（K-53）', () => {
+    mocks.devicesRef.value = [
+      { deviceId: 'CURRENT', isVerified: false, crossSigningVerified: false },
+      { deviceId: 'OTHER', isVerified: false, crossSigningVerified: false }
+    ]
+    const { trustDegraded } = useEncryptionSettings()
+
+    expect(trustDegraded.value).toBe(true)
+  })
+
+  it('仍有已验证设备时不是信任降级态', () => {
+    const { trustDegraded } = useEncryptionSettings()
+
+    expect(trustDegraded.value).toBe(false)
+  })
+
+  it('交叉签名未建立时保持原引导态，不标记信任降级', () => {
+    mocks.crossSigningSetupRef.value = false
+    mocks.devicesRef.value = [{ deviceId: 'CURRENT', isVerified: false, crossSigningVerified: false }]
+    const { trustDegraded } = useEncryptionSettings()
+
+    expect(trustDegraded.value).toBe(false)
+  })
+
+  it('没有任何设备时不标记信任降级', () => {
+    mocks.devicesRef.value = []
+    const { trustDegraded } = useEncryptionSettings()
+
+    expect(trustDegraded.value).toBe(false)
   })
 
   it('取消待处理验证后从列表移除对应事务', async () => {

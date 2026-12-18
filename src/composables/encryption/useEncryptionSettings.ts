@@ -39,6 +39,10 @@ export function useEncryptionSettings() {
   const unverifiedDevicesCount = computed(
     () => sessions.devices.value.filter((device) => !device.crossSigningVerified).length
   )
+  // 信任降级：交叉签名已建立，但已删除 / 撤销全部已验证设备，只剩未验证设备（K-53）
+  const trustDegraded = computed(
+    () => overview.crossSigningSetup.value && verifiedDevicesCount.value === 0 && unverifiedDevicesCount.value > 0
+  )
 
   function formatFingerprint(key: string): string {
     return key.match(/.{1,4}/g)?.join(' ') || key
@@ -88,6 +92,7 @@ export function useEncryptionSettings() {
     pendingVerifications,
     verifiedDevicesCount,
     unverifiedDevicesCount,
+    trustDegraded,
     refreshEncryptionSettings,
     cancelPendingVerification
   }

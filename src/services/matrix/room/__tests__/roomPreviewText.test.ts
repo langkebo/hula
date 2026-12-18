@@ -13,7 +13,7 @@ vi.mock('@/services/i18n', () => ({
 // 但缓存命中不会调用 t()。为避免缓存干扰，每个 it 使用唯一的输入。
 
 import { MsgEnum } from '@/enums'
-import { getMessagePreviewByType, getRoomTimelinePreview } from '../roomPreviewText'
+import { getDecryptFailedPreview, getMessagePreviewByType, getRoomTimelinePreview } from '../roomPreviewText'
 
 /**
  * 默认情况下 t() 返回 `key#translated`，与 key 不同，模拟翻译成功。
@@ -24,6 +24,18 @@ describe('roomPreviewText', () => {
     vi.clearAllMocks()
     useI18nGlobalMock.mockReturnValue({ t: tMock })
     tMock.mockImplementation((key: string) => `${key}#translated`)
+  })
+
+  describe('getDecryptFailedPreview', () => {
+    it('返回翻译后的解密失败预览', () => {
+      expect(getDecryptFailedPreview()).toBe('room_preview.media.decrypt_failed#translated')
+      expect(tMock).toHaveBeenCalledWith('room_preview.media.decrypt_failed')
+    })
+
+    it('翻译不可用时回退到中文兜底文案', () => {
+      tMock.mockImplementation((key: string) => key)
+      expect(getDecryptFailedPreview()).toBe('[无法解密的消息]')
+    })
   })
 
   describe('getRoomTimelinePreview', () => {

@@ -586,6 +586,8 @@
     "backup_disable_failed": "Failed to disable secure backup, please retry",
     "backup_disable_unavailable": "No backup version found to disable",
     "load_failed": "Failed to load encryption settings",
+    "trust_degraded_title": "Device trust degraded",
+    "trust_degraded_desc": "No verified devices remain and all other devices are unverified. Deleting or revoking a trusted device does not restore trust automatically; please verify a device again.",
     "backup_created": "Backup created successfully",
     "restore_success": "Keys restored successfully",
     "verify_success": "Device verified successfully",

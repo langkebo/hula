@@ -240,6 +240,16 @@ async fn initialize_app_data(
         config_started_at.elapsed().as_millis()
     );
 
+    // K-48：冷启动按活跃用户标记打开对应的用户库。
+    // 否则只能打开默认库 `db.sqlite`，其残留的历史账号 token 会在门禁阶段
+    // 被 native `get_user_tokens` 返回，与 localStorage 中的当前账号不一致。
+    let active_uid = crate::configuration::read_active_user_uid(&app_handle);
+    if let Some(uid) = active_uid.as_deref() {
+        info!("[SESSION] Active user marker resolved: {}", uid);
+    } else {
+        info!("[SESSION] No active user marker, falling back to default database");
+    }
+
     // 初始化数据库连接
     let db_started_at = Instant::now();
     let db: Arc<RwLock<DatabaseConnection>> = Arc::new(RwLock::new(
@@ -247,7 +257,7 @@ async fn initialize_app_data(
             .read()
             .await
             .database
-            .connection_string(&app_handle, None)
+            .connection_string(&app_handle, active_uid.as_deref())
             .await?,
     ));
     info!(
@@ -261,7 +271,7 @@ async fn initialize_app_data(
         .read()
         .await
         .database
-        .database_path(&app_handle, None)?;
+        .database_path(&app_handle, active_uid.as_deref())?;
     let migration_snapshot = run_database_migrations(&*db.read().await, &db_path).await?;
     if let Some(snapshot) = migration_snapshot {
         info!(
@@ -292,15 +302,40 @@ async fn initialize_app_data(
     };
     {
         let conn = db.read().await;
-        match crate::repository::im_user_repository::get_last_active_user_tokens(&*conn).await {
-            Ok(Some((uid, token, refresh_token))) => {
-                info!("[SESSION] Restored persisted session for {}", uid);
-                initial_user.uid = uid;
-                initial_user.token = token;
-                initial_user.refresh_token = refresh_token;
+        if let Some(uid) = active_uid.as_deref() {
+            // 有活跃用户标记时只读该用户自己库中的凭证：
+            // 未解锁导致 token 无法解密时保持 uid、凭证为空，绝不回退默认库里的旧账号。
+            initial_user.uid = uid.to_string();
+            match crate::service::user_service::UserService::get_tokens(&*conn, uid).await {
+                Ok(Some((token, refresh_token))) if !token.is_empty() => {
+                    info!(
+                        "[SESSION] Restored persisted session for active user {}",
+                        uid
+                    );
+                    initial_user.token = token;
+                    initial_user.refresh_token = refresh_token;
+                }
+                Ok(_) => info!(
+                    "[SESSION] No decryptable persisted token for active user {}, waiting for unlock",
+                    uid
+                ),
+                Err(e) => tracing::warn!(
+                    "[SESSION] Failed to restore persisted session for active user {}: {}",
+                    uid,
+                    e
+                ),
             }
-            Ok(None) => info!("[SESSION] No persisted session found"),
-            Err(e) => tracing::warn!("[SESSION] Failed to restore persisted session: {}", e),
+        } else {
+            match crate::repository::im_user_repository::get_last_active_user_tokens(&*conn).await {
+                Ok(Some((uid, token, refresh_token))) => {
+                    info!("[SESSION] Restored persisted session for {}", uid);
+                    initial_user.uid = uid;
+                    initial_user.token = token;
+                    initial_user.refresh_token = refresh_token;
+                }
+                Ok(None) => info!("[SESSION] No persisted session found"),
+                Err(e) => tracing::warn!("[SESSION] Failed to restore persisted session: {}", e),
+            }
         }
     }
     let user_info = Arc::new(Mutex::new(initial_user));

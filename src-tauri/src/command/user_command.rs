@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex as StdMutex};
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{AppHandle, State};
 use tracing::{info, warn};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -60,7 +60,10 @@ pub async fn update_user_last_opt_time(state: State<'_, AppData>) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn get_user_tokens(state: State<'_, AppData>) -> Result<TokenResponse, String> {
+pub async fn get_user_tokens(
+    state: State<'_, AppData>,
+    app_handle: AppHandle,
+) -> Result<TokenResponse, String> {
     info!("Getting user token info");
 
     // D2-R：内存态为空时从 DB 兜底回填。
@@ -72,12 +75,22 @@ pub async fn get_user_tokens(state: State<'_, AppData>) -> Result<TokenResponse,
     // 该命令只在 `AppData` 被 manage 之后才可调用，此时 DB 一定可用，
     // 因此这里按当前用户兜底读一次，彻底消除对「启动时序」的依赖。
     if state.user_info.lock().await.token.is_empty() {
+        let active_uid = crate::configuration::read_active_user_uid(&app_handle);
         let restored = {
             let conn = state.db_conn.read().await;
-            crate::repository::im_user_repository::get_last_active_user_tokens(&*conn)
-                .await
-                .ok()
-                .flatten()
+            match active_uid.as_deref() {
+                // K-48：有活跃用户标记时只认该用户库中的凭证，绝不回退默认库的旧账号
+                Some(uid) => match UserService::get_tokens(&*conn, uid).await {
+                    Ok(Some((token, refresh_token))) if !token.is_empty() => {
+                        Some((uid.to_string(), token, refresh_token))
+                    }
+                    _ => None,
+                },
+                None => crate::repository::im_user_repository::get_last_active_user_tokens(&*conn)
+                    .await
+                    .ok()
+                    .flatten(),
+            }
         };
         if let Some((uid, token, refresh_token)) = restored {
             let mut user_info = state.user_info.lock().await;
@@ -85,6 +98,13 @@ pub async fn get_user_tokens(state: State<'_, AppData>) -> Result<TokenResponse,
             user_info.token = token;
             user_info.refresh_token = refresh_token;
             info!("[SESSION] get_user_tokens: memory was empty, rehydrated from DB");
+        } else if let Some(uid) = active_uid {
+            // 活跃账号已知但凭证尚不可用（如未解锁）：保持 uid，凭证留空
+            let mut user_info = state.user_info.lock().await;
+            user_info.uid = uid;
+            user_info.token.clear();
+            user_info.refresh_token.clear();
+            info!("[SESSION] get_user_tokens: active marker present but no decryptable token yet");
         } else {
             info!("[SESSION] get_user_tokens: memory empty and DB has no persisted session");
         }
@@ -195,6 +215,7 @@ fn is_same_credentials(
 pub async fn update_token(
     req: UpdateUserTokenRequest,
     state: State<'_, AppData>,
+    app_handle: AppHandle,
 ) -> Result<(), String> {
     let requested_refresh = req.refresh_token.unwrap_or_default();
     let mut user_info = state.user_info.lock().await;
@@ -213,6 +234,8 @@ pub async fn update_token(
             "[SESSION] update_token: credentials unchanged for {}, skip persistence",
             req.uid
         );
+        // 凭证未变也要补记活跃账号标记，保证冷启动能打开正确的用户库（K-48）
+        crate::configuration::write_active_user_uid(&app_handle, &req.uid);
         return Ok(());
     }
 
@@ -233,6 +256,9 @@ pub async fn update_token(
     .map_err(|e| e.to_string())?;
 
     UserService::store_token_in_secure_storage(&req.uid, &req.token);
+
+    // K-48：记录当前活跃账号，冷启动据此直接打开对应用户库
+    crate::configuration::write_active_user_uid(&app_handle, &req.uid);
 
     Ok(())
 }

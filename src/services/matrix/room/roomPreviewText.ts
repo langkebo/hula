@@ -67,6 +67,13 @@ interface RoomEventContent {
 }
 
 /**
+ * 获取解密失败消息的本地化预览文案（UTD 占位消息使用，避免透出 SDK 英文错误）
+ */
+export function getDecryptFailedPreview(): string {
+  return translateRoomPreview('media.decrypt_failed')
+}
+
+/**
  * 获取时间线事件预览文字
  */
 export function getRoomTimelinePreview(eventType: string, content: RoomEventContent): string | null {

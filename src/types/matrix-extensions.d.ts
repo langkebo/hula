@@ -153,6 +153,8 @@ export interface CryptoApi {
    * 返回 `Promise<void>`。用于修复持久化 profile 中过期的设备密钥缓存。
    */
   markAllTrackedUsersAsDirty?(): Promise<void>
+  /** 当前会话实际生效的密钥备份版本；未接入/未信任备份时为 null（SDK 真身成员，K-52） */
+  getActiveSessionBackupVersion(): Promise<string | null>
 }
 
 export interface KeyBackupRestoreOpts {

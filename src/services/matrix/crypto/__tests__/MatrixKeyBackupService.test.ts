@@ -78,6 +78,36 @@ describe('MatrixKeyBackupService', () => {
     })
   })
 
+  describe('getActiveSessionBackupVersion', () => {
+    it('返回 SDK 当前会话生效的备份版本', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getActiveSessionBackupVersion: vi.fn().mockResolvedValue('v3')
+      })) as never
+
+      await expect(matrixKeyBackupService.getActiveSessionBackupVersion()).resolves.toBe('v3')
+    })
+
+    it('SDK 返回 null 时返回 null', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getActiveSessionBackupVersion: vi.fn().mockResolvedValue(null)
+      })) as never
+
+      await expect(matrixKeyBackupService.getActiveSessionBackupVersion()).resolves.toBeNull()
+    })
+
+    it('crypto 不可用或抛错时返回 null', async () => {
+      mockClient.getCrypto = vi.fn(() => null) as never
+
+      await expect(matrixKeyBackupService.getActiveSessionBackupVersion()).resolves.toBeNull()
+
+      mockClient.getCrypto = vi.fn(() => ({
+        getActiveSessionBackupVersion: vi.fn().mockRejectedValue(new Error('crypto not ready'))
+      })) as never
+
+      await expect(matrixKeyBackupService.getActiveSessionBackupVersion()).resolves.toBeNull()
+    })
+  })
+
   describe('createKeyBackupVersion', () => {
     it('应该创建密钥备份版本', async () => {
       const mockVersion = { version: 'v1' }

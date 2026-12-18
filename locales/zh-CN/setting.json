@@ -586,6 +586,8 @@
     "backup_disable_failed": "关闭安全备份失败，请重试",
     "backup_disable_unavailable": "未找到可关闭的备份版本",
     "load_failed": "加密设置加载失败",
+    "trust_degraded_title": "设备信任已降级",
+    "trust_degraded_desc": "当前没有已验证设备，其余设备均未通过验证。删除或撤销可信设备后不会自动恢复信任，请重新完成设备验证。",
     "backup_created": "备份创建成功",
     "restore_success": "密钥恢复成功",
     "verify_success": "设备验证成功",

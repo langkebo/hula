@@ -12,6 +12,14 @@
       <n-button size="small" :loading="devicesLoading" @click="loadEncryptionInfo">{{ t('common.retry') }}</n-button>
     </div>
 
+    <div v-if="trustDegraded" class="trust-degraded-banner" data-testid="trust-degraded-banner" role="alert">
+      <Icon icon="mdi:shield-alert-outline" :width="18" />
+      <div class="trust-degraded-content">
+        <div class="trust-degraded-title">{{ t('setting.encryption.trust_degraded_title') }}</div>
+        <div class="trust-degraded-desc">{{ t('setting.encryption.trust_degraded_desc') }}</div>
+      </div>
+    </div>
+
     <div class="settings-section">
       <h3 class="section-title">{{ t('setting.encryption.key_section') }}</h3>
       <div class="key-status" :class="encryptionEnabled ? 'key-status-active' : 'key-status-inactive'">
@@ -303,6 +311,7 @@ const {
   pendingVerifications,
   verifiedDevicesCount,
   unverifiedDevicesCount,
+  trustDegraded,
   refreshEncryptionSettings,
   cancelPendingVerification
 } = useEncryptionSettings()
@@ -445,6 +454,36 @@ function handleE2EEBootstrapSkip() {
 .setting-load-error span {
   flex: 1;
   min-width: 0;
+}
+
+.trust-degraded-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--tjg-space-2);
+  margin-bottom: var(--tjg-space-4);
+  padding: var(--tjg-space-3);
+  color: var(--tjg-color-warning-700);
+  background: var(--tjg-color-warning-100);
+  border: 1px solid color-mix(in srgb, var(--tjg-color-warning-500) 20%, transparent);
+  border-radius: var(--tjg-radius-sm);
+}
+
+.trust-degraded-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trust-degraded-title {
+  font-size: var(--tjg-font-size-sm);
+  font-weight: var(--tjg-font-weight-medium);
+}
+
+.trust-degraded-desc {
+  font-size: var(--tjg-font-size-sm);
+  color: var(--tjg-text-secondary);
+  line-height: 1.5;
 }
 
 .settings-section {

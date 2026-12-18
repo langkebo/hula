@@ -1,4 +1,5 @@
 import { MsgEnum, RoomTypeEnum } from '@/enums'
+import { getDecryptFailedPreview } from '@/services/matrix/room/roomPreviewText'
 import type { MessageType } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useGroupStore } from '@/stores/domains/chat/group'
@@ -137,7 +138,9 @@ export const useReplaceMsg = () => {
 
     // 正常消息，处理内容
     const body = message.message?.body
-    const bodyContent = typeof body === 'object' && body !== null ? body.content || '' : String(body || '')
+    const rawContent = typeof body === 'object' && body !== null ? body.content || '' : String(body || '')
+    // UTD 占位消息的 content 是 SDK 英文错误串，会话列表预览需替换为本地化提示
+    const bodyContent = message.message?.isBadEncrypted === true ? getDecryptFailedPreview() : rawContent
     return renderReplyContent(senderName, message.message?.type, bodyContent, roomType) as string
   }
 

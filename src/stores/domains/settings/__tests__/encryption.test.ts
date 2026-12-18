@@ -6,6 +6,7 @@ const {
   getCryptoStatusMock,
   getCrossSigningStatusMock,
   checkKeyBackupMock,
+  getActiveSessionBackupVersionMock,
   getKeyRotationStatusMock,
   isDeviceVerifiedMock,
   storeCrossSigningKeysMock
@@ -14,6 +15,7 @@ const {
   getCryptoStatusMock: vi.fn(),
   getCrossSigningStatusMock: vi.fn(),
   checkKeyBackupMock: vi.fn(),
+  getActiveSessionBackupVersionMock: vi.fn(),
   getKeyRotationStatusMock: vi.fn(),
   isDeviceVerifiedMock: vi.fn(),
   storeCrossSigningKeysMock: vi.fn()
@@ -46,7 +48,8 @@ vi.mock('@/services/matrix/crypto/MatrixEncryptionService', () => ({
 
 vi.mock('@/services/matrix/crypto/MatrixKeyBackupService', () => ({
   matrixKeyBackupService: {
-    checkKeyBackup: checkKeyBackupMock
+    checkKeyBackup: checkKeyBackupMock,
+    getActiveSessionBackupVersion: getActiveSessionBackupVersionMock
   }
 }))
 
@@ -217,6 +220,7 @@ describe('useEncryptionStore · loadEncryptionStatus', () => {
     getCryptoStatusMock.mockResolvedValue({ crossSigningReady: true })
     getCrossSigningStatusMock.mockResolvedValue({ isSetup: true })
     checkKeyBackupMock.mockResolvedValue({ version: 'v1', count: 5 })
+    getActiveSessionBackupVersionMock.mockResolvedValue('v1')
     getKeyRotationStatusMock.mockResolvedValue({ needsRotation: true })
 
     const store = useEncryptionStore()
@@ -380,8 +384,9 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.crossSigningKeysLocalOnly).toBe(false)
   })
 
-  it('loadBackupStatus 收到 backupInfo 时写入 version / count', async () => {
+  it('loadBackupStatus 服务端有备份且会话活跃时写入 version / count', async () => {
     checkKeyBackupMock.mockResolvedValue({ version: 'v9', count: 100 })
+    getActiveSessionBackupVersionMock.mockResolvedValue('v9')
     const store = useEncryptionStore()
     await store.loadBackupStatus()
     expect(store.backupEnabled).toBe(true)
@@ -389,18 +394,33 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.backupKeyCount).toBe(100)
   })
 
+  it('loadBackupStatus 服务端有备份但会话未接入时不得显示已备份（K-52）', async () => {
+    checkKeyBackupMock.mockResolvedValue({ version: 'v9', count: 0 })
+    getActiveSessionBackupVersionMock.mockResolvedValue(null)
+    const store = useEncryptionStore()
+    store.backupEnabled = true
+    store.backupVersion = 'old'
+    await store.loadBackupStatus()
+    expect(store.backupEnabled).toBe(false)
+    expect(store.backupVersion).toBe('')
+    expect(store.backupKeyCount).toBe(0)
+  })
+
   it('loadBackupStatus 收到 null 时关闭 backupEnabled', async () => {
     checkKeyBackupMock.mockResolvedValue(null)
+    getActiveSessionBackupVersionMock.mockResolvedValue(null)
     const store = useEncryptionStore()
     store.backupEnabled = true
     store.backupVersion = 'old'
     store.backupKeyCount = 5
     await store.loadBackupStatus()
     expect(store.backupEnabled).toBe(false)
+    expect(store.backupVersion).toBe('')
   })
 
   it('loadBackupStatus 失败时关闭 backupEnabled', async () => {
     checkKeyBackupMock.mockRejectedValue(new Error('x'))
+    getActiveSessionBackupVersionMock.mockResolvedValue(null)
     const store = useEncryptionStore()
     store.backupEnabled = true
     await store.loadBackupStatus()

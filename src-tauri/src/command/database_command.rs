@@ -55,6 +55,9 @@ pub async fn switch_user_database(
             *db_guard = new_db;
         }
 
+        // K-48：记录当前活跃账号，冷启动据此直接打开对应用户库，避免默认库旧账号作祟
+        crate::configuration::write_active_user_uid(&app_handle, &uid);
+
         // 切库后从目标用户库重读该用户的持久化 token 到内存。
         // 运行期刷新后的 token 只写入当前（用户）库，默认库仍残留登录时的旧 refresh token；
         // 若内存继续沿用旧凭证，冷启动恢复会重放已轮换的 refresh token，触发服务端
@@ -301,6 +304,13 @@ pub async fn migrate_user_database(
         {
             let mut db_guard = state.db_conn.write().await;
             *db_guard = target;
+        }
+
+        // 活跃账号正是被迁移的源账号时，标记同步为新 uid（K-48）
+        if crate::configuration::read_active_user_uid(&app_handle).as_deref()
+            == Some(from_uid.as_str())
+        {
+            crate::configuration::write_active_user_uid(&app_handle, &to_uid);
         }
 
         Ok(true)
