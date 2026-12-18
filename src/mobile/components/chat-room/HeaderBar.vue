@@ -44,7 +44,7 @@
     </div>
     <div v-if="!props.hiddenRight" class="header-bar__actions flex items-center justify-end gap-8px shrink-0 pe-16px">
       <button
-        v-if="((!props.isGroup && props.burnEligible) || props.privateModeActive) && canUseBurnAfterRead"
+        v-if="(props.burnEligible || props.privateModeActive) && canUseBurnAfterRead"
         type="button"
         class="private-toggle-btn-mobile"
         :class="{ 'private-toggle-btn-mobile--active': props.privateModeActive }"
@@ -88,7 +88,15 @@ interface HeaderBarProps {
   roomName?: string | false | undefined
   border?: boolean | undefined
   privateModeActive?: boolean | undefined
-  /** 阅后即焚能力门禁：非好友 1:1 私密加密房间不展示入口；已激活时保留入口以便退出 */
+  /**
+   * 阅后即焚 / 私密模式入口能力门禁。
+   *
+   * 不再用 `!isGroup` 做前置判定：`burnEligible` 已由 `useBurnEligibility`
+   * 按服务端准入规则（双人 + 唯一对端 + 私密 + 互为好友 + 加密）判定，
+   * 而两成员非 DM 房会被会话判型归为 GROUP，若再加 `!isGroup` 会把服务端
+   * 允许开启焚毁的私密房入口隐藏掉（移动端唯一入口）。
+   * 已激活私密模式时始终保留入口，保证可以退出。
+   */
   burnEligible?: boolean | undefined
   /** 联邦服务器域名（非空即显示联邦图标徽章） */
   federationServer?: string | undefined

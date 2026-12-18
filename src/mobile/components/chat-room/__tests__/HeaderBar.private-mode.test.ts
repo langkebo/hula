@@ -10,6 +10,14 @@ describe('HeaderBar private-mode', () => {
     expect(src).toContain('private-toggle-btn-mobile')
   })
 
+  it('K-38：焚毁/私密入口不再用 !isGroup 做前置判定', () => {
+    const src = readFileSync(resolve(__dirname, '../HeaderBar.vue'), 'utf-8')
+    // burnEligible 已按服务端准入（双人 + 私密 + 互为好友 + 加密）判定；
+    // 两成员非 DM 房会被判为 GROUP，再叠加 !isGroup 会把合法私密房入口隐藏
+    expect(src).toContain('(props.burnEligible || props.privateModeActive) && canUseBurnAfterRead')
+    expect(src).not.toContain('!props.isGroup && props.burnEligible')
+  })
+
   it('MobileChatMain.vue syncs private mode via mitt with confirmed payload', () => {
     const src = readFileSync(resolve(__dirname, '../../../views/chat-room/MobileChatMain.vue'), 'utf-8')
     expect(src).toContain('PRIVATE_MODE_CHANGED')

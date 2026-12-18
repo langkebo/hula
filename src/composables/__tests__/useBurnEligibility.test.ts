@@ -5,7 +5,7 @@ const privacy = {
   loading: ref(false),
   peer: ref<string | null>('@peer:test'),
   memberCount: ref(2),
-  isFriendDm: ref(true),
+  isMutualFriend: ref(true),
   isPrivate: ref(true),
   needsUpgrade: ref(false),
   encrypted: ref(true),
@@ -22,7 +22,7 @@ type PrivacyOverrides = {
   loading?: boolean
   peer?: string | null
   memberCount?: number
-  isFriendDm?: boolean
+  isMutualFriend?: boolean
   isPrivate?: boolean
   needsUpgrade?: boolean
   encrypted?: boolean
@@ -32,7 +32,7 @@ function reset(overrides: PrivacyOverrides = {}) {
   privacy.loading.value = overrides.loading ?? false
   privacy.peer.value = overrides.peer === undefined ? '@peer:test' : overrides.peer
   privacy.memberCount.value = overrides.memberCount ?? 2
-  privacy.isFriendDm.value = overrides.isFriendDm ?? true
+  privacy.isMutualFriend.value = overrides.isMutualFriend ?? true
   privacy.isPrivate.value = overrides.isPrivate ?? true
   privacy.needsUpgrade.value = overrides.needsUpgrade ?? false
   privacy.encrypted.value = overrides.encrypted ?? true
@@ -45,6 +45,12 @@ describe('useBurnEligibility', () => {
     const { eligible, reason } = useBurnEligibility(ref('!room:test'))
     expect(eligible.value).toBe(true)
     expect(reason.value).toBe('ok')
+  })
+
+  it('K-38：双人私密好友房不要求是好友记录的 dm_room_id', () => {
+    // 服务端 方案 A 不要求 direct room；门禁只看是否互为好友
+    const { eligible } = useBurnEligibility(ref('!private-not-dm-flag:test'))
+    expect(eligible.value).toBe(true)
   })
 
   it('加载中不给出错误提示', () => {
@@ -67,8 +73,8 @@ describe('useBurnEligibility', () => {
     expect(reason.value).toBe('member-count')
   })
 
-  it('非好友 DM 不可用', () => {
-    reset({ isFriendDm: false })
+  it('非互为好友时不可用（单向好友关系不放行）', () => {
+    reset({ isMutualFriend: false })
     const { reason } = useBurnEligibility('!room:test')
     expect(reason.value).toBe('not-friend')
   })

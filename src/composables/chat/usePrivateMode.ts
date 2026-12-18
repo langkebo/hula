@@ -4,7 +4,6 @@ import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { MittEnum } from '@/enums'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { PRIVATE_MODE_STATE_EVENT_TYPE, roomOperations } from '@/services/matrix/room/RoomOperations'
-import { isDirectMessageRoom } from '@/services/matrix/room/roomTypeUtils'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('usePrivateMode')
@@ -97,8 +96,10 @@ async function disableBurnOnExit(roomId: string) {
 /**
  * 恢复私密模式前的形态兜底：历史群聊可能残留 `com.hula.private_mode` 状态事件。
  *
- * 只做「明显不是 1:1」的确定性拒绝（成员数 > 2，或 2 人但非 DM），
- * 房间尚未加载时放行，交给完整的 `useBurnEligibility` 门禁在入口处判定。
+ * 只做「明显不是 1:1」的确定性拒绝（成员数 > 2）。服务端阅后即焚准入只要求
+ * 「双人 + 唯一对端 + 私密 + 互为好友 + 加密」，不要求 `m.direct`；双人房即使
+ * 没有 direct 标记也是 1:1。若按 DM 标记拒绝，重进房间后私密模式（以及其内的
+ * 焚毁开关）会丢失，移动端将失去唯一的关闭入口。
  */
 function canRestorePrivateMode(roomId: string): boolean {
   const client = matrixClientService.getClient()
@@ -113,10 +114,7 @@ function canRestorePrivateMode(roomId: string): boolean {
   } catch {
     memberCount = 0
   }
-  if (memberCount > 2) return false
-  // 仅自己尚未同步到对方的极早期状态，不阻断恢复
-  if (memberCount <= 1) return true
-  return isDirectMessageRoom(client, roomId)
+  return memberCount <= 2
 }
 
 export function usePrivateMode() {

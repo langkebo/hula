@@ -142,6 +142,32 @@ class MatrixFriendService {
     }
   }
 
+  /**
+   * 判断指定用户是否与当前用户**互为好友**（阅后即焚的服务端准入口径）。
+   *
+   * 服务端 `friend_room_service.is_mutual_friend` 只认双向关系，等价于 SDK
+   * `checkFriendship().are_friends`；`isFriend` 是任一方向命中，用它做准入会
+   * 给单向好友展示一个必然 403 的开关。
+   */
+  async isMutualFriend(userId: string): Promise<boolean> {
+    if (!userId) return false
+    const manager = await matrixFriendSync.ensureFriendManager(false)
+    try {
+      if (manager && typeof manager.checkFriendship === 'function') {
+        const result = await manager.checkFriendship(userId)
+        return result.are_friends === true
+      }
+      if (manager) {
+        const friends = await manager.getFriends()
+        return friends.some((f: Friend) => getFriendUserId(f) === userId)
+      }
+    } catch (err) {
+      logger.error(`[MatrixFriend] 检查互为好友失败，回退到好友列表: ${err}`)
+    }
+    // 好友列表本身即服务端已接受的双向关系
+    return await this.isFriend(userId)
+  }
+
   /** 判断指定用户是否为好友：优先 FriendManager，不可用时回退 REST API。 */
   async isFriend(userId: string): Promise<boolean> {
     const manager = await matrixFriendSync.ensureFriendManager(false)
