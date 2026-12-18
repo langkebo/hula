@@ -47,7 +47,8 @@ const {
   },
   userStoreMock: {
     initUserInfo: vi.fn(),
-    fetchUserProfile: vi.fn()
+    fetchUserProfile: vi.fn(),
+    clearUser: vi.fn()
   },
   roomStoreMock: {
     roomList: [],
@@ -271,6 +272,7 @@ describe('createSessionStorePort', () => {
 
     expect(setCurrentUserInfoMock).toHaveBeenCalledWith(info)
     expect(clearCurrentUserStateMock).toHaveBeenCalledTimes(1)
+    expect(userStoreMock.clearUser).toHaveBeenCalledTimes(1)
     expect(patchCurrentUserInfoFieldsMock).toHaveBeenCalledWith({ name: 'Bob' })
   })
 

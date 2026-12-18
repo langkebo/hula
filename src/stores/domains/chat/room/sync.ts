@@ -205,7 +205,11 @@ export function createRoomSync(ctx: RoomSyncContext) {
                 status: MessageStatusEnum.SUCCESS,
                 body: normalizeMessageBody(message.message.body),
                 burnAfterRead: message.message.burnAfterRead,
-                burnRemainingSeconds: message.message.burnRemainingSeconds
+                burnRemainingSeconds: message.message.burnRemainingSeconds,
+                // 占位消息先由 m.room.encrypted 路径落地时可能没有 UTD 标记，
+                // 解密失败后事件改以 m.room.message(m.bad.encrypted) 重发，这里必须同步回填，
+                // 否则会话预览会直接展示 SDK 英文错误串而非本地化提示（K-52）。
+                ...(message.message.isBadEncrypted === true ? { isBadEncrypted: true } : {})
               })
             }
           } else {

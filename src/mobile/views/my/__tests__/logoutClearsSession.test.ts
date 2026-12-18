@@ -6,6 +6,7 @@ import { DND_MIRROR_STORAGE_KEYS } from '@/services/matrix/notifications/dndMirr
 import { INVITE_POLICY_ACCOUNT_DATA_TYPE } from '@/services/matrix/user/invitePolicy'
 import { pinia } from '@/stores'
 import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
+import { useUserStore } from '@/stores/domains/user/user'
 import MobileSettings from '../MobileSettings.vue'
 
 /**
@@ -130,12 +131,18 @@ describe('移动端设置页登出', () => {
     const wrapper = mountPage()
     const unreadStore = useSessionUnreadStore(pinia)
     expect(unreadStore.cacheStore['@me:test']).toBeDefined()
+    const userStore = useUserStore(pinia)
+    userStore.userInfo = { uid: '@me:test', account: 'me', name: 'Me' } as unknown as typeof userStore.userInfo
 
     await (wrapper.vm as unknown as { handleLogout: () => Promise<void> }).handleLogout()
 
     expect(localStorage.getItem('sessionUnread')).toBeNull()
     expect(unreadStore.cacheStore).toEqual({})
     expect(unreadStore.lastReadActiveTimeStore).toEqual({})
+    // 登出若只清 currentUserState 而不清 Pinia userInfo，换号登录 bootstrap 的
+    // getSessionList 会用旧 uid 把旧账号未读条目写回（K-34）
+    expect(userStore.userInfo).toBeUndefined()
+    expect(localStorage.getItem('user') ?? '').not.toContain('@me:test')
 
     // 下一个账号登录后的写入：持久化里不得再出现旧账号条目
     unreadStore.set('@next:test', '!room:test', 1)

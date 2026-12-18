@@ -135,6 +135,10 @@ export function createSessionStorePort(): SessionStorePort {
       },
       clearUser() {
         clearCurrentUserState()
+        // 只清 currentUserState 会留下 Pinia 里的旧账号 userInfo：换号登录 bootstrap 的
+        // getSessionList 早于 setUserInfo，syncPersistedUnreadCounts 会按旧 uid 把旧账号条目
+        // 重新写回 sessionUnread（K-34）。
+        userStore().clearUser()
       },
       async fetchUserProfile(uid) {
         const profile = await userStore().fetchUserProfile(uid)

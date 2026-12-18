@@ -203,15 +203,6 @@ export class SessionBootstrapService {
       this.host.clearUserLocalStorage()
       this.host.clearMessageCache()
 
-      port.room.resetState()
-      await port.room.setupEventListeners()
-      port.group.clearGroupDetails()
-      await port.room.loadRooms()
-      await port.chat.getSessionList(true)
-      if (!port.global.getCurrentSessionRoomId() && port.chat.getSessionListValue().length > 0) {
-        port.global.updateCurrentSessionRoomId(port.chat.getSessionListValue()[0].roomId)
-      }
-
       const homeserverUrl = port.matrix.getHomeserverUrl()
       const identityServerUrl = resolveMatrixSessionEndpointConfig().identityServerUrl
       const account: UserInfoType = {
@@ -231,8 +222,19 @@ export class SessionBootstrapService {
         ...(identityServerUrl ? { identityServerUrl } : {})
       }
 
+      // 先落当前账号身份再拉房间/会话：session 列表同步会把未读账本写到
+      // userStore.userInfo.uid 名下，晚设会让换号后的首次写入落到旧账号（K-34）。
       port.user.setUserInfo(account)
       port.loginHistory.addLoginHistory(account)
+
+      port.room.resetState()
+      await port.room.setupEventListeners()
+      port.group.clearGroupDetails()
+      await port.room.loadRooms()
+      await port.chat.getSessionList(true)
+      if (!port.global.getCurrentSessionRoomId() && port.chat.getSessionListValue().length > 0) {
+        port.global.updateCurrentSessionRoomId(port.chat.getSessionListValue()[0].roomId)
+      }
 
       await this.startPresencePipeline(uid)
 

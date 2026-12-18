@@ -480,6 +480,24 @@ describe('SessionBootstrapService', () => {
       expect(mocks.addLoginHistory).toHaveBeenCalled()
     })
 
+    it('sets the new account info before loading sessions (K-34)', async () => {
+      const { host, mocks } = createMockHost()
+      mocks.getClient.mockReturnValue({})
+      const { matrixClientService } = await import('@/services/matrix/MatrixClientService')
+      vi.mocked(matrixClientService.waitForClientReady).mockResolvedValue({} as never)
+
+      const service = new SessionBootstrapService(host, state)
+      await service.bootstrapPostLoginState({ account: 'alice' })
+
+      const setUserInfoIndex = mocks.setUserInfo.mock.calls.findIndex(
+        (call: unknown[]) => (call[0] as { uid?: string } | undefined)?.uid === '@alice:matrix.test'
+      )
+      expect(setUserInfoIndex).toBeGreaterThanOrEqual(0)
+      expect(mocks.setUserInfo.mock.invocationCallOrder[setUserInfoIndex]).toBeLessThan(
+        mocks.getSessionList.mock.invocationCallOrder[0]
+      )
+    })
+
     it('pulls the DND window from account data once after sync is prepared', async () => {
       const { host, mocks } = createMockHost()
       mocks.getClient.mockReturnValue({})

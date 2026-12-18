@@ -1156,6 +1156,73 @@ describe('RoomStore', () => {
       })
       expect(mockChatStore.pushMsg).not.toHaveBeenCalled()
     })
+
+    it('backfills isBadEncrypted when an existing placeholder arrives as m.bad.encrypted (K-52)', () => {
+      const callbacks: Record<string, (...args: any[]) => void> = {}
+
+      ;(mockRealtimeService.onTimelineEvent as any).mockImplementation((cb: (...args: any[]) => void) => {
+        callbacks.timeline = cb
+      })
+
+      const store = useRoomStore()
+      store.rooms.set('!room:id', {
+        roomId: '!room:id',
+        name: 'Before',
+        avatarUrl: null,
+        isDirect: false,
+        isEncrypted: true,
+        unreadCount: 0,
+        highlightCount: 0,
+        notificationCount: 0,
+        lastMessage: null,
+        lastMessageTime: null,
+        members: []
+      })
+
+      store.setupEventListeners()
+      mockChatStore.checkMsgExist.mockReturnValue(true)
+
+      callbacks.timeline?.({
+        roomId: '!room:id',
+        eventType: 'm.room.message',
+        roomInfo: {
+          roomId: '!room:id',
+          name: 'Before',
+          avatarUrl: null,
+          isDirect: false,
+          isEncrypted: true,
+          unreadCount: 0,
+          highlightCount: 0,
+          notificationCount: 0,
+          lastMessage: '** Unable to decrypt **',
+          lastMessageTime: 2000,
+          members: []
+        },
+        message: {
+          fromUser: { uid: '@user:server', username: '@user:server', avatar: '' },
+          message: {
+            id: '$utd',
+            roomId: '!room:id',
+            type: MsgEnum.TEXT,
+            body: { content: '** Unable to decrypt **', hasEncryption: true },
+            sendTime: 2000,
+            messageMarks: {},
+            status: 'success',
+            isBadEncrypted: true
+          },
+          sendTime: 2000
+        }
+      })
+
+      expect(mockChatStore.updateMsg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          msgId: '$utd',
+          roomId: '!room:id',
+          isBadEncrypted: true
+        })
+      )
+      expect(mockChatStore.pushMsg).not.toHaveBeenCalled()
+    })
   })
 
   describe('tagsByRoom slice', () => {
