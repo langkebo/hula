@@ -9,7 +9,6 @@ import { matrixReceiptService } from '@/services/matrix/messaging/MatrixReceiptS
 import { isSendReadReceiptsEnabled } from '@/services/matrix/privacyPreferences'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
-import { normalizeBurnDefaultDuration } from '@/stores/domains/settings/settings-helpers'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { upsertBurnEntry } from '@/utils/burnLedger'
@@ -144,7 +143,13 @@ export function useBurnAfterRead() {
       if (submittedBurnReads.has(readKey)) return true
       submittedBurnReads.add(readKey)
 
-      await matrixReceiptService.sendBurnReadReceipt(targetRoomId, msgId).catch(() => undefined)
+      try {
+        await matrixReceiptService.sendBurnReadReceipt(targetRoomId, msgId)
+      } catch {
+        // m.read 回执发送失败（非离线入队）时用 to-device 定向信号兜底，
+        // 避免发送端永远等不到阅读信号；成功时不发，避免双通道重复。
+        matrixBurnAfterReadService.notifyBurnReadToSender(targetRoomId, msgId).catch(() => undefined)
+      }
 
       try {
         const result = await matrixBurnAfterReadService.markBurnRead(targetRoomId, msgId)
@@ -265,12 +270,13 @@ export function useBurnAfterRead() {
         : await matrixBurnAfterReadService.enableBurn(targetRoomId, burnAfterMs)
       if (result !== null && result !== undefined) {
         burnSettingsCache.value = { ...burnSettingsCache.value, [targetRoomId]: true }
-        // Fix 3: 同步更新时长缓存，优先使用传入的 burnAfterMs，否则用服务返回值
-        // 用户可选时长收敛到 1/5/30 分钟；服务端返回的房间 TTL 原样保留
-        const durationSeconds =
-          burnAfterMs === undefined
-            ? Math.round(result.burnAfterMs / 1000)
-            : normalizeBurnDefaultDuration(Math.round(burnAfterMs / 1000))
+        // Fix 3: 时长缓存以服务端实际生效的 burnAfterMs 为准（服务端可能钳制 / 归一化，
+        // 不能让传入值覆盖真实 TTL）；服务端未回传有效值时回落到调用方传入值。
+        const effectiveMs =
+          typeof result.burnAfterMs === 'number' && Number.isFinite(result.burnAfterMs) && result.burnAfterMs > 0
+            ? result.burnAfterMs
+            : burnAfterMs
+        const durationSeconds = effectiveMs === undefined ? 0 : Math.round(effectiveMs / 1000)
         burnDurationCache.value = {
           ...burnDurationCache.value,
           [targetRoomId]: durationSeconds

@@ -252,6 +252,27 @@ describe('useBurnAfterRead', () => {
       expect(getRoomBurnDuration('room-1')).toBe(30)
     })
 
+    it('K-38: 传入 30000ms 时缓存真实 30 秒，不再被归一成 60 秒', async () => {
+      enableBurnMock.mockResolvedValue({ enabled: true, burnAfterMs: 30000 })
+      const { enableBurn, getRoomBurnDuration } = useBurnAfterRead()
+      await enableBurn('room-1', 30000)
+      expect(getRoomBurnDuration('room-1')).toBe(30)
+    })
+
+    it('K-38: 服务端返回的生效时长优先于传入值', async () => {
+      enableBurnMock.mockResolvedValue({ enabled: true, burnAfterMs: 30000 })
+      const { enableBurn, getRoomBurnDuration } = useBurnAfterRead()
+      await enableBurn('room-1', 60000)
+      expect(getRoomBurnDuration('room-1')).toBe(30)
+    })
+
+    it('K-38: 服务端未回传有效时长时回落到传入值', async () => {
+      enableBurnMock.mockResolvedValue({ enabled: true, burnAfterMs: 0 })
+      const { enableBurn, getRoomBurnDuration } = useBurnAfterRead()
+      await enableBurn('room-1', 30000)
+      expect(getRoomBurnDuration('room-1')).toBe(30)
+    })
+
     it('服务返回 null 时不更新缓存', async () => {
       enableBurnMock.mockResolvedValue(null)
       const { enableBurn, isRoomBurnEnabled } = useBurnAfterRead()
@@ -554,14 +575,27 @@ describe('useBurnAfterRead', () => {
       expect(sendReadReceiptByEventIdMock).not.toHaveBeenCalled()
     })
 
-    it('焚毁强制回执发送失败不影响 markMessageRead 返回值', async () => {
+    it('焚毁强制回执发送失败不影响 markMessageRead 返回值，并改发 to-device 兜底', async () => {
       chatMessages['msg-burn-3'] = { message: { burnAfterRead: true, burnRemainingSeconds: 30, body: 'secret' } }
       markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
-      sendBurnReadReceiptMock.mockRejectedValue(new Error('offline'))
+      sendBurnReadReceiptMock.mockRejectedValue(new Error('receipt failed'))
 
       const { markMessageRead } = useBurnAfterRead()
 
       await expect(markMessageRead('msg-burn-3', 'room-fed')).resolves.toBe(true)
+      expect(notifyBurnReadToSenderMock).toHaveBeenCalledWith('room-fed', 'msg-burn-3')
+    })
+
+    it('焚毁强制回执发送成功时不发 to-device 定向信号（避免双通道重复）', async () => {
+      chatMessages['msg-burn-4'] = { message: { burnAfterRead: true, burnRemainingSeconds: 30, body: 'secret' } }
+      markBurnReadMock.mockResolvedValue({ success: true, deleteAt: 0 })
+      sendBurnReadReceiptMock.mockResolvedValue('msg-burn-4')
+
+      const { markMessageRead } = useBurnAfterRead()
+      await markMessageRead('msg-burn-4', 'room-fed')
+
+      expect(sendBurnReadReceiptMock).toHaveBeenCalledWith('room-fed', 'msg-burn-4')
+      expect(notifyBurnReadToSenderMock).not.toHaveBeenCalled()
     })
   })
 

@@ -82,8 +82,8 @@ const ALLOWED_DURATION_SECONDS = [60, 300, 1800]
 async function loadState() {
   await burn.refreshBurnSettings(props.roomId)
   enabled.value = burn.isRoomBurnEnabled(props.roomId)
-  // 旧房间可能存着 SDK 已不再接受的时长（30s / 1h / 24h），回落到 1 分钟档
-  const storedSeconds = Math.max(1, Math.round(burn.getRoomBurnDuration(props.roomId) / 1000)) || 60
+  // getRoomBurnDuration 返回秒；旧房间可能存着 SDK 已不再接受的时长（30s / 1h / 24h），回落到 1 分钟档
+  const storedSeconds = Math.round(burn.getRoomBurnDuration(props.roomId))
   durationSeconds.value = ALLOWED_DURATION_SECONDS.includes(storedSeconds) ? storedSeconds : 60
   try {
     const pending = await burn.getPendingBurns(props.roomId, true)

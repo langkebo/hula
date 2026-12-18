@@ -34,6 +34,75 @@ export const SLIDING_SYNC_PRESETS: Record<NetworkType, SlidingSyncPreset> = {
   'slow-2g': { roomRangeEnd: 9, timelineLimit: 1, pollTimeout: 15000 }
 }
 
+type UnknownRecord = Record<string, unknown>
+
+function isPlainRecord(value: unknown): value is UnknownRecord {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * 归一化 Sliding Sync `extensions.receipts.rooms` 的形状差异。
+ *
+ * matrix-js-sdk `ExtensionReceipts.onResponse` 把每个房间值直接作为 `m.receipt`
+ * 事件交给 `processEphemeralEvents`，要求 `IMinimalEvent` 形状：
+ * `{ type: 'm.receipt', content: { <eventId>: { <receiptType>: { <userId>: { ts } } } } }`。
+ * synapse-rust `get_receipts_for_rooms` 返回的却是转置后的裸表：
+ * `{ <receiptType>: { <eventId>: { <userId>: { ts, data } } } }`。
+ * 不归一化时 `event.getType()` 为 undefined，SDK 静默丢弃回执，导致在线期间
+ * `Room.receipt` 不触发、焚毁消息收不到已读信号。
+ *
+ * 已是 SDK 形状的条目保持不动；无法识别的形状跳过，避免误包装。
+ */
+export function normalizeSlidingSyncReceiptsExtension(resp: unknown): void {
+  if (!isPlainRecord(resp)) return
+  if (!isPlainRecord(resp.extensions)) return
+  if (!isPlainRecord(resp.extensions.receipts)) return
+  const rooms = resp.extensions.receipts.rooms
+  if (!isPlainRecord(rooms)) return
+
+  for (const [roomId, entry] of Object.entries(rooms)) {
+    const normalized = normalizeReceiptRoomEntry(entry)
+    if (normalized) {
+      rooms[roomId] = normalized
+    }
+  }
+}
+
+function normalizeReceiptRoomEntry(entry: unknown): UnknownRecord | null {
+  if (!isPlainRecord(entry)) return null
+  if (typeof entry.type === 'string') return null
+
+  const keys = Object.keys(entry)
+  if (keys.length === 0) return null
+
+  // 服务端形状：{ <receiptType>: { <eventId>: { <userId>: { ts, data } } } }
+  if (keys.every((key) => !key.startsWith('$'))) {
+    const content: UnknownRecord = {}
+    for (const [receiptType, events] of Object.entries(entry)) {
+      if (!isPlainRecord(events)) continue
+      for (const [eventId, users] of Object.entries(events)) {
+        if (!isPlainRecord(users)) continue
+        const eventContent = (content[eventId] ??= {}) as UnknownRecord
+        const typeContent = (eventContent[receiptType] ??= {}) as UnknownRecord
+        for (const [userId, meta] of Object.entries(users)) {
+          if (!isPlainRecord(meta)) continue
+          const { data, ...rest } = meta
+          // 保留 data 中的附加字段（如 thread_id），ts 以顶层字段为准
+          typeContent[userId] = isPlainRecord(data) ? { ...data, ...rest } : rest
+        }
+      }
+    }
+    return Object.keys(content).length > 0 ? { type: 'm.receipt', content } : null
+  }
+
+  // 已接近标准 content（{ <eventId>: { <receiptType>: ... } }），只缺 type 包装
+  if (keys.every((key) => key.startsWith('$'))) {
+    return { type: 'm.receipt', content: entry }
+  }
+
+  return null
+}
+
 /**
  * 用 Network Information API 探测网络类型；API 缺失或 effectiveType 未知时按 'wifi' 处理
  * （桌面 Firefox/Safari 与部分 Tauri 构建都没有该 API）。
@@ -151,12 +220,16 @@ export class MatrixSyncManager {
       logger.info('SlidingSync room store empty — clearing persisted pos to force a full initial sync')
     }
 
-    // 订阅 Lifecycle 事件，在 Complete 时持久化 pos，在 400 错误时清除 pos
+    // 订阅 Lifecycle 事件，在 Complete 时归一化 receipts 并持久化 pos，在 400 错误时清除 pos
     this.posPersistListener = (state, resp, err) => {
-      if (state === SlidingSyncState.Complete && resp && typeof resp === 'object' && 'pos' in resp) {
-        const pos = (resp as { pos: string }).pos
-        if (pos) {
-          this.persistPos(pos)
+      if (state === SlidingSyncState.Complete) {
+        // SDK 广播 Complete 之后才 await onPostExtensionsResponse，这里同步改写在 SDK 消费之前
+        normalizeSlidingSyncReceiptsExtension(resp)
+        if (resp && typeof resp === 'object' && 'pos' in resp) {
+          const pos = (resp as { pos: string }).pos
+          if (pos) {
+            this.persistPos(pos)
+          }
         }
       } else if (state === SlidingSyncState.RequestFinished && err) {
         // 400 错误表示 pos 已过期（session expiry），清除持久化 pos

@@ -7,11 +7,12 @@ const enableBurnMock = vi.fn().mockResolvedValue(true)
 const disableBurnMock = vi.fn().mockResolvedValue(true)
 const getPendingBurnsMock = vi.fn().mockResolvedValue([])
 let roomBurnEnabled = false
+let roomBurnDurationSeconds = 60
 
 vi.mock('@/composables/useBurnAfterRead', () => ({
   useBurnAfterRead: () => ({
     isRoomBurnEnabled: () => roomBurnEnabled,
-    getRoomBurnDuration: () => 60,
+    getRoomBurnDuration: () => roomBurnDurationSeconds,
     refreshBurnSettings: refreshBurnSettingsMock,
     enableBurn: enableBurnMock,
     disableBurn: disableBurnMock,
@@ -60,6 +61,7 @@ describe('RoomBurnSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     roomBurnEnabled = false
+    roomBurnDurationSeconds = 60
   })
 
   it('renders toggle switch, duration select, and pending count', async () => {
@@ -102,6 +104,28 @@ describe('RoomBurnSettings', () => {
     })
     await flushPromises()
     expect(refreshBurnSettingsMock).toHaveBeenCalledWith('!room1:server')
+  })
+
+  it('K-38: 时长选择器按秒读取缓存（300 秒不回落到 60 秒）', async () => {
+    roomBurnEnabled = true
+    roomBurnDurationSeconds = 300
+    const wrapper = mount(RoomBurnSettings, {
+      props: { roomId: '!room1:server' },
+      global: { stubs: ['n-switch', 'n-select', 'n-spin'] }
+    })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'NSelect' }).props('value')).toBe(300)
+  })
+
+  it('K-38: 旧房间非可选时长（30 秒）回落到 1 分钟档', async () => {
+    roomBurnEnabled = true
+    roomBurnDurationSeconds = 30
+    const wrapper = mount(RoomBurnSettings, {
+      props: { roomId: '!room1:server' },
+      global: { stubs: ['n-switch', 'n-select', 'n-spin'] }
+    })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'NSelect' }).props('value')).toBe(60)
   })
 
   it('shows pending count from getPendingBurns (only still-actionable rows)', async () => {

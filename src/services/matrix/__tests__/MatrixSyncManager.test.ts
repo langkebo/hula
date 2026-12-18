@@ -5,6 +5,7 @@ import type { MatrixClientConfig } from '../MatrixClientService'
 import {
   detectNetworkType,
   MatrixSyncManager,
+  normalizeSlidingSyncReceiptsExtension,
   SLIDING_SYNC_POS_SCHEMA_VERSION,
   SLIDING_SYNC_PRESETS,
   type SlidingSyncLifecycleListener
@@ -554,6 +555,130 @@ describe('MatrixSyncManager', () => {
       emitLifecycle(ss, SlidingSyncState.Complete, respWithoutPos)
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
 
+      manager.stop()
+    })
+  })
+
+  describe('receipts extension 归一化（K-38）', () => {
+    beforeEach(() => {
+      localStorage.clear()
+    })
+
+    it('将 synapse-rust 的转置形状转为 SDK 期望的 m.receipt 事件', () => {
+      const resp = {
+        extensions: {
+          receipts: {
+            rooms: {
+              '!r:hs': {
+                'm.read': {
+                  $e1: { '@alice:hs': { ts: 1700000000000, data: {} } }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      normalizeSlidingSyncReceiptsExtension(resp)
+
+      expect(resp.extensions.receipts.rooms['!r:hs']).toEqual({
+        type: 'm.receipt',
+        content: {
+          $e1: {
+            'm.read': { '@alice:hs': { ts: 1700000000000 } }
+          }
+        }
+      })
+    })
+
+    it('保留 data 中的附加字段（如 thread_id），ts 以顶层为准', () => {
+      const resp = {
+        extensions: {
+          receipts: {
+            rooms: {
+              '!r:hs': {
+                'm.read': {
+                  $e1: { '@alice:hs': { ts: 42, data: { thread_id: 'main', ts: 1 } } }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      normalizeSlidingSyncReceiptsExtension(resp)
+
+      expect(resp.extensions.receipts.rooms['!r:hs']).toEqual({
+        type: 'm.receipt',
+        content: { $e1: { 'm.read': { '@alice:hs': { thread_id: 'main', ts: 42 } } } }
+      })
+    })
+
+    it('已是 SDK 形状（含 type）的条目不二次包装', () => {
+      const entry = { type: 'm.receipt', content: { $e1: { 'm.read': { '@a:hs': { ts: 1 } } } } }
+      const resp = { extensions: { receipts: { rooms: { '!r:hs': entry } } } }
+
+      normalizeSlidingSyncReceiptsExtension(resp)
+
+      expect(resp.extensions.receipts.rooms['!r:hs']).toBe(entry)
+    })
+
+    it('裸 content 形状（eventId 在外层）只补 type 包装', () => {
+      const resp = {
+        extensions: {
+          receipts: {
+            rooms: {
+              '!r:hs': { $e1: { 'm.read': { '@a:hs': { ts: 1 } } } }
+            }
+          }
+        }
+      }
+
+      normalizeSlidingSyncReceiptsExtension(resp)
+
+      expect(resp.extensions.receipts.rooms['!r:hs']).toEqual({
+        type: 'm.receipt',
+        content: { $e1: { 'm.read': { '@a:hs': { ts: 1 } } } }
+      })
+    })
+
+    it('缺失 extensions / receipts / rooms 或非对象时安全跳过', () => {
+      expect(() => normalizeSlidingSyncReceiptsExtension(null)).not.toThrow()
+      expect(() => normalizeSlidingSyncReceiptsExtension('x')).not.toThrow()
+      expect(() => normalizeSlidingSyncReceiptsExtension({})).not.toThrow()
+      expect(() => normalizeSlidingSyncReceiptsExtension({ extensions: { receipts: null } })).not.toThrow()
+      expect(() =>
+        normalizeSlidingSyncReceiptsExtension({ extensions: { receipts: { rooms: { '!r:hs': null } } } })
+      ).not.toThrow()
+    })
+
+    it('SlidingSync Complete 生命周期事件同步归一化 resp.extensions.receipts', async () => {
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(createMockClient(), defaultConfig)
+      const resp = {
+        pos: 'p-1',
+        lists: {},
+        rooms: {},
+        extensions: {
+          receipts: {
+            rooms: {
+              '!r:hs': { 'm.read': { $e1: { '@a:hs': { ts: 7 } } } }
+            }
+          }
+        }
+      }
+
+      ;(ss.emit as (event: string, ...args: unknown[]) => void)(
+        SlidingSyncEvent.Lifecycle,
+        SlidingSyncState.Complete,
+        resp,
+        undefined
+      )
+
+      expect(resp.extensions.receipts.rooms['!r:hs']).toEqual({
+        type: 'm.receipt',
+        content: { $e1: { 'm.read': { '@a:hs': { ts: 7 } } } }
+      })
       manager.stop()
     })
   })
