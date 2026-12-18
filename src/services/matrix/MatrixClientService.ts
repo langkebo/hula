@@ -239,6 +239,15 @@ class MatrixClientService {
   }
 
   /**
+   * 订阅 Rust Crypto 状态变化（初始化完成 / 失败 / 延迟补初始化 / 重置）。
+   *
+   * @returns 取消订阅
+   */
+  onRustCryptoStateChange(listener: (state: RustCryptoDebugState) => void): () => void {
+    return this.state.onRustCryptoStateChange(listener)
+  }
+
+  /**
    * 检查 Rust Crypto 是否已成功初始化。
    * 用于在登录后判断加密功能是否可用，若不可用则在加密房间无法发送消息。
    */

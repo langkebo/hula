@@ -75,6 +75,26 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     return { completed, total, percentage: Math.round((completed / total) * 100) }
   })
 
+  let cryptoStateSubscribed = false
+
+  /**
+   * 订阅 Rust Crypto 状态变化：启动期（尤其 reload 后）crypto 可能仍在初始化，
+   * 首帧读到的是 attempted=true / initialized=false 的中间态。初始化完成后自动重读，
+   * 避免设置页长期停在 cryptoInitFailed=true。
+   */
+  function ensureCryptoStateSubscription(): void {
+    if (cryptoStateSubscribed) return
+    if (typeof matrixClientService.onRustCryptoStateChange !== 'function') return
+    cryptoStateSubscribed = true
+    matrixClientService.onRustCryptoStateChange(() => {
+      const wasFailed = cryptoInitFailed.value
+      loadCryptoInitStatus()
+      if (wasFailed && !cryptoInitFailed.value) {
+        void loadEncryptionStatus()
+      }
+    })
+  }
+
   // === Actions ===
   async function loadEncryptionStatus() {
     // CAP-08：只读降级只看「尝试初始化且失败」（cryptoInitFailed）。
@@ -215,6 +235,7 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
    * 若 crypto 未成功初始化，则 cryptoInitFailed=true，加密房间将无法发送消息。
    */
   function loadCryptoInitStatus() {
+    ensureCryptoStateSubscription()
     try {
       const state = matrixClientService.getRustCryptoDebugState()
       // 仅当尝试过初始化（attempted=true）但未成功（initialized=false）时判定为失败，

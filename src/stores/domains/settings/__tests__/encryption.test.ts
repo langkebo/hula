@@ -69,15 +69,19 @@ vi.mock('@/utils/Logger', () => ({
 }))
 
 // Batch 4.1：crypto 生命周期诊断需要经 MatrixClientService 才能到达 store
-const { getRustCryptoDebugStateMock, getCryptoLifecycleDiagnosticsMock } = vi.hoisted(() => ({
-  getRustCryptoDebugStateMock: vi.fn(),
-  getCryptoLifecycleDiagnosticsMock: vi.fn()
-}))
+const { getRustCryptoDebugStateMock, getCryptoLifecycleDiagnosticsMock, onRustCryptoStateChangeMock } = vi.hoisted(
+  () => ({
+    getRustCryptoDebugStateMock: vi.fn(),
+    getCryptoLifecycleDiagnosticsMock: vi.fn(),
+    onRustCryptoStateChangeMock: vi.fn()
+  })
+)
 
 vi.mock('@/services/matrix/MatrixClientService', () => ({
   matrixClientService: {
     getRustCryptoDebugState: getRustCryptoDebugStateMock,
-    getCryptoLifecycleDiagnostics: getCryptoLifecycleDiagnosticsMock
+    getCryptoLifecycleDiagnostics: getCryptoLifecycleDiagnosticsMock,
+    onRustCryptoStateChange: onRustCryptoStateChangeMock
   }
 }))
 
@@ -296,6 +300,50 @@ describe('useEncryptionStore · loadEncryptionStatus', () => {
     await store.loadEncryptionStatus()
 
     expect(store.cryptoInitFailed).toBe(false)
+  })
+
+  it('reload 后 crypto 仍在初始化 ⇒ 就绪事件到来时自动清除 cryptoInitFailed 并重读加密状态', async () => {
+    const listeners: Array<() => void> = []
+    onRustCryptoStateChangeMock.mockImplementation((cb: () => void) => {
+      listeners.push(cb)
+      return () => {
+        listeners.length = 0
+      }
+    })
+    getCurrentSessionContextMock.mockReturnValue({ isCryptoEnabled: false })
+    getRustCryptoDebugStateMock.mockReturnValue({
+      attempted: true,
+      initialized: false,
+      skippedReason: 'init-in-progress',
+      error: null
+    })
+
+    const store = useEncryptionStore()
+    await store.loadEncryptionStatus()
+    expect(store.cryptoInitFailed).toBe(true)
+    expect(store.encryptionEnabled).toBe(false)
+
+    // crypto 初始化完成：状态快照变为 initialized=true，加密功能可用
+    getRustCryptoDebugStateMock.mockReturnValue({
+      attempted: true,
+      initialized: true,
+      skippedReason: null,
+      error: null
+    })
+    getCurrentSessionContextMock.mockReturnValue({ isCryptoEnabled: true })
+    getCryptoStatusMock.mockResolvedValue({ crossSigningReady: true })
+    getCrossSigningStatusMock.mockResolvedValue({ isSetup: true })
+    checkKeyBackupMock.mockResolvedValue({ version: 'v1', count: 1 })
+    getActiveSessionBackupVersionMock.mockResolvedValue('v1')
+    getKeyRotationStatusMock.mockResolvedValue({ needsRotation: false })
+
+    listeners[0]?.()
+
+    expect(store.cryptoInitFailed).toBe(false)
+    await vi.waitFor(() => {
+      expect(store.encryptionEnabled).toBe(true)
+    })
+    expect(store.crossSigningSetup).toBe(true)
   })
 })
 

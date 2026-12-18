@@ -102,6 +102,16 @@ export class MatrixClientState {
   }
 
   /**
+   * 订阅 Rust Crypto 状态变化：回调时返回与 {@link getRustCryptoDebugState} 同口径的
+   * 已对账快照（含归属与 crypto 句柄校验），供 UI 在启动/补初始化完成后自动刷新。
+   */
+  onRustCryptoStateChange(listener: (state: RustCryptoDebugState) => void): () => void {
+    return this.deps.cryptoTracker.onRustCryptoStateChange(() => {
+      listener(this.getRustCryptoDebugState())
+    })
+  }
+
+  /**
    * 检查 Rust Crypto 是否已成功初始化。
    * 用于在登录后判断加密功能是否可用，若不可用则在加密房间无法发送消息。
    */

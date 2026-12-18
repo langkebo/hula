@@ -81,14 +81,14 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
     if (!client || !hasAccessToken) {
       // D9：无可用 client 时同样解除状态归属，避免旧 client 的后台任务继续回写状态。
       this.bindClient(null)
-      this.rustCryptoDebugState = {
+      this.setRustCryptoState({
         attempted: false,
         initialized: false,
         skippedReason: 'missing-client-or-access-token',
         error: null,
         usedIndexedDB: null,
         storeEncrypted: null
-      }
+      })
       return
     }
 
@@ -107,14 +107,14 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
     if (existingCrypto && !existingCryptoStopped) {
       // 唯一的"已可用即不重复初始化"判据：只看**本窗口本 client** 是否已就绪。
       // 这是重复调用 ensureCrypto（同一 client）的真实护栏；跨窗口不适用（也做不到）。
-      this.rustCryptoDebugState = {
+      this.setRustCryptoState({
         attempted: false,
         initialized: true,
         skippedReason: 'crypto-already-available',
         error: null,
         usedIndexedDB: null,
         storeEncrypted: null
-      }
+      })
       // R-1：crypto 已可用 ⇒ 立刻重放用户的严格模式决定（该偏好不随 client 持久化）
       this.applyPersistedStrictness()
       return
@@ -139,14 +139,14 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
     }
 
     if (typeof cryptoClient.initRustCrypto !== 'function') {
-      this.rustCryptoDebugState = {
+      this.setRustCryptoState({
         attempted: false,
         initialized: false,
         skippedReason: 'init-method-unavailable',
         error: null,
         usedIndexedDB: null,
         storeEncrypted: null
-      }
+      })
       return
     }
 
@@ -201,14 +201,14 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
     const cryptoReady = typeof cryptoClient.getCrypto === 'function' && cryptoClient.getCrypto()
     if (this.isCurrentGeneration(generation) && !cryptoReady && this.rustCryptoDebugState.initialized) {
       const identity = `${cryptoClient.getUserId?.() ?? 'unknown'}:${cryptoClient.getDeviceId?.() ?? 'unknown'}`
-      this.rustCryptoDebugState = {
+      this.setRustCryptoState({
         attempted: true,
         initialized: false,
         skippedReason: 'crypto-unavailable-after-init',
         error: `initRustCrypto 已返回，但当前 client 的 getCrypto() 为空（${identity}）`,
         usedIndexedDB: this.rustCryptoDebugState.usedIndexedDB,
         storeEncrypted: this.rustCryptoDebugState.storeEncrypted
-      }
+      })
       logger.error(`Rust Crypto 初始化结果未回挂到当前 client（${identity}），已重置 initialized 标记`)
     }
 

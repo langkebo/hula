@@ -144,7 +144,7 @@ export abstract class MatrixCryptoStateTrackerCore {
       this.stateOwnerClient = client
       this.stateOwnerIdentity = identity
       this.stateGeneration += 1
-      this.rustCryptoDebugState = createInitialRustCryptoDebugState()
+      this.setRustCryptoState(createInitialRustCryptoDebugState())
     } else if (this.stateOwnerIdentity === null) {
       // 首次绑定时 client 可能尚未带上 userId/deviceId，补齐但不重置状态。
       this.stateOwnerIdentity = identity
@@ -157,10 +157,43 @@ export abstract class MatrixCryptoStateTrackerCore {
     return generation === this.stateGeneration
   }
 
+  /** Rust Crypto 状态变化监听（供设置页等 UI 状态在 crypto 就绪/失败后自动刷新）。 */
+  private rustCryptoStateListeners = new Set<(state: RustCryptoDebugState) => void>()
+
+  /**
+   * 订阅 Rust Crypto 调试状态变化。
+   *
+   * @returns 取消订阅
+   */
+  onRustCryptoStateChange(listener: (state: RustCryptoDebugState) => void): () => void {
+    this.rustCryptoStateListeners.add(listener)
+    return () => {
+      this.rustCryptoStateListeners.delete(listener)
+    }
+  }
+
+  /** 写入状态并通知订阅者（视图层据此刷新 cryptoInitFailed 等派生状态）。 */
+  protected setRustCryptoState(next: CryptoDebugStateFields): void {
+    this.rustCryptoDebugState = next
+    this.notifyRustCryptoStateChange()
+  }
+
+  private notifyRustCryptoStateChange(): void {
+    if (this.rustCryptoStateListeners.size === 0) return
+    const snapshot = this.getRustCryptoDebugState()
+    for (const listener of [...this.rustCryptoStateListeners]) {
+      try {
+        listener(snapshot)
+      } catch (err) {
+        logger.warn(`Rust Crypto 状态变化监听回调异常: ${err}`)
+      }
+    }
+  }
+
   /** 仅当代次有效时写入状态：过期任务的结论属于已作废的 client。 */
   protected writeState(generation: number, next: CryptoDebugStateFields): void {
     if (this.isCurrentGeneration(generation)) {
-      this.rustCryptoDebugState = next
+      this.setRustCryptoState(next)
     }
   }
 
@@ -242,7 +275,7 @@ export abstract class MatrixCryptoStateTrackerCore {
     this.stateOwnerClient = null
     this.stateOwnerIdentity = null
     this.stateGeneration += 1
-    this.rustCryptoDebugState = createInitialRustCryptoDebugState()
+    this.setRustCryptoState(createInitialRustCryptoDebugState())
     this.eventDecryptedDebugState = createInitialEventDecryptedDebugState()
     this.lifecycle.reset()
   }
