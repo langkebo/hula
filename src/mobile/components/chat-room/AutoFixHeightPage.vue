@@ -17,6 +17,7 @@
     </div>
 
     <slot v-if="showFooter" name="footer" class="z-1"></slot>
+    <slot></slot>
   </div>
 </template>
 
