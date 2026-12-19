@@ -23,7 +23,7 @@ const translationMap: Record<string, string> = {
   'setting.burn_after_read.feedback.duration_changed': '默认焚毁时间已设置为{duration}',
   'setting.burn_after_read.feedback.settings_updated': '设置已更新',
   'setting.burn_after_read.warning':
-    '阅后即焚不能保证对方未截图或保存消息。服务器会在消息到期后删除，但无法控制客户端行为。'
+    '阅后即焚到期后仅在本机移除显示，并向服务端发送 redaction 请求；无法保证服务端删除已存储的密文，也无法防止对方截图或保存。'
 }
 
 const {
@@ -278,6 +278,6 @@ describe('BurnAfterReadSettings', () => {
 
   it('shows security warning', () => {
     const wrapper = mount(BurnAfterReadSettings)
-    expect(wrapper.text()).toContain('阅后即焚不能保证对方未截图或保存消息')
+    expect(wrapper.text()).toContain('阅后即焚到期后仅在本机移除显示')
   })
 })

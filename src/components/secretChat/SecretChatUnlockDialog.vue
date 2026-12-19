@@ -1,14 +1,28 @@
 <template>
   <n-modal
-    v-model:show="visible"
+    v-model:show="show"
     preset="card"
     class="secret-chat-unlock"
-    :title="t('login.secret_chat.title')"
+    :title="notConfigured ? t('home.secret_chat.title') : t('login.secret_chat.title')"
     :bordered="false"
     :mask-closable="false"
     :close-on-esc="true"
     @after-leave="handleAfterLeave">
-    <div class="flex flex-col gap-12px">
+    <!-- 未配置密码时的可见配置引导（替代仅 toast 后静默挡回） -->
+    <div
+      v-if="notConfigured"
+      class="flex flex-col gap-12px"
+      role="alertdialog"
+      data-testid="secret-chat-not-configured">
+      <div class="text-(13px [--tjg-text-secondary]) leading-relaxed">
+        {{ t('home.secret_chat.no_password') }}
+      </div>
+      <div class="flex justify-end gap-8px">
+        <n-button @click="handleCancel">{{ t('common.cancel') }}</n-button>
+        <n-button type="primary" @click="handleGoSettings">{{ t('home.secret_chat.go_settings') }}</n-button>
+      </div>
+    </div>
+    <div v-else class="flex flex-col gap-12px">
       <div class="text-(13px [--tjg-text-tertiary]) leading-relaxed">
         {{ t('login.secret_chat.unlock_description') }}
       </div>
@@ -38,10 +52,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   clearSecretChatPendingPath,
+  closeSecretChatNotConfiguredGuide,
   closeSecretChatUnlock,
   consumeSecretChatPendingPath,
   recordSecretChatUnlockFailure,
@@ -63,7 +79,21 @@ const router = useRouter()
 const settingStore = useSettingStore()
 const logger = createLogger('SecretChatUnlockDialog')
 
-const { visible } = useSecretChatGate()
+const { visible, notConfigured } = useSecretChatGate()
+
+const show = computed({
+  get: () => visible.value || notConfigured.value,
+  set: (value: boolean) => {
+    if (!value) {
+      if (notConfigured.value) {
+        closeSecretChatNotConfiguredGuide()
+        return
+      }
+      clearSecretChatPendingPath()
+      closeSecretChatUnlock()
+    }
+  }
+})
 
 const password = ref('')
 const loading = ref(false)
@@ -94,8 +124,19 @@ const handleUnlock = async () => {
 }
 
 const handleCancel = () => {
+  if (notConfigured.value) {
+    closeSecretChatNotConfiguredGuide()
+    return
+  }
   clearSecretChatPendingPath()
   closeSecretChatUnlock()
+}
+
+const handleGoSettings = () => {
+  closeSecretChatNotConfiguredGuide()
+  clearSecretChatPendingPath()
+  closeSecretChatUnlock()
+  void router.push('/settings?tab=securityPrivacy')
 }
 
 const handleAfterLeave = () => {

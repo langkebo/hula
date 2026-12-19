@@ -17,6 +17,8 @@ export interface DeviceSessionInfo {
   isVerified: boolean
   /** 交叉签名已验证：身份层面的强证据，展示「已验证」必须用它 */
   crossSigningVerified: boolean
+  /** 设备是否上传了 device_keys（无密钥的旧设备无法发起验证，K-58） */
+  hasDeviceKeys: boolean
 }
 
 /** `GET /devices` 行有两种形状：REST 原始（snake_case）与测试/适配层（camelCase） */
@@ -40,7 +42,8 @@ function normalizeDevice(raw: DeviceSessionRecord): DeviceSessionInfo | null {
     lastSeenTs: raw.last_seen_ts ?? raw.lastSeenTs,
     lastSeenIp: raw.last_seen_ip ?? raw.lastSeenIp,
     isVerified: false,
-    crossSigningVerified: false
+    crossSigningVerified: false,
+    hasDeviceKeys: true
   }
 }
 
@@ -101,6 +104,9 @@ export function useDeviceSessions() {
       userId.value = sessionContext.userId ?? ''
       currentDeviceId.value = matrixDeviceService.getCurrentDeviceId() ?? ''
 
+      // K-57：深链 / 冷启动进入时 DeviceManager 可能尚未就绪，先等待再取会话列表。
+      await matrixDeviceService.waitForDeviceManager?.()
+
       const rawDevices = (await matrixDeviceService.getDevices()) as Array<Device & DeviceSessionRecord>
       // K-42：并发加载（van-list @load 与 onMounted/刷新同时触发）或服务端重复行会导致同一设备渲染两次，
       // 按 deviceId 去重，只保留首次出现的行。
@@ -120,6 +126,16 @@ export function useDeviceSessions() {
           row.crossSigningVerified = flags.crossSigningVerified
         })
       )
+
+      // K-58：标记未上传 device_keys 的历史设备，UI 据此禁用验证入口。
+      if (userId.value) {
+        const keyIds = await matrixDeviceService.getUserDeviceIdsWithKeys?.(userId.value)
+        if (keyIds) {
+          for (const row of rows) {
+            row.hasDeviceKeys = keyIds.has(row.deviceId)
+          }
+        }
+      }
 
       if (sequence !== loadSequence) return true
       devices.value = rows
@@ -157,6 +173,11 @@ export function useDeviceSessions() {
   async function startVerification(deviceId: string): Promise<string> {
     if (!userId.value) {
       throw new Error('No active session user for device verification')
+    }
+    // K-58：无 device_keys 的旧设备无法参与验证，发起前拦截并给出明确原因。
+    const target = devices.value.find((device) => device.deviceId === deviceId)
+    if (target && !target.hasDeviceKeys) {
+      throw new Error('DEVICE_NOT_KNOWN: 该设备未上传加密密钥，无法进行设备验证')
     }
     return matrixVerificationService.startSasVerification(userId.value, deviceId)
   }

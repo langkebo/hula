@@ -14,11 +14,13 @@ import { type Ref, ref } from 'vue'
 const mocks = vi.hoisted(() => ({
   // 真实模块返回 ref，测试沿用同一形状，模板才能正常解包
   visible: null as unknown as Ref<boolean>,
+  notConfigured: null as unknown as Ref<boolean>,
   failureCount: null as unknown as Ref<number>,
   pendingPath: null as unknown as Ref<unknown>,
   unlockSecretChat: vi.fn(async () => true),
   recordSecretChatUnlockFailure: vi.fn(() => 1),
   closeSecretChatUnlock: vi.fn(),
+  closeSecretChatNotConfiguredGuide: vi.fn(),
   clearSecretChatPendingPath: vi.fn(),
   consumeSecretChatPendingPath: vi.fn(),
   replace: vi.fn(async () => undefined),
@@ -29,11 +31,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
   useSecretChatGate: () => ({
     visible: mocks.visible,
+    notConfigured: mocks.notConfigured,
     pendingPath: mocks.pendingPath,
     failureCount: mocks.failureCount
   }),
   consumeSecretChatPendingPath: mocks.consumeSecretChatPendingPath,
   closeSecretChatUnlock: mocks.closeSecretChatUnlock,
+  closeSecretChatNotConfiguredGuide: mocks.closeSecretChatNotConfiguredGuide,
   clearSecretChatPendingPath: mocks.clearSecretChatPendingPath,
   recordSecretChatUnlockFailure: mocks.recordSecretChatUnlockFailure
 }))
@@ -53,6 +57,7 @@ import MobileSecretChatUnlockDialog from '../MobileSecretChatUnlockDialog.vue'
 // 真实 ref 在模块体里补上，组件 mount 时再读取属性即可。
 const pendingTarget = { name: 'mobileChatMain', params: { roomId: '!p:test' } }
 mocks.visible = ref(true)
+mocks.notConfigured = ref(false)
 mocks.failureCount = ref(0)
 mocks.pendingPath = ref<unknown>(pendingTarget)
 mocks.consumeSecretChatPendingPath.mockImplementation(() => mocks.pendingPath.value)
@@ -88,6 +93,7 @@ describe('MobileSecretChatUnlockDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.visible.value = true
+    mocks.notConfigured.value = false
     mocks.failureCount.value = 0
     mocks.pendingPath.value = pendingTarget
     mocks.unlockSecretChat.mockResolvedValue(true)
@@ -222,5 +228,21 @@ describe('MobileSecretChatUnlockDialog', () => {
     // submitting 已复位：第二次仍能进入校验
     await vm.handleConfirm()
     expect(mocks.unlockSecretChat).toHaveBeenCalledTimes(2)
+  })
+
+  it('未配置密码时展示可见配置引导，可跳转安全隐私设置', async () => {
+    mocks.visible.value = false
+    mocks.notConfigured.value = true
+    const wrapper = mountDialog()
+
+    expect(wrapper.find('[data-testid="mobile-secret-chat-not-configured"]').exists()).toBe(true)
+    expect(wrapper.find('input').exists()).toBe(false)
+
+    const buttons = wrapper.findAll('button')
+    const goSettings = buttons[buttons.length - 1]
+    await goSettings.trigger('click')
+
+    expect(mocks.closeSecretChatNotConfiguredGuide).toHaveBeenCalled()
+    expect(mocks.replace).toHaveBeenCalled()
   })
 })

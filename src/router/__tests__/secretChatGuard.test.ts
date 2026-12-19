@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  closeSecretChatNotConfiguredGuide,
+  openSecretChatNotConfiguredGuide,
+  openSecretChatUnlock,
+  useSecretChatGate
+} from '@/composables/secretChat/useSecretChatGate'
 import { createSecretChatGuard, extractRoomId } from '../secretChatGuard'
 
 const createRoute = (path: string, name: string | null, params: Record<string, unknown> = {}, fullPath = path) =>
@@ -152,5 +158,27 @@ describe('secretChatGuard — 具体房间（兜底）', () => {
     const result = await h.guard(createRoute('/settings', 'settings'))
     expect(result).toBe(true)
     expect(h.ensureRegistryReady).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSecretChatGate — 未配置密码引导', () => {
+  it('打开引导时关闭解锁框并清空回跳目标；打开解锁框时关闭引导', () => {
+    const { visible, notConfigured, pendingPath } = useSecretChatGate()
+
+    openSecretChatUnlock('/secretChat')
+    expect(visible.value).toBe(true)
+    expect(pendingPath.value).toBe('/secretChat')
+
+    openSecretChatNotConfiguredGuide()
+    expect(notConfigured.value).toBe(true)
+    expect(visible.value).toBe(false)
+    expect(pendingPath.value).toBeNull()
+
+    openSecretChatUnlock()
+    expect(visible.value).toBe(true)
+    expect(notConfigured.value).toBe(false)
+
+    closeSecretChatNotConfiguredGuide()
+    expect(notConfigured.value).toBe(false)
   })
 })

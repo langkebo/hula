@@ -75,19 +75,27 @@ class MatrixReadStateService {
    * 自己以外的、位于已读位置之后的事件数。client 未初始化或房间不存在时返回 0。
    */
   getUnreadCount(roomId: string): number {
-    const client = matrixClientService.getClient()
-    if (!client) return 0
+    return this.getUnreadCountIfReady(roomId) ?? 0
+  }
 
-    const room = client.getRoom(roomId)
-    if (!room) return 0
+  /**
+   * 与 {@link getUnreadCount} 同一口径，但区分「SDK 当前不可用」与「真实未读为 0」：
+   * client/room/当前用户缺失时返回 `null`，调用方据此回退本地账本，避免把不可用误判成已读。
+   */
+  getUnreadCountIfReady(roomId: string): number | null {
+    const client = matrixClientService.getClient()
+    if (!client) return null
+
+    const room = client.getRoom?.(roomId)
+    if (!room) return null
 
     const unreadNotificationCount = room.getUnreadNotificationCount?.(NotificationCountType.Total)
     if (typeof unreadNotificationCount === 'number' && unreadNotificationCount > 0) {
       return unreadNotificationCount
     }
 
-    const myUserId = client.getUserId()
-    if (!myUserId) return 0
+    const myUserId = client.getUserId?.()
+    if (!myUserId) return null
 
     const receipt = room.getEventReadUpTo?.(myUserId, false)
     if (!receipt) {
@@ -98,7 +106,7 @@ class MatrixReadStateService {
     }
 
     const timeline = room.getLiveTimeline()
-    if (!timeline) return 0
+    if (!timeline) return null
     const events = timeline.getEvents()
     let unreadCount = 0
 

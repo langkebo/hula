@@ -153,6 +153,7 @@ import { type Options, sendNotification } from '@tauri-apps/plugin-notification'
 import { useI18nGlobal } from '@/services/i18n'
 import { makePagedRoomMessages } from '@/services/matrix/__tests__/fixtures/pagedRoomMessages'
 import { matrixEventService } from '@/services/matrix/MatrixEventService'
+import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import { matrixNotificationService } from '@/services/matrix/notifications/MatrixNotificationService'
 import {
   DEFAULT_NOTIFICATION_DISPLAY_PREFERENCES,
@@ -1297,6 +1298,53 @@ describe('ChatMessageStore', () => {
       )
 
       expect(sessionStoreMock.setUnreadCount).not.toHaveBeenCalled()
+    })
+
+    it('K-61 重复推送同一条消息（sendTime 变化）不重复增加未读', async () => {
+      const store = useChatStore()
+      sessionStoreMock.getSession.mockReturnValue({ ...activeSession, roomId: 'room-2' } as never)
+      globalStoreMock.currentSessionRoomId = 'room-1'
+
+      await store.pushMsg(createMessage('13', 'room-2'), { isActiveChatView: false, activeRoomId: 'room-1' })
+      await store.pushMsg(
+        { ...createMessage('13', 'room-2'), message: { ...createMessage('13', 'room-2').message, sendTime: 14 } },
+        { isActiveChatView: false, activeRoomId: 'room-1' }
+      )
+
+      expect(sessionStoreMock.setUnreadCount).toHaveBeenCalledTimes(1)
+    })
+
+    it('K-61 系统提示消息不增加未读', async () => {
+      const store = useChatStore()
+      sessionStoreMock.getSession.mockReturnValueOnce({ ...activeSession, roomId: 'room-2' } as never)
+      globalStoreMock.currentSessionRoomId = 'room-1'
+
+      await store.pushMsg(
+        {
+          ...createMessage('14', 'room-2'),
+          message: { ...createMessage('14', 'room-2').message, type: MsgEnum.SYSTEM }
+        },
+        { isActiveChatView: false, activeRoomId: 'room-1' }
+      )
+
+      expect(sessionStoreMock.setUnreadCount).not.toHaveBeenCalled()
+    })
+
+    it('K-61 开启回执时以 SDK 未读摘要为准，可向下修正账本偏大值', async () => {
+      const sdkUnreadSpy = vi.spyOn(matrixReadStateService, 'getUnreadCountIfReady').mockReturnValueOnce(2)
+      const store = useChatStore()
+      sessionStoreMock.getSession.mockReturnValueOnce({ ...activeSession, roomId: 'room-2', unreadCount: 3 } as never)
+      globalStoreMock.currentSessionRoomId = 'room-1'
+
+      await store.pushMsg(createMessage('15', 'room-2'), { isActiveChatView: false, activeRoomId: 'room-1' })
+
+      expect(sdkUnreadSpy).toHaveBeenCalledWith('room-2')
+      expect(sessionStoreMock.setUnreadCount).toHaveBeenCalledWith(
+        'room-2',
+        2,
+        expect.objectContaining({ text: 'message-15', activeTime: expect.any(Number) })
+      )
+      sdkUnreadSpy.mockRestore()
     })
   })
 })

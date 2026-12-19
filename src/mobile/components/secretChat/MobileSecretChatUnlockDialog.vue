@@ -1,12 +1,29 @@
 <template>
   <van-dialog
     v-model:show="show"
-    :title="t('home.secret_chat.unlock_title')"
-    :show-cancel-button="true"
+    :title="notConfigured ? t('home.secret_chat.title') : t('home.secret_chat.unlock_title')"
+    :show-cancel-button="!notConfigured"
+    :show-confirm-button="!notConfigured"
     :confirm-button-text="t('home.secret_chat.unlock_action')"
     :cancel-button-text="t('common.cancel')"
     :before-close="handleBeforeClose">
-    <div class="p-16px flex flex-col gap-12px">
+    <!-- 未配置密码时的可见配置引导（替代仅 toast 后静默挡回） -->
+    <div
+      v-if="notConfigured"
+      class="p-16px flex flex-col gap-12px"
+      role="alertdialog"
+      data-testid="mobile-secret-chat-not-configured">
+      <p class="m-0 text-14px leading-relaxed text-[--tjg-text-secondary]">
+        {{ t('home.secret_chat.no_password') }}
+      </p>
+      <div class="flex justify-end gap-8px">
+        <van-button size="small" @click="closeGuide">{{ t('common.cancel') }}</van-button>
+        <van-button size="small" type="primary" @click="goSettings">
+          {{ t('home.secret_chat.go_settings') }}
+        </van-button>
+      </div>
+    </div>
+    <div v-else class="p-16px flex flex-col gap-12px">
       <van-field
         v-model="password"
         type="password"
@@ -36,6 +53,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   clearSecretChatPendingPath,
+  closeSecretChatNotConfiguredGuide,
   closeSecretChatUnlock,
   consumeSecretChatPendingPath,
   recordSecretChatUnlockFailure,
@@ -57,7 +75,7 @@ const { t } = useI18n()
 const router = useRouter()
 const settingStore = useSettingStore()
 const logger = createLogger('MobileSecretChatUnlockDialog')
-const { visible, failureCount } = useSecretChatGate()
+const { visible, notConfigured, failureCount } = useSecretChatGate()
 
 const password = ref('')
 const submitting = ref(false)
@@ -89,16 +107,24 @@ const startLockCountdown = () => {
 onUnmounted(stopLockCountdown)
 
 const show = computed({
-  get: () => visible.value,
+  get: () => visible.value || notConfigured.value,
   set: (value: boolean) => {
     if (!value) {
       password.value = ''
+      if (notConfigured.value) {
+        closeSecretChatNotConfiguredGuide()
+        return
+      }
       // 用户取消关闭时必须丢弃回跳目标，否则下次无参 openSecretChatUnlock() 会误用旧房间
       clearSecretChatPendingPath()
       closeSecretChatUnlock()
     }
   }
 })
+
+const closeGuide = () => {
+  closeSecretChatNotConfiguredGuide()
+}
 
 const handleConfirm = async () => {
   if (submitting.value) return
@@ -144,6 +170,10 @@ const handleConfirm = async () => {
 const handleBeforeClose = async (action: string): Promise<boolean> => {
   if (action !== 'confirm') {
     password.value = ''
+    if (notConfigured.value) {
+      closeSecretChatNotConfiguredGuide()
+      return true
+    }
     clearSecretChatPendingPath()
     return true
   }
@@ -154,6 +184,7 @@ const handleBeforeClose = async (action: string): Promise<boolean> => {
 const goSettings = () => {
   password.value = ''
   clearSecretChatPendingPath()
+  closeSecretChatNotConfiguredGuide()
   closeSecretChatUnlock()
   void router.replace(MOBILE_SETTINGS_SECURITY_PRIVACY_PATH)
 }

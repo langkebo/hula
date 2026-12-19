@@ -58,11 +58,8 @@ const secretChatGuard = createSecretChatGuard({
     openSecretChatUnlock(pendingPath)
   },
   warnNotConfigured: async () => {
-    const [{ useI18nGlobal }, { useActionFeedback }] = await Promise.all([
-      import('@/services/i18n'),
-      import('@/composables/common/useActionFeedback')
-    ])
-    useActionFeedback().showFeedback(useI18nGlobal().t('home.secret_chat.no_password'), 'warning')
+    const { openSecretChatNotConfiguredGuide } = await import('@/composables/secretChat/useSecretChatGate')
+    openSecretChatNotConfiguredGuide()
   }
 })
 

@@ -240,14 +240,9 @@ export class SessionBootstrapService {
 
       matrixWsBridge.start()
 
-      void matrixWorkerHost.start().catch((err) => {
-        logger.warn(`[login] MatrixWorkerHost 启动失败，搜索索引降级: ${err}`)
-        reportSearchIndexDegraded()
-      })
-
-      await this.bootstrapSearchIndex().catch((err) => {
-        logger.warn(`[login] 初始化 Worker 搜索索引失败: ${err}`)
-      })
+      // K-66 / K-56：worker 握手在移动端可能耗时到 30s 超时。这里不阻塞登录 bootstrap，
+      // 且必须先等 worker ready 再发索引请求，启动失败直接跳过（不再空等 30s 请求超时）。
+      void this.ensureSearchRuntime()
 
       void port.emoji.initEmojis().catch(() => {
         logger.warn('[login] 初始化表情失败')
@@ -352,6 +347,25 @@ export class SessionBootstrapService {
       logger.warn('[bootstrapSearchIndex] 配置索引加密密钥失败，索引将不落盘:', err)
       await matrixWorkerHost.setSearchIndexKey(null).catch(() => {})
     }
+  }
+
+  /**
+   * 启动 worker 并在 ready 后灌入搜索索引（K-66）。
+   *
+   * worker 启动失败/超时时标记搜索索引降级并直接返回：此时任何 `request()` 都会再等
+   * ready 超时（30s）或抛 worker.not_started，继续 bootstrapSearchIndex 没有意义。
+   */
+  private async ensureSearchRuntime(): Promise<void> {
+    try {
+      await matrixWorkerHost.start()
+    } catch (err) {
+      logger.warn(`[login] MatrixWorkerHost 启动失败，搜索索引降级: ${err}`)
+      reportSearchIndexDegraded()
+      return
+    }
+    await this.bootstrapSearchIndex().catch((err) => {
+      logger.warn(`[login] 初始化 Worker 搜索索引失败: ${err}`)
+    })
   }
 
   private async bootstrapSearchIndex(): Promise<void> {

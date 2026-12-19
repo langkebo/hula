@@ -9,7 +9,12 @@ import { ensureAppStateReady } from '@/utils/AppStateReady'
 import { createLogger } from '@/utils/Logger'
 import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 import { toLocalpart } from '@/utils/userIdentity'
-import { armCrossSigningLoginPassword, clearCrossSigningLoginPassword } from '../crypto/crossSigningLoginCredential'
+import {
+  armCrossSigningLoginPassword,
+  clearCrossSigningLoginPassword,
+  clearSessionUiaPassword,
+  setSessionUiaPassword
+} from '../crypto/crossSigningLoginCredential'
 import { isAuthRejectionError } from './authErrors'
 import { persistLoginSession } from './sessionLoginHelpers'
 import type {
@@ -83,6 +88,9 @@ export class SessionLoginService {
         throw new Error(useI18nGlobal().t('matrix_error.auth.session_info_incomplete'))
       }
 
+      // K-55：整个登录会话内保留密码，供密钥备份 / 安全密钥创建的 UIA 使用（仅内存）。
+      setSessionUiaPassword(password)
+
       await persistLoginSession({
         uid,
         accessToken,
@@ -107,6 +115,7 @@ export class SessionLoginService {
       }
     } catch (err) {
       clearCrossSigningLoginPassword()
+      clearSessionUiaPassword()
       // 401/403 是预期的业务结果（密码错误 / 无权限），降级为 warn，避免正常失败刷 ERROR。
       if (isAuthRejectionError(err)) {
         logger.warn(`密码登录被拒绝（凭据无效或无权访问）: ${err}`)

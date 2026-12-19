@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { StoresEnum } from '@/enums'
+import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 
@@ -248,11 +249,12 @@ export const useSessionUnreadStore = defineStore(
             return
           }
 
-          // 回执开时服务端理论上是未读真源，但本后端 notification_count 恒为 0，无条件采信
-          // 会把账本里本机已累计的未读清零（会话列表重建 fetchSessionList → apply）。
-          // 与情况 3b 对齐：取账本与服务端的较大值，只允许服务端向上覆盖。
+          // 回执开时以 SDK 未读摘要为单一数据源（允许向下修正账本历史偏差）；
+          // SDK 暂不可用时退回「账本与服务端取较大值」，避免把本机已累计的未读清零。
           // 房间正开着时到达的消息已被本机看到，服务端累计包含它，不能折算成未读。
-          const ledgerOrServer = Math.max(entry?.count ?? 0, currentUnread)
+          const sdkUnread = receiptsEnabled ? matrixReadStateService.getUnreadCountIfReady(session.roomId) : null
+          const ledgerOrServer =
+            sdkUnread !== null ? Math.max(sdkUnread, currentUnread) : Math.max(entry?.count ?? 0, currentUnread)
           const reconciled =
             openRoomId === session.roomId && entry
               ? resolveOpenRoomLedger(entry, currentUnread)
@@ -287,7 +289,17 @@ export const useSessionUnreadStore = defineStore(
         // 只有「本机确实记了服务端不知道的未读，且账本之后已有新事件」时才退回 Math.max，
         // 保护真实未读不被更小的服务端值抹掉。
         const serverCount = sanitizeCount(session.unreadCount)
+        const sdkUnread = receiptsEnabled ? matrixReadStateService.getUnreadCountIfReady(session.roomId) : null
         if (entry) {
+          // 回执开且 SDK 可用时以 SDK 未读为真源，账本不再把偏大的历史计数挂回角标。
+          if (sdkUnread !== null) {
+            const finalCount = Math.max(sdkUnread, serverCount)
+            if (session.unreadCount !== finalCount) {
+              updates[session.roomId] = finalCount
+            }
+            writeReconciledEntry(cache, session.roomId, finalCount, Math.max(0, serverCount - finalCount), serverCount)
+            return
+          }
           const localBeyondServer = entry.observedServerCount === undefined || entry.count > entry.observedServerCount
           const noNewerMessage = activeTime <= entry.updatedAt
           const converged = !receiptsEnabled && serverCount < entry.count && (noNewerMessage || !localBeyondServer)

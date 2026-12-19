@@ -49,8 +49,18 @@
             <van-list
               v-model:loading="loading"
               :finished="finished"
-              :finished-text="t('common.no_more')"
+              :finished-text="devicesLoadFailed ? '' : t('common.no_more')"
               @load="loadDevices">
+              <van-cell v-if="devicesLoadFailed" class="device-load-retry">
+                <template #title>
+                  <span>{{ t('setting.encryption.load_devices_failed') }}</span>
+                </template>
+                <template #value>
+                  <van-button size="small" type="primary" @click="retryLoadDevices">
+                    {{ t('common.retry') }}
+                  </van-button>
+                </template>
+              </van-cell>
               <van-cell
                 v-for="device in devices"
                 :key="device.deviceId"
@@ -181,9 +191,18 @@
           </van-cell-group>
 
           <div class="device-actions">
-            <van-button v-if="!selectedDevice?.isVerified" type="primary" block @click="handleVerifyDevice">
+            <van-button
+              v-if="!selectedDevice?.isVerified && selectedDevice?.hasDeviceKeys !== false"
+              type="primary"
+              block
+              @click="handleVerifyDevice">
               {{ t('setting.encryption.verify') }}
             </van-button>
+            <p
+              v-if="!selectedDevice?.isVerified && selectedDevice?.hasDeviceKeys === false"
+              class="device-actions__hint">
+              {{ t('setting.encryption.device_no_keys_hint') }}
+            </p>
             <van-button
               v-if="selectedDevice?.deviceId !== currentDeviceId"
               type="danger"
@@ -345,11 +364,25 @@ const formatLastSeen = (timestamp: number) => {
   return dayjs(timestamp).fromNow()
 }
 
+const devicesLoadFailed = ref(false)
+
 const loadDevices = async () => {
   const loaded = await loadDeviceSessions()
+  devicesLoadFailed.value = !loaded
   finished.value = true
   if (!loaded) {
     showToast(t('setting.encryption.load_devices_failed'))
+  }
+}
+
+/** K-57：设备列表加载失败（冷启动 / DeviceManager 未就绪 / 网络异常）后显式重试入口。 */
+const retryLoadDevices = async () => {
+  devicesLoadFailed.value = false
+  loading.value = true
+  try {
+    await loadDevices()
+  } finally {
+    loading.value = false
   }
 }
 
@@ -372,6 +405,11 @@ const handleDeviceClick = (device: DeviceSessionInfo) => {
  */
 const handleVerifyDevice = () => {
   if (!selectedDevice.value) return
+  // K-58：无 device_keys 的历史设备无法参与 SAS 验证，直接给出原因而不是等到 SDK 报错。
+  if (selectedDevice.value.hasDeviceKeys === false) {
+    showToast(t('setting.encryption.device_no_keys_hint'))
+    return
+  }
   if (!userId.value) {
     showToast(t('setting.encryption.verify_device_failed'))
     return
@@ -511,6 +549,17 @@ onMounted(async () => {
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .device-actions__hint {
+    margin: 0;
+    padding: 10px 12px;
+    font-size: var(--tjg-font-size-sm);
+    line-height: 1.5;
+    color: var(--tjg-text-secondary);
+    background-color: var(--tjg-surface-subtle);
+    border-radius: var(--tjg-radius-sm);
+    text-align: center;
   }
 }
 </style>

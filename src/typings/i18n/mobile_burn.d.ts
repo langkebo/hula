@@ -15,7 +15,7 @@ export type Messages = {
   "stats_section": "统计",
   "total_burned": "已焚毁消息数",
   "active_rooms": "活跃房间数",
-  "warning": "阅后即焚消息到期后将永久删除，无法恢复。请谨慎使用此功能。",
+  "warning": "阅后即焚消息到期后仅在本机移除显示，并向服务端发送 redaction 请求；无法保证服务端删除已存储的密文，也无法防止对方截图或保存。请谨慎使用。",
   "enabled": "阅后即焚已启用",
   "disabled": "阅后即焚已禁用",
   "room_enabled": "房间阅后即焚已启用",

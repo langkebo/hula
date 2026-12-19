@@ -24,6 +24,15 @@
       </div>
     </template>
     <template #footer>
+      <!-- 对方正在输入提示：复用 SDK typing 状态（useTyping），文本承载状态，不依赖颜色 -->
+      <div
+        v-if="typingText"
+        class="mobile-typing-indicator"
+        role="status"
+        aria-live="polite"
+        data-testid="mobile-typing-indicator">
+        {{ typingText }}
+      </div>
       <RoomEncryptionBanner :warnings="roomEncryptionWarnings" />
       <MobileBatchToolbar v-if="chatStore.isMsgMultiChoose" @forward="handleBatchForward" @exit="handleBatchExit" />
       <FooterBar v-else :burn-eligible="burnEligible" @location="handleLocationClick" />
@@ -66,6 +75,7 @@ import MobileOutboxBar from '#/components/message/MobileOutboxBar.vue'
 import LocationShare from '#/views/chat-room/LocationShare.vue'
 import MobileForwardDialog from '#/views/chat-room/MobileForwardDialog.vue'
 import RoomEncryptionBanner from '@/components/encryption/RoomEncryptionBanner.vue'
+import { useTyping } from '@/composables/chat/useTyping'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
@@ -103,6 +113,19 @@ const roomUnreadCount = computed(() => currentSession.value?.unreadCount ?? 0)
 
 // 联邦判定（与 ChatHeaderRoot 单一事实源一致）
 const currentSessionRoomId = computed(() => globalStore.currentSessionRoomId)
+
+const { getTypingUsers } = useTyping()
+/** 当前房间正在输入的其他成员（getTypingUsers 内部读取响应式版本号，切房/状态变化会自动重算） */
+const typingText = computed(() => {
+  const roomId = currentSessionRoomId.value
+  if (!roomId) return ''
+  const typers = getTypingUsers(roomId)
+  if (typers.length === 0) return ''
+  const name = typers[0].displayName || typers[0].userId
+  return typers.length === 1
+    ? t('home.chat_main.typing.single', { name })
+    : t('home.chat_main.typing.multiple', { count: typers.length })
+})
 const { warnings: roomEncryptionWarnings } = useRoomEncryptionStatus(currentSessionRoomId)
 // 阅后即焚能力门禁单点计算：顶栏 / 消息区 / 底部输入区共用同一结论
 const { eligible: burnEligible } = useBurnEligibility(currentSessionRoomId)
@@ -405,5 +428,13 @@ html:not([data-bubble-style='square']) #image-chat-main .bubble-oneself {
 #message-form #message-input:empty::before {
   content: attr(data-placeholder);
   color: var(--tjg-text-tertiary);
+}
+
+.mobile-typing-indicator {
+  padding: 4px 16px;
+  font-size: var(--tjg-font-size-sm);
+  line-height: 1.4;
+  color: var(--tjg-text-secondary);
+  background: var(--tjg-surface-panel);
 }
 </style>

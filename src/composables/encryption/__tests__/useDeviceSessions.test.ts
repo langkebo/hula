@@ -9,7 +9,9 @@ const {
   deleteDevicesMock,
   updateDeviceMock,
   getDeviceVerificationStatusMock,
-  startSasVerificationMock
+  startSasVerificationMock,
+  waitForDeviceManagerMock,
+  getUserDeviceIdsWithKeysMock
 } = vi.hoisted(() => ({
   getCurrentSessionContextMock: vi.fn(),
   getDevicesMock: vi.fn(),
@@ -18,7 +20,9 @@ const {
   deleteDevicesMock: vi.fn(),
   updateDeviceMock: vi.fn(),
   getDeviceVerificationStatusMock: vi.fn(),
-  startSasVerificationMock: vi.fn()
+  startSasVerificationMock: vi.fn(),
+  waitForDeviceManagerMock: vi.fn(),
+  getUserDeviceIdsWithKeysMock: vi.fn()
 }))
 
 vi.mock('@/services/matrix/crypto/MatrixEncryptionContextService', () => ({
@@ -48,7 +52,9 @@ vi.mock('@/services/matrix/user/MatrixDeviceService', () => ({
     getCurrentDeviceId: () => getCurrentDeviceIdMock(),
     deleteDevice: (deviceId: string) => deleteDeviceMock(deviceId),
     deleteDevices: (deviceIds: string[]) => deleteDevicesMock(deviceIds),
-    updateDevice: (deviceId: string, displayName: string) => updateDeviceMock(deviceId, displayName)
+    updateDevice: (deviceId: string, displayName: string) => updateDeviceMock(deviceId, displayName),
+    waitForDeviceManager: () => waitForDeviceManagerMock(),
+    getUserDeviceIdsWithKeys: (userId: string) => getUserDeviceIdsWithKeysMock(userId)
   }
 }))
 
@@ -57,6 +63,8 @@ describe('useDeviceSessions', () => {
     vi.clearAllMocks()
     getCurrentSessionContextMock.mockReturnValue({ userId: '@alice:example.com', deviceId: 'CURRENT' })
     getCurrentDeviceIdMock.mockReturnValue('CURRENT')
+    waitForDeviceManagerMock.mockResolvedValue(true)
+    getUserDeviceIdsWithKeysMock.mockResolvedValue(new Set(['CURRENT', 'OTHER']))
     getDevicesMock.mockResolvedValue([
       { device_id: 'CURRENT', display_name: 'This device', last_seen_ts: 1000, last_seen_ip: '10.0.0.1' },
       { deviceId: 'OTHER', displayName: 'Laptop', lastSeenTs: 2000, lastSeenIp: '10.0.0.2' }
@@ -81,7 +89,8 @@ describe('useDeviceSessions', () => {
         lastSeenTs: 1000,
         lastSeenIp: '10.0.0.1',
         isVerified: true,
-        crossSigningVerified: true
+        crossSigningVerified: true,
+        hasDeviceKeys: true
       },
       {
         deviceId: 'OTHER',
@@ -89,12 +98,26 @@ describe('useDeviceSessions', () => {
         lastSeenTs: 2000,
         lastSeenIp: '10.0.0.2',
         isVerified: false,
-        crossSigningVerified: false
+        crossSigningVerified: false,
+        hasDeviceKeys: true
       }
     ])
     expect(otherDevices.value.map((device) => device.deviceId)).toEqual(['OTHER'])
     expect(isCurrentDevice('CURRENT')).toBe(true)
     expect(isCurrentDevice('OTHER')).toBe(false)
+    expect(waitForDeviceManagerMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('未上传 device_keys 的旧设备标记 hasDeviceKeys=false 且禁止发起验证', async () => {
+    getUserDeviceIdsWithKeysMock.mockResolvedValue(new Set(['CURRENT']))
+    const { devices, loadDevices, startVerification } = useDeviceSessions()
+
+    await loadDevices()
+
+    const other = devices.value.find((device) => device.deviceId === 'OTHER')
+    expect(other?.hasDeviceKeys).toBe(false)
+    await expect(startVerification('OTHER')).rejects.toThrow('DEVICE_NOT_KNOWN')
+    expect(startSasVerificationMock).not.toHaveBeenCalled()
   })
 
   it('会话拉取失败时返回 false 并清空列表', async () => {

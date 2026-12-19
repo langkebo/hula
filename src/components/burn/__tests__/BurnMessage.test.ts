@@ -79,16 +79,22 @@ describe('BurnMessage 焚毁收尾', () => {
     const wrapper = mountBurning()
 
     await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.find('.burn-message__overlay').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(2500)
 
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
     wrapper.unmount()
   })
 
-  it('倒计时结束后写黑名单并走统一清理管线（SQLite/搜索/媒体/账本）', async () => {
+  it('倒计时结束后先展示已焚毁遮罩，停留窗口结束才写黑名单并清理', async () => {
     const wrapper = mountBurning()
 
     await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.find('.burn-message__overlay').exists()).toBe(true)
+    expect(mocks.markEventBurned).not.toHaveBeenCalled()
+    expect(mocks.purgeLocalDeadline).not.toHaveBeenCalled()
 
+    await vi.advanceTimersByTimeAsync(2500)
     expect(mocks.markEventBurned).toHaveBeenCalledTimes(1)
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
     expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs', [])
@@ -98,7 +104,7 @@ describe('BurnMessage 焚毁收尾', () => {
   it('eventId 缺失时回落用 msgId 作为黑名单键', async () => {
     const wrapper = mountBurning({ eventId: undefined })
 
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(3500)
 
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$m1')
     expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$m1', '!room:hs', [])
@@ -124,16 +130,24 @@ describe('BurnMessage 焚毁收尾', () => {
     expect(mocks.markEventBurned).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.markEventBurned).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2500)
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
     expect(mocks.clearPendingBurnRead).toHaveBeenCalledWith('$e1')
     wrapper.unmount()
   })
 
-  it('回执时间已超过存活时长时加载即焚毁', async () => {
+  it('回执时间已超过存活时长时加载即展示已焚毁并进入清理窗口', async () => {
     mocks.getPendingBurnRead.mockReturnValue(Date.now() - 10_000)
     const wrapper = mountBurning({ isBurning: false, burnDuration: 5 })
 
     expect(mocks.updateMsg).toHaveBeenCalledWith({ msgId: '$m1', isBurning: true })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.burn-message__overlay').exists()).toBe(true)
+    expect(mocks.markEventBurned).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2500)
     expect(mocks.markEventBurned).toHaveBeenCalledWith('$e1')
     expect(mocks.purgeLocalDeadline).toHaveBeenCalledWith('@me:hs', '$e1', '!room:hs', [])
     wrapper.unmount()

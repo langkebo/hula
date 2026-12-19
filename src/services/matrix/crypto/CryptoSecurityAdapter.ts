@@ -76,16 +76,25 @@ export class CryptoSecurityAdapter {
     let publicKeysOnDevice = false
     let privateKeysCachedLocally = false
     let crossSigningVerified = false
+    let statusHasShape = false
 
     try {
-      const status = await crypto.getCrossSigningStatus()
+      const status = (await crypto.getCrossSigningStatus()) ?? {}
       // ⚠️ 这三个事实互相独立，历史实现只取了第一个并把它冒充成「私钥已缓存」：
       //   - privateKeysInSecretStorage：私钥已入 4S（换设备/清缓存后可恢复）
       //   - publicKeysOnDevice：公钥在本机（= 交叉签名**已建立**）
       //   - privateKeysCachedLocally：私钥在本机可用（本机能签，但丢了就没了）
       // 只保留第一个时，「交叉签名已建立但 4S 未配」与「从未建立交叉签名」在 UI 上
       // 完全无法区分 —— 于是「完成第 1 步后放弃第 2 步」的用户看不到任何可操作提示。
-      privateKeysInSecretStorage = status.privateKeysInSecretStorage
+      statusHasShape =
+        typeof status.publicKeysOnDevice === 'boolean' ||
+        typeof status.privateKeysInSecretStorage === 'boolean' ||
+        status.privateKeysCachedLocally != null
+      if (!statusHasShape) {
+        // K-58：SDK / 运行环境异常时会返回空对象 {}，此前直接透传导致所有字段 undefined。
+        logger.warn('getCrossSigningStatus 返回空状态对象，改用公钥 ID 推断是否已建立交叉签名')
+      }
+      privateKeysInSecretStorage = Boolean(status.privateKeysInSecretStorage)
       publicKeysOnDevice = Boolean(status.publicKeysOnDevice)
       // SDK 逐密钥返回布尔，这里按「任一为真」聚合（见 cryptoAdapterTypes 的说明）
       const locally = status.privateKeysCachedLocally
@@ -111,6 +120,12 @@ export class CryptoSecurityAdapter {
       this.getCrossSigningKeyId(crypto, 'self_signing'),
       this.getCrossSigningKeyId(crypto, 'user_signing')
     ])
+
+    // K-58：状态对象不可用时，若三把公钥 ID 都存在，仍可判定交叉签名已建立，
+    // 避免设备页把已启用交叉签名的账号显示成「未设置」。
+    if (!statusHasShape) {
+      publicKeysOnDevice = Boolean(masterPublicKey && selfSigningPublicKey && userSigningPublicKey)
+    }
 
     return {
       privateKeysCached: privateKeysInSecretStorage,

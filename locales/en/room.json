@@ -318,7 +318,7 @@
     "duration_label": "Burn Duration",
     "duration_desc": "Time until a message is destroyed from the reader's view after being read",
     "pending_count": "My messages pending burn: {count}",
-    "tip": "This setting applies only to your account; destroyed messages cannot be recovered",
+    "tip": "This setting applies only to your account; on expiry messages are removed from this device and a redaction request is sent, but ciphertext removal on the server is not guaranteed",
     "pending_title": "My Pending Burn Messages",
     "pending_empty": "No pending burn messages",
     "pending_load_failed": "Failed to load pending burn messages",

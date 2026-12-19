@@ -596,6 +596,7 @@ export type Messages = {
     "never_send_unencrypted": "从不发送未加密消息",
     "never_send_unencrypted_desc": "如果对方设备不支持加密，则不发送消息",
     "load_devices_failed": "加载设备列表失败",
+    "device_no_keys_hint": "该设备未上传加密密钥，无法进行设备验证",
     "verify_device_failed": "启动设备验证失败",
     "delete_device_success": "设备已删除",
     "delete_device_failed": "删除设备失败",
@@ -1171,7 +1172,7 @@ export type Messages = {
       "duration_changed": "默认焚毁时间已设置为{duration}",
       "settings_updated": "设置已更新"
     },
-    "warning": "阅后即焚不能保证对方未截图或保存消息。服务器会在消息到期后删除，但无法控制客户端行为。"
+    "warning": "阅后即焚到期后仅在本机移除显示，并向服务端发送 redaction 请求；无法保证服务端删除已存储的密文，也无法防止对方截图或保存。"
   },
   "preferences": {
     "language_section": "语言",
@@ -1740,6 +1741,7 @@ export type KeyPaths =
   | "setting.encryption.never_send_unencrypted"
   | "setting.encryption.never_send_unencrypted_desc"
   | "setting.encryption.load_devices_failed"
+  | "setting.encryption.device_no_keys_hint"
   | "setting.encryption.verify_device_failed"
   | "setting.encryption.delete_device_success"
   | "setting.encryption.delete_device_failed"

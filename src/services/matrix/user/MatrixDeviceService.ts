@@ -86,6 +86,56 @@ class MatrixDeviceService extends BaseMatrixService {
     return deviceManager
   }
 
+  /** DeviceManager 是否已就绪（client 已建立且 deviceManager 可用）。 */
+  isDeviceManagerReady(): boolean {
+    try {
+      const client: MatrixClientExtended = this.getClient() as MatrixClient & MatrixClientExtended
+      return Boolean(client.getDeviceManager?.())
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 等待 DeviceManager 就绪（K-57）。
+   *
+   * 冷启动 / 深链直接进入加密设置页时 mount 可能早于 client 初始化完成，
+   * 这里轮询等待而不是立刻抛出「DeviceManager 不可用」。
+   */
+  async waitForDeviceManager(timeoutMs = 8000, intervalMs = 200): Promise<void> {
+    if (this.isDeviceManagerReady()) return
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs))
+      if (this.isDeviceManagerReady()) return
+    }
+    throw new Error('DeviceManager 不可用')
+  }
+
+  /**
+   * 查询用户拥有 device_keys 的设备 ID 集合（K-58）。
+   *
+   * `GET /devices` 会包含未上传加密密钥的历史设备，对它们发起 SAS 验证必然报
+   * `Not a known device`。keys/query 只返回有 device_keys 的设备，故用它做过滤依据。
+   *
+   * @returns 有密钥的设备 ID 集合；keys/query 失败或无 client 返回 null（未知，不应据此过滤）
+   */
+  async getUserDeviceIdsWithKeys(userId: string): Promise<Set<string> | null> {
+    try {
+      const deviceMap = (await this.getClient().getDeviceKeysManager().getUserDevices(userId)) ?? {}
+      const ids = new Set<string>()
+      for (const [deviceId, content] of Object.entries(deviceMap)) {
+        if (!content) continue
+        const contentDeviceId = (content as Record<string, unknown>).device_id
+        ids.add(typeof contentDeviceId === 'string' && contentDeviceId ? contentDeviceId : deviceId)
+      }
+      return ids
+    } catch (err) {
+      logger.warn(`[DeviceService] 获取用户设备密钥集合失败: userId=${userId}, ${err}`)
+      return null
+    }
+  }
+
   /**
    * 获取当前用户的所有设备
    *

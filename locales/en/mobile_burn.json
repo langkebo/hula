@@ -10,7 +10,7 @@
   "stats_section": "Statistics",
   "total_burned": "Total Burned Messages",
   "active_rooms": "Active Rooms",
-  "warning": "Burn after read messages will be permanently deleted when expired and cannot be recovered. Use with caution.",
+  "warning": "When expired, burn-after-read messages are only removed from this device and a redaction request is sent to the server. The server may still retain ciphertext, and screenshots or saving cannot be prevented. Use with caution.",
   "enabled": "Burn after read enabled",
   "disabled": "Burn after read disabled",
   "room_enabled": "Room burn after read enabled",

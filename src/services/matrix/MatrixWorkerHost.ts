@@ -83,6 +83,7 @@ export class MatrixWorkerHost {
   private readonly factory: WorkerFactory
   private readonly onWorkerError = (event: Event) => {
     const message = (event as ErrorEvent)?.message || 'worker error'
+    logger.error(`worker 加载或运行失败: ${message}`)
     this.degraded = true
     this.disposeWorker(new Error(`[MatrixWorkerHost] worker failed: ${message}`))
   }
@@ -128,6 +129,7 @@ export class MatrixWorkerHost {
       this.readyReject = reject
     })
     this.readyTimer = createUnrefTimer(() => {
+      logger.error(`worker ready 超时（${DEFAULT_READY_TIMEOUT_MS}ms），标记降级并终止`)
       this.degraded = true
       this.disposeWorker(new Error(`[MatrixWorkerHost] worker ready timeout after ${DEFAULT_READY_TIMEOUT_MS}ms`))
     }, DEFAULT_READY_TIMEOUT_MS)
@@ -249,11 +251,15 @@ export class MatrixWorkerHost {
 
   /** 从搜索索引中移除被撤回的事件 */
   async redactSearchEvent(eventId: string): Promise<void> {
+    // K-66：worker 未启动（含握手失败后降级）时索引不存在，跳过而不是抛错，
+    // 否则焚毁消息的 redactSearch 步骤会长期停在 pending。
+    if (this.skipWhenNotStarted('redactSearchEvent')) return
     return this.request<void>('search.redactEvent', { eventId })
   }
 
   /** 从搜索索引中移除房间 */
   async removeSearchRoom(roomId: string): Promise<void> {
+    if (this.skipWhenNotStarted('removeSearchRoom')) return
     return this.request<void>('search.removeRoom', { roomId })
   }
 

@@ -1,6 +1,7 @@
 import type { MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { getMatrixClient } from '../matrixClientAccessor'
+import { buildSessionUiaAuthData } from './crossSigningLoginCredential'
 
 const logger = createLogger('MatrixEncryptionContextService')
 
@@ -86,7 +87,13 @@ class MatrixEncryptionContextService {
     if (!crypto) {
       return false
     }
-    await crypto.resetKeyBackup()
+    // K-55：resetKeyBackup 内部需 UIA（删除旧备份版本），携带会话级密码构造的 authData。
+    const authData = buildSessionUiaAuthData(this.getExtendedClient()?.getUserId?.())
+    if (authData) {
+      await crypto.resetKeyBackup(authData)
+    } else {
+      await crypto.resetKeyBackup()
+    }
     return true
   }
 }

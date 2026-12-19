@@ -4,10 +4,12 @@ import { computed, reactive, ref, shallowRef, triggerRef } from 'vue'
 import { type NotificationTypeEnum, RoomTypeEnum, StoresEnum } from '@/enums'
 import { matrixSessionService } from '@/services/matrix/auth/MatrixSessionService'
 import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendService'
+import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import { matrixReceiptService } from '@/services/matrix/messaging/MatrixReceiptService'
 import { matrixRoomNotificationService } from '@/services/matrix/notifications/MatrixRoomNotificationService'
 import { useContactStore } from '@/stores/domains/chat/contacts'
 import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
+import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
@@ -155,7 +157,14 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
     const uid = userStore.userInfo?.uid
     const ledgerCount = (uid ? sessionUnreadStore.cacheStore[uid]?.[roomId]?.count : 0) ?? 0
     const normalizedServer = Number.isFinite(serverCount) ? Math.max(0, Math.floor(serverCount)) : 0
-    const next = Math.max(session.unreadCount || 0, ledgerCount, normalizedServer)
+    const sdkUnread = useSettingStore().sendReadReceiptsEnabled
+      ? matrixReadStateService.getUnreadCountIfReady(roomId)
+      : null
+    // 回执开时以 SDK 未读摘要为单一数据源，允许向下修正账本历史偏差；回执关时账本仍是真值。
+    const next =
+      sdkUnread !== null
+        ? Math.max(sdkUnread, normalizedServer)
+        : Math.max(session.unreadCount || 0, ledgerCount, normalizedServer)
     if (next === session.unreadCount) return next
     updateSession(roomId, { unreadCount: next })
     persistUnreadCount(roomId, next)

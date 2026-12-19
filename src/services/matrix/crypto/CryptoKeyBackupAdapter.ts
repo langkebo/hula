@@ -10,6 +10,7 @@ import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/typ
 import { createLogger } from '@/utils/Logger'
 import { safeRandomUUID } from '@/utils/webCompat'
 import { setSecretStorageKeyFromRecoveryKey } from '../secretStorageKeyVault'
+import { buildSessionUiaAuthData } from './crossSigningLoginCredential'
 import type {
   CryptoAdapterAccessors,
   KeyBackupRestoreResult,
@@ -180,10 +181,16 @@ export class CryptoKeyBackupAdapter {
     if (crypto) {
       const backupInfo = await crypto.getKeyBackupInfo()
       if (!backupInfo) {
-        await crypto.resetKeyBackup()
+        await crypto.resetKeyBackup(this.buildUiaAuthData())
         logger.info('创建新的密钥备份')
       }
     }
+  }
+
+  /** 构造 resetKeyBackup 的 UIA authData（K-55：显式传入优先，否则用会话级登录密码）。 */
+  private buildUiaAuthData(explicit?: MatrixAuthData): MatrixAuthData | undefined {
+    if (explicit) return explicit
+    return buildSessionUiaAuthData(this.accessors.getClient()?.getUserId?.())
   }
 
   /** 设置密钥备份（ISSUE-6.3: 客户端派生，passphrase 不上送服务端）
@@ -244,7 +251,7 @@ export class CryptoKeyBackupAdapter {
 
     const recoveryKey = typeof input === 'string' ? input : input?.recoveryKey
     let generatedKey = typeof input === 'string' ? null : (input?.generatedKey ?? null)
-    const authData = typeof input === 'string' ? undefined : input?.authData
+    const authData = this.buildUiaAuthData(typeof input === 'string' ? undefined : input?.authData)
 
     if (recoveryKey) {
       log('分支 1: recoveryKey 已提供，调用 crypto.restoreKeyBackup()')
@@ -315,7 +322,7 @@ export class CryptoKeyBackupAdapter {
       const versionBefore = await this.readBackupVersion(crypto, log)
       log(`阶段 C: resetKeyBackup 开始 — 重置前备份版本=${versionBefore ?? '无'}`)
       try {
-        await withTimeout(crypto.resetKeyBackup(), 20_000, 'resetKeyBackup 超时 (20s)')
+        await withTimeout(crypto.resetKeyBackup(authData), 20_000, 'resetKeyBackup 超时 (20s)')
       } catch (err) {
         const versionAfter = await this.readBackupVersion(crypto, log)
         if (versionAfter && versionAfter !== versionBefore) {

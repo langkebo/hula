@@ -5,6 +5,7 @@ import { useWindow } from '@/composables/common/useWindow'
 import { stopPresenceHeartbeat } from '@/composables/user/usePresenceHeartbeat'
 import { EventEnum, TauriCommand } from '@/enums'
 import { clearMatrixSessionEndpointConfig } from '@/services/backend/config'
+import { clearSessionUiaPassword } from '@/services/matrix/crypto/crossSigningLoginCredential'
 import { matrixVerificationService } from '@/services/matrix/crypto/MatrixVerificationService'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { matrixWsBridge } from '@/services/matrix/MatrixWsBridge'
@@ -50,6 +51,8 @@ export class SessionLogoutService {
 
       // 重置 bootstrap 幂等守卫，确保下次登录能重新执行 bootstrap pipeline
       this.state.bootstrapGuard.reset()
+      // K-55：会话级 UIA 密码随会话作废，避免换账号后仍用旧密码提交 UIA。
+      clearSessionUiaPassword()
 
       // 未读账本（sessionUnread，含 lastReadActiveTimeStore）的清除点在这里，而不是 bootstrap：
       // bootstrap 在每次冷启动自动登录时都会跑，清掉它会让跨重启的已读纠正只生效一次。

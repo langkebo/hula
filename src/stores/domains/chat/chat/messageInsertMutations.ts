@@ -1,6 +1,8 @@
 import { type MessageStatusEnum, MsgEnum, RoomTypeEnum } from '@/enums'
+import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import { matrixRoomQueryService } from '@/services/matrix/room/QueryService'
 import { matrixRoomRealtimeService } from '@/services/matrix/room/RealtimeService'
+import { useSettingStore } from '@/stores/domains/settings/setting'
 import { createLogger } from '@/utils/Logger'
 import { clearRedundantMessages } from './messageCacheMutations'
 import type { MessageMutationsDeps } from './messageMutationsDeps'
@@ -9,6 +11,27 @@ import type { SessionItem } from './session'
 import { type MessageType, ROOM_MESSAGE_CACHE_LIMIT } from './types'
 
 const logger = createLogger('ChatMessageMutations')
+
+/** 系统提示/撤回占位不是新消息，不计入会话未读 */
+const isNonUnreadMessageType = (type: MessageType['message']['type']): boolean =>
+  type === MsgEnum.UNKNOWN || type === MsgEnum.RECALL || type === MsgEnum.SYSTEM
+
+/**
+ * 新消息到达后的会话未读数。
+ *
+ * 开启「发送已读回执」时以 SDK 未读口径（`getUnreadNotificationCount` 及已有摘要回退）为
+ * 单一数据源，允许向下修正账本的历史偏差；SDK 暂不可用时才回退本地 +1，避免重复/回放事件
+ * 把未读叠大。关闭回执时服务端不会收到 m.read，本地账本仍是唯一可信计数。
+ */
+const resolveNextUnreadCount = (roomId: string, currentUnread: number, delta: number): number => {
+  if (useSettingStore().sendReadReceiptsEnabled) {
+    const sdkUnread = matrixReadStateService.getUnreadCountIfReady(roomId)
+    if (sdkUnread !== null) {
+      return sdkUnread
+    }
+  }
+  return currentUnread + delta
+}
 
 /**
  * 消息写入类操作：插入、更新、删除与清空。
@@ -135,10 +158,12 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
       }
 
       const isSelfMessage = msg.fromUser?.uid === userStore.userInfo?.uid
-      const shouldIncreaseUnread = !isSelfMessage && (!isActiveChatView || msg.message.roomId !== targetRoomId)
+      const isCountableMessage = !existedMsg && !isNonUnreadMessageType(msg.message.type)
+      const shouldIncreaseUnread =
+        isCountableMessage && !isSelfMessage && (!isActiveChatView || msg.message.roomId !== targetRoomId)
 
       if (shouldIncreaseUnread) {
-        const nextUnread = (session.unreadCount || 0) + 1
+        const nextUnread = resolveNextUnreadCount(msg.message.roomId, session.unreadCount || 0, 1)
         // 未读数与摘要/活跃时间一次原子写入：拆成 setUnreadCount + updateSession 会让同一条
         // 消息对 sessionList / sessionMap 各触发两轮失效，订阅会话列表的 computed 白算一次。
         // 未读账本仍由 setUnreadCount 统一记账。
@@ -161,9 +186,11 @@ export const createMessageInsertMutations = (deps: MessageMutationsDeps) => {
           }
           sessionStore.addSession(newSession)
           const isSelfMessage = msg.fromUser?.uid === userStore.userInfo?.uid
-          const shouldIncreaseUnread = !isSelfMessage && (!isActiveChatView || msg.message.roomId !== targetRoomId)
+          const isCountableMessage = !existedMsg && !isNonUnreadMessageType(msg.message.type)
+          const shouldIncreaseUnread =
+            isCountableMessage && !isSelfMessage && (!isActiveChatView || msg.message.roomId !== targetRoomId)
           if (shouldIncreaseUnread) {
-            sessionStore.setUnreadCount(msg.message.roomId, 1)
+            sessionStore.setUnreadCount(msg.message.roomId, resolveNextUnreadCount(msg.message.roomId, 0, 1))
           }
         }
       } catch (err) {

@@ -144,6 +144,7 @@ export type Messages = {
   "secret_chat": {
     "title": "私密聊天",
     "no_password": "请先在设置中设置私密聊天密码",
+    "go_settings": "去设置密码",
     "password_incorrect": "密码不正确",
     "hidden_sessions_list": "隐藏会话列表",
     "no_hidden_sessions": "暂无隐藏会话",
@@ -575,6 +576,7 @@ export type KeyPaths =
   | "home.manage_group_member.empty_search"
   | "home.secret_chat.title"
   | "home.secret_chat.no_password"
+  | "home.secret_chat.go_settings"
   | "home.secret_chat.password_incorrect"
   | "home.secret_chat.hidden_sessions_list"
   | "home.secret_chat.no_hidden_sessions"

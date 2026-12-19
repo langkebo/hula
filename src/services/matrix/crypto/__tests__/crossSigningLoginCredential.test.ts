@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   armCrossSigningLoginPassword,
+  buildSessionUiaAuthData,
   clearCrossSigningLoginPassword,
+  clearSessionUiaPassword,
+  getSessionUiaPassword,
+  setSessionUiaPassword,
   takeCrossSigningLoginPassword
 } from '../crossSigningLoginCredential'
 
 describe('crossSigningLoginCredential', () => {
   afterEach(() => {
     clearCrossSigningLoginPassword()
+    clearSessionUiaPassword()
     vi.useRealTimers()
   })
 
@@ -41,5 +46,31 @@ describe('crossSigningLoginCredential', () => {
     armCrossSigningLoginPassword('secret')
     clearCrossSigningLoginPassword()
     expect(takeCrossSigningLoginPassword()).toBeNull()
+  })
+
+  it('会话级 UIA 密码可重复读取，并构造 m.login.password authData', () => {
+    setSessionUiaPassword('session-secret')
+    expect(getSessionUiaPassword()).toBe('session-secret')
+    expect(getSessionUiaPassword()).toBe('session-secret')
+    expect(buildSessionUiaAuthData('@alice:example.com')).toEqual({
+      type: 'm.login.password',
+      identifier: { type: 'm.id.user', user: '@alice:example.com' },
+      user: '@alice:example.com',
+      password: 'session-secret'
+    })
+  })
+
+  it('缺少 userId 或密码时 buildSessionUiaAuthData 返回 undefined', () => {
+    expect(buildSessionUiaAuthData('@alice:example.com')).toBeUndefined()
+    setSessionUiaPassword('session-secret')
+    expect(buildSessionUiaAuthData(null)).toBeUndefined()
+    expect(buildSessionUiaAuthData('')).toBeUndefined()
+  })
+
+  it('登出清理后会话级 UIA 密码失效', () => {
+    setSessionUiaPassword('session-secret')
+    clearSessionUiaPassword()
+    expect(getSessionUiaPassword()).toBeNull()
+    expect(buildSessionUiaAuthData('@alice:example.com')).toBeUndefined()
   })
 })

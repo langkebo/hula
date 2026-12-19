@@ -514,6 +514,7 @@
     "never_send_unencrypted": "Never Send Unencrypted Messages",
     "never_send_unencrypted_desc": "Do not send messages if the recipient's device does not support encryption",
     "load_devices_failed": "Failed to load device list",
+    "device_no_keys_hint": "This device has not uploaded encryption keys and cannot be verified",
     "verify_device_failed": "Failed to start device verification",
     "delete_device_success": "Device deleted",
     "delete_device_failed": "Failed to delete device",
@@ -1089,7 +1090,7 @@
       "duration_changed": "Default burn duration set to {duration}",
       "settings_updated": "Settings updated"
     },
-    "warning": "Burn after reading cannot guarantee the other party did not take screenshots or save messages. The server deletes messages after expiration, but client behavior cannot be controlled."
+    "warning": "After expiration, burn-after-reading messages are only removed from this device and a redaction request is sent to the server. This cannot guarantee the server deletes stored ciphertext, or that the other party did not take screenshots or save messages."
   },
   "preferences": {
     "language_section": "Language",

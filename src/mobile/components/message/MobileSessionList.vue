@@ -79,6 +79,7 @@
                       : 'var(--tjg-color-danger-500)'
                   "
                   :content="item.unreadCount"
+                  :show-zero="false"
                   :max="99">
                   <img
                     class="session-avatar size-48px rounded-8px object-cover"

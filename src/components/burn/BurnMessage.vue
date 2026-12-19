@@ -60,6 +60,9 @@ const internalIsBurned = ref(props.isBurned || false)
 const internalRemainingSeconds = ref(props.remainingSeconds || props.burnDuration || 60)
 
 let countdownTimer: ReturnType<typeof setInterval> | null = null
+/** 到期后先展示「已在本机移除」遮罩的停留时长，再执行真正清理（K-67）。 */
+const BURNED_NOTICE_MS = 2500
+let burnedFinalizeTimer: ReturnType<typeof setTimeout> | null = null
 const hasMarkedRead = ref(false)
 let intersectionObserver: IntersectionObserver | null = null
 
@@ -189,11 +192,7 @@ function startCountdown(startAt: number = Date.now()) {
 }
 
 function completeBurn() {
-  // 倒计时到点与服务端 redaction 都走统一清理管线：内存、SQLite、搜索索引、
-  // 媒体缓存、通知与账本一次收口。只删内存会留下可检索的持久层残留。
-  const eventId = props.eventId || props.msgId
-  markEventBurned(eventId)
-  clearPendingBurnRead(eventId)
+  if (internalIsBurned.value) return
   internalIsBurning.value = false
   internalIsBurned.value = true
   internalRemainingSeconds.value = 0
@@ -204,6 +203,20 @@ function completeBurn() {
     isBurned: true,
     burnRemainingSeconds: 0
   })
+  // K-67：到期消息不瞬间消失，先展示「已焚毁/本机已移除」遮罩，稍后再执行清理落盘。
+  burnedFinalizeTimer = setTimeout(() => finalizeBurn(), BURNED_NOTICE_MS)
+}
+
+function finalizeBurn() {
+  if (burnedFinalizeTimer) {
+    clearTimeout(burnedFinalizeTimer)
+    burnedFinalizeTimer = null
+  }
+  // 倒计时到点与服务端 redaction 都走统一清理管线：内存、SQLite、搜索索引、
+  // 媒体缓存、通知与账本一次收口。只删内存会留下可检索的持久层残留。
+  const eventId = props.eventId || props.msgId
+  markEventBurned(eventId)
+  clearPendingBurnRead(eventId)
   const userId = userStore.userInfo?.uid
   const roomId = props.roomId || ''
   if (userId && roomId) {
@@ -223,6 +236,8 @@ function clearCountdown() {
 
 onUnmounted(() => {
   clearCountdown()
+  // 遮罩停留期间被虚拟滚动回收时立即收尾，避免清理与黑名单落盘丢失。
+  if (burnedFinalizeTimer) finalizeBurn()
   intersectionObserver?.disconnect()
 })
 

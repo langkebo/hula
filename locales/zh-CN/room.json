@@ -318,7 +318,7 @@
     "duration_label": "焚毁时间",
     "duration_desc": "消息被读取后，经过该时长在阅读者视角销毁",
     "pending_count": "我的待销毁消息：{count} 条",
-    "tip": "本设置仅对当前账号生效；销毁后消息无法恢复，请谨慎使用",
+    "tip": "本设置仅对当前账号生效；到期后仅在本机移除显示并向服务端发送 redaction 请求，无法保证服务端删除密文",
     "pending_title": "我的待销毁消息",
     "pending_empty": "暂无待销毁消息",
     "pending_load_failed": "待销毁消息加载失败",
