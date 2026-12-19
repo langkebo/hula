@@ -196,4 +196,15 @@ describe('useTyping', () => {
       expect(matrixTypingService.cleanup).toHaveBeenCalled()
     })
   })
+
+  it('registers the global typing listener with global lifetime', async () => {
+    vi.resetModules()
+    const on = vi.fn()
+    vi.doMock('@/composables/common/useMitt', () => ({
+      useMitt: { on, off: vi.fn(), emit: vi.fn() }
+    }))
+    const { useTyping: freshUseTyping } = await import('../useTyping')
+    freshUseTyping()
+    expect(on).toHaveBeenCalledWith(expect.anything(), expect.any(Function), { global: true })
+  })
 })

@@ -34,6 +34,7 @@ vi.mock('@/utils/pendingBurnReads', () => ({
 }))
 
 vi.mock('@/services/matrix/messaging/burnPurge', () => ({
+  BURNED_NOTICE_MS: 2500,
   purgeLocalDeadline: mocks.purgeLocalDeadline
 }))
 

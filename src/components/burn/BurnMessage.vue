@@ -28,7 +28,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
-import { purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
+import { BURNED_NOTICE_MS, purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { markEventBurned } from '@/utils/burnedMessages'
@@ -60,8 +60,6 @@ const internalIsBurned = ref(props.isBurned || false)
 const internalRemainingSeconds = ref(props.remainingSeconds || props.burnDuration || 60)
 
 let countdownTimer: ReturnType<typeof setInterval> | null = null
-/** 到期后先展示「已在本机移除」遮罩的停留时长，再执行真正清理（K-67）。 */
-const BURNED_NOTICE_MS = 2500
 let burnedFinalizeTimer: ReturnType<typeof setTimeout> | null = null
 const hasMarkedRead = ref(false)
 let intersectionObserver: IntersectionObserver | null = null
@@ -125,6 +123,7 @@ watch(
       internalIsBurned.value = true
       internalIsBurning.value = false
       clearCountdown()
+      scheduleBurnedFinalize()
     }
   }
 )
@@ -204,6 +203,11 @@ function completeBurn() {
     burnRemainingSeconds: 0
   })
   // K-67：到期消息不瞬间消失，先展示「已焚毁/本机已移除」遮罩，稍后再执行清理落盘。
+  scheduleBurnedFinalize()
+}
+
+function scheduleBurnedFinalize() {
+  if (burnedFinalizeTimer) return
   burnedFinalizeTimer = setTimeout(() => finalizeBurn(), BURNED_NOTICE_MS)
 }
 

@@ -6,6 +6,9 @@ import { hasTauriRuntime } from '@/utils/AppHarness'
 import { type BurnLedgerEntry, getBurnEntry, markBurnPurgeAttempt, markBurnPurged } from '@/utils/burnLedger'
 import { invokeWithResult } from '@/utils/TauriInvokeHandler'
 
+/** 到期后先展示「已焚毁/本机已移除」遮罩的停留时长，再执行清理（K-67）。 */
+export const BURNED_NOTICE_MS = 2500
+
 export type BurnPurgeReason = 'local-deadline' | 'server-redaction' | 'manual'
 
 /** 清理动作的依赖端口，测试可整体替换；默认实现见 {@link createDefaultBurnPurgePorts}。 */

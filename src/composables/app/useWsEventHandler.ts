@@ -14,7 +14,7 @@ import { ChangeTypeEnum, MittEnum, OnlineEnum, WsResponseMessageType } from '@/e
 import { getSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import type { LoginSuccessResType, OnStatusChangeType, WsTokenExpire } from '@/services/legacy/wsEventTypes'
 import { isSessionLogoutInFlight } from '@/services/matrix/auth/sessionLogoutState'
-import { purgeIfBurnTarget, purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
+import { BURNED_NOTICE_MS, purgeIfBurnTarget, purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
 import { burnScheduler } from '@/services/matrix/messaging/burnTrackRetry'
 import type { MarkItemType, RevokedMsgType, UserItem } from '@/services/types.ts'
 import { useChatStore } from '@/stores/domains/chat/chat'
@@ -53,6 +53,14 @@ export function useWsEventHandler() {
   const { createRtcCallWindow } = useWindow()
 
   const userUid = computed(() => userStore.userInfo?.uid ?? '')
+
+  // 到期/服务端撤回先让当前会话内的消息切到「已焚毁」遮罩，由 BurnMessage 停留 2500ms 后清理；
+  // 未加载的消息走原有立即清理路径，避免服务端到期事件绕过 K-67 遮罩。
+  const markBurnedNotice = (eventId: string): boolean => {
+    if (!chatStore.getMessage(eventId)) return false
+    chatStore.updateMsg({ msgId: eventId, isBurning: false, isBurned: true, burnRemainingSeconds: 0 })
+    return true
+  }
 
   let wsEventUnlisten: UnlistenFn | null = null
 
@@ -105,9 +113,12 @@ export function useWsEventHandler() {
       // 服务端到期后以原作者身份发真实 redaction（Task 4/5）：若命中焚毁账本，
       // 必须彻底清理并跳过「已撤回」占位——焚毁语义是消息消失，不是显示撤回。
       const userId = userStore.userInfo?.uid
-      if (userId && (await purgeIfBurnTarget(userId, data.msgId, data.roomId, 'server-redaction'))) {
-        burnScheduler.rescan()
-        return
+      if (userId && getBurnEntry(userId, data.msgId)) {
+        if (markBurnedNotice(data.msgId)) return
+        if (await purgeIfBurnTarget(userId, data.msgId, data.roomId, 'server-redaction')) {
+          burnScheduler.rescan()
+          return
+        }
       }
       chatStore.updateRecallMsg(data)
     })
@@ -308,6 +319,20 @@ export function useWsEventHandler() {
     useMitt.on<{ eventId: string; burnedAt: number }>(MittEnum.BURN_MESSAGE_BURNED, async (payload) => {
       logger.debug('[ManagerEvent] 阅后即焚消息已焚毁', payload)
       if (!payload?.eventId) return
+      if (markBurnedNotice(payload.eventId)) {
+        const eventId = payload.eventId
+        // 组件未挂载时没有 onUnmounted/finalize 定时器，这里兜底在遮罩停留后清理。
+        window.setTimeout(async () => {
+          if (!chatStore.getMessage(eventId)) return
+          const uid = userStore.userInfo?.uid
+          const roomId = chatStore.findMsgRoomId(eventId) || chatStore.getMessage(eventId)?.message.roomId || ''
+          if (!uid || !roomId) return
+          markEventBurned(eventId)
+          await purgeLocalDeadline(uid, eventId, roomId)
+          burnScheduler.rescan()
+        }, BURNED_NOTICE_MS + 1000)
+        return
+      }
       const userId = userStore.userInfo?.uid
       if (userId && (await purgeIfBurnTarget(userId, payload.eventId, undefined, 'server-redaction'))) {
         burnScheduler.rescan()

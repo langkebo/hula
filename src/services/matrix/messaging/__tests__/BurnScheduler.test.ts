@@ -49,6 +49,20 @@ describe('BurnScheduler', () => {
     scheduler.stop()
   })
 
+  it('noticeMs 将清理延后，为已焚毁遮罩预留展示时间', async () => {
+    const purge = vi.fn().mockResolvedValue(true)
+    const scheduler = new BurnScheduler({ getUserId: () => '@a:test', purge, noticeMs: 2_500 })
+    upsertBurnEntry('@a:test', baseEntry('$e1', Date.now() + 1_000))
+
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(3_499)
+    expect(purge).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2)
+    expect(purge).toHaveBeenCalledTimes(1)
+    scheduler.stop()
+  })
+
   it('没有用户或没有 pending 时不设置定时器', async () => {
     const purge = vi.fn()
     const scheduler = new BurnScheduler({ getUserId: () => null, purge })

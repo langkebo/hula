@@ -9,6 +9,8 @@ export interface BurnSchedulerDeps {
   now?: () => number
   /** 重试离线期间未登记成功的服务端 track（由 singleton 注入 {@link flushBurnTrackRetries}）。 */
   flushTrackRetries?: (userId: string) => Promise<void>
+  /** 到期后的遮罩缓冲期：先由 UI 展示已焚毁提示，再兜底清理（默认 0 保持原有语义）。 */
+  noticeMs?: number
 }
 
 /**
@@ -70,7 +72,8 @@ export class BurnScheduler {
         const userId = this.deps.getUserId()
         if (!userId) return
         const now = this.deps.now?.() ?? Date.now()
-        const due = getDueBurns(userId, now).filter((e) => !handled.has(e.eventId))
+        const noticeMs = this.deps.noticeMs ?? 0
+        const due = getDueBurns(userId, now - noticeMs).filter((e) => !handled.has(e.eventId))
         if (due.length === 0) break
         for (const e of due) handled.add(e.eventId)
         await this.deps.purge(userId, due, 'local-deadline')
@@ -85,12 +88,14 @@ export class BurnScheduler {
     const userId = this.deps.getUserId()
     if (!this.started || !userId) return
     const now = this.deps.now?.() ?? Date.now()
+    const noticeMs = this.deps.noticeMs ?? 0
     let next: number | null = null
     let overdueAttempts = 0
     for (const entry of loadBurnLedger(userId).values()) {
       if (entry.state !== 'pending' || entry.deleteAt <= 0) continue
-      if (next === null || entry.deleteAt < next) next = entry.deleteAt
-      if (entry.deleteAt <= now) {
+      const dueAt = entry.deleteAt + noticeMs
+      if (next === null || dueAt < next) next = dueAt
+      if (dueAt <= now) {
         overdueAttempts = Math.max(overdueAttempts, entry.purgeAttempts ?? 0)
       }
     }

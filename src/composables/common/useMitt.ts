@@ -19,10 +19,10 @@ export const useMitt = {
    *
    * @returns cleanup function that removes the handler
    */
-  on: <T = unknown>(event: MittEnum | string, handler: Handler<T>): (() => void) => {
+  on: <T = unknown>(event: MittEnum | string, handler: Handler<T>, options?: { global?: boolean }): (() => void) => {
     mittInstance.on(event, handler as Handler<unknown>)
     const cleanup = () => mittInstance.off(event, handler as Handler<unknown>)
-    if (getCurrentInstance()) {
+    if (!options?.global && getCurrentInstance()) {
       onUnmounted(cleanup)
     }
     return cleanup

@@ -15,11 +15,15 @@ function ensureGlobalListener(): void {
   if (globalListenerAttached) return
   globalListenerAttached = true
 
-  useMitt.on<{ roomId: string }>(MittEnum.ROOM_TYPING_CHANGED, (data) => {
-    if (data?.roomId) {
-      typingVersions[data.roomId] = (typingVersions[data.roomId] ?? 0) + 1
-    }
-  })
+  useMitt.on<{ roomId: string }>(
+    MittEnum.ROOM_TYPING_CHANGED,
+    (data) => {
+      if (data?.roomId) {
+        typingVersions[data.roomId] = (typingVersions[data.roomId] ?? 0) + 1
+      }
+    },
+    { global: true }
+  )
 }
 
 export function useTyping() {

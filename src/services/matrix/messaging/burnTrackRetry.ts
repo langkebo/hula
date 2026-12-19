@@ -10,7 +10,7 @@ import { createLogger } from '@/utils/Logger'
 import { clearPendingBurnRead, getPendingBurnRead } from '@/utils/pendingBurnReads'
 import { matrixClientService } from '../MatrixClientService'
 import { BurnScheduler } from './BurnScheduler'
-import { burnPurgeService } from './burnPurge'
+import { BURNED_NOTICE_MS, burnPurgeService } from './burnPurge'
 import { matrixBurnAfterReadService } from './MatrixBurnAfterReadService'
 
 const logger = createLogger('BurnTrackRetry')
@@ -82,7 +82,9 @@ export async function flushBurnTrackRetries(userId: string): Promise<void> {
 export const burnScheduler = new BurnScheduler({
   getUserId: () => matrixClientService.getClient()?.getUserId() ?? null,
   purge: (userId, entries, reason) => burnPurgeService.purge(userId, entries, reason),
-  flushTrackRetries: (userId) => flushBurnTrackRetries(userId)
+  flushTrackRetries: (userId) => flushBurnTrackRetries(userId),
+  // 给 BurnMessage 的 2500ms 遮罩留出余量；组件未挂载时由该兜底定时完成清理。
+  noticeMs: BURNED_NOTICE_MS + 1000
 })
 
 function backfillDeleteAtFromPendingRead(userId: string, eventId: string, ttlMs: number): void {
