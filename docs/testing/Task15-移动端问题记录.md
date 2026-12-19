@@ -119,9 +119,9 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 | K-65 | P2 | `/mobile/secretChat` 未配置密码时被守卫静默挡回 `/mobile/message` 且无配置引导：状态 `{unlocked:true, configured:false, secretChat:{enabled:false, hasHash:false}}`，`hasPasswordInput=false`、`dialogTexts=[]`；未观察到密码门禁 UI | 待修复（源码未改）：见清单 §9.11 与台账 K-65（§2.27）；证据 `r14-batch2.json`、`shots/r14-p5-secret.png` |
 | K-66 | P1 | 移动端搜索 worker 30s 握手超时，搜索索引事件被丢弃（28 / 21 条周期性），焚毁 purge `redactSearch` 持续失败致账本长期 `pending`（`purgeAttempts=4`） | 待修复（源码未改）：见清单 §9.12 与台账 K-66（§2.28）；证据 `r16-burn.json`、`r16-logcat-worker.txt` |
 | K-67 | P2 | 焚毁到期后消息直接消失，未展示「已焚毁 / 此消息已在本机移除」提示（burned overlay 因 `removeFromMemory` 卸载不可达） | 待修复（源码未改）：见清单 §9.12 与台账 K-67（§2.28）；证据 `r16-burn.json`、`shots/r16-f3-after-expiry.png` |
-| K-68 | P1 | 开启私密聊天并解锁后，私密房 `RID`（testuser2）仍出现在 `/mobile/message` 普通会话列表（28 条，`hasRid=true`）；仅私密页 `hiddenSessions` 过滤 | 待修复（源码未改）：见清单 §9.12 与台账 K-68（§2.28）；证据 `r17-f5-final.json`、`shots/r17f-ordinary.png.png` |
+| K-68 | P1 | 开启私密聊天并解锁后，私密房 `RID`（testuser2）仍出现在 `/mobile/message` 普通会话列表（初测 28 条原始 store，`hasRid=true`）；仅私密页 `hiddenSessions` 过滤 | 已撤销（2026-12-19 复核为测试误报，无源码改动）：普通列表实际渲染 23 条名称不含 `testuser2`（`visibleHasRid=false`），搜索 `testuser2` 0 条而对照 `e2e-live-group` 1 条，私密房仅在解锁后 `/mobile/secretChat` 可见；初测 `hasTestuser2=true` 系普通群预览 `testuser2:R15-G8-1797639869783` 子串误命中；见清单 §9.12 与台账 K-68（§2.28）；证据 `r18-verify-k68b.json`、`shots/r18b-*.png.png` |
 
-> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8；2026-12-18 清缓存重打包后模拟器复测回执见清单 §9.10，新登记 K-55 ~ K-59 见台账 §2.26；2026-12-19 剩余人工边界模拟器复测回执见清单 §9.11，新登记 K-60 ~ K-65 见台账 §2.27；2026-12-19 焚毁与私密聊天组（F2 / F3 / F4 / E4 / F5 / F6）模拟器复测回执见清单 §9.12，新登记 K-66 ~ K-68 见台账 §2.28。
+> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8；2026-12-18 清缓存重打包后模拟器复测回执见清单 §9.10，新登记 K-55 ~ K-59 见台账 §2.26；2026-12-19 剩余人工边界模拟器复测回执见清单 §9.11，新登记 K-60 ~ K-65 见台账 §2.27；2026-12-19 焚毁与私密聊天组（F2 / F3 / F4 / E4 / F5 / F6）模拟器复测回执见清单 §9.12，新登记 K-66 ~ K-67（K-68 经同日复核为测试误报并撤销，F6 复核通过）见台账 §2.28。
 
 ---
 
