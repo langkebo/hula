@@ -111,8 +111,14 @@ S0 现象：`pm clear` 后首次登录直接进入主页，全程无 `.van-dialo
 | K-57 | P2 | 移动端加密设置页冷启动 / 深链进入时设备列表加载失败且无重试：mount 早于 DeviceManager 就绪，`loadDevices` 抛「DeviceManager 不可用」→ toast「加载设备列表失败」、`devices=[]`、`finished=true`；先进入 `/mobile/message` 等 6s 再进正常加载 139 行 | 待修复（源码未改）：见清单 §9.10 与台账 K-57（§2.26） |
 | K-58 | P2 | 设备列表混入无 device_keys 旧设备（如 `DEVICEskLYrTjKho`），选中验证仅弹通用「发起验证失败 / 取消 / 重试」（日志 `Error: Not a known device`）；页面「设备信任已降级」横幅与本机已验证文案并存且「交叉签名状态：未设置交叉签名」（`getCrossSigningStatus()` 返回 `{}`）；服务端 141 台历史设备基线污染 | 待修复（源码未改）：见清单 §9.10 与台账 K-58（§2.26） |
 | K-59 | P2 | 阅后即焚删除语义文案口径不一致：i18n「服务器会在消息到期后删除」/ 移动端设置页「阅后即焚消息到期后将永久删除，无法恢复。请谨慎使用此功能。」与私密模式弹窗「到期仅在本机移除显示」及服务端仍保留 `m.room.encrypted` 密文事件不符 | 待修复（源码未改）：见清单 §9.10 与台账 K-59（§2.26） |
+| K-60 | P2 | 移动端会话列表未读为 0 仍渲染红色 `0` 徽标：G3 打开会话清零后列表 `badge="0"` 仍可见红色，基线 `zeroBadgeCount=21`；`MobileSessionList.vue` 的 `van-badge` 缺少 0 隐藏条件 | 待修复（源码未改）：见清单 §9.11 与台账 K-60（§2.27）；证据 `/tmp/t15-p1/out/r14-batch2.json`、`shots/r14-p5-secret.png` |
+| K-61 | P1 | 移动端会话列表未读数与 SDK 不一致且偏大：G3 2 条新消息 SDK `unreadNotification=2` / store `unreadCount=3` / DOM badge `3`；G8 非顶部房 1 条新消息 SDK=1 / store=2 / DOM badge 2 | 待修复（源码未改）：见清单 §9.11 与台账 K-61（§2.27）；证据 `r14-batch2.json`、`r15-diag-g1-g8.json` |
+| K-62 | P1 | 增量 sync 不下发 `m.typing` / `m.receipt` ephemeral：initial sync 可见、PUT typing / POST receipt 均 200，但 `since` 增量 sync 6 轮 30278ms `seen:[]`，导致 G1 对端无 typing、G2 U2 40s 无增量回执 | 待修复（服务端 / SDK 侧定位，按 R1 不在前端绕过）：见清单 §9.11 与台账 K-62（§2.27）；证据 `r15-diag-typing.json`、`diag-g2-receipt.json` |
+| K-63 | P2 | 移动端聊天页无「正在输入」指示 UI：`src/mobile` 内无 typing indicator 实现（仅桌面 / 通用 `TjgMessageMeta.vue`），G1 期间 U1 房间页 `hasTypingText=false`、`typingNodes=[]` | 待修复（源码未改）：见清单 §9.11 与台账 K-63（§2.27） |
+| K-64 | P2 | 房间级焚毁标准状态事件 `m.room.burn_after_read` 404：vendor `/burn` 时长同步正常（30000 → 60000 → 30000），但标准 state 事件 U1 / U2 均 404 `M_NOT_FOUND` | 待修复（源码未改，需服务端 / SDK 对齐规范）：见清单 §9.11 与台账 K-64（§2.27） |
+| K-65 | P2 | `/mobile/secretChat` 未配置密码时被守卫静默挡回 `/mobile/message` 且无配置引导：状态 `{unlocked:true, configured:false, secretChat:{enabled:false, hasHash:false}}`，`hasPasswordInput=false`、`dialogTexts=[]`；未观察到密码门禁 UI | 待修复（源码未改）：见清单 §9.11 与台账 K-65（§2.27）；证据 `r14-batch2.json`、`shots/r14-p5-secret.png` |
 
-> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8；2026-12-18 清缓存重打包后模拟器复测回执见清单 §9.10，新登记 K-55 ~ K-59 见台账 §2.26。
+> 明细与验收回执见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-28 ~ K-34 与 `docs/testing/Task15-剩余人工边界验证清单.md` §8；2026-12-18 清缓存重打包后模拟器复测回执见清单 §9.10，新登记 K-55 ~ K-59 见台账 §2.26；2026-12-19 剩余人工边界模拟器复测回执见清单 §9.11，新登记 K-60 ~ K-65 见台账 §2.27。
 
 ---
 

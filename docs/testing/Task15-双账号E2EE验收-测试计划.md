@@ -457,3 +457,23 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 | 新问题 | K-55 ~ K-59 | K-55 密钥备份 / 安全密钥创建 UIA 失败（P1）；K-56 清缓存重登后首帧假断网横幅（P1）；K-57 加密设置页冷启动 / 深链设备列表加载失败且无重试（P2）；K-58 设备列表旧设备 / 验证报错 / 交叉签名状态展示与 141 台历史设备基线污染（P2）；K-59 阅后即焚删除语义文案口径不一致（P2） |
 
 未覆盖项保持 not-run：K1a / K1b / K3 / K6、F1 / F2 / F5、D 组剩余项（D3 / D4 UI / D5 UI / D6-D8 / D11 / D12 / D15 / D17 / D18）、A 组剩余项（A2 / A5-A10）、B 组、C 组、G 组、H / I / J、K1n-K3n、P4 / P5、V1-V4、真机与 iOS（A13 计划明确不做）。本轮仅文档回写（未改源码 / 服务端 / vendored SDK tarball），门禁结果见清单 §9.10 结论。
+
+---
+
+## 14. 2026-12-19 剩余人工边界（G / K3n / P4 / P5 / F1）模拟器复测补记
+
+在 Android 模拟器 `emulator-5554`（非实体真机；iOS not-run）沿用既有 Vite `5210` 与后端 `8008`，以 U1 移动端 UI + U2 REST 辅助复测剩余可自动化边界，完整回执与证据路径见 `docs/testing/Task15-剩余人工边界验证清单.md` §9.11；新登记问题见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-60 ~ K-65（§1、§2.27、§6）与 `docs/testing/Task15-移动端问题记录.md` §3.3。
+
+| 项 | 结果 | 要点 |
+| :--- | :--- | :--- |
+| G1 typing 指示 | observed（未达标） | U2 REST typing PUT 200，U1 房间页 7.7s 无「正在输入」；移动端无 typing UI，且 initial sync 有 `m.typing` / 增量 sync 30s 无（K-62 / K-63） |
+| G2 已读回执 | observed（未达标） | U2 发消息 U1 1072ms 可见且本地 `readUpTo` / receipts 正确；U2 40s 轮询及双向增量 sync 均无 `m.receipt`，REST POST receipt 200 但增量 `seen:[]`（K-62） |
+| G3 未读计数 | observed（未达标） | 2 条新消息列表显示 `badge="3"`（SDK=2 / store=3）；打开会话清零后列表仍显示红色 `0` 徽标（基线 `zeroBadgeCount=21`）（K-60 / K-61） |
+| G8 非顶部会话上浮 | observed（排序达标，未读偏差） | 非顶部房 `R4-JoinProbe-1797509083601` 发消息后 505ms 上浮 index 0、预览更新；badge 0→2（SDK=1 / store=2）（K-61） |
+| K3n 快速连续发送 | observed（通过） | 移动端快速发 5 条全部 clicked+cleared（6828ms），SDK 5 条时间戳单调，服务端顺序 [1..5]、无重复无丢失 |
+| P4 双端校时 | observed | 设备比服务端慢 5404ms、比宿主慢 5153ms（模拟器时钟漂移，非应用缺陷） |
+| P5 私密聊天隔离与密码门禁 | observed（隔离成立，门禁未观察到） | 普通列表无加密 DM；`secretChat` 未配置（`configured=false / enabled=false / hasHash=false`）时 `/mobile/secretChat` 被守卫静默挡回 `/mobile/message`、无配置引导（K-65） |
+| F1 房间级焚毁时长同步 | observed（部分达标，U2 为 REST 观测） | vendor `/burn` 初始 30000ms；点 60s 后 175ms 双端 60000、UI 高亮 266ms；点回 30s 后 219ms 恢复；标准 `m.room.burn_after_read` 状态事件 404（K-64） |
+| 新问题 | K-60 ~ K-65 | K-60 会话列表未读 0 红色徽标（P2）；K-61 列表未读数与 SDK 不一致且偏大（P1）；K-62 增量 sync 不下发 `m.typing` / `m.receipt`（P1）；K-63 移动端无 typing UI（P2）；K-64 焚毁标准状态事件 404（P2）；K-65 私密路由未配置静默挡回无引导（P2） |
+
+未覆盖项保持 not-run：K1a / K1b / K3 / K6、F2 / F3 / F4 / F5 / F6、D 组、A 组、B 组、C 组、H / I / J、K1n / K2n、V1-V4、G4-G7、真机与 iOS（A13 计划明确不做）。本轮仅文档回写（未改源码 / 服务端 / vendored SDK tarball），门禁结果与 R3 结论见清单 §9.11。
