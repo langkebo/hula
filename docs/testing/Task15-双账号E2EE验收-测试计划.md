@@ -477,3 +477,21 @@ S5 汇总          orchestrator 汇总三判据矩阵 + 三份文档
 | 新问题 | K-60 ~ K-65 | K-60 会话列表未读 0 红色徽标（P2）；K-61 列表未读数与 SDK 不一致且偏大（P1）；K-62 增量 sync 不下发 `m.typing` / `m.receipt`（P1）；K-63 移动端无 typing UI（P2）；K-64 焚毁标准状态事件 404（P2）；K-65 私密路由未配置静默挡回无引导（P2） |
 
 未覆盖项保持 not-run：K1a / K1b / K3 / K6、F2 / F3 / F4 / F5 / F6、D 组、A 组、B 组、C 组、H / I / J、K1n / K2n、V1-V4、G4-G7、真机与 iOS（A13 计划明确不做）。本轮仅文档回写（未改源码 / 服务端 / vendored SDK tarball），门禁结果与 R3 结论见清单 §9.11。
+
+---
+
+## 15. 2026-12-19 焚毁与私密聊天（F2 / F3 / F4 / E4 / F5 / F6）模拟器复测补记
+
+环境同 §14（Android 模拟器 `emulator-5554`，非实体真机；iOS not-run）；U1 经 `pm clear` 清除应用数据后重新 UI 登录获得新设备 `DEVICEYCn-VJA9Nj`（旧设备密钥不一致属 K-54 类，不计新缺陷），U2 仅 REST 辅助，无第二可加密 UI 客户端。完整回执与证据路径见 `docs/testing/Task15-剩余人工边界验证清单.md` §9.12；新登记问题见 `docs/testing/项目已知问题与SDK能力集成缺口清单-2026-12-16.md` K-66 ~ K-68（§1、§2.28、§6）与 `docs/testing/Task15-移动端问题记录.md` §3.3。
+
+| 项 | 结果 | 要点 |
+| :--- | :--- | :--- |
+| F2 焚毁倒计时显示 | observed（部分达标） | 加密 DM `RID` 焚毁 30000ms；U1 发消息显示「等待阅读」，U2 REST `markBurnRead` 200 后 U1 转 burning 倒计时 `30s`；U2 无加密 UI，「双端倒计时一致」未实测 |
+| F3 到期自动移除 | observed（部分达标） | 到期约 36.5s 后消息整体消失，无「已焚毁 / 本机已移除」提示（K-67）；服务端事件仍为 `m.room.encrypted`、无明文、`redacted=false`；本地账本 `pending` / `purgeAttempts=4`，logcat 搜索 worker 30s 握手超时丢弃索引事件（K-66） |
+| F4 立即焚毁 | blocked | 仅 `MatrixBurnAfterReadService.burnMessage` 服务方法，无 UI 入口 / i18n 文案 |
+| E4 私密聊天 + 加密叠加 | observed（通过） | `RID` 私密模式 + Megolm；服务端事件 `m.room.encrypted` 无明文；UI 文案「等待阅读」/ 倒计时 `30s`，无「服务端已删」 |
+| F5 私密聊天密码门禁 | observed（通过） | 设置密码后 `secretChat` enabled + passwordHash → reload → 守卫弹「解锁私密聊天」→ 错密码 3 次 toast「密码不正确」/ 输入清空 / 第 3 次出现失败提示与「去设置密码」→ 正确密码跳转 `/mobile/secretChat` 并显示私密会话 |
+| F6 私密房不在普通列表与搜索 | observed（未达标） | 解锁后私密页可见；返回 `/mobile/message` 普通会话列表 28 条仍含 `RID`（`hasRid=true`、`ridName="testuser2"`）；搜索因 K-66 未单独验证（K-68） |
+| 新问题 | K-66 ~ K-68 | K-66 移动端搜索 worker 握手超时致索引事件丢弃与焚毁 purge `redactSearch` 长期 pending（P1）；K-67 焚毁到期消息直接消失无「已焚毁 / 本机已移除」提示（P2）；K-68 开启私密聊天并解锁后私密房仍出现在普通会话列表（P1） |
+
+未覆盖项保持 not-run：K1a / K1b / K3 / K6、F2 双端倒计时一致性、D 组、A 组、B 组、C 组、H / I / J、K1n / K2n、V1-V4、G4-G7、真机与 iOS（A13 计划明确不做）。本轮仅文档回写（未改源码 / 服务端 / vendored SDK tarball），门禁结果与 R3 结论见清单 §9.12。
