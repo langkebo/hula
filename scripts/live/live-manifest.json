@@ -97,6 +97,24 @@
       "owner": "ui"
     },
     {
+      "name": "desktop-secondary-routes",
+      "file": "e2e/desktop-secondary-routes.spec.ts",
+      "routeSet": "desktop",
+      "live": false,
+      "oracle": "dom",
+      "covers": ["secondary-routes", "AddGroupVerify", "trendradar", "window-chat"],
+      "owner": "ui"
+    },
+    {
+      "name": "desktop-settings-tabs",
+      "file": "e2e/desktop-settings-tabs.spec.ts",
+      "routeSet": "desktop",
+      "live": false,
+      "oracle": "dom",
+      "covers": ["settings-tabs", "settings-panel"],
+      "owner": "settings"
+    },
+    {
       "name": "friend-operations",
       "file": "e2e/friend-operations.spec.ts",
       "routeSet": "desktop",
