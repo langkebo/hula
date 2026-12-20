@@ -1,48 +1,21 @@
-import { computed, ref, type WritableComputedRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useEncryption } from '@/composables/encryption'
+import { useDeviceVerifyCancelActions } from '@/composables/encryption/useDeviceVerifyCancelActions'
+import { useDeviceVerifyFailureState } from '@/composables/encryption/useDeviceVerifyFailureState'
 import { useDeviceVerifySasState } from '@/composables/encryption/useDeviceVerifySasState'
 import type { VerificationTransaction } from '@/services/matrix/crypto/MatrixVerificationService'
 import { matrixDeviceService } from '@/services/matrix/user/MatrixDeviceService'
 import { createLogger } from '@/utils/Logger'
+import type { DeviceOption, UseDeviceVerifyDialogOptions } from './deviceVerifyDialogTypes'
+
+export type { DeviceOption, DeviceVerifyDialogProps } from './deviceVerifyDialogTypes'
 
 const logger = createLogger('DeviceVerify')
 
 /** 设备验证对话框步骤状态机 */
 type DeviceVerifyStep = 'intro' | 'pendingList' | 'showKey' | 'success' | 'awaiting' | 'rejected'
-
-/** 供 UI 选择的目标设备（跨用户验证时由 keys/query 拉取） */
-export interface DeviceOption {
-  deviceId: string
-  displayName?: string | undefined
-}
-
-export interface DeviceVerifyDialogProps {
-  show: boolean
-  /**
-   * 目标用户 MXID。
-   *
-   * - 缺省：验证**本账号**的其它设备（历史语义，`targetUserId` 取当前会话用户）
-   * - 指定：验证**该用户**的设备（例如从消息锁徽章进入，验证发送方设备）
-   */
-  userId?: string
-  deviceId?: string
-  deviceName?: string
-  inboundRequest?: VerificationTransaction | null
-  initialMode?: 'sas'
-}
-
-type DeviceVerifyDialogEmit = {
-  (e: 'update:show', value: boolean): void
-  (e: 'success'): void
-}
-
-interface UseDeviceVerifyDialogOptions {
-  props: Readonly<DeviceVerifyDialogProps>
-  emit: DeviceVerifyDialogEmit
-  visible: WritableComputedRef<boolean>
-}
 
 /**
  * PC 端 DeviceVerifyDialog 状态机 composable
@@ -56,27 +29,8 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
 
   const step = ref<DeviceVerifyStep>('intro')
   const loading = ref(false)
-  const failureMessage = ref<string | null>(null)
-  const failedAction = ref<'start' | 'accept' | 'confirm' | 'sas' | null>(null)
-  const failedAcceptRequest = ref<VerificationTransaction | null>(null)
-  const canRetry = computed(() => failedAction.value !== null)
-
-  function clearFailure() {
-    failureMessage.value = null
-    failedAction.value = null
-    failedAcceptRequest.value = null
-  }
-
-  function failVerification(
-    action: 'start' | 'accept' | 'confirm' | 'sas',
-    message: string,
-    acceptRequest: VerificationTransaction | null = null
-  ) {
-    failureMessage.value = message
-    failedAction.value = action
-    failedAcceptRequest.value = acceptRequest
-    step.value = 'rejected'
-  }
+  const { failureMessage, failedAction, failedAcceptRequest, canRetry, clearFailure, failVerification } =
+    useDeviceVerifyFailureState(step)
 
   const sas = useDeviceVerifySasState({
     waitForSasView: (transactionId, options) => encryption.waitForSasView(transactionId, options),
@@ -240,77 +194,27 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     }
   }
 
-  async function declinePendingRequest(txId: string) {
-    loading.value = true
-    try {
-      await encryption.cancelVerification(txId, 'declined')
-      showFeedback(t('setting.encryption.device_verify_dialog.declined_success'), 'success')
-      await loadPendingVerifications()
-    } catch (error) {
-      logger.error('Failed to decline verification request:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.declined_failed'), 'error')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function handleDecline() {
-    if (!props.inboundRequest) return
-    loading.value = true
-    try {
-      await encryption.cancelVerification(props.inboundRequest.transactionId, 'declined')
-      showFeedback(t('setting.encryption.device_verify_dialog.declined_success'), 'success')
-      visible.value = false
-      resetState()
-    } catch (error) {
-      logger.error('Failed to decline verification request:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.declined_failed'), 'error')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function cancelActiveVerification(reason: string) {
-    if (transactionId.value) {
-      try {
-        await encryption.cancelVerification(transactionId.value, reason)
-      } catch (err) {
-        logger.error('Failed to cancel verification:', err)
-      }
-    }
-  }
-
-  async function handleCancel() {
-    await cancelActiveVerification('User cancelled verification')
-    visible.value = false
-    resetState()
-  }
-
-  async function handleCancelWithReason() {
-    const reason = cancelReason.value.trim() || 'User cancelled verification'
-    loading.value = true
-    try {
-      await cancelActiveVerification(reason)
-      showFeedback(t('setting.encryption.device_verify_dialog.cancel_success'), 'success')
-      visible.value = false
-      resetState()
-    } catch (error) {
-      logger.error('Failed to cancel verification:', error)
-      showFeedback(t('setting.encryption.device_verify_dialog.cancel_failed'), 'error')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function hideCancelReason() {
-    showCancelReason.value = false
-    cancelReason.value = ''
-  }
-
-  function handleClose() {
-    visible.value = false
-    resetState()
-  }
+  const {
+    declinePendingRequest,
+    handleDecline,
+    cancelActiveVerification,
+    handleCancel,
+    handleCancelWithReason,
+    hideCancelReason,
+    handleClose
+  } = useDeviceVerifyCancelActions({
+    t,
+    showFeedback,
+    encryption,
+    visible,
+    loading,
+    transactionId,
+    cancelReason,
+    showCancelReason,
+    getInboundRequest: () => props.inboundRequest,
+    resetState: () => resetState(),
+    loadPendingVerifications
+  })
 
   /** 本机会话上下文是否可用（区分「没选设备」与「crypto 未就绪」，设备守卫仅在前者生效）。 */
   function hasLocalDeviceContext(): boolean {

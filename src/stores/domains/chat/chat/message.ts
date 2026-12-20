@@ -115,9 +115,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     }
   })
 
-  const shouldShowNoMoreMessage = computed(() => {
-    return currentMessageOptions.value?.isLast
-  })
+  const shouldShowNoMoreMessage = computed(() => currentMessageOptions.value?.isLast)
 
   const isGroup = computed(() => globalStore.currentSession?.type === RoomTypeEnum.GROUP)
 

@@ -55,6 +55,8 @@ const makeLists = (
     userUid?: string
     /** 复制回调（「复制附件地址」用例需要断言） */
     handleCopy?: ReturnType<typeof vi.fn>
+    /** 表情包 store（「添加到贴纸」用例需要断言 addEmoji） */
+    emojiStore?: { addEmoji?: ReturnType<typeof vi.fn> }
   } = {}
 ) =>
   createContextMenuLists({
@@ -78,7 +80,7 @@ const makeLists = (
       showComingSoon: vi.fn()
     } as never,
     chatStore: {} as never,
-    emojiStore: {} as never,
+    emojiStore: (options.emojiStore ?? {}) as never,
     userStore: (options.userUid ? { userInfo: { uid: options.userUid } } : {}) as never,
     globalStore: {} as never,
     groupStore: {} as never,
@@ -363,5 +365,60 @@ describe('复制媒体链接（ROOM-03）', () => {
 
     expect(writeMock).toHaveBeenCalledWith('mxc://hs/img')
     expect(showFeedback).toHaveBeenCalledWith('menu.copy_media_link_failed', 'error')
+  })
+})
+
+describe('U-12 添加贴纸', () => {
+  const stickerItem = (lists: ReturnType<typeof makeLists>) =>
+    lists.commonMenuList.value.find((menu) => menu.icon === 'add-expression') as
+      | {
+          label: (item?: unknown) => string
+          visible?: (item: unknown) => boolean
+          click?: (item: unknown) => Promise<void> | void
+        }
+      | undefined
+
+  it('菜单项存在且标签可解析，仅对图片与表情可见', () => {
+    const menu = stickerItem(makeLists())
+    expect(menu).toBeTruthy()
+    expect(menu?.label()).toBe('menu.add_sticker')
+    if (!menu?.visible) throw new Error('菜单项应声明 visible')
+
+    const makeItem = (type: MsgEnum) => ({ message: { type, body: { url: 'mxc://hs/a' } } })
+    expect(menu.visible(makeItem(MsgEnum.IMAGE))).toBe(true)
+    expect(menu.visible(makeItem(MsgEnum.EMOJI))).toBe(true)
+    expect(menu.visible(makeItem(MsgEnum.TEXT))).toBe(false)
+    expect(menu.visible(makeItem(MsgEnum.FILE))).toBe(false)
+    expect(menu.visible(makeItem(MsgEnum.VIDEO))).toBe(false)
+  })
+
+  it('点击后按 body.url 添加贴纸，缺省时回退到 body.content', async () => {
+    const addEmoji = vi.fn()
+    const lists = makeLists({ emojiStore: { addEmoji } })
+    const menu = stickerItem(lists)
+
+    await menu?.click?.({
+      message: { id: '$p1', roomId: '!r:hs', type: MsgEnum.IMAGE, body: { url: 'mxc://hs/sticker' } }
+    })
+    expect(addEmoji).toHaveBeenLastCalledWith('mxc://hs/sticker')
+
+    await menu?.click?.({
+      message: { id: '$p2', roomId: '!r:hs', type: MsgEnum.EMOJI, body: { content: 'mxc://hs/emoji' } }
+    })
+    expect(addEmoji).toHaveBeenLastCalledWith('mxc://hs/emoji')
+    expect(addEmoji).toHaveBeenCalledTimes(2)
+  })
+
+  it('图片地址为空时提示失败且不调用 addEmoji', async () => {
+    const addEmoji = vi.fn()
+    const showFeedback = vi.fn()
+    const lists = makeLists({ emojiStore: { addEmoji }, showFeedback })
+
+    await stickerItem(lists)?.click?.({
+      message: { id: '$p3', roomId: '!r:hs', type: MsgEnum.IMAGE, body: {} }
+    })
+
+    expect(addEmoji).not.toHaveBeenCalled()
+    expect(showFeedback).toHaveBeenCalledWith('home.chat_main.image.fetch_failed', 'error')
   })
 })

@@ -10,13 +10,8 @@ import type {
   WorkerMessage,
   WorkerResponse
 } from '@/workers/matrixWorkerTypes'
-
-/** 字节 → base64（跨 worker 传输密钥用） */
-function toBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
-}
+import type { PendingRequest, WorkerFactory, WorkerLike } from './matrixWorkerHostUtils'
+import { toBase64 } from './matrixWorkerHostUtils'
 
 const logger = createLogger('MatrixWorkerHost')
 
@@ -32,18 +27,6 @@ const logger = createLogger('MatrixWorkerHost')
  * 这一层故意 **不** 复刻 `MatrixClient` 的全表面 — 那是另一个独立大重构。
  * 现在的目的是为后续渐进式接入留好骨架，并保证可测。
  */
-
-type WorkerLike = Pick<Worker, 'postMessage' | 'terminate' | 'addEventListener' | 'removeEventListener'>
-
-type WorkerFactory = () => WorkerLike
-
-interface PendingRequest {
-  resolve: (value: unknown) => void
-  reject: (reason?: unknown) => void
-  type: string
-  /** 单请求超时定时器，响应/超时/销毁时统一清理（H-13）。 */
-  timer: ReturnType<typeof setTimeout>
-}
 
 /** 单个 worker 请求的默认超时（ms）：worker 卡死时调用方 Promise 不会永挂。 */
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000

@@ -29,6 +29,9 @@ import { ensureAppStateReady } from '@/utils/AppStateReady'
 import { createLogger } from '@/utils/Logger'
 import { isDesktop } from '@/utils/PlatformConstants'
 import { invokeSilently } from '@/utils/TauriInvokeHandler'
+import { isMfaChallengeError } from './loginMfaGuard'
+
+export { isMfaChallengeError } from './loginMfaGuard'
 
 const logger = createLogger('useLoginFlow')
 
@@ -45,17 +48,6 @@ let loginInFlight = false
  * 旧会话遗留请求返回的 401 不应打断正在进行的新登录。
  */
 export const isLoginInFlight = () => loginInFlight
-
-/**
- * 是否命中管理员 MFA 挑战。
- *
- * synapse-rust 开启 ADMIN_MFA_REQUIRED 后，缺失/错误验证码统一返回 403，
- * 服务端文案包含「MFA code」；据此区分「密码错误」与「需要动态验证码」。
- */
-export const isMfaChallengeError = (err: { message?: string; errcode?: string; httpStatus?: number }): boolean => {
-  if (err.httpStatus !== 403) return false
-  return /mfa/i.test(err.message ?? '')
-}
 
 export const useLoginFlow = () => {
   const settingStore = useSettingStore()

@@ -42,74 +42,23 @@
         </van-cell-group>
 
         <!-- 设备管理 -->
-        <van-cell-group :title="t('setting.encryption.device_management')" inset>
-          <van-cell :title="t('setting.encryption.current_device')" :value="currentDeviceId || ''" />
-
-          <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-            <van-list
-              v-model:loading="loading"
-              :finished="finished"
-              :finished-text="devicesLoadFailed ? '' : t('common.no_more')"
-              @load="loadDevices">
-              <van-cell v-if="devicesLoadFailed" class="device-load-retry">
-                <template #title>
-                  <span>{{ t('setting.encryption.load_devices_failed') }}</span>
-                </template>
-                <template #value>
-                  <van-button size="small" type="primary" @click="retryLoadDevices">
-                    {{ t('common.retry') }}
-                  </van-button>
-                </template>
-              </van-cell>
-              <van-cell
-                v-for="device in devices"
-                :key="device.deviceId"
-                :title="device.displayName || device.deviceId"
-                :label="device.displayName && device.displayName !== device.deviceId ? device.deviceId : ''"
-                is-link
-                @click="handleDeviceClick(device)">
-                <template #value>
-                  <div class="device-tags">
-                    <van-tag v-if="device.deviceId === currentDeviceId" type="primary" size="medium">
-                      {{ t('setting.encryption.current') }}
-                    </van-tag>
-                    <van-tag v-if="device.crossSigningVerified" type="success" size="medium">
-                      {{ t('setting.encryption.verified') }}
-                    </van-tag>
-                    <van-tag v-else-if="device.isVerified" type="default" size="medium">
-                      {{ t('setting.encryption.local_verified') }}
-                    </van-tag>
-                  </div>
-                </template>
-              </van-cell>
-            </van-list>
-          </van-pull-refresh>
-        </van-cell-group>
+        <EncryptionDeviceSection
+          v-model:refreshing="refreshing"
+          v-model:loading="loading"
+          :finished="finished"
+          :devices-load-failed="devicesLoadFailed"
+          :devices="devices"
+          :current-device-id="currentDeviceId"
+          @refresh="onRefresh"
+          @load="loadDevices"
+          @retry="retryLoadDevices"
+          @select="handleDeviceClick" />
 
         <!-- 密钥备份 -->
-        <van-cell-group :title="t('setting.encryption.key_backup')" inset>
-          <van-cell
-            :title="t('setting.encryption.enable_backup')"
-            :label="t('setting.encryption.enable_backup_desc')"
-            is-link
-            @click="handleBackupClick">
-            <template #right-icon>
-              <van-button v-if="!backupEnabled" type="primary" size="small">
-                {{ t('setting.encryption.setup_backup') }}
-              </van-button>
-              <van-button v-else type="default" size="small">
-                {{ t('setting.encryption.manage_backup') }}
-              </van-button>
-            </template>
-          </van-cell>
-
-          <van-cell
-            v-if="backupEnabled"
-            :title="t('setting.encryption.restore_backup')"
-            :label="t('setting.encryption.restore_backup_desc')"
-            is-link
-            @click="handleRestoreBackup" />
-        </van-cell-group>
+        <EncryptionKeyBackupSection
+          :backup-enabled="backupEnabled"
+          @setup="handleBackupClick"
+          @restore="handleRestoreBackup" />
 
         <!-- 脱水设备管理 -->
         <van-cell-group :title="t('mobile_encryption.dehydrated_device.title')" inset>
@@ -176,43 +125,13 @@
       </div>
 
       <!-- 设备详情弹出层 -->
-      <van-action-sheet
+      <EncryptionDeviceDetailSheet
         v-model:show="showDeviceSheet"
-        :title="(selectedDevice?.displayName || selectedDevice?.deviceId) ?? ''">
-        <div class="device-detail">
-          <van-cell-group>
-            <van-cell
-              :title="t('setting.encryption.device_id')"
-              v-bind="selectedDevice?.deviceId !== undefined ? { value: selectedDevice.deviceId } : {}" />
-            <van-cell
-              v-if="selectedDevice?.lastSeenTs"
-              :title="t('setting.encryption.last_seen')"
-              :value="formatLastSeen(selectedDevice.lastSeenTs)" />
-          </van-cell-group>
-
-          <div class="device-actions">
-            <van-button
-              v-if="!selectedDevice?.isVerified && selectedDevice?.hasDeviceKeys !== false"
-              type="primary"
-              block
-              @click="handleVerifyDevice">
-              {{ t('setting.encryption.verify') }}
-            </van-button>
-            <p
-              v-if="!selectedDevice?.isVerified && selectedDevice?.hasDeviceKeys === false"
-              class="device-actions__hint">
-              {{ t('setting.encryption.device_no_keys_hint') }}
-            </p>
-            <van-button
-              v-if="selectedDevice?.deviceId !== currentDeviceId"
-              type="danger"
-              block
-              @click="handleDeleteDevice">
-              {{ t('common.delete') }}
-            </van-button>
-          </div>
-        </div>
-      </van-action-sheet>
+        :device="selectedDevice"
+        :current-device-id="currentDeviceId"
+        :format-last-seen="formatLastSeen"
+        @verify="handleVerifyDevice"
+        @delete="handleDeleteDevice" />
 
       <!-- 已启用备份时的管理操作（恢复 / 删除） -->
       <van-action-sheet
@@ -262,6 +181,9 @@ import MobileDehydratedDeviceDialog from '@/mobile/components/encryption/MobileD
 import MobileDeviceTrustManager from '@/mobile/components/encryption/MobileDeviceTrustManager.vue'
 import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import MobileKeyBackupDialog from '@/mobile/components/encryption/MobileKeyBackupDialog.vue'
+import EncryptionDeviceDetailSheet from './EncryptionDeviceDetailSheet.vue'
+import EncryptionDeviceSection from './EncryptionDeviceSection.vue'
+import EncryptionKeyBackupSection from './EncryptionKeyBackupSection.vue'
 import { MOBILE_SETTINGS_SECURITY_KEY_PATH } from './settingsRoutes'
 
 const { t } = useI18n()
@@ -533,33 +455,5 @@ onMounted(async () => {
 .trust-degraded-desc {
   font-size: var(--tjg-font-size-sm);
   line-height: 1.5;
-}
-
-.device-tags {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.device-detail {
-  padding: 16px;
-
-  .device-actions {
-    margin-top: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .device-actions__hint {
-    margin: 0;
-    padding: 10px 12px;
-    font-size: var(--tjg-font-size-sm);
-    line-height: 1.5;
-    color: var(--tjg-text-secondary);
-    background-color: var(--tjg-surface-subtle);
-    border-radius: var(--tjg-radius-sm);
-    text-align: center;
-  }
 }
 </style>

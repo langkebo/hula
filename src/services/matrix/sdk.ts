@@ -128,7 +128,8 @@ export {
   CryptoEvent,
   decodeRecoveryKey,
   encodeRecoveryKey,
-  VerificationPhase
+  VerificationPhase,
+  VerificationRequestEvent
 } from 'matrix-js-sdk/crypto'
 export type { DehydratedDeviceData } from 'matrix-js-sdk/dehydrated-device'
 export type { DeviceKeysManager } from 'matrix-js-sdk/device-keys'

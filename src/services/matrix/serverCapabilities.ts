@@ -47,3 +47,6 @@ export const SYNAPSE_RUST_CAPABILITY_ALIASES: Readonly<Partial<Record<SynapseRus
   [SynapseRustFeature.Friends]: ['io.hula.friends'],
   [SynapseRustFeature.Voice]: ['org.matrix.msc3245', 'm.voice', 'io.hula.voice_extended']
 }
+
+/** 线程能力判定使用的 unstable feature 列表。 */
+export const THREAD_UNSTABLE_FEATURES = ['org.matrix.msc3983', 'org.matrix.msc3983.thread', 'org.matrix.msc3026']

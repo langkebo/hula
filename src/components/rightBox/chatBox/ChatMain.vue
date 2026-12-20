@@ -160,6 +160,7 @@ import ChatLoadMoreIndicator from './ChatLoadMoreIndicator.vue'
 import ChatMessageList from './ChatMessageList.vue'
 import ChatModals from './ChatModals.vue'
 import ChatRoomSearch from './ChatRoomSearch.vue'
+import { clearReplyOnChatAreaClick } from './chatMainHelpers'
 import PinMessageSelector from './PinMessageSelector.vue'
 
 const FileUploadProgress = defineAsyncComponent(() => import('@/components/rightBox/FileUploadProgress.vue'))
@@ -363,19 +364,7 @@ const handleSessionChanged = async ({ roomId, oldRoomId }: SessionChangedPayload
   }
 }
 
-// 处理聊天区域点击事件，用于清除回复样式和气泡激活状态
-const handleChatAreaClick = (event: Event): void => {
-  const target = event.target as Element
-
-  // 检查点击目标是否为回复相关元素
-  const isReplyElement =
-    target.closest('.reply-bubble') || target.matches('.active-reply') || target.closest('.active-reply')
-
-  // 如果点击的不是回复相关元素，清除activeReply样式
-  if (!isReplyElement) {
-    clearActiveReply()
-  }
-}
+const handleChatAreaClick = (event: Event): void => clearReplyOnChatAreaClick(event, clearActiveReply)
 
 const handleViewAnnouncement = (): void => {
   nextTick(() => {

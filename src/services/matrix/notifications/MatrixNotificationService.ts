@@ -12,7 +12,12 @@ import {
   ackNotification as postNotificationAck,
   ackNotificationWithFallback as postNotificationAckWithFallback
 } from './notificationAck'
-import { type NotificationConfig, NotificationConfigStore } from './notificationConfig'
+import {
+  type NotificationConfig,
+  NotificationConfigStore,
+  type NotificationEventKind,
+  type NotificationRule
+} from './notificationConfig'
 import type { NotificationMessageInput } from './notificationDecision'
 import { shouldNotifyMessage as decideShouldNotifyMessage, renderNotificationDisplay } from './notificationDecisionGate'
 import type { NotificationHistoryEntry } from './notificationHistoryPresentation'
@@ -20,22 +25,6 @@ import { findPushRuleKind, flattenPushRules } from './pushRuleUtils'
 import { isSystemNotificationPermissionGranted } from './systemNotificationPermission'
 
 const logger = createLogger('MatrixNotificationService')
-
-/**
- * 唯一有真实分发点、可以接线的细粒度事件开关。缺省视为开启。
- *
- * 保留在门面层（配置模块只关心 `Record<string, boolean>` 的形状）。
- */
-type NotificationEventKind = 'thread_mention'
-
-interface NotificationRule {
-  ruleId: string
-  kind: 'override' | 'content' | 'room' | 'sender' | 'underride'
-  roomId?: string
-  conditions?: IPushRule['conditions']
-  actions: unknown[]
-  enabled?: boolean
-}
 
 /**
  * 通知配置、推送规则与勿扰时段的门面服务。

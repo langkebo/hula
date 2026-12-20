@@ -131,23 +131,10 @@
         </n-button>
         <n-tag v-else type="success">{{ t('setting.encryption.verified') }}</n-tag>
       </div>
-      <div v-if="pendingVerifications.length" class="pending-verifications">
-        <div class="pending-title">{{ t('setting.encryption.pending_verifications_label') }}</div>
-        <div v-for="request in pendingVerifications" :key="request.transactionId" class="pending-item">
-          <div>
-            <div class="pending-device">{{ request.deviceId }}</div>
-            <div class="pending-user">{{ request.userId }}</div>
-          </div>
-          <div class="flex gap-8px">
-            <n-button size="small" type="primary" @click="handleAcceptPendingVerification(request)">
-              {{ t('setting.encryption.device_verify_dialog.accept_request') }}
-            </n-button>
-            <n-button size="small" @click="handleCancelPendingVerification(request)">
-              {{ t('common.cancel') }}
-            </n-button>
-          </div>
-        </div>
-      </div>
+      <PendingVerificationsSection
+        :requests="pendingVerifications"
+        @accept="handleAcceptPendingVerification"
+        @cancel="handleCancelPendingVerification" />
       <div class="setting-item">
         <div class="setting-info">
           <span class="setting-label">{{ t('setting.encryption.device_key_label') }}</span>
@@ -256,6 +243,7 @@ import CrossSigningSection from './sections/CrossSigningSection.vue'
 import DehydratedDeviceSection from './sections/DehydratedDeviceSection.vue'
 import EncryptionInfoSection from './sections/EncryptionInfoSection.vue'
 import KeyBackupSection from './sections/KeyBackupSection.vue'
+import PendingVerificationsSection from './sections/PendingVerificationsSection.vue'
 
 const logger = createLogger('EncryptionSettings')
 
@@ -609,39 +597,6 @@ function handleE2EEBootstrapSkip() {
 
 /* R-2 的「私钥存储（4S）」行与其警示样式已抽到 ./sections/CrossSigningSection.vue：
    本文件属 check:file-size 超限文件（baseline 720），棘轮只许缩不许增。 */
-.pending-verifications {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tjg-space-2);
-  padding: var(--tjg-space-3) 0;
-}
-
-.pending-title {
-  font-size: var(--tjg-font-size-sm);
-  color: var(--tjg-text-secondary);
-}
-
-.pending-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tjg-space-3);
-  padding: var(--tjg-space-3);
-  border: 1px solid var(--tjg-settings-divider);
-  border-radius: var(--tjg-radius-sm);
-}
-
-.pending-device {
-  font-size: var(--tjg-font-size-base);
-  font-weight: var(--tjg-font-weight-medium);
-  color: var(--tjg-text-primary);
-}
-
-.pending-user {
-  font-size: var(--tjg-font-size-sm);
-  color: var(--tjg-text-quaternary);
-}
-
 /* 弹窗宽度 */
 .modal-width-400 {
   width: 400px;

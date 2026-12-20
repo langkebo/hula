@@ -1,19 +1,17 @@
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { listen } from '@tauri-apps/api/event'
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 import { computed } from 'vue'
 import { useExtensionEventBridge } from '@/composables/app/useExtensionEventBridge'
 import { createCallHandler } from '@/composables/app/wsCallHandler'
 import { createMemberHandler } from '@/composables/app/wsMemberHandler'
 import { createPresenceHandler } from '@/composables/app/wsPresenceHandler'
+import { registerSessionAuthInvalidHandler } from '@/composables/app/wsSessionAuthInvalidHandler'
 import { useMitt } from '@/composables/common/useMitt'
 import { useWindow } from '@/composables/common/useWindow'
-import { isDesktop } from '@/composables/usePlatform'
 import { ChangeTypeEnum, MittEnum, OnlineEnum, WsResponseMessageType } from '@/enums'
 import { getSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import type { LoginSuccessResType, OnStatusChangeType, WsTokenExpire } from '@/services/legacy/wsEventTypes'
-import { isSessionLogoutInFlight } from '@/services/matrix/auth/sessionLogoutState'
 import { BURNED_NOTICE_MS, purgeIfBurnTarget, purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
 import { burnScheduler } from '@/services/matrix/messaging/burnTrackRetry'
 import type { MarkItemType, RevokedMsgType, UserItem } from '@/services/types.ts'
@@ -32,9 +30,6 @@ import { recordPendingBurnRead } from '@/utils/pendingBurnReads'
 import { normalizeMatrixUserId, toLocalpart } from '@/utils/userIdentity'
 
 const logger = createLogger('WsEventHandler')
-
-/** 会话失效处理中的幂等标记：一次 401 风暴只触发一次登出流程。 */
-let sessionAuthInvalidHandling = false
 
 type VideoCallRequestPayload = {
   callerUid: string
@@ -207,51 +202,7 @@ export function useWsEventHandler() {
       }
     })
 
-    /**
-     * REST 兜底：access token 被服务端吊销时，WS 的 TOKEN_EXPIRED 未必送达
-     *（如重启后 sync 尚未建立），`runtimeFetch` 会在 401 M_UNKNOWN_TOKEN 时广播该事件。
-     * 桌面端多窗口共用 App.vue，仅 home 窗口负责登出，避免重复清理。
-     */
-    useMitt.on(MittEnum.SESSION_AUTH_INVALID, async (payload?: { accessToken?: string | null }) => {
-      if (sessionAuthInvalidHandling) return
-      if (isDesktop() && hasTauriRuntime() && WebviewWindow.getCurrent().label !== 'home') return
-      // 用户主动登出期间（清 token → /logout → stopClient），旧 client 的在途请求必然带回 401。
-      // 这是预期结果，不是「异地登录 / 会话被吊销」；丢弃以免二次 logout 并弹异地登录提醒。
-      if (isSessionLogoutInFlight()) {
-        logger.info('登出进行中，忽略 401 会话失效广播')
-        return
-      }
-      sessionAuthInvalidHandling = true
-      try {
-        const { isLoginInFlight } = await import('@/shared/composables/useLoginFlow')
-        // 登录换新 token 期间，旧会话遗留请求的 401 不能打断正在进行的新登录
-        if (isLoginInFlight()) {
-          logger.warn('登录进行中，忽略旧会话的 401 失效广播')
-          return
-        }
-
-        const { matrixClientService } = await import('@/services/matrix/MatrixClientService')
-        const currentToken = matrixClientService.getAccessToken()
-        // 请求 token 与当前会话不一致 → 旧账号/旧 token 的残留 401，不登出当前会话
-        if (payload?.accessToken && currentToken && payload.accessToken !== currentToken) {
-          logger.warn('忽略非当前会话 token 的 401 失效广播')
-          return
-        }
-
-        const { sessionOrchestrator } = await import('@/services/matrix/auth/SessionOrchestrator')
-        if (!(await sessionOrchestrator.hasAuthenticatedSession())) return
-        const { useLoginFlow } = await import('@/shared/composables/useLoginFlow')
-        const { logout } = useLoginFlow()
-        await getSessionEventStrategy().handleRemoteLoginExpired({
-          logout,
-          onLoggedOut: () => settingStore.toggleLogin(false, false)
-        })
-      } catch (error) {
-        logger.error(`处理会话失效失败: ${error}`)
-      } finally {
-        sessionAuthInvalidHandling = false
-      }
-    })
+    registerSessionAuthInvalidHandler(() => settingStore.toggleLogin(false, false))
 
     useMitt.on(WsResponseMessageType.INVALID_USER, (param: { uid: string }) => {
       logger.debug('无效用户')

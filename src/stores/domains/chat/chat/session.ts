@@ -7,13 +7,12 @@ import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendServi
 import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import { matrixReceiptService } from '@/services/matrix/messaging/MatrixReceiptService'
 import { matrixRoomNotificationService } from '@/services/matrix/notifications/MatrixRoomNotificationService'
-import { useContactStore } from '@/stores/domains/chat/contacts'
 import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
-import { resolveDmIdentityKey, toLocalpart } from '@/utils/userIdentity'
+import { backfillDmIdentityFromContacts } from './sessionDmIdentity'
 import { moveSessionToGroupHead } from './sessionOrder'
 
 const logger = createLogger('SessionStore')
@@ -219,26 +218,6 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
     sessionList.value = sessionList.value.slice()
     sessionMap.value = { ...sessionMap.value }
     return true
-  }
-
-  /**
-   * DM 会话身份回填（根治同人 DM 重复）：m.direct 未注册 / 成员未就绪时，SINGLE 会话
-   * 缺 detailId/account，下游去重键退化成 roomId ⇒ 同人多条。所有增量写入（addSession）
-   * 进 store 前用好友列表的 directRoomId（服务端真源）反查身份，UI 层 dmSeen 去重
-   * 不再依赖实时 Room 成员兜底。
-   */
-  const backfillDmIdentityFromContacts = (session: SessionItem): void => {
-    if (session.type !== RoomTypeEnum.SINGLE || resolveDmIdentityKey(session)) return
-    try {
-      const contactStore = useContactStore()
-      const contact = contactStore.contactsList.find((c) => c.directRoomId === session.roomId)
-      if (contact?.userId) {
-        session.detailId = contact.userId
-        session.account = toLocalpart(contact.userId)
-      }
-    } catch {
-      // contacts store 未就绪时静默跳过，UI 层成员兜底仍可用
-    }
   }
 
   const addSession = (session: SessionItem) => {

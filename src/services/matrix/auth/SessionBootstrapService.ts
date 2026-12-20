@@ -1,6 +1,5 @@
 import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
 import { startPresenceHeartbeat } from '@/composables/user/usePresenceHeartbeat'
-import { MsgEnum, SexEnum } from '@/enums'
 import { resolveMatrixSessionEndpointConfig } from '@/services/backend/config'
 import { switchUserDatabase } from '@/services/backend/tauriCommand'
 import { useI18nGlobal } from '@/services/i18n'
@@ -10,17 +9,12 @@ import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { matrixWsBridge } from '@/services/matrix/MatrixWsBridge'
 import { matrixNotificationService } from '@/services/matrix/notifications/MatrixNotificationService'
 import { matrixPresenceService, type PresenceState } from '@/services/matrix/user/MatrixPresenceService'
-import { getOrCreateCryptoStorageKey } from '@/services/secure/cryptoStorageKey'
-import { deriveSearchIndexKey } from '@/services/secure/searchIndexCrypto'
-import type { RoomInfo, UserInfoType } from '@/services/types'
-import type { MessageType } from '@/types/message'
-import { AvatarUtils } from '@/utils/AvatarUtils'
+import type { UserInfoType } from '@/services/types'
 import { reportExtensionDegradationToUi, reportSearchIndexDegraded } from '@/utils/extensionHealth'
 import { createLogger } from '@/utils/Logger'
-import { isDesktop } from '@/utils/PlatformConstants'
 import { mapPresenceToOnlineStatus } from '@/utils/presenceStatus'
-import { toLocalpart } from '@/utils/userIdentity'
-import type { SearchEventDoc, SearchRoomDoc } from '@/workers/matrixWorkerTypes'
+import { buildBootstrapAccount, buildSearchEventDocs, buildSearchRoomDocs } from './sessionBootstrapMapping'
+import { configureSearchIndexKey } from './sessionBootstrapSearchKey'
 import type { MatrixPostLoginBootstrapOptions, SessionRuntimeHost, SessionRuntimeState } from './sessionRuntimeInternal'
 
 const logger = createLogger('SessionBootstrapService')
@@ -215,24 +209,16 @@ export class SessionBootstrapService {
       this.host.clearUserLocalStorage()
       this.host.clearMessageCache()
 
-      const homeserverUrl = port.matrix.getHomeserverUrl()
-      const identityServerUrl = resolveMatrixSessionEndpointConfig().identityServerUrl
-      const account: UserInfoType = {
+      const account: UserInfoType = buildBootstrapAccount({
         uid,
-        name: this.host.resolveDisplayName(uid, options.displayName, options.account),
-        account: toLocalpart(options.account || uid),
-        email: '',
-        avatar: AvatarUtils.getAvatarUrl(options.avatar),
-        modifyNameChance: -1,
-        sex: SexEnum.MAN,
-        userStateId: '',
-        avatarUpdateTime: 0,
-        client: options.client || (isDesktop() ? 'PC' : 'MOBILE'),
-        resume: '',
-        ...(options.isGuest ? { isGuest: true } : {}),
-        ...(homeserverUrl ? { homeserverUrl } : {}),
-        ...(identityServerUrl ? { identityServerUrl } : {})
-      }
+        displayName: this.host.resolveDisplayName(uid, options.displayName, options.account),
+        account: options.account,
+        avatar: options.avatar,
+        client: options.client,
+        isGuest: options.isGuest,
+        homeserverUrl: port.matrix.getHomeserverUrl(),
+        identityServerUrl: resolveMatrixSessionEndpointConfig().identityServerUrl
+      })
 
       // 先落当前账号身份再拉房间/会话：session 列表同步会把未读账本写到
       // userStore.userInfo.uid 名下，晚设会让换号后的首次写入落到旧账号（K-34）。
@@ -320,12 +306,6 @@ export class SessionBootstrapService {
   }
 
   /**
-   * 把 crypto storageKey 派生出的搜索索引密钥交给 worker（F-4 / D3）。
-   *
-   * 派生用 HKDF（`info` 区分用途），不复用主密钥本身，避免跨用途密钥重用。
-   * 失败一律传 null：宁可不落盘，也不写明文。
-   */
-  /**
    * F-6：登录后重放别名（房间级 m.room.member 不随账号数据同步）。
    * 单个联系人失败不影响登录，整体 try/catch。
    */
@@ -334,30 +314,6 @@ export class SessionBootstrapService {
       await reconcileContactAliases()
     } catch (err) {
       logger.warn('[bootstrap] 重放联系人别名失败（忽略）:', err)
-    }
-  }
-
-  private async configureSearchIndexKey(): Promise<void> {
-    try {
-      const userId = matrixClientService.getUserId()
-      const deviceId = matrixClientService.getDeviceId()
-      if (!userId || !deviceId) {
-        await matrixWorkerHost.setSearchIndexKey(null)
-        return
-      }
-
-      const storageKey = await getOrCreateCryptoStorageKey(userId, deviceId)
-      if (!storageKey) {
-        await matrixWorkerHost.setSearchIndexKey(null)
-        return
-      }
-
-      const searchKey = await deriveSearchIndexKey(storageKey)
-      await matrixWorkerHost.setSearchIndexKey(searchKey)
-      searchKey.fill(0)
-    } catch (err) {
-      logger.warn('[bootstrapSearchIndex] 配置索引加密密钥失败，索引将不落盘:', err)
-      await matrixWorkerHost.setSearchIndexKey(null).catch(() => {})
     }
   }
 
@@ -391,42 +347,21 @@ export class SessionBootstrapService {
     // F-4 / D3：索引落盘前必须先给出加密密钥。
     // 拿不到 storageKey（安全存储不可用且未设置本地解锁密码）时传 null ——
     // worker 侧会**停止落盘**并清掉旧的明文库，而不是退回明文。
-    await this.configureSearchIndexKey()
+    await configureSearchIndexKey()
     await this.reconcileContactAliasesBestEffort()
     const allRooms = port.room.getRoomList()
 
-    const searchRoomDocs: SearchRoomDoc[] = allRooms.map((roomInfo: RoomInfo) => {
-      const room = client.getRoom(roomInfo.roomId)
-      const avatarUrl = roomInfo.avatarUrl || undefined
-      const memberCount = roomInfo.detail?.joinedCount || room?.getJoinedMembers().length || undefined
-      return {
-        roomId: roomInfo.roomId,
-        name: roomInfo.name,
-        ...(avatarUrl !== undefined ? { avatarUrl } : {}),
-        ...(memberCount !== undefined ? { memberCount } : {})
-      }
-    })
+    const searchRoomDocs = buildSearchRoomDocs(
+      allRooms,
+      (roomInfo) => client.getRoom(roomInfo.roomId)?.getJoinedMembers().length
+    )
 
     if (searchRoomDocs.length > 0) {
       await matrixWorkerHost.bootstrapSearchRooms(searchRoomDocs)
       logger.info(`[bootstrapSearchIndex] 批量灌入 ${searchRoomDocs.length} 个房间到 Worker 搜索索引`)
     }
 
-    const searchEventDocs: SearchEventDoc[] = []
-    for (const roomInfo of allRooms) {
-      const roomMessages = port.room.getMessages(roomInfo.roomId) || []
-      const roomEvents = roomMessages
-        .filter((msg: MessageType) => msg.message.type === MsgEnum.TEXT && typeof msg.message.body === 'string')
-        .map((msg: MessageType) => ({
-          eventId: msg.message.id,
-          roomId: msg.message.roomId,
-          sender: msg.fromUser?.uid ?? '',
-          timestamp: msg.message.sendTime,
-          msgtype: 'm.text',
-          body: msg.message.body as typeof msg.message.body & string
-        }))
-      searchEventDocs.push(...roomEvents)
-    }
+    const searchEventDocs = buildSearchEventDocs(allRooms, (roomId) => port.room.getMessages(roomId))
 
     if (searchEventDocs.length > 0) {
       await matrixWorkerHost.bootstrapSearchEvents(searchEventDocs)

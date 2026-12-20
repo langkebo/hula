@@ -1,6 +1,4 @@
 import { formatMatrixError } from '@/common/matrixErrorTranslator'
-import type { MatrixClient, MatrixEvent } from '@/services/matrix/sdk'
-import { RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
 import type { MatrixAuthData, VerificationRequest } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
@@ -19,6 +17,7 @@ import { clearCrossSigningLoginPassword, takeCrossSigningLoginPassword } from '.
 import type { EncryptionAlgorithm } from './MatrixCryptoService'
 import { matrixCryptoService } from './MatrixCryptoService'
 import { matrixVerificationService } from './MatrixVerificationService'
+import { SessionRotationWatcher } from './sessionRotationWatcher'
 
 const logger = createLogger('E2EEManager')
 
@@ -46,11 +45,8 @@ class MatrixE2EEManager {
   private keyBackupNoticeReported = false
   private crossSigningAutoBootstrapResult: CrossSigningAutoBootstrapResult = 'idle'
   private healthMonitor: CryptoHealthMonitor = new CryptoHealthMonitor()
-  /** 成员被移除时轮换 outbound 群会话（K-39）的监听句柄 */
-  private sessionRotationClient: MatrixClient | null = null
-  private membershipRotationHandler: ((event: MatrixEvent) => void) | null = null
-  /** 按房间记录已处理的成员移除事件 ID，避免同一事件经两个事件通道重复轮换（K-43） */
-  private lastRotationEventByRoom = new Map<string, string>()
+  /** 成员被移除时轮换 outbound 群会话（K-39）的监听器 */
+  private readonly sessionRotation = new SessionRotationWatcher()
 
   /**
    * 初始化 E2EE：初始化 crypto → 校验环境 → 启动健康巡检。client 未就绪时跳过（不抛错）。
@@ -67,7 +63,7 @@ class MatrixE2EEManager {
 
       await matrixCryptoService.initializeCrypto()
       matrixVerificationService.initialize()
-      this.attachSessionRotationListener(client)
+      this.sessionRotation.attach(client)
 
       await this.validateAndSetupE2EE()
 
@@ -348,59 +344,10 @@ class MatrixE2EEManager {
   }
 
   /**
-   * 成员被移除（leave/ban）时调用 SDK `forceDiscardSession(roomId)` 轮换 outbound Megolm 会话，
-   * 确保被踢成员无法继续解密后续消息（K-39，SDK 优先：复用 rust-crypto 既有能力）。
-   */
-  private attachSessionRotationListener(client: MatrixClient): void {
-    if (this.sessionRotationClient === client) return
-    this.detachSessionRotationListener()
-    const selfId = client.getUserId()
-    const handler = (event: MatrixEvent): void => {
-      const content = event.getContent?.() as { membership?: string } | undefined
-      const target = event.getStateKey?.()
-      const roomId = event.getRoomId?.()
-      if (!roomId || !target || target === selfId) return
-      if (content?.membership !== 'leave' && content?.membership !== 'ban') return
-      const eventId = event.getId?.()
-      if (eventId) {
-        if (this.lastRotationEventByRoom.get(roomId) === eventId) return
-        this.lastRotationEventByRoom.set(roomId, eventId)
-      }
-      void this.rotateOutboundSession(roomId)
-    }
-    this.membershipRotationHandler = handler
-    this.sessionRotationClient = client
-    // SlidingSync 下成员 leave/ban 状态经 currentState.setStateEvents 更新，SDK 通过
-    // RoomStateEvent.Members 上抛；保留 RoomMemberEvent.Membership 以兼容其他路径（K-43）。
-    client.on(RoomMemberEvent.Membership, handler)
-    client.on(RoomStateEvent.Members, handler)
-  }
-
-  private detachSessionRotationListener(): void {
-    if (this.sessionRotationClient && this.membershipRotationHandler) {
-      this.sessionRotationClient.off(RoomMemberEvent.Membership, this.membershipRotationHandler)
-      this.sessionRotationClient.off(RoomStateEvent.Members, this.membershipRotationHandler)
-    }
-    this.sessionRotationClient = null
-    this.membershipRotationHandler = null
-    this.lastRotationEventByRoom.clear()
-  }
-
-  private async rotateOutboundSession(roomId: string): Promise<void> {
-    const crypto = matrixClientService.getClient()?.getCrypto?.()
-    if (typeof crypto?.forceDiscardSession !== 'function') return
-    try {
-      await crypto.forceDiscardSession(roomId)
-    } catch (err) {
-      logger.warn(`成员移除后轮换 outbound 会话失败: ${formatMatrixError(err)}`)
-    }
-  }
-
-  /**
    * 重置 E2EE 状态：停止巡检、清 crypto 缓存并复位初始化标记。登出/换账号时调用。
    */
   reset(): void {
-    this.detachSessionRotationListener()
+    this.sessionRotation.detach()
     this.healthMonitor.stop()
     matrixVerificationService.reset()
     cryptoSDKAdapter.invalidateCryptoCache()

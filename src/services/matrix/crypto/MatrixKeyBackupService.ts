@@ -1,67 +1,26 @@
 import type { MatrixClient } from 'matrix-js-sdk'
-import type {
-  KeyBackupBatchRecoverResult,
-  KeyBackupExportResult,
-  KeyBackupImportResult,
-  KeyBackupRecoveryProgress,
-  KeyBackupRoomKeyBackup,
-  KeyBackupVerifyResult,
-  KeyBackupVersionInfo,
-  RecoverRoomKeysResult,
-  RecoverSessionKeyResult,
-  RoomSessions,
-  SessionData
-} from '@/services/matrix/sdk'
+import type { RecoverRoomKeysResult, RecoverSessionKeyResult, RoomSessions, SessionData } from '@/services/matrix/sdk'
 import type { BackupInfo, KeyBackupManager, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import type {
+  BackupVersion,
+  BackupVersionInfo,
+  BatchRecoverResult,
+  CreateKeyBackupVersionRequest,
+  ExportResult,
+  ImportResult,
+  RecoveryProgress,
+  RestoreBackupResult,
+  RoomKeyBackup,
+  VerifyResult
+} from './keyBackupTypes'
+import { isKeyBackupNotFoundError } from './keyBackupTypes'
 import { extractRoomKeys } from './ssssKeyDescription'
 
+export type { BackupVersionInfo, ImportResult, VerifyResult } from './keyBackupTypes'
+
 const logger = createLogger('MatrixKeyBackupService')
-
-/**
- * 备份版本概要。
- *
- * auth_data 随备份算法变化（curve25519-aes-sha2 用 `public_key`，aes-sha2 用 `iv`/`mac`），
- * 直接派生自 SDK `BackupVersionInfo` 契约，不再手写匿名 Record。
- */
-export type BackupVersionInfo = Pick<KeyBackupVersionInfo, 'version' | 'algorithm' | 'auth_data'>
-
-/** 备份版本详情（含 count / etag） */
-type BackupVersion = KeyBackupVersionInfo
-
-/** 全量房间会话备份载荷（rooms → sessions → session_data 三层均为 SDK 契约） */
-type RoomKeyBackup = KeyBackupRoomKeyBackup
-
-/** 备份恢复进度 */
-type RecoveryProgress = KeyBackupRecoveryProgress
-
-/** 批量恢复结果 */
-type BatchRecoverResult = KeyBackupBatchRecoverResult
-
-/** 导出结果（room_keys 条目含 room_id / session_id / session_data） */
-type ExportResult = KeyBackupExportResult
-
-/** 导入结果 */
-export type ImportResult = KeyBackupImportResult
-
-/** 校验结果（auth_data 为算法联合，signatures 为设备签名映射） */
-export type VerifyResult = KeyBackupVerifyResult
-
-interface RestoreBackupResult {
-  total: number
-  imported: number
-}
-
-interface CreateKeyBackupVersionRequest {
-  algorithm: string
-  auth_data: BackupVersionInfo['auth_data']
-}
-
-type MatrixHttpErrorLike = {
-  httpStatus?: number
-  errcode?: string
-}
 
 class MatrixKeyBackupService extends BaseMatrixService {
   initialize(client: MatrixClient): void {
@@ -87,12 +46,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
         ...(info.etag !== undefined ? { etag: info.etag } : {})
       }
     } catch (err: unknown) {
-      const matrixError = err as MatrixHttpErrorLike
-      if (
-        matrixError?.httpStatus === 404 ||
-        matrixError?.errcode === 'M_NOT_FOUND' ||
-        (err instanceof Error && err.message.includes('404'))
-      ) {
+      if (isKeyBackupNotFoundError(err)) {
         logger.info('[KeyBackup] 尚无密钥备份版本 (404)')
         return null
       }

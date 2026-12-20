@@ -6,14 +6,15 @@ import type {
   SpaceManager as SdkSpaceManager,
   SpaceMember as SdkSpaceMember
 } from '../sdk-compat'
-import { Visibility } from '../sdkRuntimeConstants'
 import { matrixRoomActionFacade, matrixRoomMemberFacade } from './RoomFacade'
 import {
+  extractViaServers,
   getSpaceChildIds,
   getSpaceChildrenFromRoom,
   normalizeSpaceTreePathItems,
   roomToSpaceInfo,
-  sdkSpaceToSpaceInfo
+  sdkSpaceToSpaceInfo,
+  toSdkVisibility
 } from './spaceHelpers'
 import { createSpaceQueries } from './spaceQueries'
 // 本地作用域需要这些类型做返回标注与断言；上面那块 export type 只是对外重导出，
@@ -50,19 +51,6 @@ class SpaceService extends BaseMatrixService {
   )
 
   // ── Space CRUD ──
-
-  /**
-   * 从 spaceId 中提取服务器名作为 viaServers
-   * 例如：!abc:matrix.test -> ['matrix.test']
-   */
-  private extractViaServers(spaceId: string): string[] {
-    try {
-      const serverName = spaceId.split(':')[1]
-      return serverName ? [serverName] : []
-    } catch {
-      return []
-    }
-  }
 
   async createSpace(options: SpaceOptions): Promise<SpaceInfo | null> {
     const client = this.getClient()
@@ -153,12 +141,7 @@ class SpaceService extends BaseMatrixService {
   async updateSpace(spaceId: string, options: Partial<SpaceOptions>): Promise<void> {
     // Visibility 枚举值（"public"/"private"）与 SDK UpdateSpaceOptions.visibility 的
     // 字符串字面量精确一致，这里显式映射避免类型歧义。
-    const visibility =
-      options.visibility === Visibility.Public
-        ? 'public'
-        : options.visibility === Visibility.Private
-          ? 'private'
-          : undefined
+    const visibility = toSdkVisibility(options.visibility)
 
     try {
       await this.getSpaceManager().lifecycle.updateSpace(spaceId, {
@@ -291,7 +274,7 @@ class SpaceService extends BaseMatrixService {
   async joinSpace(spaceId: string, viaServers?: string[]): Promise<void> {
     // 自动获取 viaServers（如果未提供）
     if (!viaServers || viaServers.length === 0) {
-      viaServers = this.extractViaServers(spaceId)
+      viaServers = extractViaServers(spaceId)
     }
 
     let lastError: Error | null = null
@@ -339,7 +322,7 @@ class SpaceService extends BaseMatrixService {
 
   /** 申请加入 knock 空间（joinRule = knock，成员需管理员审批后入群） */
   async knockSpace(spaceId: string, reason?: string): Promise<void> {
-    const viaServers = this.extractViaServers(spaceId)
+    const viaServers = extractViaServers(spaceId)
     await matrixRoomActionFacade.knockRoom(spaceId, reason, viaServers.length > 0 ? viaServers : undefined)
     logger.info(`[Space] 申请加入 Space 成功: ${spaceId}`)
   }

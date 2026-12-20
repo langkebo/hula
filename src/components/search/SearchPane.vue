@@ -186,7 +186,6 @@ import { useDebounceFn } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { type HighlightSegment, highlightSearchMatch } from '@/components/friend/highlightSearchMatch'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useGlobalSearch } from '@/composables/search/useGlobalSearch'
 import type { RoomSearchResult, SearchResult, UserSearchResult } from '@/services/matrix/MatrixSearchService'
@@ -194,6 +193,7 @@ import type { SpaceInfo } from '@/services/matrix/room/MatrixSpaceService'
 import { matrixSpaceService } from '@/services/matrix/room/MatrixSpaceService'
 import { AvatarUtils } from '@/utils/AvatarUtils'
 import { createLogger } from '@/utils/Logger'
+import { extractMessagePreview, formatMessageTime, highlightTextSegments, syncRouteQuery } from './searchPaneHelpers'
 
 const logger = createLogger('SearchPane')
 
@@ -288,24 +288,9 @@ const executeSpaceSearch = useDebounceFn(async (rawQuery: string) => {
   }
 }, 300)
 
-/** 将搜索词同步到路由 query，供中间栏落地页感知当前搜索状态 */
-const syncRouteQuery = (value: string) => {
-  if (route.name !== 'search') return
-  const nextQuery = value.trim()
-  const currentQuery = typeof route.query.q === 'string' ? route.query.q : ''
-  if (currentQuery === nextQuery) return
-  void router.replace({
-    name: 'search',
-    query: {
-      ...route.query,
-      ...(nextQuery ? { q: nextQuery } : { q: undefined })
-    }
-  })
-}
-
 const search = (value: string) => {
   query.value = value
-  syncRouteQuery(value)
+  syncRouteQuery(route, router, value)
   if (isSpaceMode.value) {
     void executeSpaceSearch(value)
   } else {
@@ -317,31 +302,12 @@ const clear = () => {
   abortSpaceInFlight()
   spaceRequestEpoch++
   globalSearch.clear()
-  syncRouteQuery('')
+  syncRouteQuery(route, router, '')
   spaces.value = []
   spaceStatus.value = 'idle'
 }
 
-const highlightSegments = (text: string): HighlightSegment[] => {
-  return highlightSearchMatch(text || '', appliedQuery.value)
-}
-
-const extractMessagePreview = (msg: SearchResult): string => {
-  const body = msg.content?.body
-  if (typeof body === 'string') return body
-  return ''
-}
-
-const formatMessageTime = (ts: number): string => {
-  if (!ts) return ''
-  const date = new Date(ts)
-  const now = new Date()
-  const isToday = date.toDateString() === now.toDateString()
-  if (isToday) {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-  }
-  return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
-}
+const highlightSegments = (text: string) => highlightTextSegments(text, appliedQuery.value)
 
 const handleInput = (value: string) => {
   search(value)

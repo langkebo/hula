@@ -4,6 +4,8 @@
  * 从 MatrixVoIPService 抽离，包含通话、媒体流、参与者、统计等接口。
  */
 
+import type { MatrixClient, CallEvent as SdkCallEvent } from '@/services/matrix/sdk'
+
 export interface VoIPCall {
   callId: string
   roomId: string
@@ -75,4 +77,19 @@ export interface TurnServerConfig {
   password: string
   uris: string[]
   ttl: number
+}
+
+/**
+ * 通话事件的客户端视图。SDK 的 `CallEventHandlerEvent`（值 "Call.incoming"）未从任何
+ * package exports 子路径导出，且 `MatrixCall` 与本地 `VoIPCall` 视图结构不兼容：
+ * client 在运行时对三者都 re-emit 同一个 MatrixCall（call.js / callEventHandler.js），
+ * 因此这里只针对这三条事件把监听器签名收口到 `VoIPCall`，避免调用点做类型断言。
+ */
+export type ClientCallEventSource = MatrixClient & {
+  on(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
+  off(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
+  on(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
+  off(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
+  on(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
+  off(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
 }

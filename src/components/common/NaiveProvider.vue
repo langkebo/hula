@@ -20,7 +20,6 @@
 </template>
 
 <script setup lang="ts">
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import {
   darkTheme,
   dateEnUS,
@@ -29,19 +28,15 @@ import {
   type GlobalTheme,
   type GlobalThemeOverrides,
   lightTheme,
-  type MessageApi,
   type NDateLocale,
   type NLocale,
   zhCN
 } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
+import { resolveMessageApi } from '@/components/common/naiveMessageBridge'
 import { ThemeEnum } from '@/enums'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { naiveColorsFor, type ThemeName } from '@/styles/naiveTokenSource'
-import { hasTauriRuntime } from '@/utils/AppHarness'
-import { createLogger } from '@/utils/Logger'
-
-const logger = createLogger('NaiveProvider')
 
 const { notificMax, messageMax } = defineProps<{
   notificMax?: number
@@ -70,7 +65,6 @@ const currentNaiveDateLocale = computed(() => resolveNaiveLocale(locale.value).d
 /**监听深色主题颜色变化*/
 const globalTheme = ref<GlobalTheme | null>(settingStore.themeContent === ThemeEnum.DARK ? darkTheme : lightTheme)
 const prefers = matchMedia('(prefers-color-scheme: dark)')
-const mutedMessageWindowLabels = new Set(['tray', 'notify', 'capture', 'update', 'checkupdate'])
 
 const isValidContent = (theme?: string): theme is ThemeEnum => theme === ThemeEnum.DARK || theme === ThemeEnum.LIGHT
 
@@ -306,39 +300,6 @@ const lightThemeOverrides = createThemeOverrides('light')
 
 /** 深色模式的主题颜色 */
 const darkThemeOverrides = createThemeOverrides('dark')
-
-const createMutedMessageApi = (): MessageApi => {
-  const api = {
-    info: () => {},
-    success: () => {},
-    warning: () => {},
-    error: () => {},
-    loading: () => ({
-      destroy: () => {},
-      type: 'loading'
-    }),
-    create: () => ({
-      destroy: () => {},
-      type: 'info'
-    }),
-    destroyAll: () => {}
-  }
-  return api as typeof api & MessageApi
-}
-
-const resolveMessageApi = (messageApi: MessageApi): MessageApi => {
-  if (!hasTauriRuntime()) {
-    return messageApi
-  }
-
-  try {
-    const currentWindowLabel = getCurrentWebviewWindow().label
-    return mutedMessageWindowLabels.has(currentWindowLabel) ? createMutedMessageApi() : messageApi
-  } catch (error) {
-    logger.warn('Failed to resolve current window label for message bridge:', error)
-    return messageApi
-  }
-}
 
 // 暂时保留全局桥接，供 hooks / mobile / 非组件上下文复用统一反馈能力。
 const registerNaiveTools = () => {

@@ -46,7 +46,9 @@ test.describe('Desktop Secondary Routes', () => {
 
     await page.goto('/window/chat/e2e-room')
 
-    await expect(page.locator('.window-chat-container')).toBeVisible()
+    // 私密聊天门禁在冷启动深链会先等 client 就绪（最长 8s）再判定私密房；
+    // mock 会话没有 client，路由导航会等满超时才放行，因此这里放宽等待上限。
+    await expect(page.locator('.window-chat-container')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.window-chat-container__header')).toBeVisible()
 
     expectNoRuntimeIssues(runtimeIssues, DESKTOP_RUNTIME_ISSUE_OPTIONS)

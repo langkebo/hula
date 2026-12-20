@@ -4,6 +4,22 @@ import { unknownToObject } from '@/utils/typeGuard'
 const logger = createLogger('NotificationConfig')
 
 /**
+ * 唯一有真实分发点、可以接线的细粒度事件开关。缺省视为开启。
+ *
+ * 保留在门面层（配置模块只关心 `Record<string, boolean>` 的形状）。
+ */
+export type NotificationEventKind = 'thread_mention'
+
+export interface NotificationRule {
+  ruleId: string
+  kind: 'override' | 'content' | 'room' | 'sender' | 'underride'
+  roomId?: string
+  conditions?: Array<Record<string, unknown>>
+  actions: unknown[]
+  enabled?: boolean
+}
+
+/**
  * 通知配置的 localStorage key。
  *
  * 导出给测试与迁移代码引用：配置损坏告警只记录 key 与长度，不记录配置内容（可能含隐私字段）。

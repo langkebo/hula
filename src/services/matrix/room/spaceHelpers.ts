@@ -6,8 +6,32 @@
 
 import { Direction, type Room } from '../sdk'
 import type { Space as SdkSpace, SpaceChild as SdkSpaceChild } from '../sdk-compat'
+import { Visibility } from '../sdkRuntimeConstants'
 import type { SpaceInfo } from './MatrixSpaceService'
 import { getRoomTopic } from './roomTopic'
+import type { SpaceOptions } from './spaceTypes'
+
+/**
+ * 从 spaceId 中提取服务器名作为 viaServers
+ * 例如：!abc:matrix.test -> ['matrix.test']
+ */
+export function extractViaServers(spaceId: string): string[] {
+  try {
+    const serverName = spaceId.split(':')[1]
+    return serverName ? [serverName] : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 将空间可见性枚举映射为 SDK 的字符串字面量。
+ */
+export function toSdkVisibility(visibility?: SpaceOptions['visibility']): 'public' | 'private' | undefined {
+  if (visibility === Visibility.Public) return 'public'
+  if (visibility === Visibility.Private) return 'private'
+  return undefined
+}
 
 /** 将 SDK 空间对象转换为空间信息
  * @param room - 可选的已加载房间对象，用于获取准确的成员和子房间计数

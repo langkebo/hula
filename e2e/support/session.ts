@@ -85,10 +85,30 @@ export const seedMockSession = async (page: Page, options: MockSessionOptions = 
  */
 export const installTauriRuntimeMock = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
-    ;((window as unknown as { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ ??= {}).metadata = {
+    const internals = ((window as unknown as { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ ??=
+      {}) as Record<string, unknown>
+    internals.metadata = {
       currentWindow: { label: 'main' },
       currentWebview: { windowLabel: 'main', label: 'main' }
     }
+    // 只补 Tauri 运行时必备的最小 IPC 面：独立聊天窗口等页面在挂载时会调用
+    // `plugin:event|listen`，缺失 invoke/transformCallback 会直接抛错导致白屏。
+    if (typeof internals.invoke !== 'function') {
+      internals.invoke = async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === 'is_app_state_ready') return true
+        if (cmd === 'get_user_tokens') {
+          return { token: localStorage.getItem('tjg.matrix.accessToken'), refreshToken: null }
+        }
+        if (cmd === 'plugin:event|listen') return args?.handler ?? 0
+        if (cmd === 'plugin:event|unlisten' || cmd === 'plugin:event|emit') return null
+        if (cmd.includes('get_all_windows') || cmd.includes('get_all_webviews')) return []
+        return null
+      }
+    }
+    internals.transformCallback ??= () => 1
+    internals.unregisterCallback ??= () => {}
+    internals.callbacks ??= new Map()
+    internals.convertFileSrc ??= (path: string) => path
   })
 }
 

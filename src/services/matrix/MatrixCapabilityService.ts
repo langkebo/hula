@@ -3,7 +3,7 @@ import type { MatrixCapabilities } from '@/types/message'
 import { SingleFlight } from '@/utils/ExecutionGuard'
 import { createLogger } from '@/utils/Logger'
 import { matrixEncryptionContextService } from './crypto/MatrixEncryptionContextService'
-import { SynapseRustFeature } from './serverCapabilities'
+import { SynapseRustFeature, THREAD_UNSTABLE_FEATURES } from './serverCapabilities'
 
 const logger = createLogger('MatrixCapabilityService')
 
@@ -128,8 +128,6 @@ export const HULA_CAPABILITY_ALIASES: Record<TjgCapability, { unstable: string[]
     capabilities: []
   }
 }
-
-const THREAD_UNSTABLE_FEATURES = ['org.matrix.msc3983', 'org.matrix.msc3983.thread', 'org.matrix.msc3026']
 
 /**
  * MSC4388 rendezvous 探测结果。

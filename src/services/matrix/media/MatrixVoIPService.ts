@@ -1,4 +1,4 @@
-import type { MatrixClient, CallEvent as SdkCallEvent } from '@/services/matrix/sdk'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import {
   loadMediaDevicePreferences,
   type MediaDevicePreferences,
@@ -10,24 +10,9 @@ import { CallEvent } from '../sdkRuntimeConstants'
 import * as voipDiag from './voipDiagnostics'
 import { buildIncomingCallInfo, getCallById } from './voipHelpers'
 import { resolveCallState } from './voipState'
-import type { CallInfo, CallOptions, VoIPCall, VoIPCallFeed } from './voipTypes'
+import type { CallInfo, CallOptions, ClientCallEventSource, VoIPCall, VoIPCallFeed } from './voipTypes'
 
 const logger = createLogger('MatrixVoIP')
-
-/**
- * 通话事件的客户端视图。SDK 的 `CallEventHandlerEvent`（值 "Call.incoming"）未从任何
- * package exports 子路径导出，且 `MatrixCall` 与本地 `VoIPCall` 视图结构不兼容：
- * client 在运行时对三者都 re-emit 同一个 MatrixCall（call.js / callEventHandler.js），
- * 因此这里只针对这三条事件把监听器签名收口到 `VoIPCall`，避免调用点做类型断言。
- */
-type ClientCallEventSource = MatrixClient & {
-  on(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
-  off(event: 'Call.incoming', listener: (call: VoIPCall) => void): void
-  on(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
-  off(event: SdkCallEvent.Hangup, listener: (call: VoIPCall) => void): void
-  on(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
-  off(event: SdkCallEvent.Replaced, listener: (newCall: VoIPCall, oldCall: VoIPCall) => void): void
-}
 
 /** Matrix VoIP 服务 — 通话生命周期、事件处理、媒体控制、状态订阅。类型见 voipTypes，纯函数见 voipHelpers/voipDiagnostics。 */
 class MatrixVoIPService extends BaseMatrixService {

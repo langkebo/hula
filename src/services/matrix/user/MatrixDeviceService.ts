@@ -11,51 +11,20 @@ import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixCryptoService } from '../crypto/MatrixCryptoService'
 import { bumpTrustCacheVersion, clearSenderDeviceCache } from '../crypto/messageTrustCache'
-import type { DeviceListUpdatesRequest, DeviceListUpdatesResponse } from './deviceTypes'
+import type {
+  Device,
+  DeviceKeysContent,
+  DeviceListUpdatesRequest,
+  DeviceListUpdatesResponse,
+  DeviceUpdateResponse
+} from './deviceTypes'
+
+export type { Device } from './deviceTypes'
+
 import { loadDeviceVerification } from './deviceVerification'
 import { UserDevicesCache } from './userDevicesCache'
 
 const logger = createLogger('MatrixDeviceService')
-
-/**
- * 设备信息接口
- */
-export interface Device {
-  device_id: string
-  display_name?: string | undefined
-  last_seen_ts?: number | undefined
-  last_seen_ip?: string | undefined
-  last_seen_user_agent?: string | undefined
-  /** `isVerified()`：交叉签名已验证 **或** 本机手动标记（仅用于展示） */
-  verified?: boolean
-  /** 交叉签名已验证（安全决策唯一依据，如消息锁是否算已验证） */
-  crossSigningVerified?: boolean
-}
-
-/**
- * 设备更新响应
- */
-interface DeviceUpdateResponse {
-  device_id: string
-  display_name: string
-  updated_ts: number
-}
-
-/**
- * `/keys/query` 返回的设备密钥条目。
- *
- * SDK 的 `getUserDevices` 只把内容声明为字典，这里按 keys/query 契约补齐本服务读取的字段。
- */
-interface DeviceKeysContent {
-  device_id?: string
-  display_name?: string
-  last_seen_ts?: number
-  last_seen_ip?: string
-  last_seen_user_agent?: string
-  unsigned?: {
-    device_display_name?: string
-  }
-}
 
 /**
  * 设备管理服务

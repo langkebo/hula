@@ -5,56 +5,38 @@ import type {
   ShowSasCallbacks,
   Verifier
 } from 'matrix-js-sdk/crypto'
-import { CryptoEvent, VerificationPhase, VerificationRequestEvent } from 'matrix-js-sdk/crypto'
+import { CryptoEvent, VerificationPhase } from 'matrix-js-sdk/crypto'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
 import { SasStartCoordinator } from './sasStartCoordinator'
+import type {
+  SasVerificationView,
+  VerificationTerminalEvent,
+  VerificationTerminalState,
+  VerificationTransaction
+} from './verificationTransactionRegistry'
+import { isTerminalPhase, VerificationTransactionRegistry } from './verificationTransactionRegistry'
+import {
+  awaitVerifySettle,
+  isVerificationRequestGoneError,
+  pollDeviceVerified,
+  pollSasView,
+  toSasVerificationView
+} from './verificationWaiters'
+
+export type {
+  SasVerificationView,
+  VerificationMethod,
+  VerificationTerminalEvent,
+  VerificationTerminalState,
+  VerificationTransaction
+} from './verificationTransactionRegistry'
 
 const logger = createLogger('MatrixVerificationService')
 
 /** confirm() 之后等待对端 MAC 的上限；超时只告警，不把验证判死 */
 const VERIFY_SETTLE_TIMEOUT_MS = 15_000
-
-export type VerificationMethod = 'm.sas.v1' | 'm.qr_code.show.v1' | 'm.reciprocate.v1'
-
-/**
- * 验证事务的对外视图（扁平化，供 UI 列表渲染）。
- *
- * 由 SDK `VerificationRequest` 归一化而来：SDK 的字段是 `otherUserId` / `otherDeviceId`，
- * 视图统一为 `userId` / `deviceId`，UI 无需感知哪一侧是发起方。
- */
-export interface VerificationTransaction {
-  transactionId: string
-  userId: string
-  deviceId: string
-  methods: VerificationMethod[]
-  timestamp: number
-}
-
-/**
- * SAS 展示视图：用户需要肉眼比对的短认证字符串。
- *
- * 与 SDK `GeneratedSas` 对齐：`emoji` 是 `[emoji, name]` 元组数组，
- * `decimal` 是三个 0-8191 的数字。
- */
-export interface SasVerificationView {
-  emoji: ReadonlyArray<readonly [string, string]>
-  decimal: readonly number[] | null
-}
-
-/** 事务注册表条目：元数据 + SDK 真身对象，二者必须成对存储 */
-interface TransactionEntry {
-  view: VerificationTransaction
-  request: SDKVerificationRequest
-}
-
-export type VerificationTerminalState = 'done' | 'cancelled'
-
-export interface VerificationTerminalEvent {
-  transactionId: string
-  state: VerificationTerminalState
-}
 
 /**
  * 设备验证服务。
@@ -62,22 +44,20 @@ export interface VerificationTerminalEvent {
  * 核心不变量：**SDK 抛给我们的 `VerificationRequest` 是唯一可用于操作的对象**。
  * SDK 没有按 transactionId 反查的公开 API（`crypto.verificationRequests` 并不存在），
  * 因此本服务在收到 `VerificationRequestReceived` 时按 id 登记真身对象，
- * accept/confirm/cancel 全部从本注册表取对象——不再向 SDK 反向查询。
+ * accept/confirm/cancel 全部从注册表取对象——不再向 SDK 反向查询。
  */
 export class VerificationService extends BaseMatrixService {
   private observedClient: MatrixClient | null = null
-  private readonly transactions: Map<string, TransactionEntry> = new Map()
+  private readonly registry = new VerificationTransactionRegistry({
+    handlePhaseChange: (transactionId, request) => this.handlePhaseChange(transactionId, request)
+  })
   /** 每个事务的 `Verifier.verify()` 进行中 Promise，用于确认后等待 MAC 交换结束 */
   private readonly verifyPromises: Map<string, Promise<void>> = new Map()
   /** 每个事务当前正在驱动的 verifier 实例，用于区分同一事务重建出的新 verifier */
   private readonly verifyVerifiers: Map<string, Verifier> = new Map()
   /** 同一目标设备进行中的发起请求，避免并发重复 start 触发 rust-crypto 取消 */
   private readonly startPromises: Map<string, Promise<string>> = new Map()
-  /** 每个请求对象上的 change 处理器缓存（WeakMap 避免请求终态后仍被持有） */
-  private readonly changeHandlers = new WeakMap<SDKVerificationRequest, Map<string, () => void>>()
-  /** 订阅事务终态（done / cancelled）的回调，用于 UI 在远端取消时及时收尾 */
-  private readonly terminalListeners: Map<string, Set<(event: VerificationTerminalEvent) => void>> = new Map()
-  private readonly sasStarts = new SasStartCoordinator(this, this.transactions)
+  private readonly sasStarts = new SasStartCoordinator(this, this.registry.transactions)
 
   /**
    * 订阅某个验证事务进入终态（完成 / 取消）。
@@ -91,47 +71,7 @@ export class VerificationService extends BaseMatrixService {
     transactionId: string,
     listener: (event: VerificationTerminalEvent) => void
   ): () => void {
-    if (!transactionId) return () => {}
-    let listeners = this.terminalListeners.get(transactionId)
-    if (!listeners) {
-      listeners = new Set()
-      this.terminalListeners.set(transactionId, listeners)
-    }
-    listeners.add(listener)
-    return () => {
-      const current = this.terminalListeners.get(transactionId)
-      if (!current) return
-      current.delete(listener)
-      if (current.size === 0) this.terminalListeners.delete(transactionId)
-    }
-  }
-
-  private notifyTransactionTerminal(transactionId: string, state: VerificationTerminalState): void {
-    const listeners = this.terminalListeners.get(transactionId)
-    if (!listeners) return
-    this.terminalListeners.delete(transactionId)
-    for (const listener of [...listeners]) {
-      try {
-        listener({ transactionId, state })
-      } catch (err) {
-        logger.warn(`[Verification] 事务终态回调执行失败: ${transactionId}/${state}: ${err}`)
-      }
-    }
-  }
-
-  /**
-   * 取出已登记的 SDK 验证请求。
-   *
-   * @param transactionId 事务 id
-   * @param action 用于错误文案的动作名
-   * @throws 未登记时抛错（验证请求只在收到事件时登记）
-   */
-  private requireRequest(transactionId: string, action: string): SDKVerificationRequest {
-    const entry = this.transactions.get(transactionId)
-    if (!entry) {
-      throw new Error(`Cannot ${action}: verification request ${transactionId} was not found`)
-    }
-    return entry.request
+    return this.registry.subscribeTerminal(transactionId, listener)
   }
 
   private unregister(transactionId?: string, terminalState?: VerificationTerminalState): void {
@@ -139,50 +79,7 @@ export class VerificationService extends BaseMatrixService {
     // D11：终态后一并清 verifyPromises，避免只等 SDK Change 的 Promise 永久滞留。
     this.verifyPromises.delete(transactionId)
     this.verifyVerifiers.delete(transactionId)
-    const removed = this.transactions.delete(transactionId)
-    if (removed) {
-      logger.info(`[Verification] 注销验证请求: ${transactionId}`)
-    }
-    if (terminalState) {
-      this.notifyTransactionTerminal(transactionId, terminalState)
-    }
-  }
-
-  /** 登记一个 SDK 验证请求，并接管其阶段变化；同一 id 重复到达时以最新对象为准 */
-  private register(request: SDKVerificationRequest): void {
-    const transactionId = request?.transactionId
-    if (!transactionId) return
-
-    const existing = this.transactions.get(transactionId)
-    if (existing?.request === request) return
-    existing?.request.off(VerificationRequestEvent.Change, this.getChangeHandler(transactionId, existing.request))
-
-    this.transactions.set(transactionId, {
-      request,
-      view: {
-        transactionId,
-        // SDK VerificationRequest 的对端字段是 otherUserId / otherDeviceId
-        userId: request.otherUserId ?? '',
-        deviceId: request.otherDeviceId ?? '',
-        methods: (request.methods ?? []) as VerificationMethod[],
-        timestamp: Date.now()
-      }
-    })
-
-    request.on(VerificationRequestEvent.Change, this.getChangeHandler(transactionId, request))
-    logger.info(`[Verification] 登记验证请求: ${transactionId}`)
-  }
-
-  /** 每个请求独立的 change 处理器（需要同时拿到 request 才能解绑） */
-  private getChangeHandler(transactionId: string, request: SDKVerificationRequest): () => void {
-    const handlers = this.changeHandlers.get(request) ?? new Map<string, () => void>()
-    const cached = handlers.get(transactionId)
-    if (cached) return cached
-
-    const handler = (): void => this.handlePhaseChange(transactionId, request, handler)
-    handlers.set(transactionId, handler)
-    this.changeHandlers.set(request, handlers)
-    return handler
+    this.registry.unregister(transactionId, terminalState)
   }
 
   /**
@@ -191,12 +88,10 @@ export class VerificationService extends BaseMatrixService {
    * 自动驱动的原因：SDK 的 `Verifier.verify()` 只等待双方 MAC 交换，**不会**自己发起；
    * 若任一端不调用，SAS 永远不产生，界面就会卡在「等待对方」。参见 D10。
    */
-  private handlePhaseChange(transactionId: string, request: SDKVerificationRequest, handler: () => void): void {
+  private handlePhaseChange(transactionId: string, request: SDKVerificationRequest): void {
     const phase = request.phase
 
-    if (phase === VerificationPhase.Done || phase === VerificationPhase.Cancelled) {
-      request.off(VerificationRequestEvent.Change, handler)
-      this.changeHandlers.delete(request)
+    if (isTerminalPhase(phase)) {
       this.verifyPromises.delete(transactionId)
       this.verifyVerifiers.delete(transactionId)
       this.unregister(transactionId, phase === VerificationPhase.Done ? 'done' : 'cancelled')
@@ -244,7 +139,7 @@ export class VerificationService extends BaseMatrixService {
 
   /** 本端作为发起方在对端接受后选择 SAS 方法，并驱动 `verify()` */
   async startSasForRequest(transactionId: string): Promise<void> {
-    const request = this.requireRequest(transactionId, 'start SAS verification')
+    const request = this.registry.requireRequest(transactionId, 'start SAS verification')
     if (request.verifier) {
       this.driveVerifier(transactionId, request.verifier)
       return
@@ -253,12 +148,12 @@ export class VerificationService extends BaseMatrixService {
     logger.info(`[Verification] 对端已接受，启动 m.sas.v1: ${transactionId}`)
     const verifier = await request.startVerification('m.sas.v1')
     // await 期间请求可能已被取消/替换：对已失效的 request 继续驱动会操作 wasm 侧已释放对象
-    const latest = this.transactions.get(transactionId)
+    const latest = this.registry.get(transactionId)
     if (!latest || latest.request !== request) {
       logger.warn(`[Verification] 请求在启动 SAS 期间已失效，丢弃 verifier: ${transactionId}`)
       return
     }
-    if (request.phase === VerificationPhase.Done || request.phase === VerificationPhase.Cancelled) {
+    if (isTerminalPhase(request.phase)) {
       logger.warn(`[Verification] 请求已进入终态，丢弃 verifier: ${transactionId}`)
       return
     }
@@ -269,7 +164,7 @@ export class VerificationService extends BaseMatrixService {
    * 订阅请求生命周期事件。
    */
   private readonly handleRequestReceived = (request: SDKVerificationRequest): void => {
-    this.register(request)
+    this.registry.register(request)
   }
 
   initialize(): void {
@@ -309,11 +204,7 @@ export class VerificationService extends BaseMatrixService {
   /** 丢弃所有已登记事务与进行中的 verify()，避免陈旧事务跨账号/跨会话残留 */
   private clearTransactions(): void {
     this.sasStarts.clearAll()
-    for (const entry of this.transactions.values()) {
-      entry.request.off(VerificationRequestEvent.Change, this.getChangeHandler(entry.view.transactionId, entry.request))
-    }
-    this.transactions.clear()
-    this.terminalListeners.clear()
+    this.registry.clear()
     this.verifyPromises.clear()
     this.verifyVerifiers.clear()
     this.startPromises.clear()
@@ -371,7 +262,7 @@ export class VerificationService extends BaseMatrixService {
       const transactionId = verificationRequest?.transactionId || ''
 
       if (verificationRequest) {
-        this.register(verificationRequest)
+        this.registry.register(verificationRequest)
       }
 
       logger.info(`[Verification] SAS 验证已开始: ${userId}/${deviceId}`)
@@ -393,8 +284,8 @@ export class VerificationService extends BaseMatrixService {
   async acceptVerification(transactionId: string): Promise<void> {
     this.getVerificationClient()
     try {
-      const verification = this.requireRequest(transactionId, 'accept verification request')
-      if (verification.phase === VerificationPhase.Done || verification.phase === VerificationPhase.Cancelled) {
+      const verification = this.registry.requireRequest(transactionId, 'accept verification request')
+      if (isTerminalPhase(verification.phase)) {
         throw new Error(`Cannot accept verification request: ${transactionId} is already closed`)
       }
       await verification.accept()
@@ -415,7 +306,7 @@ export class VerificationService extends BaseMatrixService {
    */
   async getSasView(transactionId: string): Promise<SasVerificationView> {
     this.getVerificationClient()
-    const verification = this.requireRequest(transactionId, 'read SAS')
+    const verification = this.registry.requireRequest(transactionId, 'read SAS')
 
     const verifier = verification.verifier
     if (!verifier) {
@@ -427,10 +318,7 @@ export class VerificationService extends BaseMatrixService {
       throw new Error(`Cannot read SAS: verification ${transactionId} has no SAS available`)
     }
 
-    return {
-      emoji: (showSas.sas.emoji ?? []).map(([emoji, name]) => [emoji, name] as const),
-      decimal: showSas.sas.decimal ?? null
-    }
+    return toSasVerificationView(showSas)
   }
 
   /**
@@ -449,33 +337,14 @@ export class VerificationService extends BaseMatrixService {
     transactionId: string,
     options: { timeoutMs?: number; intervalMs?: number; shouldAbort?: () => boolean } = {}
   ): Promise<SasVerificationView> {
-    const timeoutMs = options.timeoutMs ?? 120_000
-    const intervalMs = options.intervalMs ?? 500
-    const deadline = Date.now() + timeoutMs
-    let lastError: unknown = null
-
-    while (Date.now() < deadline) {
-      if (options.shouldAbort?.()) {
-        throw new Error(`SAS wait aborted: ${transactionId}`)
-      }
-      try {
-        return await this.getSasView(transactionId)
-      } catch (err) {
-        lastError = err
-        // 事务已注销或进入终态时没有恢复可能，立即抛错而不是空转到超时
-        const entry = this.transactions.get(transactionId)
-        if (
-          !entry ||
-          entry.request.phase === VerificationPhase.Done ||
-          entry.request.phase === VerificationPhase.Cancelled
-        ) {
-          throw err
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, intervalMs))
-    }
-
-    throw lastError instanceof Error ? lastError : new Error(`Timed out waiting for SAS: ${transactionId}`)
+    return pollSasView(
+      (id) => this.getSasView(id),
+      (id) => {
+        const entry = this.registry.get(id)
+        return !entry || isTerminalPhase(entry.request.phase)
+      },
+      { ...options, transactionId }
+    )
   }
 
   /**
@@ -489,7 +358,7 @@ export class VerificationService extends BaseMatrixService {
   async confirmSas(transactionId: string): Promise<void> {
     this.getVerificationClient()
     try {
-      const verification = this.requireRequest(transactionId, 'confirm SAS')
+      const verification = this.registry.requireRequest(transactionId, 'confirm SAS')
       const verifier = verification.verifier
       const showSas = verifier?.getShowSasCallbacks() ?? null
 
@@ -513,16 +382,8 @@ export class VerificationService extends BaseMatrixService {
    * 超时只告警不抛错，避免对端稍晚确认时被误判为失败。
    */
   private async waitForVerifySettle(transactionId: string): Promise<void> {
-    const pending = this.verifyPromises.get(transactionId)
-    if (!pending) return
-
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<void>((resolve) => {
-      timer = setTimeout(() => resolve(), VERIFY_SETTLE_TIMEOUT_MS)
-    })
-    await Promise.race([pending, timeout])
-    if (timer) clearTimeout(timer)
-    if (this.verifyPromises.has(transactionId)) {
+    const stillPending = await awaitVerifySettle(this.verifyPromises, transactionId, VERIFY_SETTLE_TIMEOUT_MS)
+    if (stillPending) {
       logger.warn(`[Verification] verify() 仍在等待对端确认: ${transactionId}`)
     }
   }
@@ -535,7 +396,7 @@ export class VerificationService extends BaseMatrixService {
   async mismatchSas(transactionId: string): Promise<void> {
     this.getVerificationClient()
     try {
-      const verification = this.requireRequest(transactionId, 'reject SAS')
+      const verification = this.registry.requireRequest(transactionId, 'reject SAS')
       const showSas = verification.verifier?.getShowSasCallbacks() ?? null
       if (!showSas) {
         throw new Error(`Cannot reject SAS: verification ${transactionId} has no SAS to reject`)
@@ -549,24 +410,16 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
-  /** 取消请求时 SDK / rust-crypto 可能因对端已先结束而报 request not found，应视为幂等成功 */
-  private isRequestGoneError(err: unknown): boolean {
-    const errcode = (err as { errcode?: unknown } | null)?.errcode
-    if (errcode === 'M_NOT_FOUND') return true
-    const message = err instanceof Error ? err.message : String(err)
-    return /verification request .*not found|request not found/i.test(message)
-  }
-
   async cancelVerification(transactionId: string, reason: string): Promise<void> {
     this.getVerificationClient()
-    const entry = this.transactions.get(transactionId)
+    const entry = this.registry.get(transactionId)
     if (!entry) {
       // 远端已取消 / 事务已自然结束时，本地取消按钮不应再报错
       logger.info(`[Verification] 验证请求已结束，取消操作按幂等成功处理: ${transactionId}`)
-      this.notifyTransactionTerminal(transactionId, 'cancelled')
+      this.registry.notifyTerminal(transactionId, 'cancelled')
       return
     }
-    if (entry.request.phase === VerificationPhase.Done || entry.request.phase === VerificationPhase.Cancelled) {
+    if (isTerminalPhase(entry.request.phase)) {
       this.unregister(transactionId, entry.request.phase === VerificationPhase.Done ? 'done' : 'cancelled')
       return
     }
@@ -575,7 +428,7 @@ export class VerificationService extends BaseMatrixService {
       this.unregister(transactionId, 'cancelled')
       logger.info(`[Verification] 验证已取消: ${transactionId}, 原因: ${reason}`)
     } catch (err) {
-      if (this.isRequestGoneError(err)) {
+      if (isVerificationRequestGoneError(err)) {
         logger.info(`[Verification] 取消时请求已不存在，按幂等成功处理: ${transactionId}: ${err}`)
         this.unregister(transactionId, 'cancelled')
         return
@@ -595,9 +448,9 @@ export class VerificationService extends BaseMatrixService {
   async getPendingVerifications(): Promise<VerificationTransaction[]> {
     const pending: VerificationTransaction[] = []
 
-    for (const [transactionId, entry] of this.transactions) {
+    for (const [transactionId, entry] of this.registry.transactions) {
       const { phase } = entry.request
-      if (phase === VerificationPhase.Done || phase === VerificationPhase.Cancelled) {
+      if (isTerminalPhase(phase)) {
         this.unregister(transactionId, phase === VerificationPhase.Done ? 'done' : 'cancelled')
         continue
       }
@@ -654,19 +507,7 @@ export class VerificationService extends BaseMatrixService {
     options: { timeoutMs?: number; intervalMs?: number; shouldAbort?: () => boolean } = {}
   ): Promise<boolean> {
     if (!userId || !deviceId) return false
-
-    const timeoutMs = options.timeoutMs ?? 60_000
-    const intervalMs = options.intervalMs ?? 1_000
-    const deadline = Date.now() + timeoutMs
-
-    while (Date.now() < deadline) {
-      if (options.shouldAbort?.()) return false
-      if (await this.isDeviceVerified(userId, deviceId)) return true
-      await new Promise((resolve) => setTimeout(resolve, intervalMs))
-    }
-
-    // 超时瞬间可能刚好完成验证，再确认一次，避免把「刚成功」误报为「未验证」
-    return this.isDeviceVerified(userId, deviceId)
+    return pollDeviceVerified(() => this.isDeviceVerified(userId, deviceId), options)
   }
 }
 

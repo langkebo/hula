@@ -124,6 +124,7 @@ import { hasTauriRuntime } from '@/utils/AppHarness'
 import { AvatarUtils } from '@/utils/AvatarUtils'
 import { getWeekday } from '@/utils/ComputedTime'
 import { useTimerManager } from '@/utils/TimerManager'
+import { hideOtherWindows, showHiddenWindows } from '@/views/lockScreenWindowControls'
 
 const appWindow = hasTauriRuntime() ? WebviewWindow.getCurrent() : null
 const currentWindowLabel = computed(() => appWindow?.label ?? '')
@@ -164,8 +165,6 @@ const errorMessage = computed(() => {
   if (isEmptyPassword.value) return t('message.lock_screen.toast_empty_password')
   return ''
 })
-/** 白名单窗口（锁屏时不隐藏的窗口） */
-const whitelistWindows = ['home', 'tray', 'capture', 'checkupdate', 'notify']
 /** 被隐藏的窗口列表 */
 const hiddenWindows = ref<string[]>([])
 
@@ -229,35 +228,11 @@ const unlock = async () => {
   )
 }
 
-/** 隐藏其他窗口 */
-const hideOtherWindows = async () => {
-  const allWindows = await WebviewWindow.getAll()
-  const windowsToHide = allWindows.filter(
-    (window) => !whitelistWindows.includes(window.label) && window.label !== 'lockScreen'
-  )
-
-  for (const window of windowsToHide) {
-    await window.hide()
-    hiddenWindows.value.push(window.label)
-  }
-}
-
-/** 显示之前隐藏的窗口 */
-const showHiddenWindows = async () => {
-  for (const windowLabel of hiddenWindows.value) {
-    const window = await WebviewWindow.getByLabel(windowLabel)
-    if (window) {
-      await window.show()
-    }
-  }
-  hiddenWindows.value = []
-}
-
 // 监听锁屏状态变化
 watchEffect(() => {
   if (!lockScreen.value.enable) {
     // 解锁时显示之前隐藏的窗口
-    showHiddenWindows()
+    showHiddenWindows(hiddenWindows)
   }
 })
 
@@ -283,7 +258,7 @@ onMounted(() => {
     { dedupe: true }
   )
 
-  hideOtherWindows()
+  hideOtherWindows(hiddenWindows)
 
   if (isUnlockPage.value) {
     timerManager.setTimeout(() => {
