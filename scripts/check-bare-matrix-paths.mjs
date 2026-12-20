@@ -75,6 +75,9 @@ const FILE_EXT = /\.(ts|tsx|vue)$/
 const SKIP_DIR = /(^|\/)(node_modules|dist|dist-electron|coverage|__tests__|typings)(\/|$)/
 const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/
 const SKIP_FILE = /\.d\.ts$|(^|\/)sdk-paths\.ts$/
+// SDK 契约路由镜像数据（非调用点）：由 sdkRouteTables.drift.test.ts 校验与 SDK 真值一致，
+// 其中无前缀的相对路径是镜像设计，不纳入裸路径台账。
+const SDK_ROUTE_MIRROR_FILE = /(^|[\\/])sdkRouteTable(?:s|RoomClient|RoomVendor|Social)\.ts$/
 const API_SHAPE = /^\/(_matrix|_synapse|\.well-known)\//
 
 /* ------------------------------------------------------------------ */
@@ -499,7 +502,12 @@ async function walk(dir, acc) {
     if (e.isDirectory()) {
       if (SKIP_DIR.test(rel)) continue
       await walk(full, acc)
-    } else if (FILE_EXT.test(e.name) && !TEST_FILE.test(e.name) && !SKIP_FILE.test(rel)) {
+    } else if (
+      FILE_EXT.test(e.name) &&
+      !TEST_FILE.test(e.name) &&
+      !SKIP_FILE.test(rel) &&
+      !SDK_ROUTE_MIRROR_FILE.test(rel)
+    ) {
       acc.push({ full, rel })
     }
   }
