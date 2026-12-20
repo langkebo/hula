@@ -28,11 +28,11 @@ fn enforce_debugger_policy() {
     #[cfg(not(debug_assertions))]
     {
         if set_dumpable(false).is_err() {
-            eprintln!("[HuLa] failed to enable Linux dumpable protection.");
+            eprintln!("[Tjg] failed to enable Linux dumpable protection.");
         }
 
         if debugger_attached() {
-            eprintln!("[HuLa] debugger detected (Linux), start-up aborted.");
+            eprintln!("[Tjg] debugger detected (Linux), start-up aborted.");
             std::process::exit(0);
         }
     }
@@ -40,7 +40,7 @@ fn enforce_debugger_policy() {
     #[cfg(debug_assertions)]
     {
         if debugger_attached() {
-            eprintln!("[HuLa] debug build: debugger attached (Linux).");
+            eprintln!("[Tjg] debug build: debugger attached (Linux).");
         }
     }
 }

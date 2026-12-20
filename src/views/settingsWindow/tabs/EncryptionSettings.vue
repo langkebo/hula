@@ -29,18 +29,22 @@
           <div class="key-desc">{{ keyStatus }}</div>
         </div>
       </div>
-      <div v-if="!e2eeFullySetup && encryptionEnabled" class="e2ee-onboarding-hint">
+      <div v-if="!e2eeFullySetup && encryptionEnabled && !e2eeAccountConfigured" class="e2ee-onboarding-hint">
         <Icon icon="mdi:shield-alert" :width="18" />
         <span>{{ t('setting.encryption.e2ee_incomplete_hint') }}</span>
         <n-button size="small" type="primary" @click="showOnboardingDialog = true">
           {{ t('setting.encryption.quick_setup') }}
         </n-button>
       </div>
-      <div v-if="!e2eeFullySetup && encryptionEnabled" class="e2ee-bootstrap-action">
+      <div v-if="!e2eeFullySetup && encryptionEnabled && !e2eeAccountConfigured" class="e2ee-bootstrap-action">
         <n-button type="primary" @click="showE2EEBootstrapWizard = true">
           <template #icon><Icon icon="mdi:shield-lock" :width="16" /></template>
           {{ t('setting.encryption.complete_e2ee_setup') }}
         </n-button>
+      </div>
+      <div v-if="e2eeDevicePending" class="e2ee-onboarding-hint" data-testid="e2ee-device-pending-hint">
+        <Icon icon="mdi:shield-key-outline" :width="18" />
+        <span>{{ t('setting.encryption.e2ee_device_pending_hint') }}</span>
       </div>
     </div>
 
@@ -300,9 +304,11 @@ const {
   deviceVerified,
   backupEnabled,
   devicesLoading,
-  crossSigningSetup: securityKeySetup,
+  securityKeyEstablished: securityKeySetup,
   needsRotation,
   e2eeFullySetup,
+  e2eeAccountConfigured,
+  e2eeDevicePending,
   refreshRotationStatus,
   markSecurityKeyConfigured,
   strictModeEnabled,

@@ -38,6 +38,56 @@ const DEFAULT_CONFIG: ErrorTrackerConfig = {
   reportToPerfReporter: true
 }
 
+const MAX_REJECTION_DETAIL_LENGTH = 1000
+
+/** 安全序列化 Promise rejection 原因，处理循环引用、BigInt 与嵌套 Error。 */
+function serializeRejectionReason(reason: unknown): string {
+  try {
+    const seen = new WeakSet<object>()
+    const json = JSON.stringify(reason, (_key, value: unknown) => {
+      if (typeof value === 'bigint') return value.toString()
+      if (value instanceof Error) {
+        return { name: value.name, message: value.message, stack: value.stack }
+      }
+      if (typeof value === 'object' && value !== null) {
+        if (seen.has(value)) return '[Circular]'
+        seen.add(value)
+      }
+      return value
+    })
+    if (typeof json === 'string') {
+      return json.length > MAX_REJECTION_DETAIL_LENGTH ? `${json.slice(0, MAX_REJECTION_DETAIL_LENGTH)}...` : json
+    }
+  } catch {
+    // JSON.stringify 失败（如 getter 抛错）时退回 String，避免二次异常掩盖原始 rejection
+  }
+  return String(reason)
+}
+
+/**
+ * 归一化 Promise rejection 原因。
+ *
+ * - Error 实例原样返回；
+ * - 非 Error 对象（MatrixError-like / 请求配置 / 普通对象）提取 message 并保留 stack，
+ *   同时在 context 中记录安全序列化后的明细，避免退化成 `[object Object]` 无法定位；
+ * - 原始值保持 `String(reason)`。
+ */
+export function normalizePromiseRejection(reason: unknown): { error: Error; context: ErrorContext } {
+  if (reason instanceof Error) {
+    return { error: reason, context: {} }
+  }
+  if (reason && typeof reason === 'object') {
+    const record = reason as Record<string, unknown>
+    const rejectionDetail = serializeRejectionReason(reason)
+    const message = typeof record.message === 'string' && record.message.trim() ? record.message : rejectionDetail
+    const error = new Error(message)
+    if (typeof record.name === 'string' && record.name) error.name = record.name
+    if (typeof record.stack === 'string' && record.stack) error.stack = record.stack
+    return { error, context: { rejectionDetail } }
+  }
+  return { error: new Error(String(reason)), context: {} }
+}
+
 class ErrorTracker {
   private config: ErrorTrackerConfig = DEFAULT_CONFIG
   private errors: Map<string, TrackedError> = new Map()
@@ -86,8 +136,8 @@ class ErrorTracker {
 
     this.originalOnUnhandledRejection = window.onunhandledrejection
     window.onunhandledrejection = (event: PromiseRejectionEvent) => {
-      const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason))
-      this.trackError('promise', error)
+      const { error, context } = normalizePromiseRejection(event.reason)
+      this.trackError('promise', error, context)
 
       if (this.originalOnUnhandledRejection) {
         this.originalOnUnhandledRejection(event)
@@ -147,6 +197,7 @@ class ErrorTracker {
     if (type === 'unhandled' || type === 'promise') {
       logger.error(`[ErrorTracker] 未捕获${type === 'promise' ? ' Promise' : ''}错误:`, {
         message: error.message,
+        stack: error.stack,
         fingerprint,
         context
       })
@@ -206,10 +257,12 @@ class ErrorTracker {
       if (this.originalOnError) {
         window.onerror = this.originalOnError
       }
-      if (this.originalOnUnhandledRejection) {
-        window.onunhandledrejection = this.originalOnUnhandledRejection
-      }
+      // 原处理器为空（null）时也必须恢复，否则旧 handler 残留并被下一次 initialize
+      // 捕获成 originalOnUnhandledRejection，形成自递归调用。
+      window.onunhandledrejection = this.originalOnUnhandledRejection
     }
+    this.originalOnError = null
+    this.originalOnUnhandledRejection = null
     this.errors.clear()
     this.initGuard.reset()
   }

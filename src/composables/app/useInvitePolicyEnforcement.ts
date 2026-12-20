@@ -126,3 +126,64 @@ export function useInvitePolicyEnforcement(deps: InvitePolicyEnforcementDeps) {
 
   return { start, stop, syncContacts, undo, canUndo }
 }
+
+/** 会话就绪三态（与 `useWindowSessionReady` 保持一致）。 */
+export type InvitePolicySessionState = 'ready' | 'no-session' | 'error'
+
+export interface InvitePolicyReadySyncDeps {
+  /** 等待本窗口会话/客户端就绪。 */
+  ensureSessionReady: () => Promise<InvitePolicySessionState>
+  start: () => void
+  syncContacts: () => Promise<void>
+  /** 运行期开关（bootstrap 完成后、非 Matrix 窗口为 false）。 */
+  isEnabled: () => boolean
+  onError?: (err: unknown) => void
+}
+
+/**
+ * 邀请策略的「会话就绪后再启动并同步联系人」调度器（D-12）。
+ *
+ * 冷启动 / 重登录时客户端尚未建立，立即 `start()` 与 `syncContacts()` 会读到
+ * “客户端未初始化”并跳过联系人同步。这里统一等待 `ensureSessionReady()` 返回
+ * `ready` 后再执行；连接状态推进时重复调用会被合并（同一时刻只跑一次），
+ * 结束前若有新触发则补跑一次，`syncContacts()` 自身在联系人未变化时不写服务端。
+ */
+export function createInvitePolicyReadySync(deps: InvitePolicyReadySyncDeps) {
+  let inFlight: Promise<void> | null = null
+  let queued = false
+
+  async function run(): Promise<void> {
+    try {
+      if (!deps.isEnabled()) {
+        return
+      }
+      const state = await deps.ensureSessionReady()
+      if (state !== 'ready') {
+        return
+      }
+      deps.start()
+      await deps.syncContacts()
+    } catch (err) {
+      deps.onError?.(err)
+    }
+  }
+
+  function request(): void {
+    if (!deps.isEnabled()) {
+      return
+    }
+    if (inFlight) {
+      queued = true
+      return
+    }
+    inFlight = run().finally(() => {
+      inFlight = null
+      if (queued) {
+        queued = false
+        request()
+      }
+    })
+  }
+
+  return { request }
+}

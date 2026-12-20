@@ -8,7 +8,20 @@ vi.mock('@tauri-apps/plugin-log', () => ({
   trace: vi.fn()
 }))
 
-import { type ErrorContext, errorTracker } from '@/utils/ErrorTracker'
+const { loggerSpy } = vi.hoisted(() => ({
+  loggerSpy: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn()
+  }
+}))
+
+vi.mock('@/utils/Logger', () => ({
+  createLogger: () => loggerSpy
+}))
+
+import { type ErrorContext, errorTracker, normalizePromiseRejection } from '@/utils/ErrorTracker'
 
 describe('ErrorTracker', () => {
   beforeEach(() => {
@@ -358,6 +371,82 @@ describe('ErrorTracker', () => {
       expect(typeof tracked.count).toBe('number')
       expect(typeof tracked.firstSeen).toBe('number')
       expect(typeof tracked.lastSeen).toBe('number')
+    })
+  })
+
+  describe('promise rejection normalization', () => {
+    it('keeps Error instances unchanged', () => {
+      const original = new Error('original rejection')
+      const normalized = normalizePromiseRejection(original)
+      expect(normalized.error).toBe(original)
+      expect(normalized.context).toEqual({})
+    })
+
+    it('extracts message, name and stack from Error-like rejection objects', () => {
+      const reason = {
+        name: 'MatrixError',
+        message: 'POST /sync failed',
+        stack: 'MatrixError: POST /sync failed\n    at request (client.ts:1:1)',
+        errcode: 'M_UNKNOWN',
+        httpStatus: 400
+      }
+
+      const normalized = normalizePromiseRejection(reason)
+
+      expect(normalized.error.message).toBe('POST /sync failed')
+      expect(normalized.error.name).toBe('MatrixError')
+      expect(normalized.error.stack).toBe(reason.stack)
+      expect(normalized.context.rejectionDetail).toContain('M_UNKNOWN')
+      expect(normalized.context.rejectionDetail).toContain('400')
+    })
+
+    it('serializes plain objects instead of [object Object]', () => {
+      const normalized = normalizePromiseRejection({ url: '/sync', method: 'POST' })
+      expect(normalized.error.message).toContain('"/sync"')
+      expect(normalized.error.message).toContain('"POST"')
+      expect(normalized.error.message).not.toBe('[object Object]')
+    })
+
+    it('handles circular rejection objects safely', () => {
+      const reason: Record<string, unknown> = { message: 'circular rejection', detail: {} }
+      ;(reason.detail as Record<string, unknown>).self = reason
+
+      const normalized = normalizePromiseRejection(reason)
+
+      expect(normalized.error.message).toBe('circular rejection')
+      expect(normalized.context.rejectionDetail).toContain('[Circular]')
+    })
+
+    it('normalizes primitive rejection reasons with String()', () => {
+      const normalized = normalizePromiseRejection('plain failure')
+      expect(normalized.error.message).toBe('plain failure')
+      expect(normalized.context).toEqual({})
+    })
+
+    it('logs stack and structured detail when an object rejection is unhandled', () => {
+      loggerSpy.error.mockClear()
+      errorTracker.initialize({ enableGlobalHandlers: true })
+
+      const event = {
+        reason: { message: 'request failed', errcode: 'M_UNKNOWN', httpStatus: 400, url: '/sync' }
+      } as PromiseRejectionEvent
+      window.onunhandledrejection?.(event)
+
+      const errors = errorTracker.getErrors('promise')
+      expect(errors).toHaveLength(1)
+      expect(errors[0].message).toBe('request failed')
+      expect(errors[0].stack).toEqual(expect.any(String))
+      expect(errors[0].context.rejectionDetail).toContain('M_UNKNOWN')
+      expect(loggerSpy.error).toHaveBeenCalledWith(
+        expect.stringContaining('未捕获 Promise'),
+        expect.objectContaining({
+          message: 'request failed',
+          stack: expect.any(String),
+          context: expect.objectContaining({
+            rejectionDetail: expect.stringContaining('"/sync"')
+          })
+        })
+      )
     })
   })
 })

@@ -12,9 +12,13 @@ vi.mock('@/stores/domains/settings/encryption', async () => {
   const { reactive } = await import('vue')
   const store = reactive({
     encryptionEnabled: false,
+    securityKeyConfigured: false,
+    securityKeyEstablished: false,
     deviceVerified: false,
     backupEnabled: false,
     backupVersion: '',
+    serverBackupExists: false,
+    serverBackupVersion: '',
     crossSigningSetup: false,
     needsRotation: false,
     e2eeFullySetup: false,
@@ -32,9 +36,13 @@ describe('useEncryptionOverview', () => {
     vi.clearAllMocks()
     const store = storeRef.current!
     store.encryptionEnabled = false
+    store.securityKeyConfigured = false
+    store.securityKeyEstablished = false
     store.deviceVerified = false
     store.backupEnabled = false
     store.backupVersion = ''
+    store.serverBackupExists = false
+    store.serverBackupVersion = ''
     store.crossSigningSetup = false
     store.needsRotation = false
     store.e2eeFullySetup = false
@@ -75,6 +83,10 @@ describe('useEncryptionOverview', () => {
   it('状态字段与 store 保持同一引用来源', () => {
     const store = storeRef.current!
     store.backupVersion = 'v9'
+    store.securityKeyConfigured = true
+    store.securityKeyEstablished = true
+    store.serverBackupExists = true
+    store.serverBackupVersion = 's3'
     store.needsRotation = true
     store.e2eeFullySetup = true
     store.loading = true
@@ -82,6 +94,10 @@ describe('useEncryptionOverview', () => {
     const overview = useEncryptionOverview()
 
     expect(overview.backupVersion.value).toBe('v9')
+    expect(overview.securityKeyConfigured.value).toBe(true)
+    expect(overview.securityKeyEstablished.value).toBe(true)
+    expect(overview.serverBackupExists.value).toBe(true)
+    expect(overview.serverBackupVersion.value).toBe('s3')
     expect(overview.needsRotation.value).toBe(true)
     expect(overview.e2eeFullySetup.value).toBe(true)
     expect(overview.loading.value).toBe(true)

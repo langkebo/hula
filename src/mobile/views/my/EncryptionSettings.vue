@@ -275,7 +275,7 @@ const {
   deviceVerified,
   backupEnabled,
   backupVersion,
-  crossSigningSetup: crossSigningConfigured,
+  securityKeyEstablished: crossSigningConfigured,
   loadOverview,
   refreshBackup,
   devicesLoading: loading,

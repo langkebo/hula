@@ -55,21 +55,23 @@ const lock = ref({
   async handleLock() {
     const settingStore = useSettingStore()
     const { lockScreen } = storeToRefs(settingStore)
-    formRef.value?.validate(async (errors) => {
-      if (errors) return
-      lock.value.loading = true
-      await setLockScreenPassword(lockScreen.value, formValue.value.lockPassword)
-      timerManager.setTimeout(async () => {
-        /** 发送锁屏事件，当打开的窗口接受到后会自动锁屏 */
-        if (hasTauriRuntime()) {
-          await emit(EventEnum.LOCK_SCREEN)
-        }
-        lock.value.loading = false
-        modalShow.value = false
-        formValue.value.lockPassword = ''
-      }, 1000)
-    })
+    try {
+      await formRef.value?.validate()
+    } catch {
+      return
+    }
     formRef.value?.restoreValidation()
+    lock.value.loading = true
+    await setLockScreenPassword(lockScreen.value, formValue.value.lockPassword)
+    timerManager.setTimeout(async () => {
+      /** 发送锁屏事件，当打开的窗口接受到后会自动锁屏 */
+      if (hasTauriRuntime()) {
+        await emit(EventEnum.LOCK_SCREEN)
+      }
+      lock.value.loading = false
+      modalShow.value = false
+      formValue.value.lockPassword = ''
+    }, 1000)
   }
 })
 
@@ -120,11 +122,7 @@ export const LockScreen = defineComponent(() => {
             </NFormItem>
           </NForm>
 
-          <NButton
-            loading={lock.value.loading}
-            onClick={lock.value.handleLock}
-            class="w-full"
-            color="var(--tjg-color-primary-500)">
+          <NButton loading={lock.value.loading} onClick={lock.value.handleLock} class="w-full" type="primary">
             {t('message.lock_screen.confirm_button')}
           </NButton>
         </div>
@@ -417,13 +415,7 @@ export const CheckUpdate = defineComponent(() => {
                   `${parseFloat((total.value / 1024 / 1024).toString()).toFixed(2)}M`}
               </NButton>
               {updating.value && (
-                <NProgress
-                  type="line"
-                  color="var(--tjg-color-primary-500)"
-                  indicator-placement="inside"
-                  percentage={percentage.value}
-                  processing
-                />
+                <NProgress type="line" indicator-placement="inside" percentage={percentage.value} processing />
               )}
             </NFlex>
           </NFlex>

@@ -308,6 +308,33 @@ test.describe('管理后台（真后端）', () => {
     }
     await expect.poll(async () => page.locator('body').innerText(), { timeout: 30_000 }).toContain(userId)
 
+    // 后台 E2E 抽样交互（页面能打开之外，抽样验证关键操作可响应）：
+    // 1) 用户页本地筛选 → 空态 → 清除筛选恢复真实列表
+    const usersSearch = usersPage.locator('.admin-users-header input').first()
+    await usersSearch.fill('__no_such_admin_user_for_sample__')
+    await expect
+      .poll(async () => usersPage.innerText(), { timeout: 15_000, message: '用户筛选应进入无匹配空态' })
+      .toContain('没有匹配的用户')
+    await usersPage.getByRole('button', { name: '清除筛选' }).click()
+    await expect
+      .poll(async () => usersPage.innerText(), { timeout: 15_000, message: '清除筛选后应恢复真实用户列表' })
+      .toContain(userId)
+
+    // 2) 房间页服务端搜索 → 无匹配时应落到 0 条而不是报错
+    await pushDesktopRoute(page, '/admin/rooms')
+    const roomsPage = page.locator('.admin-rooms')
+    await expect(roomsPage).toBeVisible({ timeout: 30_000 })
+    const roomsSearch = roomsPage.locator('.admin-rooms-header input').first()
+    await roomsSearch.fill(`__no_such_room_${Date.now()}`)
+    await roomsPage.getByRole('button', { name: '搜索' }).click()
+    await expect
+      .poll(async () => roomsPage.locator('.admin-rooms-footer').innerText(), {
+        timeout: 30_000,
+        message: '房间搜索无匹配应显示已加载 0 条'
+      })
+      .toContain('已加载 0 条')
+    await expect(roomsPage.locator('.n-alert')).toHaveCount(0)
+
     expectNoRuntimeIssues(issues)
   })
 })

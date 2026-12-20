@@ -36,6 +36,8 @@ const BOOTSTRAP_TIMEOUT_MS = 30_000
  * (e.g. login flow + useLoginFlow.init) share a single in-flight pipeline.
  */
 export class SessionBootstrapService {
+  private searchRuntimeStarted = false
+
   constructor(
     private readonly host: SessionRuntimeHost,
     private readonly state: SessionRuntimeState
@@ -56,7 +58,17 @@ export class SessionBootstrapService {
     // setupEventListeners 自带 listenersInitialized 幂等闸门，重复调用零成本。
     if (this.host.port.matrix.getClient()) {
       await this.host.port.room.setupEventListeners()
+      // D-14：冷启动/独立 WebView 不走 bootstrapPostLoginState，若这里不启动搜索索引
+      // worker，MatrixEventRouter 会持续等待 worker ready 直至 30s 超时并丢弃索引事件。
+      this.startSearchRuntimeOnce()
     }
+  }
+
+  /** 幂等触发搜索索引运行时，避免冷启动与登录 bootstrap 在同一实例重复灌入索引。 */
+  private startSearchRuntimeOnce(): void {
+    if (this.searchRuntimeStarted) return
+    this.searchRuntimeStarted = true
+    void this.ensureSearchRuntime()
   }
 
   /**
@@ -242,7 +254,7 @@ export class SessionBootstrapService {
 
       // K-66 / K-56：worker 握手在移动端可能耗时到 30s 超时。这里不阻塞登录 bootstrap，
       // 且必须先等 worker ready 再发索引请求，启动失败直接跳过（不再空等 30s 请求超时）。
-      void this.ensureSearchRuntime()
+      this.startSearchRuntimeOnce()
 
       void port.emoji.initEmojis().catch(() => {
         logger.warn('[login] 初始化表情失败')

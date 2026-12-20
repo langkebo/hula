@@ -7,13 +7,13 @@
   <key>NSMicrophoneUsageDescription</key>
   <string>Request microphone access for WebRTC</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>HuLa needs screen recording permission to enable screenshot functionality</string>
+  <string>Tjg needs screen recording permission to enable screenshot functionality</string>
   <key>NSAccessibilityUsageDescription</key>
-  <string>HuLa needs accessibility permission to capture screen content</string>
+  <string>Tjg needs accessibility permission to capture screen content</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>HuLa needs local network access to reach your development server</string>
+  <string>Tjg needs local network access to reach your development server</string>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>HuLa needs your location to share your live location with contacts</string>
+  <string>Tjg needs your location to share your live location with contacts</string>
   <key>UISupportedInterfaceOrientations</key>
   <array>
     <string>UIInterfaceOrientationPortrait</string>

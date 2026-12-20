@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { useEncryptionSettings } from '../useEncryptionSettings'
 
 const mocks = vi.hoisted(() => ({
@@ -14,21 +15,35 @@ const mocks = vi.hoisted(() => ({
   devicesRef: null as unknown as {
     value: Array<{ deviceId: string; isVerified: boolean; crossSigningVerified: boolean }>
   },
-  crossSigningSetupRef: null as unknown as { value: boolean }
+  userIdRef: null as unknown as { value: string },
+  encryptionEnabledRef: null as unknown as { value: boolean },
+  securityKeyConfiguredRef: null as unknown as { value: boolean },
+  crossSigningSetupRef: null as unknown as { value: boolean },
+  serverBackupExistsRef: null as unknown as { value: boolean },
+  serverBackupVersionRef: null as unknown as { value: string },
+  e2eeFullySetupRef: null as unknown as { value: boolean }
 }))
 
 vi.mock('../useEncryptionOverview', async () => {
   const { ref: refImpl } = await import('vue')
   mocks.crossSigningSetupRef = refImpl(false)
+  mocks.encryptionEnabledRef = refImpl(false)
+  mocks.securityKeyConfiguredRef = refImpl(false)
+  mocks.serverBackupExistsRef = refImpl(false)
+  mocks.serverBackupVersionRef = refImpl('')
+  mocks.e2eeFullySetupRef = refImpl(false)
   return {
     useEncryptionOverview: () => ({
-      encryptionEnabled: refImpl(false),
+      encryptionEnabled: mocks.encryptionEnabledRef,
+      securityKeyConfigured: mocks.securityKeyConfiguredRef,
       deviceVerified: refImpl(false),
       backupEnabled: refImpl(false),
       backupVersion: refImpl(''),
+      serverBackupExists: mocks.serverBackupExistsRef,
+      serverBackupVersion: mocks.serverBackupVersionRef,
       crossSigningSetup: mocks.crossSigningSetupRef,
       needsRotation: refImpl(false),
-      e2eeFullySetup: refImpl(false),
+      e2eeFullySetup: mocks.e2eeFullySetupRef,
       loadOverview: mocks.loadOverview,
       refreshBackup: vi.fn(),
       refreshRotationStatus: vi.fn(),
@@ -40,11 +55,13 @@ vi.mock('../useEncryptionOverview', async () => {
 vi.mock('../useDeviceSessions', async () => {
   const { ref: refImpl } = await import('vue')
   mocks.devicesRef = refImpl([])
+  mocks.userIdRef = refImpl('')
   return {
     useDeviceSessions: () => ({
       loading: refImpl(false),
       devices: mocks.devicesRef,
       currentDeviceId: refImpl('CURRENT'),
+      userId: mocks.userIdRef,
       loadDevices: mocks.loadDevices,
       deleteDevice: mocks.deleteDevice,
       startVerification: mocks.startVerification
@@ -85,6 +102,14 @@ const pendingTransaction = {
 describe('useEncryptionSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    mocks.userIdRef.value = '@alice:example.com'
+    mocks.encryptionEnabledRef.value = true
+    mocks.securityKeyConfiguredRef.value = true
+    mocks.crossSigningSetupRef.value = true
+    mocks.serverBackupExistsRef.value = false
+    mocks.serverBackupVersionRef.value = ''
+    mocks.e2eeFullySetupRef.value = true
     mocks.devicesRef.value = [
       { deviceId: 'CURRENT', isVerified: true, crossSigningVerified: true },
       { deviceId: 'OTHER', isVerified: false, crossSigningVerified: false },
@@ -156,14 +181,29 @@ describe('useEncryptionSettings', () => {
     expect(unverifiedDevicesCount.value).toBe(2)
   })
 
-  it('交叉签名已建立但无已验证设备且存在未验证设备时为信任降级态（K-53）', () => {
+  it('曾存在已验证设备后全部归零且存在未验证设备时为信任降级态（K-53）', async () => {
+    const { trustDegraded } = useEncryptionSettings()
+    await nextTick()
+    expect(localStorage.getItem('tjg.encryption.hadVerifiedDevice.@alice:example.com')).toBe('1')
+
+    mocks.devicesRef.value = [
+      { deviceId: 'CURRENT', isVerified: false, crossSigningVerified: false },
+      { deviceId: 'OTHER', isVerified: false, crossSigningVerified: false }
+    ]
+    await nextTick()
+
+    expect(trustDegraded.value).toBe(true)
+  })
+
+  it('从未验证过设备的新设备登录不误报信任降级（D-07）', () => {
+    localStorage.clear()
     mocks.devicesRef.value = [
       { deviceId: 'CURRENT', isVerified: false, crossSigningVerified: false },
       { deviceId: 'OTHER', isVerified: false, crossSigningVerified: false }
     ]
     const { trustDegraded } = useEncryptionSettings()
 
-    expect(trustDegraded.value).toBe(true)
+    expect(trustDegraded.value).toBe(false)
   })
 
   it('仍有已验证设备时不是信任降级态', () => {
@@ -185,6 +225,44 @@ describe('useEncryptionSettings', () => {
     const { trustDegraded } = useEncryptionSettings()
 
     expect(trustDegraded.value).toBe(false)
+  })
+
+  it('账号级已配置（交叉签名）时只提示设备待完成，不进入未设置引导（D-07）', () => {
+    mocks.crossSigningSetupRef.value = true
+    mocks.serverBackupExistsRef.value = false
+    mocks.e2eeFullySetupRef.value = false
+    const { e2eeAccountConfigured, e2eeDevicePending } = useEncryptionSettings()
+
+    expect(e2eeAccountConfigured.value).toBe(true)
+    expect(e2eeDevicePending.value).toBe(true)
+  })
+
+  it('服务端存在密钥备份同样视为账号级已配置（D-07）', () => {
+    mocks.crossSigningSetupRef.value = false
+    mocks.serverBackupExistsRef.value = true
+    mocks.e2eeFullySetupRef.value = false
+    const { e2eeAccountConfigured, e2eeDevicePending } = useEncryptionSettings()
+
+    expect(e2eeAccountConfigured.value).toBe(true)
+    expect(e2eeDevicePending.value).toBe(true)
+  })
+
+  it('账号级未配置时保持原有快速设置引导，不进入设备待完成提示（D-07）', () => {
+    mocks.crossSigningSetupRef.value = false
+    mocks.serverBackupExistsRef.value = false
+    mocks.e2eeFullySetupRef.value = false
+    const { e2eeAccountConfigured, e2eeDevicePending } = useEncryptionSettings()
+
+    expect(e2eeAccountConfigured.value).toBe(false)
+    expect(e2eeDevicePending.value).toBe(false)
+  })
+
+  it('当前设备已完整就绪时不再提示设备待完成（D-07）', () => {
+    mocks.crossSigningSetupRef.value = true
+    mocks.e2eeFullySetupRef.value = true
+    const { e2eeDevicePending } = useEncryptionSettings()
+
+    expect(e2eeDevicePending.value).toBe(false)
   })
 
   it('取消待处理验证后从列表移除对应事务', async () => {

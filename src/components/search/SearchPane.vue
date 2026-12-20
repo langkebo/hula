@@ -185,7 +185,7 @@
 import { useDebounceFn } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { type HighlightSegment, highlightSearchMatch } from '@/components/friend/highlightSearchMatch'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useGlobalSearch } from '@/composables/search/useGlobalSearch'
@@ -210,6 +210,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const { showFeedback } = useActionFeedback()
 const inputRef = ref<{ focus?: () => void; input?: HTMLInputElement } | null>(null)
@@ -287,8 +288,24 @@ const executeSpaceSearch = useDebounceFn(async (rawQuery: string) => {
   }
 }, 300)
 
+/** 将搜索词同步到路由 query，供中间栏落地页感知当前搜索状态 */
+const syncRouteQuery = (value: string) => {
+  if (route.name !== 'search') return
+  const nextQuery = value.trim()
+  const currentQuery = typeof route.query.q === 'string' ? route.query.q : ''
+  if (currentQuery === nextQuery) return
+  void router.replace({
+    name: 'search',
+    query: {
+      ...route.query,
+      ...(nextQuery ? { q: nextQuery } : { q: undefined })
+    }
+  })
+}
+
 const search = (value: string) => {
   query.value = value
+  syncRouteQuery(value)
   if (isSpaceMode.value) {
     void executeSpaceSearch(value)
   } else {
@@ -300,6 +317,7 @@ const clear = () => {
   abortSpaceInFlight()
   spaceRequestEpoch++
   globalSearch.clear()
+  syncRouteQuery('')
   spaces.value = []
   spaceStatus.value = 'idle'
 }

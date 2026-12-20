@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeInvitePolicy } from '@/services/matrix/user/__tests__/fixtures/invitePolicy'
 import { DEFAULT_INVITE_POLICY, type InvitePolicy } from '@/services/matrix/user/invitePolicy'
 import type { InvitePolicyEnforcerOptions } from '@/services/matrix/user/invitePolicyEnforcer'
-import { useInvitePolicyEnforcement } from '../useInvitePolicyEnforcement'
+import { createInvitePolicyReadySync, useInvitePolicyEnforcement } from '../useInvitePolicyEnforcement'
 
 /**
  * 邀请策略的挂载层：把强制点接到连接生命周期上。
@@ -224,5 +224,109 @@ describe('useInvitePolicyEnforcement', () => {
   it('reports canUndo as false before start', () => {
     const { deps } = harness()
     expect(useInvitePolicyEnforcement(deps).canUndo('!r:example.org')).toBe(false)
+  })
+})
+
+describe('createInvitePolicyReadySync', () => {
+  function harness() {
+    const events: string[] = []
+    const ensureSessionReady = vi.fn(async (): Promise<'ready' | 'no-session' | 'error'> => 'ready')
+    const start = vi.fn(() => events.push('start'))
+    const syncContacts = vi.fn(async () => {
+      events.push('sync')
+    })
+    const onError = vi.fn()
+    let enabled = true
+    const api = createInvitePolicyReadySync({
+      ensureSessionReady,
+      start,
+      syncContacts,
+      isEnabled: () => enabled,
+      onError
+    })
+    return {
+      api,
+      events,
+      ensureSessionReady,
+      start,
+      syncContacts,
+      onError,
+      setEnabled: (value: boolean) => {
+        enabled = value
+      }
+    }
+  }
+
+  it('waits for the session to become ready before starting and syncing contacts', async () => {
+    const { api, ensureSessionReady, start, syncContacts, events } = harness()
+    let resolveReady: (state: 'ready' | 'no-session' | 'error') => void = () => {}
+    ensureSessionReady.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveReady = resolve
+        })
+    )
+
+    api.request()
+    await Promise.resolve()
+    expect(start).not.toHaveBeenCalled()
+    expect(syncContacts).not.toHaveBeenCalled()
+
+    resolveReady('ready')
+    await vi.waitFor(() => expect(syncContacts).toHaveBeenCalledTimes(1))
+    expect(events).toEqual(['start', 'sync'])
+  })
+
+  it('does not start or sync when there is no session or recovery fails', async () => {
+    const { api, ensureSessionReady, start, syncContacts } = harness()
+    ensureSessionReady.mockResolvedValueOnce('no-session')
+    api.request()
+    await vi.waitFor(() => expect(ensureSessionReady).toHaveBeenCalledTimes(1))
+    expect(start).not.toHaveBeenCalled()
+    expect(syncContacts).not.toHaveBeenCalled()
+
+    ensureSessionReady.mockResolvedValueOnce('error')
+    api.request()
+    await vi.waitFor(() => expect(ensureSessionReady).toHaveBeenCalledTimes(2))
+    expect(start).not.toHaveBeenCalled()
+    expect(syncContacts).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while disabled', async () => {
+    const { api, ensureSessionReady, setEnabled } = harness()
+    setEnabled(false)
+    api.request()
+    await Promise.resolve()
+    expect(ensureSessionReady).not.toHaveBeenCalled()
+  })
+
+  it('merges concurrent triggers into a single run with one trailing sync', async () => {
+    const { api, ensureSessionReady, syncContacts } = harness()
+    let resolveReady: (state: 'ready' | 'no-session' | 'error') => void = () => {}
+    ensureSessionReady.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveReady = resolve
+        })
+    )
+
+    api.request()
+    api.request()
+    api.request()
+    expect(ensureSessionReady).toHaveBeenCalledTimes(1)
+
+    resolveReady('ready')
+    // 首次运行 + 尾随补跑各同步一次，之后不再继续排队
+    await vi.waitFor(() => expect(syncContacts).toHaveBeenCalledTimes(2))
+    expect(ensureSessionReady).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports errors through onError without rejecting', async () => {
+    const { api, syncContacts, onError } = harness()
+    const failure = new Error('sync boom')
+    syncContacts.mockRejectedValueOnce(failure)
+
+    api.request()
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(failure))
   })
 })

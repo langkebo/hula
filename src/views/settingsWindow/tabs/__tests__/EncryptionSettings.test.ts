@@ -17,6 +17,8 @@ const translationMap: Record<string, string> = {
   'setting.encryption.restore_key_label': '恢复密钥',
   'setting.encryption.restore_key_desc': '使用恢复密钥还原加密消息',
   'setting.encryption.restore': '恢复',
+  'setting.encryption.security_key_configured': '安全密钥已设置，你的加密密钥受到保护',
+  'setting.encryption.security_key_not_configured': '未设置安全密钥，建议设置以保护加密数据',
   'setting.encryption.cross_signing_section': '交叉签名',
   'setting.encryption.cross_signing_status_label': '交叉签名状态',
   'setting.encryption.setup_complete': '已设置',
@@ -123,11 +125,16 @@ const {
     cryptoInitFailed: false,
     securityKeyConfigured: true,
     crossSigningSetup: true,
+    get securityKeyEstablished() {
+      return this.securityKeyConfigured || this.crossSigningSetup
+    },
     // R-2：私钥存储（4S）状态；默认「未在 4S 且本机没有私钥」= 不提示
     crossSigningKeysInSecretStorage: false,
     crossSigningKeysLocalOnly: false,
     backupEnabled: true,
     backupVersion: '2',
+    serverBackupExists: true,
+    serverBackupVersion: '2',
     needsRotation: true,
     deviceVerified: true,
     e2eeFullySetup: true,
@@ -502,6 +509,8 @@ describe('EncryptionSettings', () => {
     encryptionStoreState.crossSigningKeysLocalOnly = false
     encryptionStoreState.backupEnabled = true
     encryptionStoreState.backupVersion = '2'
+    encryptionStoreState.serverBackupExists = true
+    encryptionStoreState.serverBackupVersion = '2'
     encryptionStoreState.needsRotation = true
     encryptionStoreState.deviceVerified = true
     encryptionStoreState.e2eeFullySetup = true
@@ -545,6 +554,18 @@ describe('EncryptionSettings', () => {
   const mountComponent = () => mount(EncryptionSettings)
   const getBackupSection = (wrapper: ReturnType<typeof mountComponent>) =>
     wrapper.findComponent(KeyBackupSection).vm as any
+
+  it('本机私钥未就绪但私钥已入 4S 时仍显示安全密钥已设置（D-17）', async () => {
+    encryptionStoreState.securityKeyConfigured = false
+    encryptionStoreState.crossSigningSetup = true
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('安全密钥已设置，你的加密密钥受到保护')
+    expect(wrapper.text()).toContain('管理')
+    expect(wrapper.text()).not.toContain('未设置安全密钥，建议设置以保护加密数据')
+  })
 
   it('加载加密信息并展示设备状态', async () => {
     const wrapper = mountComponent()
@@ -657,6 +678,8 @@ describe('EncryptionSettings', () => {
 
   it('关闭备份开关但服务器上没有版本时给出提示且不调用删除', async () => {
     encryptionStoreState.backupVersion = ''
+    encryptionStoreState.serverBackupExists = false
+    encryptionStoreState.serverBackupVersion = ''
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -671,6 +694,8 @@ describe('EncryptionSettings', () => {
 
   it('打开备份开关进入备份设置向导', async () => {
     encryptionStoreState.backupEnabled = false
+    encryptionStoreState.serverBackupExists = false
+    encryptionStoreState.serverBackupVersion = ''
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -684,6 +709,53 @@ describe('EncryptionSettings', () => {
     expect(messageWarningMock).not.toHaveBeenCalledWith('已禁用安全备份')
   })
 
+  it('服务器已有备份但当前设备尚未接入时开关保持开启并展示恢复入口（D-07）', async () => {
+    encryptionStoreState.backupEnabled = false
+    encryptionStoreState.backupVersion = ''
+    encryptionStoreState.serverBackupExists = true
+    encryptionStoreState.serverBackupVersion = '7'
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="backup-switch"]').attributes('data-value')).toBe('true')
+    expect(wrapper.text()).toContain('setting.encryption.backup_server_only_desc')
+    expect(wrapper.text()).toContain('恢复')
+    expect(wrapper.text()).not.toContain('setting.encryption.create_backup')
+  })
+
+  it('账号已完成加密配置而本设备未就绪时只提示设备待完成，不展示快速设置（D-07）', async () => {
+    encryptionStoreState.e2eeFullySetup = false
+    encryptionStoreState.crossSigningSetup = true
+    encryptionStoreState.backupEnabled = false
+    encryptionStoreState.backupVersion = ''
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="e2ee-device-pending-hint"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('setting.encryption.e2ee_device_pending_hint')
+    expect(wrapper.text()).not.toContain('setting.encryption.quick_setup')
+    expect(wrapper.text()).not.toContain('setting.encryption.complete_e2ee_setup')
+  })
+
+  it('账号未完成加密配置时仍展示快速设置与完成设置引导（D-07）', async () => {
+    encryptionStoreState.e2eeFullySetup = false
+    encryptionStoreState.crossSigningSetup = false
+    encryptionStoreState.securityKeyConfigured = false
+    encryptionStoreState.serverBackupExists = false
+    encryptionStoreState.serverBackupVersion = ''
+    encryptionStoreState.backupEnabled = false
+    encryptionStoreState.backupVersion = ''
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="e2ee-device-pending-hint"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('setting.encryption.quick_setup')
+    expect(wrapper.text()).toContain('setting.encryption.complete_e2ee_setup')
+  })
+
   it('在加密未启用和指纹缺失时走降级逻辑', async () => {
     getCurrentSessionContextMock.mockReturnValue({
       userId: null,
@@ -692,6 +764,8 @@ describe('EncryptionSettings', () => {
     })
     encryptionStoreState.encryptionEnabled = false
     encryptionStoreState.backupEnabled = false
+    encryptionStoreState.serverBackupExists = false
+    encryptionStoreState.serverBackupVersion = ''
     getCurrentDeviceFingerprintMock.mockResolvedValue(null)
 
     const wrapper = mountComponent()

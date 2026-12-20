@@ -36,6 +36,40 @@ describe('errorHandler', () => {
       expect(mockLogger.error).toHaveBeenCalledTimes(3)
     })
 
+    it('extracts message and stack from object rejections instead of [object Object]', () => {
+      const callback = vi.fn()
+      const unsubscribe = globalErrorHandler.onError(callback)
+      try {
+        globalErrorHandler.handleError(
+          { message: 'POST /sync failed', errcode: 'M_UNKNOWN', httpStatus: 400 },
+          { type: 'unhandledrejection' }
+        )
+      } finally {
+        unsubscribe()
+      }
+
+      const passedError = callback.mock.calls[0]?.[0] as Error
+      expect(passedError.message).toBe('POST /sync failed')
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'POST /sync failed',
+        expect.objectContaining({ type: 'unhandledrejection', stack: expect.any(String) })
+      )
+    })
+
+    it('serializes object rejections without message', () => {
+      const callback = vi.fn()
+      const unsubscribe = globalErrorHandler.onError(callback)
+      try {
+        globalErrorHandler.handleError({ url: '/sync', method: 'POST' })
+      } finally {
+        unsubscribe()
+      }
+
+      const passedError = callback.mock.calls[0]?.[0] as Error
+      expect(passedError.message).toContain('"/sync"')
+      expect(passedError.message).not.toBe('[object Object]')
+    })
+
     it('should call registered callbacks', () => {
       const callback = vi.fn()
       const unsubscribe = globalErrorHandler.onError(callback)

@@ -132,7 +132,8 @@ const routes = [
   { path: '/', name: 'home', component: { template: '<div/>' } },
   { path: '/friend/:userId', name: 'friend-details', component: { template: '<div/>' } },
   { path: '/room/:roomId', name: 'room-details', component: { template: '<div/>' } },
-  { path: '/message/:roomId?', name: 'message', component: { template: '<div/>' } }
+  { path: '/message/:roomId?', name: 'message', component: { template: '<div/>' } },
+  { path: '/search', name: 'search', component: { template: '<div/>' } }
 ]
 
 const buildRouter = () =>
@@ -331,6 +332,28 @@ describe('SearchPane', () => {
     await vi.advanceTimersByTimeAsync(400)
     await wrapper.vm.$nextTick()
     expect(searchUsersMock).toHaveBeenLastCalledWith('bob', 10)
+  })
+
+  it('syncs query to route.query.q on the search route and clears it when emptied', async () => {
+    const router = buildRouter()
+    await router.push('/search')
+    await router.isReady()
+    const wrapper = mount(SearchPane, {
+      global: { plugins: [router] }
+    })
+    await vi.advanceTimersByTimeAsync(400)
+    await wrapper.vm.$nextTick()
+
+    const input = wrapper.find('.n-input__input-el')
+    await input.setValue('alice')
+    await vi.advanceTimersByTimeAsync(400)
+    await wrapper.vm.$nextTick()
+    expect(router.currentRoute.value.query.q).toBe('alice')
+
+    await input.setValue('')
+    await vi.advanceTimersByTimeAsync(400)
+    await wrapper.vm.$nextTick()
+    expect(router.currentRoute.value.query.q).toBeUndefined()
   })
 })
 

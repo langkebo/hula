@@ -61,6 +61,15 @@
       "owner": "admin"
     },
     {
+      "name": "cross-signing-live",
+      "file": "e2e/cross-signing-live.spec.ts",
+      "routeSet": "desktop",
+      "live": true,
+      "oracle": "server-api",
+      "covers": ["e2ee-cross-signing"],
+      "owner": "crypto"
+    },
+    {
       "name": "debug-phase3",
       "file": "e2e/debug-phase3.spec.ts",
       "routeSet": "desktop",

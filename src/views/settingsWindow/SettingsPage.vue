@@ -231,7 +231,7 @@ async function handleSearchResultSelect(result: SettingsSearchResult) {
 
   await nextTick()
   if (!(await locateSettingsAnchor(result.anchorId))) {
-    logger.warn('[SettingsPage] settings anchor missed twice, fallback to tab switch:', result.anchorId)
+    logger.warn('[SettingsPage] settings anchor not found before timeout, fallback to tab switch:', result.anchorId)
   }
 }
 
@@ -247,7 +247,8 @@ function focusSettingsSearch() {
 }
 
 function handleShortcutKey(event: KeyboardEvent) {
-  if (event.ctrlKey && event.key === ',') {
+  // macOS 使用 Cmd+, 打开设置并聚焦搜索；其他平台保持 Ctrl+,（D-09）
+  if ((event.ctrlKey || event.metaKey) && event.key === ',') {
     event.preventDefault()
     focusSettingsSearch()
   }

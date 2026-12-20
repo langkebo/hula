@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
 import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
 import type { MediaQuotaStats } from '@/services/matrix/media/mediaConfigOps'
 import { createLogger } from '@/utils/Logger'
@@ -26,6 +27,16 @@ export function useMediaQuotaStats() {
 
   async function load() {
     state.value = 'loading'
+    // D-15：文件管理器独立 WebView 挂载时矩阵 client 可能尚未恢复完成，
+    // 直接请求配额会失败并停在「暂不可用」。先等窗口级会话恢复（复用 App.vue 的
+    // 同一次 in-flight 恢复），就绪后再请求；未就绪时保留重试入口。
+    const sessionState = await useWindowSessionReady().ensureSessionReady()
+    if (sessionState !== 'ready') {
+      stats.value = null
+      state.value = 'unavailable'
+      logger.warn(`Media quota skipped: session not ready (${sessionState})`)
+      return
+    }
     const result = await matrixMediaService.getQuotaStats()
     if (result.ok) {
       stats.value = result.stats

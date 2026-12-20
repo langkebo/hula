@@ -87,6 +87,10 @@ class MatrixSlidingSyncService {
     if (err) {
       if (this.isRateLimitError(err)) {
         // 429 限流是常见暂时性问题，不输出日志避免刷屏
+      } else if (this.isExpiredPositionError(err)) {
+        // D-16：长时间锁屏/恢复后服务端可能返回 400 过期 pos，SDK 会自动清 pos 并快速重连，
+        // 属于可恢复的预期事件，降级为 warn 避免误判为故障。
+        logger.warn(`Lifecycle expired position (SDK will reset and resync): ${err.message}`)
       } else {
         logger.error(`Lifecycle error: ${err.message}`)
       }
@@ -112,6 +116,17 @@ class MatrixSlidingSyncService {
       candidate?.httpStatus === 429 ||
       candidate?.message.includes('429') === true ||
       candidate?.message.includes('Rate limited') === true
+    )
+  }
+
+  private isExpiredPositionError(err?: Error): boolean {
+    if (!err) return false
+    const candidate = err as Error & { errcode?: string }
+    const message = err.message.toLowerCase()
+    return (
+      candidate.errcode === 'M_UNKNOWN_POS' ||
+      message.includes('invalid or expired position') ||
+      message.includes('position token')
     )
   }
 

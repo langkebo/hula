@@ -135,6 +135,7 @@ tauri-plugin-hula = { path = "../tauri-plugin-hula" }
 tauri-plugin-barcode-scanner = "2.4.2"
 
 [target."cfg(target_os = \"ios\")".dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
 objc2 = "0.6.3"
 objc2-core-foundation = "0.3.2"
 objc2-foundation = "0.3.2"
@@ -142,6 +143,7 @@ objc2-ui-kit = "0.3.2"
 block2 = "0.6.2"
 
 [target."cfg(target_os = \"linux\")".dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 libc = "0.2"
 
 # 不兼容移动端的依赖
@@ -153,6 +155,8 @@ screenshots = "0.8.10"
 
 # mac平台需要依赖
 [target."cfg(target_os =\"macos\")".dependencies]
+# 系统钥匙串后端：不启用时 keyring 3.x 在 macOS 上退化为内存 mock，写入成功但回读 NoEntry（D-08）
+keyring = { version = "3.6", features = ["apple-native"] }
 objc2-app-kit = "0.3.2"
 objc2 = "0.6.3"
 objc2-core-foundation = "0.3.2"
@@ -164,6 +168,7 @@ libc = "0.2"
 
 # windows平台需要依赖
 [target."cfg(target_os = \"windows\")".dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
 windows = { version = "0.62.2", features = [
     "Win32_System_Com",
     "Win32_System_Diagnostics_Debug",

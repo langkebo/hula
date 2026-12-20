@@ -412,6 +412,7 @@ describe('RoomListView', () => {
 
     expect(routerReplaceMock).toHaveBeenCalledWith({
       name: 'room',
+      params: {},
       query: {
         search: 'beta',
         type: undefined,

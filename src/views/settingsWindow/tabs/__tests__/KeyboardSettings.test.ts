@@ -94,8 +94,10 @@ vi.mock('@/stores/domains/settings/setting', () => ({
   useSettingStore: () => mockStore
 }))
 
+const platformState = vi.hoisted(() => ({ isMac: false }))
+
 vi.mock('@/utils/PlatformConstants', () => ({
-  isMac: () => false
+  isMac: () => platformState.isMac
 }))
 
 describe('KeyboardSettings', () => {
@@ -104,6 +106,7 @@ describe('KeyboardSettings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    platformState.isMac = false
     ;(window as any).$message = { success: messageSuccessMock }
 
     mockStore = {
@@ -205,6 +208,41 @@ describe('KeyboardSettings', () => {
     expect(vm.shortcutsStore.openMainPanel).toBe('Ctrl+Alt+P')
     expect(setOpenMainPanelShortcutMock).toHaveBeenCalledWith('Ctrl+Alt+P')
     expect(messageSuccessMock).toHaveBeenCalledWith('快捷键已更新')
+  })
+
+  it('macOS 下快捷键列表使用 Cmd 展示（D-09）', () => {
+    platformState.isMac = true
+    const wrapper = mount(KeyboardSettings)
+    const vm = getVm(wrapper)
+
+    const search = vm.shortcuts.find((item) => item.action === '搜索')
+    const settings = vm.shortcuts.find((item) => item.action === '设置')
+    const quit = vm.shortcuts.find((item) => item.action === '退出应用')
+
+    expect(search?.keys).toEqual(['Cmd', 'F'])
+    expect(settings?.keys).toEqual(['Cmd', ','])
+    expect(quit?.keys).toEqual(['Cmd', 'Q'])
+    expect(wrapper.text()).not.toContain('Ctrl')
+  })
+
+  it('macOS 下录制 Command 组合键并归一化落库（D-09）', () => {
+    platformState.isMac = true
+    const wrapper = mount(KeyboardSettings)
+    const vm = getVm(wrapper)
+
+    vm.handleEditShortcut('screenshot')
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        metaKey: true,
+        shiftKey: true,
+        bubbles: true
+      })
+    )
+
+    expect(vm.shortcutsStore.screenshot).toBe('Cmd+Shift+K')
+    expect(setScreenshotShortcutMock).toHaveBeenCalledWith('Cmd+Shift+K')
+    expect(vm.editingShortcut).toBe(false)
   })
 
   it('resets shortcuts to defaults', () => {

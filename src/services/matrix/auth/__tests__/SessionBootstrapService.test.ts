@@ -335,6 +335,33 @@ describe('SessionBootstrapService', () => {
       expect(mocks.setupEventListeners).toHaveBeenCalledTimes(1)
     })
 
+    it('starts search runtime once when client is available (D-14 cold start)', async () => {
+      const { host, mocks } = createMockHost()
+      mocks.getClient.mockReturnValue({})
+      const { matrixWorkerHost } = await import('@/services/matrix/MatrixWorkerHost')
+      vi.mocked(matrixWorkerHost.start).mockClear()
+
+      const service = new SessionBootstrapService(host, state)
+      await service.ensureClientReady()
+      await service.ensureClientReady()
+
+      expect(vi.mocked(matrixWorkerHost.start)).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not start search runtime when no session can be restored', async () => {
+      const { host, mocks } = createMockHost()
+      mocks.getUserId.mockReturnValue('')
+      mocks.getUserInfo.mockReturnValue(undefined)
+      mocks.getStoredTokens.mockResolvedValue({ uid: null, token: null })
+      const { matrixWorkerHost } = await import('@/services/matrix/MatrixWorkerHost')
+      vi.mocked(matrixWorkerHost.start).mockClear()
+
+      const service = new SessionBootstrapService(host, state)
+      await service.ensureClientReady()
+
+      expect(vi.mocked(matrixWorkerHost.start)).not.toHaveBeenCalled()
+    })
+
     it('does not attach room realtime listeners when no session can be restored', async () => {
       const { host, mocks } = createMockHost()
       mocks.getUserId.mockReturnValue('')

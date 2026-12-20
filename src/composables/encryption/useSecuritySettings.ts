@@ -27,7 +27,7 @@ export function useSecuritySettings() {
   const deviceKeysRefreshing = ref(false)
 
   const encryptionEnabled = computed(() => encryptionStore.encryptionEnabled)
-  const securityKeyConfigured = computed(() => encryptionStore.securityKeyConfigured)
+  const securityKeyConfigured = computed(() => encryptionStore.securityKeyEstablished)
   const hasBackup = computed(() => encryptionStore.backupEnabled)
   const backupInfo = computed<SecurityBackupInfo | null>(() =>
     encryptionStore.backupEnabled

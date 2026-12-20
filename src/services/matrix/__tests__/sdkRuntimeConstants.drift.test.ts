@@ -37,7 +37,9 @@ const MIRRORED_NAMES = [
 describe('sdkRuntimeConstants 与 SDK 真值一致', () => {
   for (const name of MIRRORED_NAMES) {
     it(`${name} 的每个镜像成员都与 SDK 枚举一致`, () => {
+      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: 测试需按 MIRRORED_NAMES 通用比对全部镜像枚举，无法静态展开
       const sdkEnum = Sdk[name] as Record<string, string>
+      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: 同上，按名称比对本地镜像常量
       const localEnum = Local[name] as Record<string, string>
 
       expect(sdkEnum).toBeDefined()

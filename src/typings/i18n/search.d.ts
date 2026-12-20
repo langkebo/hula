@@ -10,6 +10,7 @@ export type Messages = {
   "searching": "搜索中...",
   "result_count": "共 {count} 条结果",
   "empty_hint": "输入关键词开始搜索",
+  "results_hint": "在右侧查看 “{query}” 的搜索结果",
   "error": "搜索失败，请重试",
   "section_users": "好友/用户",
   "section_rooms": "房间",
@@ -38,6 +39,7 @@ export type KeyPaths =
   | "search.searching"
   | "search.result_count"
   | "search.empty_hint"
+  | "search.results_hint"
   | "search.error"
   | "search.section_users"
   | "search.section_rooms"

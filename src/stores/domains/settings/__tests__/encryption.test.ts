@@ -131,6 +131,18 @@ describe('useEncryptionStore · 初始 state 与 getters', () => {
     expect(store.e2eeFullySetup).toBe(true)
   })
 
+  it('securityKeyEstablished 在本机就绪或私钥已入 4S 任一成立时为 true（D-17）', () => {
+    const store = useEncryptionStore()
+    expect(store.securityKeyEstablished).toBe(false)
+
+    store.securityKeyConfigured = true
+    expect(store.securityKeyEstablished).toBe(true)
+
+    store.securityKeyConfigured = false
+    store.crossSigningSetup = true
+    expect(store.securityKeyEstablished).toBe(true)
+  })
+
   it('setupProgress 随各标志位累加，并按 25% 递增', () => {
     const store = useEncryptionStore()
     expect(store.setupProgress.percentage).toBe(0)
@@ -175,6 +187,8 @@ describe('useEncryptionStore · mark* actions', () => {
     expect(store.backupEnabled).toBe(true)
     expect(store.backupVersion).toBe('v2')
     expect(store.backupKeyCount).toBe(42)
+    expect(store.serverBackupExists).toBe(true)
+    expect(store.serverBackupVersion).toBe('v2')
   })
 
   it('markBackupEnabled 不传 version/count 时保留原值', () => {
@@ -440,6 +454,8 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.backupEnabled).toBe(true)
     expect(store.backupVersion).toBe('v9')
     expect(store.backupKeyCount).toBe(100)
+    expect(store.serverBackupExists).toBe(true)
+    expect(store.serverBackupVersion).toBe('v9')
   })
 
   it('loadBackupStatus 服务端有备份但会话未接入时不得显示已备份（K-52）', async () => {
@@ -452,6 +468,8 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.backupEnabled).toBe(false)
     expect(store.backupVersion).toBe('')
     expect(store.backupKeyCount).toBe(0)
+    expect(store.serverBackupExists).toBe(true)
+    expect(store.serverBackupVersion).toBe('v9')
   })
 
   it('loadBackupStatus 收到 null 时关闭 backupEnabled', async () => {
@@ -464,6 +482,8 @@ describe('useEncryptionStore · 子加载器', () => {
     await store.loadBackupStatus()
     expect(store.backupEnabled).toBe(false)
     expect(store.backupVersion).toBe('')
+    expect(store.serverBackupExists).toBe(false)
+    expect(store.serverBackupVersion).toBe('')
   })
 
   it('loadBackupStatus 失败时关闭 backupEnabled', async () => {
@@ -473,6 +493,8 @@ describe('useEncryptionStore · 子加载器', () => {
     store.backupEnabled = true
     await store.loadBackupStatus()
     expect(store.backupEnabled).toBe(false)
+    expect(store.serverBackupExists).toBe(false)
+    expect(store.serverBackupVersion).toBe('')
   })
 
   it('loadRotationStatus 写入 needsRotation', async () => {

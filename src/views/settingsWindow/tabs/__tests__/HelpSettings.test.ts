@@ -45,7 +45,8 @@ const translationMap: Record<string, string> = {
   'setting.help_about.platform_web': 'Web',
   'setting.help_about.check_update_failed': '检查更新失败',
   'setting.help_about.open_logs_failed': '打开日志目录失败',
-  'setting.help_about.open_logs_unsupported': '当前平台不支持打开日志目录'
+  'setting.help_about.open_logs_unsupported': '当前平台不支持打开日志目录',
+  'message.check_update.not_configured': '当前版本未配置更新源，请从官方发行渠道获取新版本'
 }
 
 type HelpSettingsVm = ComponentPublicInstance & {
@@ -54,10 +55,7 @@ type HelpSettingsVm = ComponentPublicInstance & {
   vueVersion: string
   tauriVersion: string
   platform: string
-  checkingUpdate: boolean
-  updateInfo: { hasUpdate: boolean; latestVersion: string } | null
-  handleCheckUpdate: () => Promise<void>
-  handleDownloadUpdate: () => void
+  handleCheckUpdate: () => void
   openLink: (url: string) => void
   handleFeedback: () => void
   handleOpenLogs: () => Promise<void>
@@ -129,6 +127,22 @@ vi.mock('@/utils/Logger', () => ({
   createLogger: () => ({ debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() })
 }))
 
+vi.mock('~/package.json', () => ({
+  default: {
+    version: '2.3.4',
+    dependencies: {
+      'matrix-js-sdk': 'file:vendor/matrix-js-sdk.tgz',
+      vue: '^3.5.13'
+    }
+  }
+}))
+
+vi.mock('~/meta/sdk-pin.json', () => ({
+  default: {
+    sdk_version: '39.1.0'
+  }
+}))
+
 vi.mock('@tauri-apps/api/app', () => ({
   getVersion: (...args: unknown[]) => getVersionMock(...args),
   getTauriVersion: (...args: unknown[]) => getTauriVersionMock(...args)
@@ -157,16 +171,6 @@ describe('HelpSettings', () => {
     ;(window as any).$message = { success: messageSuccessMock, error: messageErrorMock, info: messageInfoMock }
     isDesktopPlatformMock = false
 
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        version: '2.3.4',
-        dependencies: {
-          'matrix-js-sdk': '^39.1.0',
-          vue: '^3.5.13'
-        }
-      })
-    })
     globalThis.fetch = fetchMock as typeof fetch
 
     getVersionMock.mockResolvedValue('9.9.9')
@@ -191,6 +195,7 @@ describe('HelpSettings', () => {
     expect(vm.sdkVersion).toBe('39.1.0')
     expect(vm.vueVersion).toBe('3.5.13')
     expect(vm.tauriVersion).toBe('-')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('loads desktop platform branch when running on desktop', async () => {
@@ -201,43 +206,40 @@ describe('HelpSettings', () => {
 
     const vm = getVm(wrapper)
     expect(vm.platform).toBe('桌面端')
+    expect(vm.appVersion).toBe('9.9.9')
+    expect(vm.tauriVersion).toBe('2.1.0')
+    expect(vm.sdkVersion).toBe('39.1.0')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('keeps versions unknown instead of faking fallbacks when reads fail', async () => {
+  it('falls back to build metadata without faking versions when tauri reads fail', async () => {
     isDesktopPlatformMock = true
     getVersionMock.mockRejectedValueOnce(new Error('tauri app unavailable'))
     getTauriVersionMock.mockRejectedValueOnce(new Error('tauri app unavailable'))
-    fetchMock.mockRejectedValueOnce(new Error('package.json unavailable'))
 
     const wrapper = mount(HelpSettings)
     await flushPromises()
 
     const vm = getVm(wrapper)
-    // 失败不得伪装成 1.0.0 / 2.x 这类看似正常的默认版本
-    expect(vm.appVersion).toBe('-')
+    // 静态构建信息仍然真实有效；未知的 Tauri 版本不得伪装成 2.x 这类默认值
+    expect(vm.appVersion).toBe('2.3.4')
     expect(vm.tauriVersion).toBe('-')
-    expect(vm.sdkVersion).toBe('')
-    expect(vm.vueVersion).toBe('')
+    expect(vm.sdkVersion).toBe('39.1.0')
+    expect(vm.vueVersion).toBe('3.5.13')
     expect(wrapper.text()).not.toContain('1.0.0')
     expect(wrapper.text()).not.toContain('2.x')
   })
 
-  it('checks update and reports latest status', async () => {
-    vi.useFakeTimers()
+  it('reports update source not configured instead of faking latest status (O-6)', async () => {
     const wrapper = mount(HelpSettings)
     await flushPromises()
 
     const vm = getVm(wrapper)
-    const promise = vm.handleCheckUpdate()
-    expect(vm.checkingUpdate).toBe(true)
+    vm.handleCheckUpdate()
 
-    await vi.advanceTimersByTimeAsync(1500)
-    await promise
-
-    expect(vm.checkingUpdate).toBe(false)
-    expect(vm.updateInfo).toEqual({ hasUpdate: false, latestVersion: '2.3.4' })
-    expect(messageSuccessMock).toHaveBeenCalledWith('当前已是最新版本')
-    vi.useRealTimers()
+    expect(messageInfoMock).toHaveBeenCalledWith('当前版本未配置更新源，请从官方发行渠道获取新版本')
+    expect(messageSuccessMock).not.toHaveBeenCalledWith('当前已是最新版本')
+    expect(wrapper.text()).not.toContain('当前已是最新版本')
   })
 
   it('opens project-related links in a new window', async () => {
@@ -246,16 +248,11 @@ describe('HelpSettings', () => {
 
     const vm = getVm(wrapper)
     vm.openLink('https://matrix.org')
-    vm.handleDownloadUpdate()
     vm.handleFeedback()
 
     expect(openExternalUrlMock).toHaveBeenNthCalledWith(1, 'https://matrix.org')
     expect(openExternalUrlMock).toHaveBeenNthCalledWith(
       2,
-      'https://github.com/nichuanfang/nichuanfang.github.io/releases'
-    )
-    expect(openExternalUrlMock).toHaveBeenNthCalledWith(
-      3,
       'https://github.com/nichuanfang/nichuanfang.github.io/issues'
     )
     expect(openWindowMock).not.toHaveBeenCalled()

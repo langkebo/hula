@@ -11,9 +11,13 @@ export function useEncryptionOverview() {
   const store = useEncryptionStore()
 
   const encryptionEnabled = toRef(store, 'encryptionEnabled')
+  const securityKeyConfigured = toRef(store, 'securityKeyConfigured')
+  const securityKeyEstablished = toRef(store, 'securityKeyEstablished')
   const deviceVerified = toRef(store, 'deviceVerified')
   const backupEnabled = toRef(store, 'backupEnabled')
   const backupVersion = toRef(store, 'backupVersion')
+  const serverBackupExists = toRef(store, 'serverBackupExists')
+  const serverBackupVersion = toRef(store, 'serverBackupVersion')
   const crossSigningSetup = toRef(store, 'crossSigningSetup')
   const needsRotation = toRef(store, 'needsRotation')
   const e2eeFullySetup = toRef(store, 'e2eeFullySetup')
@@ -58,9 +62,13 @@ export function useEncryptionOverview() {
 
   return {
     encryptionEnabled,
+    securityKeyConfigured,
+    securityKeyEstablished,
     deviceVerified,
     backupEnabled,
     backupVersion,
+    serverBackupExists,
+    serverBackupVersion,
     crossSigningSetup,
     needsRotation,
     e2eeFullySetup,

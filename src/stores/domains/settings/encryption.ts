@@ -34,6 +34,10 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
   const crossSigningKeysLocalOnly = ref(false)
   const backupEnabled = ref(false)
   const backupVersion = ref('')
+  /** 服务端是否存在密钥备份版本（与当前会话是否已接入独立，供新设备展示恢复入口） */
+  const serverBackupExists = ref(false)
+  /** 服务端最新备份版本号（当前会话未接入时用于展示与关闭备份） */
+  const serverBackupVersion = ref('')
   const backupKeyCount = ref(0)
   const deviceVerified = ref(false)
   const needsRotation = ref(false)
@@ -74,6 +78,12 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     if (backupEnabled.value) completed++
     return { completed, total, percentage: Math.round((completed / total) * 100) }
   })
+
+  /**
+   * 安全密钥是否「已建立」：本机就绪或私钥已入 4S 均视为已设置。
+   * 统一加密页与安全与隐私页的展示口径，避免同一账号跨页出现相反状态（D-17）。
+   */
+  const securityKeyEstablished = computed(() => securityKeyConfigured.value || crossSigningSetup.value)
 
   let cryptoStateSubscribed = false
 
@@ -177,6 +187,10 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
         matrixKeyBackupService.getActiveSessionBackupVersion()
       ])
       backupKeyCount.value = backupInfo?.count ?? 0
+      // 服务端备份存在性与「当前会话是否已接入」分开记录：
+      // 新设备登录时服务器已有备份，但当前会话尚未恢复密钥，仍应展示版本与恢复入口
+      serverBackupExists.value = Boolean(backupInfo)
+      serverBackupVersion.value = backupInfo?.version ?? ''
       // 仅当服务端存在备份版本且当前会话已实际接入（已信任/导入密钥）时才视为已备份
       if (backupInfo && activeVersion) {
         backupEnabled.value = true
@@ -188,6 +202,8 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     } catch {
       backupEnabled.value = false
       backupVersion.value = ''
+      serverBackupExists.value = false
+      serverBackupVersion.value = ''
     }
   }
 
@@ -222,7 +238,11 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
 
   function markBackupEnabled(version?: string, count?: number) {
     backupEnabled.value = true
-    if (version) backupVersion.value = version
+    serverBackupExists.value = true
+    if (version) {
+      backupVersion.value = version
+      serverBackupVersion.value = version
+    }
     if (count !== undefined) backupKeyCount.value = count
   }
 
@@ -294,6 +314,8 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     crossSigningKeysLocalOnly,
     backupEnabled,
     backupVersion,
+    serverBackupExists,
+    serverBackupVersion,
     backupKeyCount,
     deviceVerified,
     needsRotation,
@@ -308,6 +330,7 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     // Getters
     e2eeFullySetup,
     setupProgress,
+    securityKeyEstablished,
     // Actions
     loadEncryptionStatus,
     loadSecurityKeyStatus,

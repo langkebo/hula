@@ -36,7 +36,7 @@ import { showDialog } from 'vant'
 import { useI18n } from 'vue-i18n'
 import GuestModeBanner from '@/components/common/GuestModeBanner.vue'
 import LocalUnlockDialog from '@/components/secure/LocalUnlockDialog.vue'
-import { useInvitePolicyEnforcement } from '@/composables/app/useInvitePolicyEnforcement'
+import { createInvitePolicyReadySync, useInvitePolicyEnforcement } from '@/composables/app/useInvitePolicyEnforcement'
 import { useOfflineQueueReplay } from '@/composables/app/useOfflineQueueReplay'
 import { useWsEventHandler } from '@/composables/app/useWsEventHandler'
 import {
@@ -271,18 +271,34 @@ const invitePolicyEnforcement = useInvitePolicyEnforcement({
   }
 })
 
-// 冷启动/重连窗口里客户端可能还没就绪，start() 此时失败且不再缓存半启动实例；
-// 连接状态每次推进都重试一次，start() 幂等，成功后再触发是空操作。
+// bootstrap 完成、Matrix 运行时真正启动前不触发会话恢复（避免绕过本地解锁流程）。
+let matrixRuntimeStarted = false
+
+// D-12：邀请策略的启动与联系人同步都依赖客户端就绪。统一由调度器等待本窗口会话就绪后
+// 再执行；连接状态推进时重复触发会被合并，`syncContacts()` 在联系人未变化时不写服务端。
+const invitePolicyReadySync = createInvitePolicyReadySync({
+  ensureSessionReady: async () => {
+    const { useWindowSessionReady } = await import('@/composables/common/useWindowSessionReady')
+    return useWindowSessionReady().ensureSessionReady()
+  },
+  start: () => invitePolicyEnforcement.start(),
+  syncContacts: () => invitePolicyEnforcement.syncContacts(),
+  isEnabled: () => matrixRuntimeStarted && !skipMatrixInit,
+  onError: (err) => logger.warn('Invite policy ready sync failed:', err)
+})
+
+// 冷启动/重连窗口里客户端可能还没就绪，不能直接 start()/syncContacts()（会读到
+// “客户端未初始化”并跳过联系人同步）；连接状态每次推进都请求一次，由调度器等待就绪。
 watch(
   () => matrixStore.connectionState,
   (state) => {
     if (skipMatrixInit || state === 'DISCONNECTED' || state === 'CONNECTING' || state === 'ERROR') {
       return
     }
-    invitePolicyEnforcement.start()
+    invitePolicyReadySync.request()
   },
   // 会话恢复后连接状态可能在建 watch 之前就已推进（整页 reload 场景），
-  // immediate 保证这种情况下也能补上启动；start() 幂等，重复触发是空操作。
+  // immediate 保证这种情况下也能补上启动；运行期未开始前调度器为空操作。
   { immediate: true }
 )
 
@@ -496,17 +512,26 @@ async function initMatrixRuntimeAfterFirstPaint(): Promise<void> {
     // 所以这里不需要再判窗口 —— 保留一个 `if (!isLoginWindow())` 只会是永远为真的死条件。
     matrixStore.claimClientOwnership()
     await initOfflineQueue()
+    matrixRuntimeStarted = true
     // D12：冷启动（整页 reload / WebView 进程重建）不经过任何登录或窗口级恢复入口。
     // 两个平台都要跑（桌面 home 的整页 reload 同样无人恢复）；无会话时立即返回。
     // 恢复完成后重算：start() 执行时 userId 可能尚未就绪，账本会被整体跳过，
     // 不 rescan 就要等到下一次 focus/visibility 才 arm 定时器。
-    void recoverColdStartSession().finally(() => burnScheduler.rescan())
+    void recoverColdStartSession()
+      .then(() => {
+        // 会话恢复成功后补触发，确保冷启动/重登录也完成邀请策略启动与联系人同步（D-12）
+        invitePolicyReadySync.request()
+      })
+      .catch((err) => {
+        logger.warn('Cold-start session recovery failed:', err)
+      })
+      .finally(() => burnScheduler.rescan())
     wsEventHandler.registerHandlers()
     burnScheduler.start()
     window.addEventListener('focus', rescanBurns)
     document.addEventListener('visibilitychange', rescanBurns)
-    invitePolicyEnforcement.start()
-    await invitePolicyEnforcement.syncContacts()
+    // D-12：邀请策略启动与联系人同步依赖客户端就绪，等待会话就绪后再执行
+    invitePolicyReadySync.request()
     // 用同一份好友列表预热联系人状态缓存，省掉逐个查询
     await seedContactStateCache()
   } catch (err) {

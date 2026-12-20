@@ -110,6 +110,9 @@ vi.mock('@/stores/domains/settings/encryption', async () => {
       get securityKeyConfigured() {
         return securityKeyConfigured.value
       },
+      get securityKeyEstablished() {
+        return securityKeyConfigured.value
+      },
       get backupEnabled() {
         return backupEnabled.value
       },

@@ -20,10 +20,10 @@ pub fn create_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     #[cfg(target_os = "macos")]
     {
-        let app_submenu = SubmenuBuilder::new(app, "HuLa")
+        let app_submenu = SubmenuBuilder::new(app, "Tjg")
             .item(&PredefinedMenuItem::about(
                 app,
-                Some("About HuLa"),
+                Some("About Tjg"),
                 Some(AboutMetadata::default()),
             )?)
             .separator()
@@ -124,7 +124,7 @@ pub fn create_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     {
         help_builder = help_builder.separator().item(&PredefinedMenuItem::about(
             app,
-            Some("About HuLa"),
+            Some("About Tjg"),
             Some(AboutMetadata::default()),
         )?);
     }

@@ -8,12 +8,17 @@ import {
 } from '@/services/matrix/media/__tests__/fixtures/quota'
 import SideNavigation from '../SideNavigation.vue'
 
-const { getQuotaStatsMock } = vi.hoisted(() => ({
-  getQuotaStatsMock: vi.fn()
+const { getQuotaStatsMock, ensureSessionReadyMock } = vi.hoisted(() => ({
+  getQuotaStatsMock: vi.fn(),
+  ensureSessionReadyMock: vi.fn()
 }))
 
 vi.mock('@/services/matrix/media/MatrixMediaService', () => ({
   matrixMediaService: { getQuotaStats: getQuotaStatsMock }
+}))
+
+vi.mock('@/composables/common/useWindowSessionReady', () => ({
+  useWindowSessionReady: () => ({ ensureSessionReady: ensureSessionReadyMock })
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -39,6 +44,7 @@ function mountNavigation() {
 describe('SideNavigation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    ensureSessionReadyMock.mockResolvedValue('ready')
   })
 
   it('渲染服务端配额时展示存储用量与媒体数量', async () => {
@@ -91,5 +97,32 @@ describe('SideNavigation', () => {
 
     expect(wrapper.find('[data-testid="side-navigation-quota-loading"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('fileManager.storage.count')
+  })
+
+  it('独立窗口会话未就绪时等待恢复，就绪后再请求并渲染配额', async () => {
+    getQuotaStatsMock.mockResolvedValue({
+      ok: true,
+      stats: { storageBytes: 2048, mediaCount: 37, limitBytes: 4096 }
+    })
+    let resolveSession!: (state: 'ready') => void
+    ensureSessionReadyMock.mockReturnValue(
+      new Promise<'ready'>((resolve) => {
+        resolveSession = resolve
+      })
+    )
+
+    const wrapper = mountNavigation()
+    await flushPromises()
+
+    expect(getQuotaStatsMock).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="side-navigation-quota-loading"]').exists()).toBe(true)
+
+    resolveSession('ready')
+    await flushPromises()
+
+    expect(ensureSessionReadyMock).toHaveBeenCalledTimes(1)
+    expect(getQuotaStatsMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('fileManager.storage.count')
+    expect(wrapper.text()).toContain('37')
   })
 })

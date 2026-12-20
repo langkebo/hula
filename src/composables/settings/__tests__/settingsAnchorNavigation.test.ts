@@ -3,6 +3,7 @@ import {
   locateSettingsAnchor,
   SETTINGS_ANCHOR_HIGHLIGHT_CLASS,
   SETTINGS_ANCHOR_HIGHLIGHT_MS,
+  SETTINGS_ANCHOR_WAIT_TIMEOUT_MS,
   scrollToSettingsAnchor
 } from '../settingsAnchorNavigation'
 
@@ -66,6 +67,32 @@ describe('settingsAnchorNavigation', () => {
     stubReducedMotion(false)
 
     expect(scrollToSettingsAnchor('missing-anchor')).toBe(false)
-    await expect(locateSettingsAnchor('missing-anchor')).resolves.toBe(false)
+    const pending = locateSettingsAnchor('missing-anchor', { timeoutMs: 100, intervalMs: 20 })
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(pending).resolves.toBe(false)
+  })
+
+  it('锚点在异步挂载后才出现时轮询等待并成功定位', async () => {
+    stubReducedMotion(false)
+
+    const pending = locateSettingsAnchor('notifications-desktop', { timeoutMs: 200, intervalMs: 20 })
+    await vi.advanceTimersByTimeAsync(40)
+    const { anchor, scrollIntoView } = mountAnchor('notifications-desktop')
+
+    await vi.advanceTimersByTimeAsync(20)
+    await expect(pending).resolves.toBe(true)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+    expect(anchor.classList.contains(SETTINGS_ANCHOR_HIGHLIGHT_CLASS)).toBe(true)
+
+    vi.advanceTimersByTime(SETTINGS_ANCHOR_HIGHLIGHT_MS)
+    expect(anchor.classList.contains(SETTINGS_ANCHOR_HIGHLIGHT_CLASS)).toBe(false)
+  })
+
+  it('默认超时时间内锚点仍未出现则返回 false', async () => {
+    stubReducedMotion(false)
+
+    const pending = locateSettingsAnchor('missing-anchor')
+    await vi.advanceTimersByTimeAsync(SETTINGS_ANCHOR_WAIT_TIMEOUT_MS)
+    await expect(pending).resolves.toBe(false)
   })
 })

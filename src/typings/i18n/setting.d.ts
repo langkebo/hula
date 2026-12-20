@@ -611,6 +611,7 @@ export type Messages = {
     "backup_enable_desc": "将加密密钥备份到服务器",
     "backup_version_label": "备份版本",
     "backup_version_desc": "当前备份版本: {version}",
+    "backup_server_only_desc": "服务器备份版本: {version}（当前设备尚未接入，请先恢复密钥）",
     "create_backup": "创建新备份",
     "restore_key_label": "恢复密钥",
     "restore_key_desc": "使用恢复密钥还原加密消息",
@@ -733,6 +734,7 @@ export type Messages = {
     "security_key_not_configured": "未设置安全密钥，建议设置以保护加密数据",
     "security_key_created": "安全密钥设置成功",
     "e2ee_incomplete_hint": "加密设置尚未完成，建议完成设置以保护消息安全",
+    "e2ee_device_pending_hint": "当前账号已完成端到端加密设置，本设备尚未完成验证或恢复密钥备份，请验证此设备并恢复密钥备份",
     "quick_setup": "快速设置",
     "complete_e2ee_setup": "完成端到端加密设置",
     "onboarding_complete": "加密设置完成！",
@@ -786,9 +788,9 @@ export type Messages = {
     },
     "pending": {
       "title": "待处理请求",
-      "incoming_title": "📥 收到的请求 ({count})",
+      "incoming_title": "收到的请求 ({count})",
       "incoming_empty": "暂无收到的好友请求",
-      "outgoing_title": "📤 发出的请求 ({count})",
+      "outgoing_title": "发出的请求 ({count})",
       "outgoing_empty": "暂无发出的好友请求",
       "waiting": "等待中",
       "accept": "接受",
@@ -1756,6 +1758,7 @@ export type KeyPaths =
   | "setting.encryption.backup_enable_desc"
   | "setting.encryption.backup_version_label"
   | "setting.encryption.backup_version_desc"
+  | "setting.encryption.backup_server_only_desc"
   | "setting.encryption.create_backup"
   | "setting.encryption.restore_key_label"
   | "setting.encryption.restore_key_desc"
@@ -1876,6 +1879,7 @@ export type KeyPaths =
   | "setting.encryption.security_key_not_configured"
   | "setting.encryption.security_key_created"
   | "setting.encryption.e2ee_incomplete_hint"
+  | "setting.encryption.e2ee_device_pending_hint"
   | "setting.encryption.quick_setup"
   | "setting.encryption.complete_e2ee_setup"
   | "setting.encryption.onboarding_complete"

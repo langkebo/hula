@@ -25,22 +25,9 @@
           <span class="setting-label">{{ t('setting.help_about.current_version') }}</span>
           <span class="setting-desc">{{ appVersion }}</span>
         </div>
-        <n-button size="small" :loading="checkingUpdate" @click="handleCheckUpdate">
-          {{ checkingUpdate ? t('setting.help_about.checking') : t('setting.help_about.check_update') }}
+        <n-button size="small" @click="handleCheckUpdate">
+          {{ t('setting.help_about.check_update') }}
         </n-button>
-      </div>
-      <div v-if="updateInfo" class="update-info">
-        <div v-if="updateInfo.hasUpdate" class="update-available">
-          <Icon icon="mdi:download" :width="16" />
-          <span>{{ t('setting.help_about.new_version_found', { version: updateInfo.latestVersion }) }}</span>
-          <n-button size="small" type="primary" @click="handleDownloadUpdate">
-            {{ t('setting.help_about.update_now') }}
-          </n-button>
-        </div>
-        <div v-else class="update-latest">
-          <Icon icon="mdi:check-circle" :width="16" />
-          <span>{{ t('setting.help_about.up_to_date') }}</span>
-        </div>
       </div>
     </div>
 
@@ -121,8 +108,9 @@ import DiagnosticsPanel from '@/components/settings/DiagnosticsPanel.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { openExternalUrl } from '@/composables/common/useLinkSegments'
 import { usePlatform } from '@/composables/usePlatform'
-import { HttpClient } from '@/utils/HttpClient'
 import { createLogger } from '@/utils/Logger'
+import sdkPin from '~/meta/sdk-pin.json'
+import pkg from '~/package.json'
 
 const logger = createLogger('HelpSettings')
 
@@ -140,8 +128,6 @@ const sdkVersion = ref('')
 const vueVersion = ref('')
 const tauriVersion = ref('-')
 const platform = ref('-')
-const checkingUpdate = ref(false)
-const updateInfo = ref<{ hasUpdate: boolean; latestVersion: string } | null>(null)
 
 const links = [
   { url: 'https://matrix.org', icon: 'mdi:web', label: 'setting.help_about.matrix_website' },
@@ -162,6 +148,17 @@ async function loadVersionInfo() {
   try {
     platform.value = isDesktopPlatform ? t('setting.help_about.platform_desktop') : t('setting.help_about.platform_web')
 
+    // 构建期静态导入 package.json / SDK pin，避免 Tauri 运行时 fetch 协议受限
+    if (pkg.version) {
+      appVersion.value = pkg.version
+    }
+    if (sdkPin.sdk_version) {
+      sdkVersion.value = sdkPin.sdk_version
+    }
+    if (pkg.dependencies?.vue) {
+      vueVersion.value = pkg.dependencies.vue.replace(/^[\^~]/, '')
+    }
+
     if (isDesktopPlatform) {
       try {
         const { getVersion } = await import('@tauri-apps/api/app')
@@ -179,51 +176,13 @@ async function loadVersionInfo() {
     } else {
       tauriVersion.value = '-'
     }
-
-    try {
-      const pkg = await HttpClient.get<{ version: string; dependencies?: Record<string, string> }>('/package.json', {
-        allowDynamicHost: true
-      })
-      if (pkg.version) {
-        appVersion.value = pkg.version
-      }
-      if (pkg.dependencies?.['matrix-js-sdk']) {
-        sdkVersion.value = pkg.dependencies['matrix-js-sdk'].replace('^', '')
-      }
-      if (pkg.dependencies?.['vue']) {
-        vueVersion.value = pkg.dependencies['vue'].replace('^', '')
-      }
-    } catch (error) {
-      // package.json 读取失败时保留「未知」，不回落到伪造版本号
-      logger.warn('Failed to read package.json versions:', error)
-    }
   } catch (error) {
     logger.error('Failed to load version info:', error)
   }
 }
 
-async function handleCheckUpdate() {
-  checkingUpdate.value = true
-  updateInfo.value = null
-
-  try {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-
-    updateInfo.value = {
-      hasUpdate: false,
-      latestVersion: appVersion.value
-    }
-
-    showFeedback(t('setting.help_about.up_to_date'), 'success')
-  } catch (error) {
-    showFeedback(t('setting.help_about.check_update_failed'), 'error')
-  } finally {
-    checkingUpdate.value = false
-  }
-}
-
-function handleDownloadUpdate() {
-  void openLink('https://github.com/nichuanfang/nichuanfang.github.io/releases')
+function handleCheckUpdate() {
+  showFeedback(t('message.check_update.not_configured'), 'info')
 }
 
 function openLink(url: string) {

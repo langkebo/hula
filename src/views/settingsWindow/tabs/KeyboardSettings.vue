@@ -79,6 +79,7 @@ import { useI18n } from 'vue-i18n'
 import { normalizeShortcut } from '@/composables/common/shortcutNormalizer'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useSettingStore } from '@/stores/domains/settings/setting'
+import { isMac } from '@/utils/PlatformConstants'
 
 defineOptions({
   name: 'KeyboardSettings'
@@ -98,56 +99,60 @@ const globalEnabled = computed({
   set: (value: boolean) => handleGlobalShortcutChange(value)
 })
 
-const shortcuts = computed(() => [
-  {
-    id: 1,
-    action: t('setting.keyboard.actions.send_message'),
-    description: t('setting.keyboard.descriptions.send_message'),
-    keys: ['Enter']
-  },
-  {
-    id: 2,
-    action: t('setting.keyboard.actions.new_line'),
-    description: t('setting.keyboard.descriptions.new_line'),
-    keys: ['Shift', 'Enter']
-  },
-  {
-    id: 3,
-    action: t('setting.keyboard.actions.search'),
-    description: t('setting.keyboard.descriptions.search'),
-    keys: ['Ctrl', 'F']
-  },
-  {
-    id: 4,
-    action: t('setting.keyboard.actions.new_session'),
-    description: t('setting.keyboard.descriptions.new_session'),
-    keys: ['Ctrl', 'N']
-  },
-  {
-    id: 5,
-    action: t('setting.keyboard.actions.close_session'),
-    description: t('setting.keyboard.descriptions.close_session'),
-    keys: ['Ctrl', 'W']
-  },
-  {
-    id: 6,
-    action: t('setting.keyboard.actions.settings'),
-    description: t('setting.keyboard.descriptions.settings'),
-    keys: ['Ctrl', ',']
-  },
-  {
-    id: 7,
-    action: t('setting.keyboard.actions.quit_app'),
-    description: t('setting.keyboard.descriptions.quit_app'),
-    keys: ['Ctrl', 'Q']
-  },
-  {
-    id: 8,
-    action: t('setting.keyboard.actions.fullscreen'),
-    description: t('setting.keyboard.descriptions.fullscreen'),
-    keys: ['F11']
-  }
-])
+const shortcuts = computed(() => {
+  // macOS 上对应桌面快捷键由 Command 触发，静态展示同步使用 Cmd（D-09）
+  const mod = isMac() ? 'Cmd' : 'Ctrl'
+  return [
+    {
+      id: 1,
+      action: t('setting.keyboard.actions.send_message'),
+      description: t('setting.keyboard.descriptions.send_message'),
+      keys: ['Enter']
+    },
+    {
+      id: 2,
+      action: t('setting.keyboard.actions.new_line'),
+      description: t('setting.keyboard.descriptions.new_line'),
+      keys: ['Shift', 'Enter']
+    },
+    {
+      id: 3,
+      action: t('setting.keyboard.actions.search'),
+      description: t('setting.keyboard.descriptions.search'),
+      keys: [mod, 'F']
+    },
+    {
+      id: 4,
+      action: t('setting.keyboard.actions.new_session'),
+      description: t('setting.keyboard.descriptions.new_session'),
+      keys: [mod, 'N']
+    },
+    {
+      id: 5,
+      action: t('setting.keyboard.actions.close_session'),
+      description: t('setting.keyboard.descriptions.close_session'),
+      keys: [mod, 'W']
+    },
+    {
+      id: 6,
+      action: t('setting.keyboard.actions.settings'),
+      description: t('setting.keyboard.descriptions.settings'),
+      keys: [mod, ',']
+    },
+    {
+      id: 7,
+      action: t('setting.keyboard.actions.quit_app'),
+      description: t('setting.keyboard.descriptions.quit_app'),
+      keys: [mod, 'Q']
+    },
+    {
+      id: 8,
+      action: t('setting.keyboard.actions.fullscreen'),
+      description: t('setting.keyboard.descriptions.fullscreen'),
+      keys: ['F11']
+    }
+  ]
+})
 const editingShortcut = ref(false)
 const currentEditingType = ref('')
 const currentEditingKeys = ref<string[]>([])
@@ -169,10 +174,16 @@ function handleKeyDown(event: KeyboardEvent) {
   event.preventDefault()
 
   const keys: string[] = []
-  if (event.ctrlKey) keys.push('Ctrl')
+  if (isMac()) {
+    // macOS 的 Command 键即主修饰键，按平台语义录制为 Cmd（D-09）
+    if (event.metaKey) keys.push('Cmd')
+    if (event.ctrlKey) keys.push('Ctrl')
+  } else {
+    if (event.ctrlKey) keys.push('Ctrl')
+    if (event.metaKey) keys.push('Meta')
+  }
   if (event.altKey) keys.push('Alt')
   if (event.shiftKey) keys.push('Shift')
-  if (event.metaKey) keys.push('Meta')
 
   const key = event.key.toUpperCase()
   if (!['CONTROL', 'ALT', 'SHIFT', 'META'].includes(key)) {

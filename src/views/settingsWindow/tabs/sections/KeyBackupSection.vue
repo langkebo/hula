@@ -6,20 +6,24 @@
         <span class="setting-label">{{ t('setting.encryption.backup_enable_label') }}</span>
         <span class="setting-desc">{{ t('setting.encryption.backup_enable_desc') }}</span>
       </div>
-      <n-switch :value="backupEnabled" :disabled="!encryptionEnabled" @update:value="handleBackupToggle" />
+      <n-switch :value="hasServerBackup" :disabled="!encryptionEnabled" @update:value="handleBackupToggle" />
     </div>
-    <div v-if="backupEnabled && encryptionEnabled" class="setting-item">
+    <div v-if="hasServerBackup && encryptionEnabled" class="setting-item">
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.encryption.backup_version_label') }}</span>
         <span class="setting-desc">
-          {{ t('setting.encryption.backup_version_desc', { version: backupVersion }) }}
+          {{
+            backupEnabled
+              ? t('setting.encryption.backup_version_desc', { version: displayedBackupVersion })
+              : t('setting.encryption.backup_server_only_desc', { version: displayedBackupVersion })
+          }}
         </span>
       </div>
-      <n-button size="small" :loading="createBackupLoading" @click="showBackupDialog = true">
+      <n-button v-if="backupEnabled" size="small" :loading="createBackupLoading" @click="showBackupDialog = true">
         {{ t('setting.encryption.create_backup') }}
       </n-button>
     </div>
-    <div v-if="backupEnabled && encryptionEnabled" class="setting-item">
+    <div v-if="hasServerBackup && encryptionEnabled" class="setting-item">
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.encryption.restore_key_label') }}</span>
         <span class="setting-desc">{{ t('setting.encryption.restore_key_desc') }}</span>
@@ -41,7 +45,7 @@
  * 把整段及异步动作一并抽出，父组件只保留一行 tag。
  */
 import { NButton, NSwitch, useDialog } from 'naive-ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import KeyBackupRestoreDialog from '@/components/encryption/KeyBackupRestoreDialog.vue'
 import KeyBackupSetupDialog from '@/components/encryption/KeyBackupSetupDialog.vue'
@@ -54,13 +58,19 @@ const logger = createLogger('KeyBackupSection')
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
 const dialog = useDialog()
-const { encryptionEnabled, backupEnabled, backupVersion, refreshBackup } = useEncryptionSettings()
+const { encryptionEnabled, backupEnabled, backupVersion, serverBackupExists, serverBackupVersion, refreshBackup } =
+  useEncryptionSettings()
 
 const showBackupDialog = ref(false)
 const showRestoreDialog = ref(false)
 const createBackupLoading = ref(false)
 
-// 开关值只由 encryptionStore.backupEnabled（matrixKeyBackupService.checkKeyBackup 的服务器状态）决定。
+// 开关反映服务器是否存在密钥备份：当前会话已接入或服务器已有历史备份都算已启用，
+// 新设备登录后可据此直接恢复密钥，而不是被误显示为未开启。
+const hasServerBackup = computed(() => backupEnabled.value || serverBackupExists.value)
+// 当前会话已接入时以会话版本为准，否则展示服务器上的版本（供恢复/关闭使用）
+const displayedBackupVersion = computed(() => backupVersion.value || serverBackupVersion.value)
+
 // 打开走设置向导；关闭删除服务器上的备份版本（需二次确认，旧密钥将不可恢复）。
 function handleBackupToggle(value: boolean) {
   if (!encryptionEnabled.value) {
@@ -73,7 +83,8 @@ function handleBackupToggle(value: boolean) {
     return
   }
 
-  if (!backupVersion.value) {
+  const version = displayedBackupVersion.value
+  if (!version) {
     showFeedback(t('setting.encryption.backup_disable_unavailable'), 'warning')
     return
   }
@@ -85,7 +96,7 @@ function handleBackupToggle(value: boolean) {
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       try {
-        await matrixKeyBackupService.deleteKeyBackupVersion(backupVersion.value as string)
+        await matrixKeyBackupService.deleteKeyBackupVersion(version)
         await refreshBackup()
         showFeedback(t('setting.encryption.backup_disabled_feedback'), 'success')
       } catch (error) {

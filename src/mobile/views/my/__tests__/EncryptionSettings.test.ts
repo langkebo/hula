@@ -201,10 +201,16 @@ vi.mock('@/stores/domains/settings/encryption', async () => {
   const { reactive } = await import('vue')
   const store = reactive({
     encryptionEnabled: false,
+    securityKeyConfigured: false,
     deviceVerified: false,
     backupEnabled: false,
     backupVersion: '',
+    serverBackupExists: false,
+    serverBackupVersion: '',
     crossSigningSetup: false,
+    get securityKeyEstablished() {
+      return this.securityKeyConfigured || this.crossSigningSetup
+    },
     needsRotation: false,
     e2eeFullySetup: false,
     loading: false,
@@ -355,6 +361,8 @@ describe('Mobile EncryptionSettings', () => {
   })
 
   it('删除最后可信设备后展示设备信任降级提示（K-53）', async () => {
+    // 曾在本账号观察到已验证设备（按账号持久化标记），此后全部设备未验证才算信任降级
+    localStorage.setItem('tjg.encryption.hadVerifiedDevice.@alice:example.com', '1')
     getDeviceVerificationStatusMock.mockImplementation(async () => ({
       verified: false,
       crossSigningVerified: false,

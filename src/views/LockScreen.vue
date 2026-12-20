@@ -135,8 +135,8 @@ const { t } = useI18n()
 const timerManager = useTimerManager()
 /** 解锁密码 */
 const password = ref('')
-/** 是否是解锁页面 */
-const isUnlockPage = ref(false)
+/** 是否是解锁页面（锁定后默认直接进入解锁界面） */
+const isUnlockPage = ref(true)
 /** 是否是登录中 */
 const isLogining = ref(false)
 /** 密码不正确时显示 */
@@ -284,6 +284,12 @@ onMounted(() => {
   )
 
   hideOtherWindows()
+
+  if (isUnlockPage.value) {
+    timerManager.setTimeout(() => {
+      inputInstRef.value?.focus()
+    }, 300)
+  }
 })
 
 onUnmounted(() => {

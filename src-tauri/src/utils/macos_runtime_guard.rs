@@ -23,13 +23,13 @@ fn enforce_debugger_policy() {
     #[cfg(not(debug_assertions))]
     {
         if prevent_debugger_attach().is_err() {
-            eprintln!("[HuLa] failed to enable debugger protection (macOS).");
+            eprintln!("[Tjg] failed to enable debugger protection (macOS).");
         }
     }
 
     #[cfg(debug_assertions)]
     {
-        eprintln!("[HuLa] debug build: macOS runtime guard only logs, debugger is not blocked.");
+        eprintln!("[Tjg] debug build: macOS runtime guard only logs, debugger is not blocked.");
     }
 }
 

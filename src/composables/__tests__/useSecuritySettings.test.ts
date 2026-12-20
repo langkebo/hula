@@ -27,6 +27,8 @@ vi.mock('@/stores/domains/settings/encryption', () => ({
 const encryptionState = reactive({
   encryptionEnabled: false,
   securityKeyConfigured: false,
+  securityKeyEstablished: false,
+  crossSigningSetup: false,
   backupEnabled: false,
   backupVersion: '',
   backupKeyCount: 0,
@@ -41,9 +43,30 @@ describe('useSecuritySettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     encryptionState.encryptionEnabled = false
+    encryptionState.securityKeyConfigured = false
+    encryptionState.securityKeyEstablished = false
+    encryptionState.crossSigningSetup = false
     encryptionState.backupEnabled = false
     encryptionState.backupVersion = ''
     encryptionState.backupKeyCount = 0
+  })
+
+  it('本机未就绪但私钥已入 4S 时仍视为安全密钥已设置（D-17）', () => {
+    encryptionState.securityKeyConfigured = false
+    encryptionState.crossSigningSetup = true
+    encryptionState.securityKeyEstablished = true
+
+    const { securityKeyConfigured } = useSecuritySettings()
+    expect(securityKeyConfigured.value).toBe(true)
+  })
+
+  it('本机与 4S 均未建立安全密钥时视为未设置', () => {
+    encryptionState.securityKeyConfigured = false
+    encryptionState.crossSigningSetup = false
+    encryptionState.securityKeyEstablished = false
+
+    const { securityKeyConfigured } = useSecuritySettings()
+    expect(securityKeyConfigured.value).toBe(false)
   })
 
   it('未开启备份时不给出备份摘要', () => {

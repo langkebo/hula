@@ -21,7 +21,7 @@ const createHarness = async (routeName = 'message') => {
     history: createMemoryHistory(),
     routes: [
       { path: '/', redirect: '/other' },
-      { path: '/message', name: 'message', component: defineComponent({ template: '<div />' }) },
+      { path: '/message/:roomId?', name: 'message', component: defineComponent({ template: '<div />' }) },
       { path: '/room', name: 'room', component: defineComponent({ template: '<div />' }) },
       { path: '/other', name: 'other', component: defineComponent({ template: '<div />' }) }
     ]
@@ -140,6 +140,23 @@ describe('useWorkbenchSessionQuerySync', () => {
     await flushAll()
 
     expect(router.currentRoute.value.query).toEqual({})
+
+    wrapper.unmount()
+  })
+
+  it('keeps dynamic route params when filter changes update the query', async () => {
+    const { wrapper, router } = await createHarness('message')
+
+    await router.push('/message/!room1:example.com')
+    await flushAll()
+
+    ;(wrapper.vm as any).setSessionTypeFilter('group')
+    await flushAll()
+
+    expect(router.currentRoute.value.name).toBe('message')
+    expect(router.currentRoute.value.params.roomId).toBe('!room1:example.com')
+    expect(router.currentRoute.value.path).toBe('/message/!room1:example.com')
+    expect(router.currentRoute.value.query).toMatchObject({ type: 'group' })
 
     wrapper.unmount()
   })

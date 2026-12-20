@@ -62,6 +62,7 @@ export function useWorkbenchSessionQuerySync(options: UseWorkbenchSessionQuerySy
 
     await router.replace({
       name: options.routeName,
+      params: route.params,
       query: {
         ...route.query,
         ...(nextSearch ? { search: nextSearch } : { search: undefined }),

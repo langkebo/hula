@@ -75,11 +75,29 @@ class GlobalErrorHandler {
         standardError = error
       } else if (error instanceof AppException) {
         standardError = error
+      } else if (error && typeof error === 'object') {
+        // D-13：Promise 可能以普通对象 rejection（如 MatrixError-like / 请求配置），
+        // 直接 String(error) 会退化成 [object Object] 无法定位失败请求。
+        const record = error as { name?: unknown; message?: unknown; stack?: unknown }
+        let message: string
+        if (typeof record.message === 'string' && record.message.trim()) {
+          message = record.message
+        } else {
+          try {
+            const serialized = JSON.stringify(error)
+            message = typeof serialized === 'string' ? serialized : String(error)
+          } catch {
+            message = String(error)
+          }
+        }
+        standardError = new Error(message)
+        if (typeof record.name === 'string' && record.name) standardError.name = record.name
+        if (typeof record.stack === 'string' && record.stack) standardError.stack = record.stack
       } else {
         standardError = new Error(String(error))
       }
 
-      logger.error(standardError.message, context)
+      logger.error(standardError.message, standardError.stack ? { ...context, stack: standardError.stack } : context)
 
       this.errorCallbacks.forEach((callback) => {
         try {

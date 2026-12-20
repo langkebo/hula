@@ -126,6 +126,7 @@ const {
 
 type SecuritySettingsVm = ComponentPublicInstance & {
   encryptionEnabled: boolean
+  securityKeyConfigured: boolean
 }
 
 type BlockedUsersVm = ComponentPublicInstance & {
@@ -206,6 +207,7 @@ vi.mock('@/services/matrix/crypto/MatrixCryptoService', () => ({
 }))
 
 let _encryptionEnabled = false
+let _securityKeyEstablished = false
 vi.mock('@/services/matrix/MatrixClientService', () => ({
   matrixClientService: {
     waitForClientReady: vi.fn().mockResolvedValue(undefined),
@@ -228,6 +230,9 @@ vi.mock('@/stores/domains/settings/encryption', () => ({
       return _encryptionEnabled
     },
     securityKeyConfigured: false,
+    get securityKeyEstablished() {
+      return _securityKeyEstablished
+    },
     // 备份状态与移动端同源：页面只读 store，不再直连 matrixKeyBackupService
     backupEnabled: false,
     backupVersion: '',
@@ -344,6 +349,7 @@ describe('SecuritySettings', () => {
     invitePolicyState.allowStrangers = false
     invitePolicyState.contacts = []
     isEncryptionAvailableMock.mockResolvedValue(false)
+    _securityKeyEstablished = false
     getKeyBackupInfoMock.mockResolvedValue(null)
     isSecretChatConfiguredMock.mockReturnValue(false)
     verifySecretChatPasswordMock.mockResolvedValue(true)
@@ -372,6 +378,15 @@ describe('SecuritySettings', () => {
     const wrapper = mount(SecuritySettings)
     await vi.dynamicImportSettled()
     expect(getVm(wrapper).encryptionEnabled).toBe(true)
+  })
+
+  it('shows security key configured when established via 4S even if local device not ready (D-17)', async () => {
+    isEncryptionAvailableMock.mockResolvedValue(true)
+    _encryptionEnabled = true
+    _securityKeyEstablished = true
+    const wrapper = mount(SecuritySettings)
+    await vi.dynamicImportSettled()
+    expect(getVm(wrapper).securityKeyConfigured).toBe(true)
   })
 
   it('loads ignored users on mount', async () => {

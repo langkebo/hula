@@ -16,6 +16,15 @@ const deleteDeviceMock = vi.fn().mockResolvedValue(undefined)
 const deleteDevicesMock = vi.fn().mockResolvedValue(undefined)
 const translationMap: Record<string, string> = {
   'setting.sessions.current_device': '当前设备',
+  'setting.sessions.current_device_fallback': '当前设备',
+  'setting.sessions.other_devices': '其他设备',
+  'setting.sessions.unnamed_device': '未命名设备',
+  'setting.sessions.current': '当前',
+  'setting.sessions.rename': '重命名',
+  'setting.sessions.logout': '登出',
+  'setting.sessions.no_other_devices': '暂无其他设备',
+  'setting.sessions.security_actions': '安全操作',
+  'setting.sessions.last_active': '最后活动',
   'setting.sessions.fetch_failed': '获取设备列表失败',
   'setting.sessions.enter_device_name': '请输入设备名称',
   'setting.sessions.rename_failed': '重命名失败',
@@ -53,6 +62,7 @@ vi.mock('naive-ui', () => ({
   NDivider: { name: 'NDivider', template: '<hr />' },
   NSpin: { name: 'NSpin', template: '<div class="n-spin"><slot /></div>', props: ['show'] },
   NEmpty: { name: 'NEmpty', template: '<div class="n-empty" />', props: ['description'] },
+  NTag: { name: 'NTag', template: '<span class="n-tag"><slot /></span>', props: ['size', 'type', 'bordered'] },
   NModal: { name: 'NModal', template: '<div class="n-modal"><slot /></div>', props: ['show'] },
   NDrawer: { name: 'NDrawer', template: '<div><slot /></div>', props: ['show'] },
   NDrawerContent: {
@@ -173,6 +183,23 @@ describe('SessionSettings', () => {
     expect(vm.currentDevice?.deviceId).toBe('CURRENT_DEVICE')
     expect(vm.otherDevices).toHaveLength(1)
     expect(vm.otherDevices[0].deviceId).toBe('OTHER_DEVICE')
+  })
+
+  it('distinguishes unnamed other devices by device id and shows current device id (O-1)', async () => {
+    getDevicesMock.mockResolvedValue([
+      { deviceId: 'CURRENT_DEVICE', displayName: '', lastSeenTs: 1 },
+      { deviceId: 'OTHER_A', displayName: '', lastSeenTs: 2 },
+      { deviceId: 'OTHER_B', displayName: '', lastSeenTs: 3 }
+    ])
+    const wrapper = mount(SessionSettings)
+    await vi.dynamicImportSettled()
+
+    const items = wrapper.findAll('.device-item')
+    expect(items).toHaveLength(2)
+    expect(items[0].text()).toContain('OTHER_B')
+    expect(items[1].text()).toContain('OTHER_A')
+    expect(wrapper.find('.current-device .device-id').text()).toBe('CURRENT_DEVICE')
+    expect(wrapper.find('.current-device .device-name').text()).toBe('当前设备')
   })
 
   it('shows rename dialog', async () => {

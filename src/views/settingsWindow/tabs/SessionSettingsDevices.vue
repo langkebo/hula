@@ -8,7 +8,7 @@
           <div class="device-name">
             {{ currentDevice?.displayName || t('setting.sessions.current_device_fallback') }}
           </div>
-          <div class="device-id">{{ currentDevice?.deviceId }}</div>
+          <div class="device-id">{{ currentDevice?.deviceId || currentDeviceId || '-' }}</div>
         </div>
       </div>
       <div class="device-actions">
@@ -34,7 +34,7 @@
             <Icon :icon="deviceIcon(device)" :width="24" />
             <div class="device-details">
               <div class="device-name">
-                {{ device.displayName || t('setting.sessions.unnamed_device') }}
+                <span>{{ device.displayName || device.deviceId || t('setting.sessions.unnamed_device') }}</span>
                 <n-tag v-if="device.deviceId === currentDeviceId" size="tiny" type="success" :bordered="false">
                   {{ t('setting.sessions.current') }}
                 </n-tag>
@@ -152,9 +152,15 @@ const { t } = useI18n()
 .device-details {
   display: flex;
   flex-direction: column;
+  gap: var(--tjg-space-1);
+  min-width: 0;
 }
 
 .device-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tjg-space-2);
   font-size: var(--tjg-font-size-base);
   font-weight: var(--tjg-font-weight-medium);
   color: var(--tjg-text-primary);
@@ -164,6 +170,10 @@ const { t } = useI18n()
 .device-meta {
   font-size: var(--tjg-font-size-sm);
   color: var(--tjg-text-quaternary);
+}
+
+.device-id {
+  word-break: break-all;
 }
 
 .device-meta {

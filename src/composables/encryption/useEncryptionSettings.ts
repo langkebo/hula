@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createLogger } from '@/utils/Logger'
 import { useDeviceSessions } from './useDeviceSessions'
 import { useEncryption, type VerificationTransaction } from './useEncryption'
@@ -6,6 +6,26 @@ import { useEncryptionOverview } from './useEncryptionOverview'
 import { useGlobalStrictMode } from './useGlobalStrictMode'
 
 const logger = createLogger('useEncryptionSettings')
+
+const HAD_VERIFIED_DEVICE_STORAGE_PREFIX = 'tjg.encryption.hadVerifiedDevice.'
+
+function readHadVerifiedDeviceFlag(userId: string): boolean {
+  if (!userId) return false
+  try {
+    return window.localStorage.getItem(`${HAD_VERIFIED_DEVICE_STORAGE_PREFIX}${userId}`) === '1'
+  } catch {
+    return false
+  }
+}
+
+function persistHadVerifiedDeviceFlag(userId: string): void {
+  if (!userId) return
+  try {
+    window.localStorage.setItem(`${HAD_VERIFIED_DEVICE_STORAGE_PREFIX}${userId}`, '1')
+  } catch {
+    // 本地存储不可用时不影响加密设置页展示
+  }
+}
 
 interface RefreshEncryptionSettingsOptions {
   /** 是否加载桌面端专属的设备详情（本机指纹 + 待处理验证请求）；移动端无对应视图，默认关闭 */
@@ -39,9 +59,66 @@ export function useEncryptionSettings() {
   const unverifiedDevicesCount = computed(
     () => sessions.devices.value.filter((device) => !device.crossSigningVerified).length
   )
-  // 信任降级：交叉签名已建立，但已删除 / 撤销全部已验证设备，只剩未验证设备（K-53）
+  /**
+   * 是否曾在本账号观察到已验证设备（按账号持久化）。
+   *
+   * 仅凭「当前没有任何已验证设备」会把「新设备首次登录且从未验证过设备」误判为
+   * 删除/撤销了全部可信设备。只有曾经存在过已验证设备、之后归零才算信任降级；
+   * 标记按账号隔离，避免同一浏览器切换账号互相影响。
+   */
+  const hadVerifiedDevice = ref(false)
+
+  watch(
+    verifiedDevicesCount,
+    (count) => {
+      const userId = sessions.userId?.value ?? ''
+      if (!userId) {
+        hadVerifiedDevice.value = false
+        return
+      }
+      if (count > 0) {
+        hadVerifiedDevice.value = true
+        persistHadVerifiedDeviceFlag(userId)
+        return
+      }
+      hadVerifiedDevice.value = readHadVerifiedDeviceFlag(userId)
+    },
+    { immediate: true }
+  )
+
+  watch(
+    () => sessions.userId?.value ?? '',
+    (userId) => {
+      if (!userId) {
+        hadVerifiedDevice.value = false
+        return
+      }
+      if (verifiedDevicesCount.value === 0) {
+        hadVerifiedDevice.value = readHadVerifiedDeviceFlag(userId)
+      }
+    },
+    { immediate: true }
+  )
+
+  // 信任降级：交叉签名已建立，曾存在已验证设备，但已删除 / 撤销全部已验证设备，只剩未验证设备（K-53）
   const trustDegraded = computed(
-    () => overview.crossSigningSetup.value && verifiedDevicesCount.value === 0 && unverifiedDevicesCount.value > 0
+    () =>
+      overview.crossSigningSetup.value &&
+      hadVerifiedDevice.value &&
+      verifiedDevicesCount.value === 0 &&
+      unverifiedDevicesCount.value > 0
+  )
+
+  /**
+   * 账号级端到端加密是否已配置：4S 已存交叉签名私钥，或服务端已有密钥备份。
+   * 已配置账号在新设备上不再展示「加密设置尚未完成 / 快速设置」，
+   * 避免引导重复 bootstrap 覆盖已有安全密钥与备份。
+   */
+  const e2eeAccountConfigured = computed(() => overview.crossSigningSetup.value || overview.serverBackupExists.value)
+
+  /** 账号级已配置但当前设备尚未完全就绪（待验证设备 / 待恢复密钥备份） */
+  const e2eeDevicePending = computed(
+    () => overview.encryptionEnabled.value && e2eeAccountConfigured.value && !overview.e2eeFullySetup.value
   )
 
   function formatFingerprint(key: string): string {
@@ -93,6 +170,8 @@ export function useEncryptionSettings() {
     verifiedDevicesCount,
     unverifiedDevicesCount,
     trustDegraded,
+    e2eeAccountConfigured,
+    e2eeDevicePending,
     refreshEncryptionSettings,
     cancelPendingVerification
   }

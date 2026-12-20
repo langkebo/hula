@@ -277,4 +277,67 @@ describe('MatrixSlidingSyncService', () => {
     roomDataCallback('!arriving-room:example.com', {})
     expect(matrixClientService.subscribeRoomForSync).toHaveBeenCalledTimes(2)
   })
+
+  describe('lifecycle error log level', () => {
+    const setupLifecycle = async () => {
+      let lifecycleCallback: (...args: unknown[]) => void = () => {}
+      const syncInstance = {
+        on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
+          if (event === SlidingSyncEvent.Lifecycle) {
+            lifecycleCallback = cb
+          }
+        }),
+        off: vi.fn()
+      }
+
+      vi.mocked(matrixClientService.getSlidingSync).mockReturnValue(syncInstance as unknown as SlidingSync)
+      await matrixSlidingSyncService.initialize()
+      return lifecycleCallback
+    }
+
+    it('downgrades expired position 400 lifecycle error to warn', async () => {
+      const lifecycleCallback = await setupLifecycle()
+      const expiredPositionError = Object.assign(
+        new Error('Cl.POST /sync failed: MatrixError: [400] Invalid or expired position token'),
+        { errcode: 'M_UNKNOWN_POS', httpStatus: 400 }
+      )
+
+      lifecycleCallback('ERROR', null, expiredPositionError)
+
+      expect(loggerSpy.warn).toHaveBeenCalledWith(expect.stringContaining('expired position'))
+      expect(loggerSpy.error).not.toHaveBeenCalled()
+    })
+
+    it('recognizes expired position error by message only', async () => {
+      const lifecycleCallback = await setupLifecycle()
+      const expiredPositionError = new Error('Invalid or expired position token')
+
+      lifecycleCallback('ERROR', null, expiredPositionError)
+
+      expect(loggerSpy.warn).toHaveBeenCalledWith(expect.stringContaining('Invalid or expired position'))
+      expect(loggerSpy.error).not.toHaveBeenCalled()
+    })
+
+    it('keeps non-recoverable lifecycle errors at error level', async () => {
+      const lifecycleCallback = await setupLifecycle()
+
+      lifecycleCallback('ERROR', null, new Error('Internal server error'))
+
+      expect(loggerSpy.error).toHaveBeenCalledWith('Lifecycle error: Internal server error')
+      expect(loggerSpy.warn).not.toHaveBeenCalled()
+    })
+
+    it('keeps rate limit errors silent', async () => {
+      const lifecycleCallback = await setupLifecycle()
+      const rateLimitError = Object.assign(new Error('Rate limited'), {
+        errcode: 'M_LIMIT_EXCEEDED',
+        httpStatus: 429
+      })
+
+      lifecycleCallback('ERROR', null, rateLimitError)
+
+      expect(loggerSpy.error).not.toHaveBeenCalled()
+      expect(loggerSpy.warn).not.toHaveBeenCalled()
+    })
+  })
 })

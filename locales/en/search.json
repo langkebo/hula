@@ -5,6 +5,7 @@
   "searching": "Searching...",
   "result_count": "{count} results",
   "empty_hint": "Type a keyword to start searching",
+  "results_hint": "View search results for \"{query}\" on the right",
   "error": "Search failed, please retry",
   "section_users": "Friends/Users",
   "section_rooms": "Rooms",

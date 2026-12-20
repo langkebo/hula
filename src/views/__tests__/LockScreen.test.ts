@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import LockScreen from '@/views/LockScreen.vue'
 
 const verifyMock = vi.hoisted(() => vi.fn())
+const focusMock = vi.hoisted(() => vi.fn())
 
 enableAutoUnmount(afterEach)
 
@@ -69,7 +70,7 @@ vi.mock('naive-ui', async () => {
       name: 'NInput',
       props: ['value'],
       emits: ['update:value'],
-      methods: { focus: vi.fn() },
+      methods: { focus: focusMock },
       template: '<div class="n-input-stub"><slot name="suffix" /></div>'
     },
     NFlex: { name: 'NFlex', template: '<div><slot /></div>' },
@@ -93,14 +94,24 @@ const pressEnter = async () => {
 
 const enterUnlockPage = async () => {
   const wrapper = mountLockScreen()
-  await pressEnter()
+  await flushPromises()
+  await nextTick()
   return wrapper
 }
 
 describe('LockScreen', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     verifyMock.mockReset()
     verifyMock.mockResolvedValue(false)
+  })
+
+  it('锁定后直接展示解锁界面并聚焦密码输入框', async () => {
+    const wrapper = await enterUnlockPage()
+
+    expect(wrapper.find('.lock-unlock-button').exists()).toBe(true)
+    expect(wrapper.find('.n-input-stub').exists()).toBe(true)
+    expect(focusMock).toHaveBeenCalled()
   })
 
   it('Enter 在解锁页触发密码校验', async () => {
