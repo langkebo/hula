@@ -42,10 +42,8 @@ export type Messages = {
     "new_pass_require": "请输入新密码",
     "pass_not_match": "两次输入的密码不一致"
   },
-  "too_many_requests": "请求过于频繁，请在 {s} 秒后再试",
   "code_sent_email": "验证码已发送至您的邮箱",
   "email_resend_in": "{seconds}秒后重新获取",
-  "captcha_failed": "获取验证码失败，请稍后重试",
   "send_code_failed": "发送验证码失败，请稍后重试",
   "send_email_code_first": "请先发送邮箱验证码",
   "verify_email_failed": "邮箱验证码校验失败，请稍后重试",
@@ -89,10 +87,8 @@ export type KeyPaths =
   | "mobile_forget_code.rules.email_invalid"
   | "mobile_forget_code.rules.new_pass_require"
   | "mobile_forget_code.rules.pass_not_match"
-  | "mobile_forget_code.too_many_requests"
   | "mobile_forget_code.code_sent_email"
   | "mobile_forget_code.email_resend_in"
-  | "mobile_forget_code.captcha_failed"
   | "mobile_forget_code.send_code_failed"
   | "mobile_forget_code.send_email_code_first"
   | "mobile_forget_code.verify_email_failed"

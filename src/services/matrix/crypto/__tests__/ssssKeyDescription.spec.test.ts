@@ -9,15 +9,18 @@ import { buildSsssKeyDescription } from '../ssssKeyDescription'
 /**
  * 规范回归：SSSS 密钥描述必须按 m.secret_storage.v1.aes-hmac-sha2 规范计算。
  *
- * 历史缺陷（两轮）：
+ * 历史缺陷（三轮）：
  *  1. 手写 `m.vodozemac.v1` + 12 字节 IV + HMAC(iv)，SDK addKey/checkKey 抛 Unknown algorithm。
  *  2. 改为"采用 SDK 的 keyInfo.algorithm/iv/mac"，但 SDK 的 `GeneratedSecretStorageKey.keyInfo`
  *     只含 `{ passphrase?, name? }`——根本没有 algorithm/iv/mac。于是守卫必然抛错，
  *     `uploadSsssKeyDirectly`（阶段 A）每次都失败并被 catch 吞掉，SSSS 密钥从未真正上传。
+ *  3. 自写 HKDF 时把 key check 的 info 误用为密钥名，与 SDK `calculateKeyCheck`
+ *     （info 为空字符串）不一致，导致 SDK `checkKey` 校验失败。
  *
- * 正确做法：由原始私钥本地计算 iv 与 mac。规范（client-server API
- * #msecret_storagev1aes-hmac-sha2 步骤 1-4）：
- *  - HKDF-SHA256(key, salt=8 字节 0, info=name) → 64 字节；前 32 = AES-CTR key，后 32 = HMAC key
+ * 正确做法（R1）：直接复用 SDK `SecretStorage.calculateKeyCheck(privateKey)`，
+ * 与 `SecretStorage.addKey` / `checkKey` 使用同一实现。规范
+ * （client-server API #msecret_storagev1aes-hmac-sha2 步骤 3-4）：
+ *  - HKDF-SHA256(key, salt=8 字节 0, info="") → 64 字节；前 32 = AES-CTR key，后 32 = HMAC key
  *  - iv = 16 随机字节（bit 63 清零）
  *  - mac = HMAC-SHA256( AES-CTR-encrypt(32 个 0 字节, iv) )
  */
@@ -28,16 +31,13 @@ import { buildSsssKeyDescription } from '../ssssKeyDescription'
  * 刻意不复用 `src/` 下任何代码，也不 import SDK 内部路径（exports map 不导出），
  * 这样两边同时写错同一处的概率很低。
  */
-async function specDerive(
-  key: Uint8Array<ArrayBuffer>,
-  name: string
-): Promise<{ aesKey: CryptoKey; hmacKey: CryptoKey }> {
+async function specDerive(key: Uint8Array<ArrayBuffer>): Promise<{ aesKey: CryptoKey; hmacKey: CryptoKey }> {
   const hkdfKey = await crypto.subtle.importKey('raw', key, { name: 'HKDF' }, false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits(
     {
       name: 'HKDF',
       salt: new Uint8Array(8),
-      info: new TextEncoder().encode(name),
+      info: new Uint8Array(0),
       hash: 'SHA-256'
     },
     hkdfKey,
@@ -50,8 +50,8 @@ async function specDerive(
   return { aesKey, hmacKey }
 }
 
-async function specMac(key: Uint8Array<ArrayBuffer>, ivB64: string, name: string): Promise<string> {
-  const { aesKey, hmacKey } = await specDerive(key, name)
+async function specMac(key: Uint8Array<ArrayBuffer>, ivB64: string): Promise<string> {
+  const { aesKey, hmacKey } = await specDerive(key)
   const iv = Uint8Array.from(atob(ivB64), (c) => c.charCodeAt(0))
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-CTR', counter: iv, length: 64 },
@@ -83,7 +83,7 @@ describe('buildSsssKeyDescription（规范计算）', () => {
     const key = crypto.getRandomValues(new Uint8Array(32))
     const description = await buildSsssKeyDescription(key)
 
-    const expected = await specMac(key, description.iv, KEY_NAME)
+    const expected = await specMac(key, description.iv)
 
     expect(description.mac).toBe(expected)
   })

@@ -14,7 +14,7 @@ interface UseVoIPCallFlowOptions {
 
 /**
  * 跨端 VoIP 通话流程 composable
- * PC 端 CallView.vue 与移动端 rtcCall/index.vue 共用此逻辑
+ * 移动端 rtcCall/index.vue 共用此逻辑
  */
 export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
   const { t } = useI18n()
@@ -26,7 +26,6 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
   const isAudioMuted = ref(false)
   const isVideoEnabled = ref(false)
   const isSpeakerOn = ref(false)
-  const isScreensharing = ref(false)
   const loading = ref(false)
   const error = ref<string | null>(null)
   // 最近一次开始的原始异常，供宿主页面按 err.name 做权限/设备分类引导
@@ -159,7 +158,6 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
         isAudioMuted.value = false
         isVideoEnabled.value = false
         isSpeakerOn.value = false
-        isScreensharing.value = false
         if (unsubscribeCallUpdate) {
           unsubscribeCallUpdate()
           unsubscribeCallUpdate = null
@@ -198,24 +196,6 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
   const toggleSpeaker = async (): Promise<void> => {
     // 扬声器切换是本地操作,通过 audio 元素或 Web Audio API
     isSpeakerOn.value = !isSpeakerOn.value
-  }
-
-  const toggleScreenshare = async (): Promise<boolean> => {
-    if (!callId.value) return false
-    try {
-      if (isScreensharing.value) {
-        await matrixVoIPService.stopScreenshare(callId.value)
-        isScreensharing.value = false
-      } else {
-        await matrixVoIPService.startScreenshare(callId.value)
-        isScreensharing.value = true
-      }
-      return true
-    } catch (err) {
-      logger.error('toggleScreenshare failed', err)
-      showFeedback(t('voip.errors.screenshare_failed'), 'error')
-      return false
-    }
   }
 
   const checkPermissions = async (): Promise<{ audio: boolean; video: boolean }> => {
@@ -266,7 +246,6 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
     isAudioMuted,
     isVideoEnabled,
     isSpeakerOn,
-    isScreensharing,
     loading,
     error,
     lastError,
@@ -284,7 +263,6 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
     toggleMute,
     toggleVideo,
     toggleSpeaker,
-    toggleScreenshare,
     checkPermissions,
     checkAvailability
   }

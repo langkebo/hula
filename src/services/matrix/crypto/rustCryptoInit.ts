@@ -15,6 +15,7 @@
 import { readKeySource } from '@/services/secure/cryptoKeySource'
 import { getOrCreateCryptoStorageKey, logCryptoStorageKeyBackend } from '@/services/secure/cryptoStorageKey'
 import { createLogger } from '@/utils/Logger'
+import { clearPersistedDeviceId } from '../deviceIdPersistence'
 import type { RustCryptoCapableClient } from '../MatrixCryptoStateTrackerCore'
 import { normalizeCryptoError } from './cryptoErrorNormalize'
 import {
@@ -45,6 +46,31 @@ interface RustCryptoStorePreparation {
   storeEncrypted: boolean
   /** `userId:deviceId`，用于写 initialized 状态时的归属说明 */
   identity: string
+}
+
+/**
+ * 从 `lastCryptoUser` 标记（`userId:deviceId`）解析旧 userId。
+ *
+ * 旧版本只存了 userId（无 deviceId 后缀），或缺失时返回 null。
+ */
+function resolveUserIdFromIdentity(identity: string | null): string | null {
+  if (!identity) return null
+  const match = /^(@[^:]+:[^:]+):.+$/.exec(identity)
+  return match ? match[1] : null
+}
+
+/**
+ * 清理 crypto store 后同步失效受影响账号的 persistedDeviceId。
+ *
+ * 本地 Olm 身份密钥随 store 一起被清空后，旧 deviceId 不能再复用：
+ * 复用会让新密钥与服务器已发布的同 deviceId 密钥冲突（`M_DEVICE_KEY_MISMATCH`）。
+ */
+function invalidatePersistedDeviceIds(userId: string, previousIdentity: string | null): void {
+  clearPersistedDeviceId(userId)
+  const previousUserId = resolveUserIdFromIdentity(previousIdentity)
+  if (previousUserId && previousUserId !== userId) {
+    clearPersistedDeviceId(previousUserId)
+  }
 }
 
 /**
@@ -104,6 +130,8 @@ export async function prepareRustCryptoStore({
       : `加密状态/原语变化（${lastEncrypted} → ${currentEncrypted}）`
     logger.info(`检测到 crypto ${reason}，提前清理旧 crypto store 避免 initRustCrypto 失败`)
     await clearStaleCryptoStores(userId)
+    // store 被清空后旧 deviceId 绑定失效：当前账号与（换账号时）旧账号都必须换新设备。
+    invalidatePersistedDeviceIds(userId, lastCryptoUser)
   }
   if (!failClosedWithEncryptedStore && (userChanged || encryptedChanged || lastEncrypted === null)) {
     writeLastCryptoUser(identity)
@@ -168,8 +196,10 @@ export async function initRustCryptoWithCleanupRetry(
     const errMsg = normalizeCryptoError(err)
 
     if (isDeviceKeyMismatchError(err)) {
+      // 当前 deviceId 已无法用于本机：失效持久化 deviceId，下次登录由服务端分配新设备。
+      clearPersistedDeviceId(userId)
       logger.error(
-        `Rust Crypto 本机设备密钥与服务端不一致，停止以同一 deviceId 清理重试（复用 deviceId 但 crypto store 已重建会导致密钥冲突与 SAS 校验失败，需要清理本地 profile / 重新登录新设备）: ${errMsg}`
+        `Rust Crypto 本机设备密钥与服务端不一致，停止以同一 deviceId 清理重试（复用 deviceId 但 crypto store 已重建会导致密钥冲突与 SAS 校验失败，需要重新登录新设备）: ${errMsg}`
       )
       return { ok: false, error: errMsg, retried: false }
     }
@@ -182,6 +212,8 @@ export async function initRustCryptoWithCleanupRetry(
     logger.warn(`Rust Crypto 初始化失败（${errMsg}），尝试清除旧 crypto 数据后重试...`)
     try {
       const cleanupResult = await clearStaleCryptoStores(userId)
+      // store 已清空重建，旧 deviceId 绑定同步失效，避免下次登录复用后触发密钥不一致。
+      clearPersistedDeviceId(userId)
       // 等待浏览器释放 IndexedDB 连接句柄，避免重试时数据库仍被占用。
       // 如果有数据库删除失败/超时（通常是 meta 被 SDK 持有），延长等待到 1s。
       const waitMs = cleanupResult.failed > 0 || cleanupResult.blocked > 0 ? 1_000 : 100

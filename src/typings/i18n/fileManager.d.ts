@@ -80,6 +80,16 @@ export type Messages = {
     "count": "媒体数量",
     "unavailable": "媒体配额暂不可用"
   },
+  "upload": {
+    "button": "上传文件",
+    "uploading": "上传中...",
+    "targetPlaceholder": "选择发送到的会话",
+    "targetLabel": "发送到会话",
+    "noTarget": "请先选择要发送到的会话",
+    "noSession": "会话尚未就绪，请稍后重试",
+    "success": "文件已上传并发送到 {room}",
+    "failed": "文件上传失败，请重试"
+  },
   "userList": {
     "searchPlaceholder": {
       "default": "搜索",
@@ -165,6 +175,14 @@ export type KeyPaths =
   | "fileManager.storage.label"
   | "fileManager.storage.count"
   | "fileManager.storage.unavailable"
+  | "fileManager.upload.button"
+  | "fileManager.upload.uploading"
+  | "fileManager.upload.targetPlaceholder"
+  | "fileManager.upload.targetLabel"
+  | "fileManager.upload.noTarget"
+  | "fileManager.upload.noSession"
+  | "fileManager.upload.success"
+  | "fileManager.upload.failed"
   | "fileManager.userList.searchPlaceholder.default"
   | "fileManager.userList.searchPlaceholder.senders"
   | "fileManager.userList.searchPlaceholder.sessions"

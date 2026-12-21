@@ -1,25 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chunkUploadService } from '@/services/performance/ChunkUploadService'
 import type { MediaManager } from '../../sdk'
-import {
-  createUploadOptions,
-  isPayloadTooLarge,
-  uploadContentWithChunkFallback,
-  uploadViaGateway
-} from '../mediaUploadHelpers'
-
-const { uploadRawMock } = vi.hoisted(() => ({ uploadRawMock: vi.fn() }))
+import { createUploadOptions, isPayloadTooLarge, uploadContentWithChunkFallback } from '../mediaUploadHelpers'
 
 vi.mock('@/services/performance/ChunkUploadService', () => ({
   chunkUploadService: {
     upload: vi.fn()
   }
-}))
-
-// 网关直传通道：这里只断言「调用形态 + 参数」；真实的 URL/鉴权/错误归一化语义
-// 在 src/services/matrix/__tests__/MatrixRawUploadChannel.test.ts 里单独覆盖。
-vi.mock('../../MatrixHttpClient', () => ({
-  matrixHttpClient: { uploadRaw: (...args: unknown[]) => uploadRawMock(...args) }
 }))
 
 describe('createUploadOptions', () => {
@@ -77,99 +64,11 @@ describe('isPayloadTooLarge', () => {
   })
 })
 
-describe('uploadViaGateway（经 MatrixHttpClient，无自建 XHR）', () => {
-  beforeEach(() => {
-    uploadRawMock.mockReset()
-    uploadRawMock.mockResolvedValue({ content_uri: 'mxc://upload/x' })
-  })
-
-  it('POST 到 media v3 upload，并把 filename / content_type 作为查询参数', async () => {
-    const file = new File(['x'], 'a.txt', { type: 'text/plain' })
-
-    await expect(uploadViaGateway(file, { type: 'text/plain' })).resolves.toBe('mxc://upload/x')
-
-    expect(uploadRawMock).toHaveBeenCalledTimes(1)
-    const [path, body, options] = uploadRawMock.mock.calls[0]
-    expect(path).toBe('_matrix/media/v3/upload')
-    expect(body).toBe(file)
-    expect(options).toMatchObject({
-      contentType: 'text/plain',
-      queryParams: { filename: 'a.txt', content_type: 'text/plain' }
-    })
-    // Authorization / dev 同源改写都归网关，调用点不再自己拼
-    expect(options.headers).toBeUndefined()
-    expect(options.signal).toBeUndefined()
-  })
-
-  it('opts 为空时回退到文件自身的 name / type', async () => {
-    const file = new File(['x'], 'doc.pdf', { type: 'application/pdf' })
-
-    await uploadViaGateway(file, {})
-
-    expect(uploadRawMock.mock.calls[0][2]).toMatchObject({
-      contentType: 'application/pdf',
-      queryParams: { filename: 'doc.pdf', content_type: 'application/pdf' }
-    })
-  })
-
-  it('文件无类型时用 application/octet-stream 兜底', async () => {
-    const file = new File(['x'], 'blob.bin')
-
-    await uploadViaGateway(file, {})
-
-    expect(uploadRawMock.mock.calls[0][2].contentType).toBe('application/octet-stream')
-  })
-
-  it('文件无类型但扩展名可识别时按扩展名推导', async () => {
-    const file = new File(['x'], '季度报告.PDF')
-
-    await uploadViaGateway(file, {})
-
-    expect(uploadRawMock.mock.calls[0][2]).toMatchObject({
-      contentType: 'application/pdf',
-      queryParams: { filename: '季度报告.PDF', content_type: 'application/pdf' }
-    })
-  })
-
-  it('显式 opts.type 优先于扩展名推导', async () => {
-    const file = new File(['x'], 'a.pdf')
-
-    await uploadViaGateway(file, { type: 'text/csv' })
-
-    expect(uploadRawMock.mock.calls[0][2].contentType).toBe('text/csv')
-  })
-
-  it('文件无类型、无扩展名时按文件头嗅探推导', async () => {
-    const file = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], 'screenshot')
-
-    await uploadViaGateway(file, {})
-
-    expect(uploadRawMock.mock.calls[0][2]).toMatchObject({
-      contentType: 'image/png',
-      queryParams: { filename: 'screenshot', content_type: 'image/png' }
-    })
-  })
-
-  it('响应缺少 content_uri ⇒ 抛错（不静默返回 undefined）', async () => {
-    uploadRawMock.mockResolvedValue({})
-
-    await expect(uploadViaGateway(new File(['x'], 'a.txt'), {})).rejects.toThrow('上传响应缺少 content_uri')
-  })
-
-  it('网关抛出的错误原样冒泡（保留 httpStatus 供上层分流）', async () => {
-    const tooLarge = Object.assign(new Error('too big'), { httpStatus: 413, errcode: 'M_TOO_LARGE' })
-    uploadRawMock.mockRejectedValue(tooLarge)
-
-    await expect(uploadViaGateway(new File(['x'], 'a.txt'), {})).rejects.toBe(tooLarge)
-  })
-})
-
 describe('uploadContentWithChunkFallback', () => {
   const upload = chunkUploadService.upload as ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     upload.mockReset()
-    uploadRawMock.mockReset()
   })
 
   it('should return content_uri from MediaManager upload', async () => {
@@ -194,16 +93,21 @@ describe('uploadContentWithChunkFallback', () => {
     expect(upload).toHaveBeenCalledTimes(1)
   })
 
-  it('SDK 抛 AbortError ⇒ 回退到网关直传（不再自建 XHR）', async () => {
+  it('真实主动取消的 AbortError 原样抛出，不回退分片也不再直传', async () => {
     const abortError = new Error('aborted')
     abortError.name = 'AbortError'
     const getMedia = () => ({ uploadContent: vi.fn().mockRejectedValue(abortError) }) as unknown as MediaManager
-    uploadRawMock.mockResolvedValue({ content_uri: 'mxc://direct' })
 
-    await expect(uploadContentWithChunkFallback(getMedia, new File(['x'], 'a.txt'), {})).resolves.toBe('mxc://direct')
+    await expect(uploadContentWithChunkFallback(getMedia, new File(['x'], 'a.txt'), {})).rejects.toBe(abortError)
+    expect(upload).not.toHaveBeenCalled()
+  })
 
-    expect(uploadRawMock).toHaveBeenCalledTimes(1)
-    expect(uploadRawMock.mock.calls[0][0]).toBe('_matrix/media/v3/upload')
+  it('断网/status 0 的 ConnectionError 原样抛出（交上层正常失败/可重试提示），不回退分片', async () => {
+    const connectionError = Object.assign(new Error('network down'), { name: 'ConnectionError', httpStatus: 0 })
+    const getMedia = () => ({ uploadContent: vi.fn().mockRejectedValue(connectionError) }) as unknown as MediaManager
+
+    await expect(uploadContentWithChunkFallback(getMedia, new File(['x'], 'a.txt'), {})).rejects.toBe(connectionError)
+    expect(upload).not.toHaveBeenCalled()
   })
 
   it('should rethrow other errors', async () => {

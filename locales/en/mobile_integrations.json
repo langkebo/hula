@@ -1,10 +1,6 @@
 {
   "title": "Integrations",
   "description": "Manage third-party integrations and widgets to extend Tjg's functionality.",
-  "integration_github": "Receive GitHub notifications and issue updates",
-  "integration_giphy": "Search and send GIF animations",
-  "integration_jira": "Receive Jira task updates",
-  "integration_calendar": "Sync calendar events and reminders",
   "unavailable_title": "Integrations are not available yet",
   "unavailable_description": "Third-party integrations are not connected to the server yet and are unavailable in this version.",
   "unavailable_badge": "Coming soon"

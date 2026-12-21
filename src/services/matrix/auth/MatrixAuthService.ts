@@ -14,10 +14,6 @@ import {
   type MatrixLoginResult,
   type MatrixRegisterResult,
   type MatrixRequestedEmailTokenResult,
-  matrixLogin,
-  matrixRegister,
-  matrixRequestEmailToken,
-  runSdkFirst,
   withClientSecret
 } from './authHelpers'
 import * as captchaApi from './MatrixAuthCaptcha'
@@ -47,7 +43,7 @@ export class MatrixAuthService {
   }
 
   // ===== Captcha / Password / SAML — 委托到拆分模块 =====
-  static readonly getCaptcha = captchaApi.getCaptcha
+  static readonly sendCaptcha = captchaApi.sendCaptcha
   static readonly startRegistrationSession = captchaApi.startRegistrationSession
   static readonly verifyCaptcha = captchaApi.verifyCaptcha
   static readonly getCaptchaStatus = captchaApi.getCaptchaStatus
@@ -76,21 +72,29 @@ export class MatrixAuthService {
     deviceName?: string
   ): Promise<MatrixLoginResult> {
     if (matrixClientService.getClient()) {
-      return matrixLogin(username, password, deviceId, deviceName)
+      const result = await matrixClientService.login(username, password, deviceName)
+      if (!result.success || !result.userId || !result.accessToken) {
+        throw new Error(result.error || 'Matrix 登录失败')
+      }
+      return {
+        user_id: result.userId,
+        access_token: result.accessToken,
+        device_id: result.deviceId || deviceId || ''
+      }
     }
 
-    return runSdkFirst(
-      () =>
-        createTemporaryMatrixClient().loginRequest({
-          type: 'm.login.password',
-          user: username,
-          password,
-          ...(deviceId !== undefined ? { device_id: deviceId } : {}),
-          ...(deviceName !== undefined ? { initial_display_name: deviceName } : {})
-        }),
-      () => matrixLogin(username, password, deviceId, deviceName),
-      '登录失败'
-    )
+    try {
+      return await createTemporaryMatrixClient().loginRequest({
+        type: 'm.login.password',
+        user: username,
+        password,
+        ...(deviceId !== undefined ? { device_id: deviceId } : {}),
+        ...(deviceName !== undefined ? { initial_display_name: deviceName } : {})
+      })
+    } catch (err) {
+      logger.warn(`登录失败: ${err instanceof Error ? err.message : String(err)}`)
+      throw normalizeSdkMatrixError(err, '登录失败')
+    }
   }
 
   static async register(
@@ -102,19 +106,19 @@ export class MatrixAuthService {
     clientSecret?: string
   ): Promise<MatrixRegisterResult> {
     const auth = buildRegisterAuth(session, authType, authToken, clientSecret)
-    return runSdkFirst(
-      () =>
-        createTemporaryMatrixClient().registerRequest({
-          type: 'm.login.dummy',
-          username,
-          password,
-          initial_device_display_name: 'Tjg Desktop',
-          ...(session !== undefined ? { session } : {}),
-          ...(auth !== undefined ? { auth } : {})
-        }),
-      () => matrixRegister(username, password, session, authType, authToken, clientSecret),
-      '注册失败'
-    )
+    try {
+      return await createTemporaryMatrixClient().registerRequest({
+        type: 'm.login.dummy',
+        username,
+        password,
+        initial_device_display_name: 'Tjg Desktop',
+        ...(session !== undefined ? { session } : {}),
+        ...(auth !== undefined ? { auth } : {})
+      })
+    } catch (err) {
+      logger.warn(`注册失败: ${err instanceof Error ? err.message : String(err)}`)
+      throw normalizeSdkMatrixError(err, '注册失败')
+    }
   }
 
   static async requestEmailToken(
@@ -123,21 +127,17 @@ export class MatrixAuthService {
     clientSecret?: string
   ): Promise<MatrixRequestedEmailTokenResult> {
     const resolvedClientSecret = clientSecret || MatrixAuthService.generateClientSecret()
-    return runSdkFirst(
-      async () => {
-        const result = await createTemporaryMatrixClient().requestRegisterEmailToken(
-          email,
-          resolvedClientSecret,
-          sendAttempt
-        )
-        return withClientSecret(result, resolvedClientSecret)
-      },
-      async () => {
-        const result = await matrixRequestEmailToken(email, resolvedClientSecret, sendAttempt)
-        return withClientSecret(result, resolvedClientSecret)
-      },
-      '请求邮箱令牌失败'
-    )
+    try {
+      const result = await createTemporaryMatrixClient().requestRegisterEmailToken(
+        email,
+        resolvedClientSecret,
+        sendAttempt
+      )
+      return withClientSecret(result, resolvedClientSecret)
+    } catch (err) {
+      logger.warn(`请求邮箱令牌失败: ${err instanceof Error ? err.message : String(err)}`)
+      throw normalizeSdkMatrixError(err, '请求邮箱令牌失败')
+    }
   }
 
   static async submitEmailToken(

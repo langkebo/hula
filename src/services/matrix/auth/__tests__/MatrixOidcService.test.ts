@@ -18,26 +18,6 @@ setupMswServer(
       response_types_supported: ['code'],
       subject_types_supported: ['public']
     })
-  }),
-  // MSW handler for exchangeOidcForMatrixToken — 传输层经 MatrixHttpClient 收敛
-  http.post(`${TEST_BASE_URL}/_matrix/client/v3/oidc/token`, async ({ request }) => {
-    const body = (await request.json()) as Record<string, string>
-    if (body?.grant_type === 'urn:matrix:oidc:grant-type:token-exchange') {
-      return HttpResponse.json({
-        user_id: '@oidc:example.com',
-        access_token: 'matrix-token',
-        device_id: 'oidc-device',
-        refresh_token: 'matrix-refresh'
-      })
-    }
-    // authorization_code is now handled via SDK OidcManager.token() — this branch
-    // should not be hit in tests that mock the client properly
-    return HttpResponse.json({
-      access_token: 'oidc-token',
-      token_type: 'Bearer',
-      expires_in: 3600,
-      refresh_token: 'oidc-refresh-token'
-    })
   })
 )
 
@@ -222,7 +202,7 @@ describe('MatrixOidcService — handleCallback migrated to SDK OidcManager.token
   })
 })
 
-describe('MatrixOidcService — exchangeOidcForMatrixToken 经 MatrixHttpClient.request()', () => {
+describe('MatrixOidcService — exchangeOidcForMatrixToken migrated to SDK OidcManager.token()', () => {
   const mockRequest = vi.mocked(matrixHttpClient.request)
 
   beforeEach(() => {
@@ -230,40 +210,46 @@ describe('MatrixOidcService — exchangeOidcForMatrixToken 经 MatrixHttpClient.
     sessionStorage.clear()
     resetOidcServiceState()
     mockRequest.mockReset()
+    vi.spyOn(matrixClientService, 'getClient').mockReturnValue(null)
   })
 
-  it('should call matrixHttpClient.request() with correct token-exchange params', async () => {
+  it('should call SDK OidcManager.token() with token-exchange params', async () => {
     sessionStorage.setItem('oidc_homeserver_url', TEST_BASE_URL)
 
-    mockRequest.mockResolvedValue({
+    const mockToken = vi.fn().mockResolvedValue({
       user_id: '@oidc:example.com',
       access_token: 'matrix-abc',
       device_id: 'DEVICE-XYZ',
       refresh_token: 'matrix-refresh-xyz'
     })
+    vi.mocked(matrixClientService.getClient).mockReturnValue({
+      getOidcManager: () => ({ token: mockToken })
+    } as any)
 
     const result = await matrixOidcService.exchangeOidcForMatrixToken(
       'oidc-access-token-value',
       'oidc-refresh-token-value'
     )
 
-    expect(mockRequest).toHaveBeenCalledWith('POST', `${TEST_BASE_URL}/_matrix/client/v3/oidc/token`, {
-      body: {
-        grant_type: 'urn:matrix:oidc:grant-type:token-exchange',
-        oidc_access_token: 'oidc-access-token-value',
-        oidc_refresh_token: 'oidc-refresh-token-value'
-      }
+    expect(mockToken).toHaveBeenCalledWith({
+      grant_type: 'urn:matrix:oidc:grant-type:token-exchange',
+      oidc_access_token: 'oidc-access-token-value',
+      oidc_refresh_token: 'oidc-refresh-token-value'
     })
+    expect(mockRequest).not.toHaveBeenCalled()
     expect(result?.user_id).toBe('@oidc:example.com')
     expect(result?.access_token).toBe('matrix-abc')
     expect(result?.device_id).toBe('DEVICE-XYZ')
     expect(result?.refresh_token).toBe('matrix-refresh-xyz')
   })
 
-  it('should handle transport error from token exchange gracefully', async () => {
+  it('should handle token exchange error gracefully', async () => {
     sessionStorage.setItem('oidc_homeserver_url', TEST_BASE_URL)
 
-    mockRequest.mockRejectedValue(new Error('Network error'))
+    const mockToken = vi.fn().mockRejectedValue(new Error('Network error'))
+    vi.mocked(matrixClientService.getClient).mockReturnValue({
+      getOidcManager: () => ({ token: mockToken })
+    } as any)
 
     const result = await matrixOidcService.exchangeOidcForMatrixToken('oidc-access-token-value')
 
@@ -271,14 +257,27 @@ describe('MatrixOidcService — exchangeOidcForMatrixToken 经 MatrixHttpClient.
     expect(matrixOidcService.getLastCallbackFailureReason()).toBe('exchange-failed')
   })
 
-  it('should mark failure as unsupported when token exchange endpoint is missing', async () => {
+  it('should mark failure as unsupported when SDK reports OidcNotEnabledError', async () => {
     sessionStorage.setItem('oidc_homeserver_url', TEST_BASE_URL)
 
-    mockRequest.mockRejectedValue(Object.assign(new Error('Not Found'), { httpStatus: 404 }))
+    const notEnabledError = Object.assign(new Error('OIDC not enabled'), { name: 'OidcNotEnabledError' })
+    const mockToken = vi.fn().mockRejectedValue(notEnabledError)
+    vi.mocked(matrixClientService.getClient).mockReturnValue({
+      getOidcManager: () => ({ token: mockToken })
+    } as any)
 
     const result = await matrixOidcService.exchangeOidcForMatrixToken('oidc-access-token-value')
 
     expect(result).toBeNull()
     expect(matrixOidcService.getLastCallbackFailureReason()).toBe('unsupported')
+  })
+
+  it('should return null when client is missing', async () => {
+    sessionStorage.setItem('oidc_homeserver_url', TEST_BASE_URL)
+
+    const result = await matrixOidcService.exchangeOidcForMatrixToken('oidc-access-token-value')
+
+    expect(result).toBeNull()
+    expect(matrixOidcService.getLastCallbackFailureReason()).toBe('exchange-failed')
   })
 })

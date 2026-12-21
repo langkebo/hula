@@ -1,8 +1,5 @@
-import { authedRequestWithPath } from '@/services/matrix/MatrixHttpClient'
 import type { AuthDict, MatrixClient } from '@/services/matrix/sdk'
-
 import { createLogger } from '@/utils/Logger'
-import { PREFIX_V3 } from '../paths/prefixes'
 
 const logger = createLogger('MatrixAccountService')
 
@@ -110,8 +107,7 @@ export async function requestAddEmailToken(
 /**
  * 提交邮箱验证码（`POST /account/3pid/email/submitToken`）。
  *
- * SDK 的 `ThreePidsManager` 未封装该端点，这里复用 SDK 的鉴权请求通道
- * （与 `MatrixHttpClient` 一致），不绕过服务层另建 HTTP 客户端。
+ * R1：直接复用 SDK `AccountManager.submitEmailToken(..., 'threepid')`。
  */
 export async function submitEmailToken(
   getClient: () => MatrixClient,
@@ -122,13 +118,7 @@ export async function submitEmailToken(
   const client = getClient()
 
   try {
-    await authedRequestWithPath<Record<string, never>>(
-      client,
-      'POST',
-      `${PREFIX_V3}/account/3pid/email/submitToken`,
-      undefined,
-      { sid, client_secret: clientSecret, token: token.trim() }
-    )
+    await client.getAccountManager().submitEmailToken(sid, clientSecret, token.trim(), 'threepid')
     logger.info(`[MatrixAccount] 提交 3PID 邮箱验证码成功: ${sid}`)
   } catch (err) {
     logger.error(`[MatrixAccount] 提交 3PID 邮箱验证码失败: ${err}`)

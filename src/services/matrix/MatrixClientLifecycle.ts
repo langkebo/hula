@@ -15,7 +15,7 @@
 import { useI18nGlobal } from '@/services/i18n'
 import { setupSystemResumeListener } from '@/services/matrix/matrixClientPlatform'
 import { resolveMxcToHttp } from '@/services/matrix/media/mxcUrl'
-import type { MatrixClient } from '@/services/matrix/sdk'
+import { createClient, type MatrixClient } from '@/services/matrix/sdk'
 import { PendingEventOrdering } from '@/services/matrix/sdkRuntimeConstants'
 import { AvatarUtils } from '@/utils/AvatarUtils'
 import type { IdempotencyGuard } from '@/utils/ExecutionGuard'
@@ -26,7 +26,6 @@ import type { MatrixEventRouter } from './MatrixEventRouter'
 import { MatrixReconnectCoordinator } from './MatrixReconnectCoordinator'
 import type { MatrixSyncManager } from './MatrixSyncManager'
 import type { MatrixTokenManager } from './MatrixTokenManager'
-import { PREFIX_V3 } from './paths'
 
 const logger = createLogger('MatrixClient')
 
@@ -330,8 +329,8 @@ export class MatrixClientLifecycle {
   }
 
   /**
-   * 通过 whoami 端点（带 token 的直接 HTTP 调用，无需已初始化的 MatrixClient）
-   * 解析 access token 绑定的 identity（userId + deviceId）。
+   * 通过 SDK `client.whoami()` 解析 access token 绑定的 identity（userId + deviceId），
+   * 使用临时 MatrixClient，无需已初始化的主客户端。
    *
    * 用途：
    * - token 登录 / 会话恢复时一次性确定稳定设备 ID，避免「先建 client 再发现 deviceId 又重建」；
@@ -344,24 +343,26 @@ export class MatrixClientLifecycle {
     token: string,
     homeserverUrl: string
   ): Promise<{ userId?: string; deviceId?: string; httpStatus?: number }> {
-    const { getRuntimeAwareFetch } = await import('@/services/matrix/network/runtimeFetch')
-    const runtimeFetch = getRuntimeAwareFetch()
-    const url = `${homeserverUrl.replace(/\/+$/, '')}${PREFIX_V3}/account/whoami`
+    const { getRuntimeAwareFetchFn } = await import('@/services/matrix/network/runtimeFetch')
+    const fetchFn = getRuntimeAwareFetchFn()
     try {
-      const response = await runtimeFetch(url, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}` }
+      const client = createClient({
+        baseUrl: homeserverUrl,
+        accessToken: token,
+        allowInsecureHttp: homeserverUrl.startsWith('http://'),
+        ...(fetchFn !== undefined ? { fetchFn } : {})
       })
-      if (!response.ok) {
-        logger.warn(`whoami 预解析 identity 失败 (status=${response.status})`)
-        return { httpStatus: response.status }
-      }
-      const whoami = (await response.json()) as { device_id?: string | null; user_id?: string | null }
+      const whoami = await client.whoami()
       return {
         ...(whoami.user_id ? { userId: whoami.user_id } : {}),
         ...(whoami.device_id ? { deviceId: whoami.device_id } : {})
       }
     } catch (err) {
+      const httpStatus = (err as { httpStatus?: number }).httpStatus
+      if (typeof httpStatus === 'number') {
+        logger.warn(`whoami 预解析 identity 失败 (status=${httpStatus})`)
+        return { httpStatus }
+      }
       logger.warn('whoami 预解析 identity 异常', err)
       return {}
     }

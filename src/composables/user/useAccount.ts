@@ -72,10 +72,6 @@ export function useAccount() {
     return matrixAccountService.getMyRooms()
   }
 
-  const getEventStream = (from?: string, timeout?: number) => {
-    return matrixAccountService.getEventStream(from, timeout)
-  }
-
   return {
     updateDisplayName,
     updateAvatar,
@@ -91,7 +87,6 @@ export function useAccount() {
     setPresence,
     getCapabilities,
     getThirdPartyProtocols,
-    getMyRooms,
-    getEventStream
+    getMyRooms
   }
 }

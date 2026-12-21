@@ -186,6 +186,16 @@ describe('MatrixCryptoStateTracker - ADR-005 H1 回归', () => {
     // 验证 localStorage 被清除
     expect(localStorage.getItem('tjg.lastCryptoUserId')).toBeNull()
   })
+
+  it('clearCryptoStoreForLogout 必须同步清除该账号的 persistedDeviceId', async () => {
+    localStorage.setItem('tjg.persistedDeviceId:@user:test.com', 'device-A')
+    localStorage.setItem('tjg.persistedDeviceId:user', 'device-A')
+
+    await tracker.clearCryptoStoreForLogout('@user:test.com')
+
+    expect(localStorage.getItem('tjg.persistedDeviceId:@user:test.com')).toBeNull()
+    expect(localStorage.getItem('tjg.persistedDeviceId:user')).toBeNull()
+  })
 })
 
 /**

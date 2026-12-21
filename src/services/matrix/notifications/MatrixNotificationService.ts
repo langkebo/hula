@@ -387,14 +387,14 @@ class MatrixNotificationService extends BaseMatrixService {
    * 确认（ack）一条通知，返回是否成功。
    */
   async ackNotification(notificationId: string): Promise<boolean> {
-    return postNotificationAck(notificationId)
+    return postNotificationAck(() => this.getNotificationClient(), notificationId)
   }
 
   /**
    * 通知确认并带 ack → 已读回执的自动降级（探测结果按 TTL 缓存，见 `notificationAck`）。
    *
-   * 客户端惰性解析：纯 ack 路径不应因为客户端未初始化而失败，
-   * 只有回执兜底分支才真正读取客户端。
+   * 客户端惰性解析：只有真正要发请求的分支才读取客户端；
+   * ack 走 SDK `NotificationsManager.ackNotification`，不可用时回退到已读回执。
    */
   async ackNotificationWithFallback(
     notificationId: string,

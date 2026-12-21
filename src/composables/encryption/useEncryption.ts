@@ -76,7 +76,9 @@ export function useEncryption(): UseEncryptionResult {
   }
 
   async function checkCrossSigningReady() {
-    const ready = await cryptoSDKAdapter.isCrossSigningReady()
+    // 交叉签名私钥仅在 SSSS 中时全局 ready 为 true，但本机尚不能立即签名；
+    // 此处作为验证/签名前置检查，必须使用本地就绪判定。
+    const ready = await cryptoSDKAdapter.isCrossSigningReadyLocally()
     isCrossSigningReady.value = ready
     return ready
   }
@@ -219,6 +221,10 @@ export function useEncryption(): UseEncryptionResult {
     return devices.map((device) => device.deviceId)
   }
 
+  async function getUnverifiedDeviceDetailsInRoom(roomId: string) {
+    return cryptoSDKAdapter.getUnverifiedDevicesInRoom(roomId)
+  }
+
   function getCurrentSessionContext() {
     return matrixEncryptionContextService.getCurrentSessionContext()
   }
@@ -295,6 +301,7 @@ export function useEncryption(): UseEncryptionResult {
     exportRoomKeys,
     importRoomKeys,
     getUnverifiedDevicesInRoom,
+    getUnverifiedDeviceDetailsInRoom,
     getCurrentSessionContext,
     getDeviceFingerprint,
     getHealthStatus,

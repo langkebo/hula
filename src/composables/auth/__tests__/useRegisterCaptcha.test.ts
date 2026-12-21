@@ -1,34 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const {
-  mockStartRegistrationSession,
-  mockGetCaptcha,
-  mockVerifyCaptcha,
-  mockGetMediaUrl,
-  mockShowFeedback,
-  mockLoggerError,
-  mockLoggerWarn
-} = vi.hoisted(() => ({
-  mockStartRegistrationSession: vi.fn(),
-  mockGetCaptcha: vi.fn(),
-  mockVerifyCaptcha: vi.fn(),
-  mockGetMediaUrl: vi.fn(),
-  mockShowFeedback: vi.fn(),
-  mockLoggerError: vi.fn(),
-  mockLoggerWarn: vi.fn()
-}))
+const { mockSendCaptcha, mockVerifyCaptcha, mockGetCaptchaStatus, mockShowFeedback, mockLoggerError, mockLoggerWarn } =
+  vi.hoisted(() => ({
+    mockSendCaptcha: vi.fn(),
+    mockVerifyCaptcha: vi.fn(),
+    mockGetCaptchaStatus: vi.fn(),
+    mockShowFeedback: vi.fn(),
+    mockLoggerError: vi.fn(),
+    mockLoggerWarn: vi.fn()
+  }))
 
 vi.mock('@/services/matrix/auth/MatrixAuthService', () => ({
   MatrixAuthService: {
-    startRegistrationSession: mockStartRegistrationSession,
-    getCaptcha: mockGetCaptcha,
-    verifyCaptcha: mockVerifyCaptcha
-  }
-}))
-
-vi.mock('@/services/matrix/media/MatrixMediaService', () => ({
-  matrixMediaService: {
-    getMediaUrl: mockGetMediaUrl
+    sendCaptcha: mockSendCaptcha,
+    verifyCaptcha: mockVerifyCaptcha,
+    getCaptchaStatus: mockGetCaptchaStatus
   }
 }))
 
@@ -53,42 +39,37 @@ vi.mock('@/utils/Logger', () => ({
 }))
 
 import {
-  makeCaptchaResult,
-  makeCaptchaVerify,
-  makeRegisterSession
+  makeCaptchaSendResult,
+  makeCaptchaStatusResult,
+  makeCaptchaVerify
 } from '@/services/matrix/auth/__tests__/fixtures/captcha'
 import { useRegisterCaptcha } from '../useRegisterCaptcha'
 
-const REG_SESSION = 'reg-session-001'
-const CAPTCHA_SESSION = 'captcha-session-001'
-const CAPTCHA_MXC = 'mxc://localhost/abcdef'
-const CAPTCHA_HTTP = 'http://localhost/_matrix/media/abcdef'
-const CAPTCHA_API_PATH = '/_matrix/client/v3/register/captcha/verify'
-
-const captchaFixture = makeCaptchaResult({
-  session: CAPTCHA_SESSION,
-  api_path: CAPTCHA_API_PATH,
-  mxc_url: CAPTCHA_MXC
-})
+const CAPTCHA_ID = 'captcha-id-001'
+const TARGET = 'user@example.com'
 
 describe('useRegisterCaptcha', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockStartRegistrationSession.mockResolvedValue(makeRegisterSession({ session: REG_SESSION }))
-    mockGetCaptcha.mockResolvedValue(captchaFixture)
+    mockSendCaptcha.mockResolvedValue(makeCaptchaSendResult({ captchaId: CAPTCHA_ID }))
     mockVerifyCaptcha.mockResolvedValue(makeCaptchaVerify())
-    mockGetMediaUrl.mockReturnValue(CAPTCHA_HTTP)
+    mockGetCaptchaStatus.mockResolvedValue(makeCaptchaStatusResult({ captchaId: CAPTCHA_ID }))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   describe('初始状态', () => {
-    it('captchaImage 初始为 null', () => {
+    it('captchaType 默认 email,target 为空字符串', () => {
       const captcha = useRegisterCaptcha()
-      expect(captcha.captchaImage.value).toBeNull()
+      expect(captcha.captchaType.value).toBe('email')
+      expect(captcha.target.value).toBe('')
     })
 
-    it('session 初始为 null', () => {
+    it('captchaId 初始为 null', () => {
       const captcha = useRegisterCaptcha()
-      expect(captcha.session.value).toBeNull()
+      expect(captcha.captchaId.value).toBeNull()
     })
 
     it('captchaInput 初始为空字符串', () => {
@@ -102,146 +83,138 @@ describe('useRegisterCaptcha', () => {
       expect(captcha.verifying.value).toBe(false)
     })
 
-    it('verified 初始为 false,errorMessage 与 apiPath 初始为 null', () => {
+    it('verified 初始为 false,errorMessage 为 null,status 为 idle', () => {
       const captcha = useRegisterCaptcha()
       expect(captcha.verified.value).toBe(false)
       expect(captcha.errorMessage.value).toBeNull()
-      expect(captcha.apiPath.value).toBeNull()
+      expect(captcha.status.value).toBe('idle')
     })
   })
 
-  describe('load', () => {
-    it('load 成功后设置 session 为注册会话 ID', async () => {
+  describe('send', () => {
+    it('target 为空时返回 false 并反馈错误,不调用 sendCaptcha', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.session.value).toBe(REG_SESSION)
-      expect(mockStartRegistrationSession).toHaveBeenCalledTimes(1)
+      const ok = await captcha.send()
+      expect(ok).toBe(false)
+      expect(mockSendCaptcha).not.toHaveBeenCalled()
+      expect(captcha.errorMessage.value).toBe('captcha.target_required')
+      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.target_required', 'error')
     })
 
-    it('load 成功后 captchaImage 被设置为可访问 http URL', async () => {
+    it('send 成功时设置 captchaId/expiresIn/status 并反馈成功', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(mockGetMediaUrl).toHaveBeenCalledWith(CAPTCHA_MXC)
-      expect(captcha.captchaImage.value).toBe(CAPTCHA_HTTP)
-    })
-
-    it('load 成功后 apiPath 被设置', async () => {
-      const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.apiPath.value).toBe(CAPTCHA_API_PATH)
-    })
-
-    it('load 成功后清空输入并重置 verified', async () => {
-      const captcha = useRegisterCaptcha()
-      captcha.captchaInput.value = '旧输入'
-      captcha.verified.value = true
-      await captcha.load()
+      captcha.target.value = `  ${TARGET}  `
+      const ok = await captcha.send()
+      captcha.stopPolling()
+      expect(ok).toBe(true)
+      expect(mockSendCaptcha).toHaveBeenCalledWith('email', TARGET, undefined)
+      expect(captcha.captchaId.value).toBe(CAPTCHA_ID)
+      expect(captcha.expiresIn.value).toBe(300)
+      expect(captcha.status.value).toBe('pending')
+      expect(captcha.expiresAt.value).toBeGreaterThan(Date.now())
       expect(captcha.captchaInput.value).toBe('')
       expect(captcha.verified.value).toBe(false)
+      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.status_sent', 'success')
     })
 
-    it('load 成功后 loading 回到 false', async () => {
+    it('send 成功时 loading 回到 false', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       expect(captcha.loading.value).toBe(false)
     })
 
-    it('startRegistrationSession 失败时设置 errorMessage 并反馈错误', async () => {
-      mockStartRegistrationSession.mockRejectedValueOnce(new Error('网络错误'))
+    it('透传 options 中的 captchaType/templateName', async () => {
+      const captcha = useRegisterCaptcha({ captchaType: 'phone', templateName: 'tpl-1' })
+      captcha.target.value = '13800138000'
+      mockSendCaptcha.mockResolvedValueOnce(makeCaptchaSendResult({ captchaId: CAPTCHA_ID, captchaType: 'phone' }))
+      await captcha.send()
+      captcha.stopPolling()
+      expect(mockSendCaptcha).toHaveBeenCalledWith('phone', '13800138000', 'tpl-1')
+    })
+
+    it('send 失败时设置 errorMessage 并反馈错误', async () => {
+      mockSendCaptcha.mockRejectedValueOnce(new Error('网络错误'))
       const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.session.value).toBeNull()
-      expect(captcha.errorMessage.value).toBe('captcha.load_failed')
-      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.load_failed', 'error')
+      captcha.target.value = TARGET
+      const ok = await captcha.send()
+      expect(ok).toBe(false)
+      expect(captcha.captchaId.value).toBeNull()
+      expect(captcha.errorMessage.value).toBe('captcha.send_failed')
+      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.send_failed', 'error')
       expect(mockLoggerError).toHaveBeenCalled()
       expect(captcha.loading.value).toBe(false)
-    })
-
-    it('getCaptcha 失败时设置 errorMessage 且 session 仍保留注册会话 ID', async () => {
-      mockGetCaptcha.mockRejectedValueOnce(new Error('获取验证码失败'))
-      const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.session.value).toBe(REG_SESSION)
-      expect(captcha.captchaImage.value).toBeNull()
-      expect(captcha.errorMessage.value).toBe('captcha.load_failed')
-      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.load_failed', 'error')
-    })
-
-    it('mxc URL 转换失败时回退到原 mxc 值', async () => {
-      mockGetMediaUrl.mockImplementation(() => {
-        throw new Error('client 未初始化')
-      })
-      const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.captchaImage.value).toBe(CAPTCHA_MXC)
-      expect(mockLoggerWarn).toHaveBeenCalled()
-    })
-
-    it('mxc_url 为空字符串时 captchaImage 为 null', async () => {
-      mockGetCaptcha.mockResolvedValueOnce(makeCaptchaResult({ session: CAPTCHA_SESSION, mxc_url: '' }))
-      const captcha = useRegisterCaptcha()
-      await captcha.load()
-      expect(captcha.captchaImage.value).toBeNull()
     })
   })
 
   describe('refresh', () => {
-    it('refresh 保持 session 不变并更新图片', async () => {
+    it('refresh 重新发送验证码并更新 captchaId', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
-      const newMxc = 'mxc://localhost/newimg'
-      const newHttp = 'http://localhost/_matrix/media/newimg'
-      mockGetCaptcha.mockResolvedValueOnce(makeCaptchaResult({ session: CAPTCHA_SESSION, mxc_url: newMxc }))
-      mockGetMediaUrl.mockReturnValueOnce(newHttp)
-      await captcha.refresh()
-      expect(captcha.session.value).toBe(REG_SESSION)
-      expect(captcha.captchaImage.value).toBe(newHttp)
-      expect(mockGetCaptcha).toHaveBeenCalledWith({ session: REG_SESSION })
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      mockSendCaptcha.mockResolvedValueOnce(makeCaptchaSendResult({ captchaId: 'captcha-id-002' }))
+      const ok = await captcha.refresh()
+      captcha.stopPolling()
+      expect(ok).toBe(true)
+      expect(captcha.captchaId.value).toBe('captcha-id-002')
+      expect(mockSendCaptcha).toHaveBeenCalledTimes(2)
     })
 
     it('refresh 清空输入并重置 verified', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = '旧输入'
       captcha.verified.value = true
       await captcha.refresh()
+      captcha.stopPolling()
       expect(captcha.captchaInput.value).toBe('')
       expect(captcha.verified.value).toBe(false)
-    })
-
-    it('refresh 在无 session 时回退到 load', async () => {
-      const captcha = useRegisterCaptcha()
-      await captcha.refresh()
-      expect(mockStartRegistrationSession).toHaveBeenCalledTimes(1)
-      expect(captcha.session.value).toBe(REG_SESSION)
-    })
-
-    it('refresh 失败时反馈错误', async () => {
-      const captcha = useRegisterCaptcha()
-      await captcha.load()
-      mockGetCaptcha.mockRejectedValueOnce(new Error('刷新失败'))
-      await captcha.refresh()
-      expect(captcha.errorMessage.value).toBe('captcha.load_failed')
-      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.load_failed', 'error')
-      expect(captcha.loading.value).toBe(false)
     })
   })
 
   describe('verify', () => {
+    it('无 captchaId 时反馈错误并返回 false', async () => {
+      const captcha = useRegisterCaptcha()
+      captcha.captchaInput.value = 'ABCD'
+      const ok = await captcha.verify()
+      expect(ok).toBe(false)
+      expect(mockVerifyCaptcha).not.toHaveBeenCalled()
+      expect(captcha.errorMessage.value).toBe('captcha.send_required')
+    })
+
+    it('输入为空时直接返回 false 且不调用 verifyCaptcha', async () => {
+      const captcha = useRegisterCaptcha()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      const ok = await captcha.verify()
+      expect(ok).toBe(false)
+      expect(mockVerifyCaptcha).not.toHaveBeenCalled()
+    })
+
     it('verify 成功时 verified 切换为 true 并返回 true', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'ABCD'
       const ok = await captcha.verify()
       expect(ok).toBe(true)
       expect(captcha.verified.value).toBe(true)
-      expect(mockVerifyCaptcha).toHaveBeenCalledWith(REG_SESSION, 'ABCD')
+      expect(captcha.status.value).toBe('verified')
+      expect(mockVerifyCaptcha).toHaveBeenCalledWith(CAPTCHA_ID, 'ABCD')
       expect(mockShowFeedback).toHaveBeenCalledWith('captcha.verify_success', 'success')
     })
 
     it('verify 成功后 verifying 回到 false', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'ABCD'
       await captcha.verify()
       expect(captcha.verifying.value).toBe(false)
@@ -249,7 +222,9 @@ describe('useRegisterCaptcha', () => {
 
     it('verify 返回 success=false 时清空输入并反馈失败', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'WRONG'
       mockVerifyCaptcha.mockResolvedValueOnce(makeCaptchaVerify({ success: false }))
       const ok = await captcha.verify()
@@ -262,7 +237,9 @@ describe('useRegisterCaptcha', () => {
 
     it('verify 抛错时清空输入并反馈失败', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'ABCD'
       mockVerifyCaptcha.mockRejectedValueOnce(new Error('服务异常'))
       const ok = await captcha.verify()
@@ -275,67 +252,133 @@ describe('useRegisterCaptcha', () => {
 
     it('verify 时对输入做 trim', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = '  ABCD  '
       await captcha.verify()
-      expect(mockVerifyCaptcha).toHaveBeenCalledWith(REG_SESSION, 'ABCD')
+      expect(mockVerifyCaptcha).toHaveBeenCalledWith(CAPTCHA_ID, 'ABCD')
+    })
+  })
+
+  describe('pollStatus', () => {
+    it('无 captchaId 时返回 null 且不请求状态', async () => {
+      const captcha = useRegisterCaptcha()
+      await expect(captcha.pollStatus()).resolves.toBeNull()
+      expect(mockGetCaptchaStatus).not.toHaveBeenCalled()
     })
 
-    it('verify 在无 session 时反馈错误并返回 false', async () => {
+    it('pending 状态更新 status 且保持 verified=false', async () => {
       const captcha = useRegisterCaptcha()
-      captcha.captchaInput.value = 'ABCD'
-      const ok = await captcha.verify()
-      expect(ok).toBe(false)
-      expect(mockVerifyCaptcha).not.toHaveBeenCalled()
-      expect(captcha.errorMessage.value).toBe('captcha.load_failed')
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      const result = await captcha.pollStatus()
+      expect(mockGetCaptchaStatus).toHaveBeenCalledWith(CAPTCHA_ID)
+      expect(result?.status).toBe('pending')
+      expect(captcha.verified.value).toBe(false)
+      expect(captcha.status.value).toBe('pending')
     })
 
-    it('verify 在输入为空时直接返回 false 且不调用 verifyCaptcha', async () => {
+    it('verified 状态将 verified 置为 true 并反馈成功', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
-      const ok = await captcha.verify()
-      expect(ok).toBe(false)
-      expect(mockVerifyCaptcha).not.toHaveBeenCalled()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      mockGetCaptchaStatus.mockResolvedValueOnce(
+        makeCaptchaStatusResult({ captchaId: CAPTCHA_ID, status: 'verified', verified: true })
+      )
+      await captcha.pollStatus()
+      expect(captcha.verified.value).toBe(true)
+      expect(mockShowFeedback).toHaveBeenCalledWith('captcha.verify_success', 'success')
+    })
+
+    it('expired 状态设置过期错误信息', async () => {
+      const captcha = useRegisterCaptcha()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      mockGetCaptchaStatus.mockResolvedValueOnce(makeCaptchaStatusResult({ captchaId: CAPTCHA_ID, status: 'expired' }))
+      await captcha.pollStatus()
+      expect(captcha.status.value).toBe('expired')
+      expect(captcha.errorMessage.value).toBe('captcha.status_expired')
+      expect(captcha.verified.value).toBe(false)
+    })
+
+    it('exhausted 状态设置尝试次数错误信息', async () => {
+      const captcha = useRegisterCaptcha()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      mockGetCaptchaStatus.mockResolvedValueOnce(
+        makeCaptchaStatusResult({ captchaId: CAPTCHA_ID, status: 'exhausted' })
+      )
+      await captcha.pollStatus()
+      expect(captcha.errorMessage.value).toBe('captcha.status_exhausted')
+    })
+
+    it('查询异常时仅记录 warn 并返回 null', async () => {
+      const captcha = useRegisterCaptcha()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
+      mockGetCaptchaStatus.mockRejectedValueOnce(new Error('boom'))
+      await expect(captcha.pollStatus()).resolves.toBeNull()
+      expect(mockLoggerWarn).toHaveBeenCalled()
+    })
+
+    it('send 成功后启动轮询,间隔 2 秒请求状态', async () => {
+      vi.useFakeTimers()
+      const captcha = useRegisterCaptcha()
+      captcha.target.value = TARGET
+      await captcha.send()
+      await vi.advanceTimersByTimeAsync(2000)
+      captcha.stopPolling()
+      expect(mockGetCaptchaStatus).toHaveBeenCalledWith(CAPTCHA_ID)
     })
   })
 
   describe('reset', () => {
-    it('reset 清空输入、verified 与 errorMessage,但保留 session 与图片', async () => {
+    it('reset 清空输入、verified 与 errorMessage,但保留 captchaId', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'ABCD'
       captcha.verified.value = true
       captcha.errorMessage.value = 'some error'
-      const imageBeforeReset = captcha.captchaImage.value
-      const sessionBeforeReset = captcha.session.value
 
       captcha.reset()
 
       expect(captcha.captchaInput.value).toBe('')
       expect(captcha.verified.value).toBe(false)
       expect(captcha.errorMessage.value).toBeNull()
-      expect(captcha.session.value).toBe(sessionBeforeReset)
-      expect(captcha.captchaImage.value).toBe(imageBeforeReset)
+      expect(captcha.captchaId.value).toBe(CAPTCHA_ID)
     })
   })
 
   describe('verified 状态切换', () => {
     it('verified 在 verify 成功后由 false 切换为 true', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       expect(captcha.verified.value).toBe(false)
       captcha.captchaInput.value = 'ABCD'
       await captcha.verify()
       expect(captcha.verified.value).toBe(true)
     })
 
-    it('load 后 verified 被重置为 false', async () => {
+    it('重新发送后 verified 被重置为 false', async () => {
       const captcha = useRegisterCaptcha()
-      await captcha.load()
+      captcha.target.value = TARGET
+      await captcha.send()
+      captcha.stopPolling()
       captcha.captchaInput.value = 'ABCD'
       await captcha.verify()
       expect(captcha.verified.value).toBe(true)
-      await captcha.load()
+      await captcha.refresh()
+      captcha.stopPolling()
       expect(captcha.verified.value).toBe(false)
     })
   })

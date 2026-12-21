@@ -184,7 +184,7 @@ export function translateMatrixError(
 
   const errObj = err as Record<string, unknown>
 
-  let errcode = (errObj.errcode as string) || (errObj.code as string) || ''
+  let errcode = (errObj.errcode as string) || (errObj.errorCode as string) || (errObj.code as string) || ''
   // SDK 有时把 errcode 放在 Error.message 的 JSON 字符串里（如 "Error: {"errcode":"M_FORBIDDEN",...}"），
   // 而非对象属性。此时 errObj.errcode 为 undefined，需要从 message 解析提取。
   if (!errcode && err instanceof Error && err.message) {
@@ -228,7 +228,34 @@ export function translateMatrixError(
     return translated
   }
 
-  const httpStatus = errObj.httpStatus as number | undefined
+  const errorName = err instanceof Error ? err.name : ''
+  // SDK `.10` typed errors：无 Matrix errcode（或被包装成合成码）时按类名兜底，
+  // 避免登录/参数/重试失败落到「未知错误」或原始英文。
+  if (errorName === 'OidcNotEnabledError') {
+    return { userMessage: 'error.matrix.oidc_not_enabled', level: 'toast', recoverable: false, action: 'none' }
+  }
+  if (errorName === 'CasNotEnabledError') {
+    return { userMessage: 'error.matrix.cas_not_enabled', level: 'toast', recoverable: false, action: 'none' }
+  }
+  if (errorName === 'SamlBindingRequiredError' || errcode === 'M_SAML_BINDING_REQUIRED') {
+    return { userMessage: 'error.matrix.saml_binding_required', level: 'toast', recoverable: false, action: 'none' }
+  }
+  if (errorName === 'UIAError' || errcode === 'M_UIA_REQUIRED') {
+    return { userMessage: 'error.matrix.uia_required', level: 'toast', recoverable: true, action: 'none' }
+  }
+  if (errorName === 'NotFoundError') return ERROR_MAP.M_NOT_FOUND
+  if (errorName === 'ValidationError' || errorName === 'InvalidParamError') return ERROR_MAP.M_BAD_JSON
+  if (errorName === 'AuthError') return ERROR_MAP.M_UNKNOWN_TOKEN
+  if (errorName === 'TimeoutError') {
+    return { ...NETWORK_ERROR, userMessage: 'error.matrix.timeout' }
+  }
+  if (errorName === 'RetryableError' || errorName === 'ConnectionError') {
+    const status = (errObj.httpStatus ?? errObj.statusCode) as number | undefined
+    if (errorName === 'ConnectionError' || status === 0) return NETWORK_ERROR
+    return { ...NETWORK_ERROR, userMessage: 'error.matrix.server_unavailable' }
+  }
+
+  const httpStatus = (errObj.httpStatus ?? errObj.statusCode) as number | undefined
   if (httpStatus) {
     switch (httpStatus) {
       case 401:
@@ -275,16 +302,18 @@ export function formatMatrixError(err: unknown): string {
   if (!err) return 'unknown error'
   if (typeof err === 'string') return err
   if (err instanceof Error) {
-    const errObj = err as Error & { errcode?: string; data?: { error?: string } }
-    if (errObj.errcode) {
+    const errObj = err as Error & { errcode?: string; errorCode?: string; data?: { error?: string } }
+    const errcode = errObj.errcode || errObj.errorCode
+    if (errcode) {
       const detail = errObj.data?.error ?? errObj.message
-      return detail ? `${errObj.errcode}: ${detail}` : errObj.errcode
+      return detail ? `${errcode}: ${detail}` : errcode
     }
     return err.message
   }
   if (typeof err === 'object') {
-    const obj = err as { errcode?: string; error?: string; message?: string }
-    if (obj.errcode) return obj.error ? `${obj.errcode}: ${obj.error}` : obj.errcode
+    const obj = err as { errcode?: string; errorCode?: string; error?: string; message?: string }
+    const errcode = obj.errcode || obj.errorCode
+    if (errcode) return obj.error ? `${errcode}: ${obj.error}` : errcode
     if (obj.message) return obj.message
     if (obj.error) return obj.error
   }

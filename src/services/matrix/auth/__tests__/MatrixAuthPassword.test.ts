@@ -1,26 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetPassword, requestPasswordEmailToken, resetPassword } from '../MatrixAuthPassword'
 
-// 完全 mock './authHelpers'，避免加载真实模块（其会引入 matrix-js-sdk 等依赖）。
-// 保留 runSdkFirst / withClientSecret 的可信 mock 实现，以真实验证成功 / HTTP 回退分支。
 const helpers = vi.hoisted(() => ({
   buildResetPasswordAuth: vi.fn(),
   createTemporaryMatrixClient: vi.fn(),
   generateClientSecret: vi.fn(),
-  matrixRequestPasswordEmailToken: vi.fn(),
-  matrixResetPassword: vi.fn(),
-  runSdkFirst: vi.fn(),
   withClientSecret: vi.fn()
 }))
 
 vi.mock('../authHelpers', () => helpers)
 
+vi.mock('@/utils/Logger', () => ({
+  createLogger: () => ({
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn()
+  })
+}))
+
 const mockBuildResetPasswordAuth = helpers.buildResetPasswordAuth
 const mockCreateTemporaryMatrixClient = helpers.createTemporaryMatrixClient
 const mockGenerateClientSecret = helpers.generateClientSecret
-const mockMatrixRequestPasswordEmailToken = helpers.matrixRequestPasswordEmailToken
-const mockMatrixResetPassword = helpers.matrixResetPassword
-const mockRunSdkFirst = helpers.runSdkFirst
 const mockWithClientSecret = helpers.withClientSecret
 
 const sdkRequestPasswordEmailToken = vi.fn()
@@ -29,22 +30,6 @@ const sdkSetPassword = vi.fn()
 beforeEach(() => {
   vi.clearAllMocks()
 
-  // 复刻真实 runSdkFirst 的语义：SDK 成功返回；SDK 带 errcode 抛错不回退；否则回退 HTTP。
-  mockRunSdkFirst.mockImplementation(
-    async <T>(sdkRequest: () => Promise<T>, fallbackRequest: () => Promise<T>, failureLabel: string): Promise<T> => {
-      try {
-        return await sdkRequest()
-      } catch (error) {
-        const errcode = (error as { errcode?: string })?.errcode
-        if (errcode) {
-          throw new Error(failureLabel)
-        }
-        return fallbackRequest()
-      }
-    }
-  )
-
-  // 复刻真实 withClientSecret：把 client_secret 并入结果。
   mockWithClientSecret.mockImplementation((result, clientSecret) => ({
     ...result,
     client_secret: clientSecret
@@ -53,9 +38,6 @@ beforeEach(() => {
   mockCreateTemporaryMatrixClient.mockReturnValue({
     requestPasswordEmailToken: sdkRequestPasswordEmailToken,
     setPassword: sdkSetPassword
-  } as unknown as {
-    requestPasswordEmailToken: typeof sdkRequestPasswordEmailToken
-    setPassword: typeof sdkSetPassword
   })
 })
 
@@ -90,32 +72,26 @@ describe('requestPasswordEmailToken', () => {
     expect(result.client_secret).toBe('auto-secret')
   })
 
-  it('falls back to HTTP when SDK request fails without a Matrix errcode', async () => {
-    mockGenerateClientSecret.mockReturnValue('fallback-secret')
+  it('wraps SDK failure with failure label and does not replay HTTP', async () => {
+    mockGenerateClientSecret.mockReturnValue('failed-secret')
     sdkRequestPasswordEmailToken.mockRejectedValue(new Error('sdk network down'))
-    mockMatrixRequestPasswordEmailToken.mockResolvedValue({ sid: 'sid-3' })
 
-    const result = await requestPasswordEmailToken('a@b.com', 2)
-
-    expect(mockMatrixRequestPasswordEmailToken).toHaveBeenCalledWith('a@b.com', 'fallback-secret', 2)
-    expect(result.client_secret).toBe('fallback-secret')
-    expect(result.sid).toBe('sid-3')
+    await expect(requestPasswordEmailToken('a@b.com', 2)).rejects.toThrow('请求找回密码邮箱令牌失败: sdk network down')
+    expect(mockCreateTemporaryMatrixClient).toHaveBeenCalledTimes(1)
   })
 
-  it('propagates Matrix standard error without falling back to HTTP', async () => {
+  it('propagates Matrix standard error message', async () => {
     mockGenerateClientSecret.mockReturnValue('matrix-secret')
     sdkRequestPasswordEmailToken.mockRejectedValue(
       Object.assign(new Error('forbidden'), { errcode: 'M_FORBIDDEN', httpStatus: 403 })
     )
 
-    await expect(requestPasswordEmailToken('a@b.com')).rejects.toThrow()
-    expect(mockMatrixRequestPasswordEmailToken).not.toHaveBeenCalled()
+    await expect(requestPasswordEmailToken('a@b.com')).rejects.toThrow('请求找回密码邮箱令牌失败')
   })
 })
 
 describe('forgetPassword', () => {
   it('delegates to requestPasswordEmailToken with the same arguments', async () => {
-    mockGenerateClientSecret.mockReturnValue('delegated-secret')
     sdkRequestPasswordEmailToken.mockResolvedValue({ sid: 'sid-4' })
 
     const result = await forgetPassword('a@b.com', 3, 'delegated-secret')
@@ -126,14 +102,13 @@ describe('forgetPassword', () => {
 })
 
 describe('resetPassword', () => {
-  it('goes straight to HTTP when no auth is built (no session/authType)', async () => {
+  it('calls SDK setPassword directly when no auth is built', async () => {
     mockBuildResetPasswordAuth.mockReturnValue(undefined)
-    mockMatrixResetPassword.mockResolvedValue({ success: true })
+    sdkSetPassword.mockResolvedValue({ success: true })
 
     const result = await resetPassword('new-pass', undefined, undefined, undefined, 'secret')
 
-    expect(mockCreateTemporaryMatrixClient).not.toHaveBeenCalled()
-    expect(mockMatrixResetPassword).toHaveBeenCalledWith('new-pass', undefined, undefined, undefined, 'secret')
+    expect(sdkSetPassword).toHaveBeenCalledWith(undefined, 'new-pass')
     expect(result).toEqual({ success: true })
   })
 
@@ -145,30 +120,26 @@ describe('resetPassword', () => {
     const result = await resetPassword('new-pass', 's', 'm.login.recaptcha', 't')
 
     expect(sdkSetPassword).toHaveBeenCalledWith(auth, 'new-pass')
-    expect(mockMatrixResetPassword).not.toHaveBeenCalled()
     expect(result).toEqual({ ok: true })
   })
 
-  it('falls back to HTTP when SDK setPassword fails without a Matrix errcode', async () => {
+  it('wraps SDK failure with failure label and does not replay HTTP', async () => {
     const auth = { type: 'm.login.recaptcha', session: 's', token: 't' }
     mockBuildResetPasswordAuth.mockReturnValue(auth)
     sdkSetPassword.mockRejectedValue(new Error('sdk down'))
-    mockMatrixResetPassword.mockResolvedValue({ ok: true })
 
-    const result = await resetPassword('new-pass', 's', 'm.login.recaptcha', 't', 'secret')
-
-    expect(mockMatrixResetPassword).toHaveBeenCalledWith('new-pass', 's', 'm.login.recaptcha', 't', 'secret')
-    expect(result).toEqual({ ok: true })
+    await expect(resetPassword('new-pass', 's', 'm.login.recaptcha', 't', 'secret')).rejects.toThrow(
+      '重置密码失败: sdk down'
+    )
   })
 
-  it('does not fall back when SDK setPassword throws a Matrix standard error', async () => {
+  it('wraps Matrix standard error from SDK setPassword', async () => {
     const auth = { type: 'm.login.recaptcha', session: 's', token: 't' }
     mockBuildResetPasswordAuth.mockReturnValue(auth)
     sdkSetPassword.mockRejectedValue(
       Object.assign(new Error('rate limited'), { errcode: 'M_LIMIT_EXCEEDED', httpStatus: 429 })
     )
 
-    await expect(resetPassword('new-pass', 's', 'm.login.recaptcha', 't')).rejects.toThrow()
-    expect(mockMatrixResetPassword).not.toHaveBeenCalled()
+    await expect(resetPassword('new-pass', 's', 'm.login.recaptcha', 't')).rejects.toThrow('重置密码失败')
   })
 })

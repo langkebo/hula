@@ -252,26 +252,55 @@ describe('CryptoSecurityAdapter', () => {
     })
   })
 
-  describe('isCrossSigningReady', () => {
-    it('returns true when client reports ready', async () => {
-      const client = { isCrossSigningReady: vi.fn().mockResolvedValue(true) }
-      const adapter = new CryptoSecurityAdapter(createMockAccessors({ client }))
+  describe('isCrossSigningReady（全局，状态展示用）', () => {
+    it('委托 CryptoApi.isCrossSigningReady', async () => {
+      const crypto = { isCrossSigningReady: vi.fn().mockResolvedValue(true) } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
       await expect(adapter.isCrossSigningReady()).resolves.toBe(true)
     })
 
-    it('returns false when method is absent', async () => {
-      const adapter = new CryptoSecurityAdapter(createMockAccessors({}))
-      await expect(adapter.isCrossSigningReady()).resolves.toBe(false)
+    it('CryptoApi 或方法缺失时返回 false', async () => {
+      await expect(new CryptoSecurityAdapter(createMockAccessors({})).isCrossSigningReady()).resolves.toBe(false)
+
+      const noMember = {} as unknown as CryptoApi
+      await expect(
+        new CryptoSecurityAdapter(createMockAccessors({ crypto: noMember })).isCrossSigningReady()
+      ).resolves.toBe(false)
     })
 
-    it('returns false when method throws synchronously', async () => {
-      const client = {
-        isCrossSigningReady: () => {
-          throw new Error('boom')
-        }
-      }
-      const adapter = new CryptoSecurityAdapter(createMockAccessors({ client }))
+    it('方法抛错时返回 false', async () => {
+      const crypto = {
+        isCrossSigningReady: vi.fn().mockRejectedValue(new Error('boom'))
+      } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
       await expect(adapter.isCrossSigningReady()).resolves.toBe(false)
+    })
+  })
+
+  describe('isCrossSigningReadyLocally（本地私钥已缓存，验证/签名前置）', () => {
+    it('委托 CryptoApi.isCrossSigningReadyLocally', async () => {
+      const isCrossSigningReadyLocally = vi.fn().mockResolvedValue(true)
+      const crypto = { isCrossSigningReadyLocally } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+      await expect(adapter.isCrossSigningReadyLocally()).resolves.toBe(true)
+      expect(isCrossSigningReadyLocally).toHaveBeenCalledTimes(1)
+    })
+
+    it('CryptoApi 或方法缺失时返回 false', async () => {
+      await expect(new CryptoSecurityAdapter(createMockAccessors({})).isCrossSigningReadyLocally()).resolves.toBe(false)
+
+      const onlyGlobal = { isCrossSigningReady: vi.fn().mockResolvedValue(true) } as unknown as CryptoApi
+      await expect(
+        new CryptoSecurityAdapter(createMockAccessors({ crypto: onlyGlobal })).isCrossSigningReadyLocally()
+      ).resolves.toBe(false)
+    })
+
+    it('方法抛错时返回 false', async () => {
+      const crypto = {
+        isCrossSigningReadyLocally: vi.fn().mockRejectedValue(new Error('boom'))
+      } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+      await expect(adapter.isCrossSigningReadyLocally()).resolves.toBe(false)
     })
   })
 

@@ -123,7 +123,10 @@ export interface CryptoApi {
       userSigningKey: boolean
     }
   }>
+  /** 全局就绪：身份已信任，且私钥本地缓存或存于 SSSS（仅用于状态展示） */
   isCrossSigningReady(): Promise<boolean>
+  /** 本地就绪：身份已验证且三把私钥均已缓存本地（签名/验证前置检查） */
+  isCrossSigningReadyLocally(): Promise<boolean>
   /** 读取交叉签名密钥 ID；null 表示该密钥尚未初始化（SDK 真身成员） */
   getCrossSigningKeyId(type?: 'master' | 'self_signing' | 'user_signing'): Promise<string | null>
   /**
@@ -351,7 +354,6 @@ export interface MatrixClientExtended extends MatrixClient {
   getSecureBackupManager?(): SecureBackupManager | null
   // 以下为真实 SDK 成员（保留）：
   setDeviceVerified?(userId: string, deviceId: string, verified?: boolean): Promise<void>
-  isCrossSigningReady?(): Promise<boolean>
 }
 
 // ============================================

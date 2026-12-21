@@ -89,7 +89,7 @@ describe('VerificationService 事务注册表', () => {
     })
 
     mockClient = {
-      getCrypto: vi.fn(() => ({}) as never),
+      getCrypto: vi.fn(() => ({ isCrossSigningReadyLocally: vi.fn(async () => true) }) as never),
       on,
       off: vi.fn(),
       getUserId: vi.fn(() => '@test:example.com'),
@@ -226,7 +226,7 @@ describe('VerificationService SAS 视图', () => {
     })
 
     const mockClient: Partial<MatrixClient> = {
-      getCrypto: vi.fn(() => ({}) as never),
+      getCrypto: vi.fn(() => ({ isCrossSigningReadyLocally: vi.fn(async () => true) }) as never),
       on,
       off: vi.fn(),
       getUserId: vi.fn(() => '@test:example.com'),

@@ -67,11 +67,9 @@ const currentStep = ref(1)
 
 const formData = ref({
   email: '',
-  emailCode: '',
-  uuid: ''
+  emailCode: ''
 })
 
-const captchaImage = ref('')
 const sendBtnDisabled = ref(false)
 const emailCodeBtnText = ref(t('mobile_forget_code.button.send_email_code'))
 const countDown = ref(60)
@@ -81,12 +79,7 @@ const emailSessionId = ref('')
 const emailClientSecret = ref('')
 const emailSendAttempt = ref(1)
 const emailVerified = ref(false)
-const lastCaptchaTime = ref(0)
-const captchaInterval = 10000
-const captchaInCooldown = ref(false)
-const captchaCooldownRemaining = ref(0)
 const EMAIL_TIMER_ID = 'email_verification_timer'
-const CAPTCHA_TIMER_ID = 'captcha_cooldown_timer'
 
 const passwordForm = ref({
   password: '',
@@ -100,32 +93,6 @@ const nextDisabled = computed(() => {
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   return error instanceof Error && error.message ? error.message : fallback
-}
-
-const getCaptchaImage = async () => {
-  if (captchaInCooldown.value) {
-    showFeedback(t('mobile_forget_code.too_many_requests', { s: captchaCooldownRemaining.value }), 'warning')
-    return
-  }
-
-  try {
-    lastCaptchaTime.value = Date.now()
-    captchaInCooldown.value = true
-
-    const result = await MatrixAuthService.getCaptcha()
-    captchaImage.value = result.mxc_url
-    formData.value.uuid = result.session
-
-    timerWorker.postMessage({
-      type: 'startTimer',
-      msgId: CAPTCHA_TIMER_ID,
-      duration: captchaInterval
-    })
-  } catch (error) {
-    logger.error('Failed to fetch verification code', error)
-    showFeedback(getErrorMessage(error, t('mobile_forget_code.captcha_failed')), 'error')
-    captchaInCooldown.value = false
-  }
 }
 
 const sendEmailCode = async () => {
@@ -165,7 +132,6 @@ const sendEmailCode = async () => {
   } catch (error) {
     logger.error('Failed to send verification code', error)
     showFeedback(getErrorMessage(error, t('mobile_forget_code.send_code_failed')), 'error')
-    getCaptchaImage()
   } finally {
     sendingEmailCode.value = false
   }
@@ -261,13 +227,6 @@ timerWorker.onMessage((event) => {
       sendBtnDisabled.value = false
       emailCodeBtnText.value = t('mobile_forget_code.button.send_email_code')
     }
-  } else if (msgId === CAPTCHA_TIMER_ID) {
-    if (event.type === 'debug') {
-      captchaCooldownRemaining.value = Math.ceil(event.remainingTime / 1000)
-    } else {
-      captchaInCooldown.value = false
-      captchaCooldownRemaining.value = 0
-    }
   }
 })
 
@@ -277,19 +236,10 @@ timerWorker.onError((error) => {
   emailCodeBtnText.value = t('mobile_forget_code.button.send_email_code')
 })
 
-onMounted(async () => {
-  getCaptchaImage()
-})
-
 onBeforeUnmount(() => {
   timerWorker.postMessage({
     type: 'clearTimer',
     msgId: EMAIL_TIMER_ID
-  })
-
-  timerWorker.postMessage({
-    type: 'clearTimer',
-    msgId: CAPTCHA_TIMER_ID
   })
 
   timerWorker.release()

@@ -561,6 +561,22 @@ export type Messages = {
     "registration_tab": "注册控制",
     "federation_tab": "联邦控制",
     "password_tab": "密码策略",
+    "mfa_tab": "管理员 MFA",
+    "mfa_info": "配置服务端登记的管理员 TOTP 密钥（Base32）。敏感管理请求会自动携带 x-admin-mfa-code 请求头；密钥仅保存在本机系统安全存储，不会写入本地存储或日志。",
+    "mfa_status": "密钥状态",
+    "mfa_configured": "已配置",
+    "mfa_not_configured": "未配置",
+    "mfa_secret_label": "TOTP 密钥（Base32）",
+    "mfa_secret_placeholder": "粘贴服务端登记的管理员 TOTP Base32 密钥",
+    "mfa_save": "保存密钥",
+    "mfa_clear": "清除密钥",
+    "mfa_clear_confirm": "确认清除本机保存的管理员 MFA 密钥？",
+    "mfa_invalid_secret": "密钥格式无效：仅允许 Base32 字符（A-Z、2-7）",
+    "mfa_saved": "管理员 MFA 密钥已保存",
+    "mfa_save_failed": "保存失败：系统安全存储不可用或写入被拒绝",
+    "mfa_cleared": "管理员 MFA 密钥已清除",
+    "mfa_clear_failed": "清除失败：系统安全存储不可用或删除被拒绝",
+    "mfa_replay_note": "服务端开启按用户 TOTP 重放保护：每个 30 秒窗口内仅支持一次敏感管理请求；同一窗口内的后续敏感请求会收到 403，请等待下一个 30 秒窗口后重试。",
     "registration_policy": "注册策略",
     "registration_open": "开放注册",
     "registration_closed": "关闭注册",
@@ -1998,6 +2014,22 @@ export type KeyPaths =
   | "admin.security.registration_tab"
   | "admin.security.federation_tab"
   | "admin.security.password_tab"
+  | "admin.security.mfa_tab"
+  | "admin.security.mfa_info"
+  | "admin.security.mfa_status"
+  | "admin.security.mfa_configured"
+  | "admin.security.mfa_not_configured"
+  | "admin.security.mfa_secret_label"
+  | "admin.security.mfa_secret_placeholder"
+  | "admin.security.mfa_save"
+  | "admin.security.mfa_clear"
+  | "admin.security.mfa_clear_confirm"
+  | "admin.security.mfa_invalid_secret"
+  | "admin.security.mfa_saved"
+  | "admin.security.mfa_save_failed"
+  | "admin.security.mfa_cleared"
+  | "admin.security.mfa_clear_failed"
+  | "admin.security.mfa_replay_note"
   | "admin.security.registration_policy"
   | "admin.security.registration_open"
   | "admin.security.registration_closed"

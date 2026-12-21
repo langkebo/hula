@@ -19,7 +19,6 @@ export type Messages = {
     "video_call": "视频通话",
     "voice_call": "语音通话",
     "start_meeting": "发起会议",
-    "screen_share": "屏幕共享",
     "group_qr_code": "群二维码",
     "more_options": "更多选项",
     "search_messages": "搜索消息",
@@ -165,7 +164,6 @@ export type KeyPaths =
   | "chat.header.video_call"
   | "chat.header.voice_call"
   | "chat.header.start_meeting"
-  | "chat.header.screen_share"
   | "chat.header.group_qr_code"
   | "chat.header.more_options"
   | "chat.header.search_messages"

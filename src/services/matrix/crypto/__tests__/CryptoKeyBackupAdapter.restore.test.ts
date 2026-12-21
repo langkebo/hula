@@ -97,4 +97,108 @@ describe('CryptoKeyBackupAdapter.restoreFromBackup 安全性', () => {
     expect(loadSessionBackupPrivateKeyFromSecretStorage).not.toHaveBeenCalled()
     expect(restoreKeyBackup).not.toHaveBeenCalled()
   })
+
+  it('恢复成功后从 4S 导入交叉签名私钥（setupNewCrossSigning: false）并禁用新建路径', async () => {
+    const bootstrapCrossSigning = vi.fn(async () => undefined)
+    const getCrossSigningStatus = vi.fn(async () => ({
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: false, selfSigningKey: false, userSigningKey: false }
+    }))
+
+    const adapter = new CryptoKeyBackupAdapter(
+      makeAccessors({
+        getSecretStorageStatus: vi.fn(async () => ({ defaultKeyId: 'key-1' })),
+        loadSessionBackupPrivateKeyFromSecretStorage: vi.fn(async () => undefined),
+        restoreKeyBackup: vi.fn(async () => ({ imported: 5, total: 5 })),
+        getKeyBackupInfo: vi.fn(async () => ({ version: '1' })),
+        getCrossSigningStatus,
+        bootstrapCrossSigning
+      } as unknown as Partial<CryptoApi>)
+    )
+
+    const result = await adapter.restoreFromBackup(makeRecoveryKey())
+
+    expect(result).toEqual({ imported: 5, total: 5 })
+    expect(bootstrapCrossSigning).toHaveBeenCalledTimes(1)
+    const opts = (bootstrapCrossSigning.mock.calls[0] as unknown[])[0] as {
+      setupNewCrossSigning?: boolean
+      authUploadDeviceSigningKeys: (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>
+    }
+    expect(opts.setupNewCrossSigning).toBe(false)
+    // 恢复流程绝不允许走「新建并上传交叉签名公钥」的分支
+    await expect(opts.authUploadDeviceSigningKeys(async () => undefined)).rejects.toThrow()
+  })
+
+  it('4S 中没有交叉签名私钥时不调用 bootstrapCrossSigning', async () => {
+    const bootstrapCrossSigning = vi.fn(async () => undefined)
+
+    const adapter = new CryptoKeyBackupAdapter(
+      makeAccessors({
+        getSecretStorageStatus: vi.fn(async () => ({ defaultKeyId: 'key-1' })),
+        loadSessionBackupPrivateKeyFromSecretStorage: vi.fn(async () => undefined),
+        restoreKeyBackup: vi.fn(async () => ({ imported: 2, total: 2 })),
+        getKeyBackupInfo: vi.fn(async () => ({ version: '1' })),
+        getCrossSigningStatus: vi.fn(async () => ({
+          publicKeysOnDevice: false,
+          privateKeysInSecretStorage: false,
+          privateKeysCachedLocally: { masterKey: false, selfSigningKey: false, userSigningKey: false }
+        })),
+        bootstrapCrossSigning
+      } as unknown as Partial<CryptoApi>)
+    )
+
+    const result = await adapter.restoreFromBackup(makeRecoveryKey())
+
+    expect(result).toEqual({ imported: 2, total: 2 })
+    expect(bootstrapCrossSigning).not.toHaveBeenCalled()
+  })
+
+  it('交叉签名恢复失败不使已成功的备份恢复失败', async () => {
+    const adapter = new CryptoKeyBackupAdapter(
+      makeAccessors({
+        getSecretStorageStatus: vi.fn(async () => ({ defaultKeyId: 'key-1' })),
+        loadSessionBackupPrivateKeyFromSecretStorage: vi.fn(async () => undefined),
+        restoreKeyBackup: vi.fn(async () => ({ imported: 1, total: 1 })),
+        getKeyBackupInfo: vi.fn(async () => ({ version: '1' })),
+        getCrossSigningStatus: vi.fn(async () => ({
+          publicKeysOnDevice: true,
+          privateKeysInSecretStorage: true,
+          privateKeysCachedLocally: { masterKey: false, selfSigningKey: false, userSigningKey: false }
+        })),
+        bootstrapCrossSigning: vi.fn(async () => {
+          throw new Error('import failed')
+        })
+      } as unknown as Partial<CryptoApi>)
+    )
+
+    const result = await adapter.restoreFromBackup(makeRecoveryKey())
+
+    expect(result).toEqual({ imported: 1, total: 1 })
+  })
+
+  it('安全短语恢复成功后同样从 4S 导入交叉签名私钥', async () => {
+    const bootstrapCrossSigning = vi.fn(async () => undefined)
+
+    const adapter = new CryptoKeyBackupAdapter(
+      makeAccessors({
+        getKeyBackupInfo: vi.fn(async () => ({ version: '1' })),
+        restoreKeyBackupWithPassphrase: vi.fn(async () => ({ imported: 3, total: 3 })),
+        getCrossSigningStatus: vi.fn(async () => ({
+          publicKeysOnDevice: true,
+          privateKeysInSecretStorage: true,
+          privateKeysCachedLocally: { masterKey: false, selfSigningKey: false, userSigningKey: false }
+        })),
+        bootstrapCrossSigning
+      } as unknown as Partial<CryptoApi>)
+    )
+
+    const result = await adapter.restoreFromBackupWithPassphrase('my-pass')
+
+    expect(result).toEqual({ imported: 3, total: 3 })
+    expect(bootstrapCrossSigning).toHaveBeenCalledTimes(1)
+    expect((bootstrapCrossSigning.mock.calls[0] as unknown[])[0]).toEqual(
+      expect.objectContaining({ setupNewCrossSigning: false })
+    )
+  })
 })

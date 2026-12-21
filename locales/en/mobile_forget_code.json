@@ -37,10 +37,8 @@
     "new_pass_require": "Please enter a new password",
     "pass_not_match": "Passwords do not match"
   },
-  "too_many_requests": "Too many requests. Please try again in {s} seconds",
   "code_sent_email": "Verification code has been sent to your email",
   "email_resend_in": "Resend in {seconds}s",
-  "captcha_failed": "Failed to get captcha. Please try again later.",
   "send_code_failed": "Failed to send verification code. Please try again later.",
   "send_email_code_first": "Please send email verification code first",
   "verify_email_failed": "Email verification failed. Please try again later.",

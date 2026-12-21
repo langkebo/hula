@@ -29,7 +29,6 @@ import {
   persistDeviceId,
   resolvePersistedDeviceId
 } from './deviceIdPersistence'
-import { loginByHttpFallback, tokenLoginByHttpFallback } from './MatrixClientAuthHttp'
 import type { MatrixClientLifecycle } from './MatrixClientLifecycle'
 import type { MatrixConnectionManager } from './MatrixConnectionManager'
 import type { MatrixCryptoStateTracker } from './MatrixCryptoStateTracker'
@@ -78,36 +77,21 @@ export class MatrixClientAuth {
 
     try {
       connectionManager.updateConnectionState('CONNECTING')
-      let loginResponse: LoginResponse
 
       // 复用已有 deviceId，避免每次密码登录在服务器端累积新设备
       const config = connectionManager.getConfig()
       const reusedDeviceId = config?.deviceId ?? getPersistedDeviceId(username)
 
-      try {
-        loginResponse = await client.loginRequest({
-          type: 'm.login.password',
-          identifier: { type: 'm.id.user', user: username },
-          password,
-          initial_device_display_name: deviceName || 'Tjg Client',
-          ...(reusedDeviceId ? { device_id: reusedDeviceId } : {}),
-          ...(mfaCode ? { mfa_code: mfaCode } : {})
-        })
-      } catch (error) {
-        const errInfo = error instanceof Error ? error.message : String(error)
-        const httpStatus = (error as { httpStatus?: number })?.httpStatus
-        const errcode = (error as { errcode?: string })?.errcode
-        // 401/403 是服务端对凭据的确定性答复（密码错误 / 管理员 MFA 挑战等）。
-        // 再用 HTTP 重放只会得到同样的结果，还会丢掉结构化的 errcode/httpStatus。
-        if (httpStatus === 401 || httpStatus === 403) {
-          throw error
-        }
-        logger.warn(`SDK 密码登录失败 (status=${httpStatus}, errcode=${errcode}): ${errInfo}，尝试 HTTP 回退`)
-        if (!config?.homeserverUrl) {
-          throw new Error(useI18nGlobal().t('matrix_error.auth.client_config_missing'))
-        }
-        loginResponse = await loginByHttpFallback(config.homeserverUrl, username, password, deviceName, mfaCode)
-      }
+      // R1：登录统一走 SDK `loginRequest`（底层 fetchFn 由 ConnectionManager 注入
+      // runtimeFetch，已覆盖 Tauri 原生通道回退与 429 错误对象透传），不再自行 HTTP 重放。
+      const loginResponse: LoginResponse = await client.loginRequest({
+        type: 'm.login.password',
+        identifier: { type: 'm.id.user', user: username },
+        password,
+        initial_device_display_name: deviceName || 'Tjg Client',
+        ...(reusedDeviceId ? { device_id: reusedDeviceId } : {}),
+        ...(mfaCode ? { mfa_code: mfaCode } : {})
+      })
 
       await lifecycle.initialize({
         ...connectionManager.getConfig()!,
@@ -259,25 +243,12 @@ export class MatrixClientAuth {
 
     try {
       connectionManager.updateConnectionState('CONNECTING')
-      let loginResponse: LoginResponse
 
-      try {
-        // SDK 真实归属是 `getAccountManager().login(type, params)` ——
-        // 它内部调 loginRequest 并**写入 accessToken / userId**（`lib/account/index.js:237-246`）；
-        // MatrixClient 本体没有 `login`。
-        loginResponse = await client.getAccountManager().login('m.login.token', {
-          token: loginToken
-        })
-      } catch (error) {
-        const errInfo = error instanceof Error ? error.message : String(error)
-        const httpStatus = (error as { httpStatus?: number })?.httpStatus
-        logger.warn(`SDK SSO 登录失败 (status=${httpStatus}): ${errInfo}，尝试 HTTP 回退`)
-        const config = connectionManager.getConfig()
-        if (!config?.homeserverUrl) {
-          throw new Error(useI18nGlobal().t('matrix_error.auth.client_config_missing'))
-        }
-        loginResponse = await tokenLoginByHttpFallback(config.homeserverUrl, loginToken)
-      }
+      // R1：SSO 令牌交换统一走 SDK `getAccountManager().login('m.login.token', …)`
+      // （内部调用 loginRequest 并写入 accessToken / userId），不再自行 HTTP 重放。
+      const loginResponse: LoginResponse = await client.getAccountManager().login('m.login.token', {
+        token: loginToken
+      })
 
       logger.info(`SSO 登录成功: ${loginResponse.user_id}`)
 

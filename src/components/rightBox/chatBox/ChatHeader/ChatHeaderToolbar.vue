@@ -1,6 +1,6 @@
 <template>
   <div class="chat-header-toolbar">
-    <!-- 通话/会议/共享入口依赖服务端 voip 能力；不可用时整体不渲染 -->
+    <!-- 通话/会议入口依赖服务端 voip 能力；不可用时整体不渲染 -->
     <PermissionGuard :require="'voip'">
       <n-tooltip v-if="!isGroup" trigger="hover" :delay="500">
         <template #trigger>
@@ -76,35 +76,6 @@
           </n-button>
         </template>
         {{ t('chat.header.start_meeting') }}
-      </n-tooltip>
-
-      <n-tooltip v-if="!isMobile" trigger="hover" :delay="500">
-        <template #trigger>
-          <n-button
-            quaternary
-            circle
-            size="small"
-            :aria-label="t('chat.header.screen_share')"
-            @click="handleScreenShare">
-            <template #icon>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                aria-hidden="true">
-                <path
-                  d="M21 16V4H3v12h18zm0-14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7v2h3v2H7v-2h3v-2H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h18z"
-                  fill="currentColor"
-                  stroke="none" />
-                <path d="M12 7l4 4h-3v4h-2v-4H8l4-4z" fill="var(--tjg-surface-panel)" stroke="none" />
-              </svg>
-            </template>
-          </n-button>
-        </template>
-        {{ t('chat.header.screen_share') }}
       </n-tooltip>
     </PermissionGuard>
 
@@ -264,7 +235,6 @@ const emit = defineEmits<{
   (e: 'video-call'): void
   (e: 'voice-call'): void
   (e: 'start-meeting'): void
-  (e: 'screen-share'): void
   (e: 'show-qr-code'): void
   (e: 'toggle-sidebar'): void
   (e: 'open-in-new-window'): void
@@ -281,7 +251,6 @@ const canShowPrivateMode = computed(() => props.burnEligible !== false || props.
 const handleVideoCall = () => emit('video-call')
 const handleVoiceCall = () => emit('voice-call')
 const handleStartMeeting = () => emit('start-meeting')
-const handleScreenShare = () => emit('screen-share')
 const handleShowQRCode = () => emit('show-qr-code')
 const handleToggleSidebar = () => emit('toggle-sidebar')
 const handleOpenInNewWindow = () => emit('open-in-new-window')

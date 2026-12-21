@@ -108,4 +108,5 @@ export interface SecureChannelInstance {
 export interface SdkRendezvousModule {
   MSC4108RendezvousSession: typeof import('matrix-js-sdk/rendezvous').MSC4108RendezvousSession
   MSC4108SecureChannel: typeof import('matrix-js-sdk/rendezvous').MSC4108SecureChannel
+  MSC4108SignInWithQR: typeof import('matrix-js-sdk/rendezvous').MSC4108SignInWithQR
 }

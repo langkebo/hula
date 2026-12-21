@@ -6,10 +6,6 @@
 export type Messages = {
   "title": "集成管理",
   "description": "管理第三方集成和小部件，扩展 Tjg 的功能。",
-  "integration_github": "接收 GitHub 通知和问题更新",
-  "integration_giphy": "搜索和发送 GIF 动图",
-  "integration_jira": "接收 Jira 任务更新",
-  "integration_calendar": "同步日历事件和提醒",
   "unavailable_title": "集成功能暂未上线",
   "unavailable_description": "第三方集成尚未接入服务端，当前版本暂不可用。",
   "unavailable_badge": "未上线"
@@ -27,10 +23,6 @@ export type Messages = {
 export type KeyPaths =
   | "mobile_integrations.title"
   | "mobile_integrations.description"
-  | "mobile_integrations.integration_github"
-  | "mobile_integrations.integration_giphy"
-  | "mobile_integrations.integration_jira"
-  | "mobile_integrations.integration_calendar"
   | "mobile_integrations.unavailable_title"
   | "mobile_integrations.unavailable_description"
   | "mobile_integrations.unavailable_badge"

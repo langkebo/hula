@@ -29,6 +29,11 @@
     "burn_requires_encryption": "Burn after reading is only available in encrypted chats",
     "network": "Network disconnected, please check your connection",
     "server_unavailable": "Server temporarily unavailable, please try later",
+    "timeout": "Request timed out, please check your network and try again",
+    "uia_required": "Additional authentication is required to continue",
+    "saml_binding_required": "Please bind a local account before completing sign-in",
+    "oidc_not_enabled": "OIDC login is not enabled on this server",
+    "cas_not_enabled": "CAS login is not enabled on this server",
     "unknown": "Operation failed, please try again"
   },
   "cmd": {

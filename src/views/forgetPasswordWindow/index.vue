@@ -39,37 +39,6 @@
               clearable />
           </n-form-item>
 
-          <!-- 图片验证码 -->
-          <n-form-item v-if="captchaImage" path="captchaCode" :label="t('auth.forget.form.captcha_label')">
-            <n-flex :size="8" align="center">
-              <n-input
-                :allow-input="noSideSpace"
-                class="border-(1px solid var(--tjg-text-tertiary)/80) no-indent-input w-160px!"
-                v-model:value="formData.captchaCode"
-                :placeholder="t('auth.forget.form.captcha_placeholder')"
-                spellCheck="false"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                maxlength="6" />
-              <div v-clickable class="relative cursor-pointer flex-shrink-0" @click="getCaptchaImage">
-                <img
-                  v-if="captchaImageUrl"
-                  :src="captchaImageUrl"
-                  :alt="t('auth.forget.form.captcha_label')"
-                  class="h-34px w-100px rounded-4px border-(1px solid var(--tjg-text-tertiary)/30) object-cover" />
-                <n-button v-else size="small" quaternary :loading="captchaLoading">
-                  {{ t('auth.forget.actions.refresh_captcha') }}
-                </n-button>
-                <div
-                  v-if="captchaInCooldown"
-                  class="absolute inset-0 flex items-center justify-center bg-black/30 rounded-4px text-12px text-white">
-                  {{ captchaCooldownRemaining }}s
-                </div>
-              </div>
-            </n-flex>
-          </n-form-item>
-
           <!-- 邮箱验证码 -->
           <n-form-item path="emailCode" :label="t('auth.forget.form.code_label')">
             <n-flex :size="8">
@@ -203,7 +172,6 @@ import { useI18n } from 'vue-i18n'
 import Validation from '@/components/common/Validation.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { MatrixAuthService } from '@/services/matrix/auth/MatrixAuthService'
-import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
 import { acquireTimerWorker } from '@/services/timerWorkerHost'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { hasTauriRuntime } from '@/utils/AppHarness'
@@ -227,16 +195,9 @@ const stepStatus = ref<'error' | 'finish' | 'process' | 'wait' | undefined>('pro
 const formRef = ref<FormInst | null>(null)
 const formData = ref({
   email: '',
-  emailCode: '',
-  uuid: '',
-  captchaCode: ''
+  emailCode: ''
 })
 
-// 图片验证码相关
-const captchaImage = ref('')
-const captchaImageUrl = ref('')
-const captchaLoading = ref(false)
-const captchaVerified = ref(false)
 const sendBtnDisabled = ref(false)
 const emailCodeBtnText = ref(t('auth.forget.actions.send_code'))
 const countDown = ref(60)
@@ -247,18 +208,8 @@ const emailSessionId = ref('')
 const emailClientSecret = ref('')
 const emailSendAttempt = ref(1)
 const emailVerified = ref(false)
-// 上次获取图片验证码的时间
-const lastCaptchaTime = ref(0)
-// 图片验证码获取间隔时间(毫秒)
-const captchaInterval = 10000
-// 图片验证码是否在冷却中
-const captchaInCooldown = ref(false)
-// 图片验证码冷却剩余时间
-const captchaCooldownRemaining = ref(0)
 // 验证码计时器的唯一ID
 const EMAIL_TIMER_ID = 'email_verification_timer'
-// 图片验证码限制计时器ID
-const CAPTCHA_TIMER_ID = 'captcha_cooldown_timer'
 
 // 邮箱校验规则
 const emailRules = {
@@ -317,46 +268,6 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-// 获取图片验证码
-const getCaptchaImage = async () => {
-  if (captchaInCooldown.value) {
-    showFeedback(t('auth.forget.messages.captcha_cooldown', { seconds: captchaCooldownRemaining.value }), 'warning')
-    return
-  }
-
-  try {
-    captchaLoading.value = true
-    lastCaptchaTime.value = Date.now()
-    captchaInCooldown.value = true
-    captchaVerified.value = false
-
-    const result = await MatrixAuthService.getCaptcha()
-    captchaImage.value = result.mxc_url
-    formData.value.uuid = result.session
-
-    if (result.mxc_url) {
-      try {
-        const url = matrixMediaService.getMediaUrl(result.mxc_url)
-        captchaImageUrl.value = url || result.mxc_url
-      } catch {
-        captchaImageUrl.value = result.mxc_url
-      }
-    }
-
-    timerWorker.postMessage({
-      type: 'startTimer',
-      msgId: CAPTCHA_TIMER_ID,
-      duration: captchaInterval
-    })
-  } catch (error) {
-    logger.error('Failed to fetch captcha', error)
-    showFeedback(getErrorMessage(error, t('auth.forget.errors.captcha')), 'error')
-    captchaInCooldown.value = false
-  } finally {
-    captchaLoading.value = false
-  }
-}
-
 // 发送邮箱验证码
 const sendEmailCode = async () => {
   if (!formData.value.email) {
@@ -367,23 +278,6 @@ const sendEmailCode = async () => {
   if (!/^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/.test(formData.value.email)) {
     showFeedback(t('auth.forget.messages.email_format'), 'warning')
     return
-  }
-
-  if (captchaImage.value && !captchaVerified.value && formData.value.captchaCode) {
-    try {
-      const result = await MatrixAuthService.verifyCaptcha(formData.value.uuid, formData.value.captchaCode)
-      if (!result.success) {
-        showFeedback(t('auth.forget.messages.captcha_invalid'), 'error')
-        getCaptchaImage()
-        return
-      }
-      captchaVerified.value = true
-    } catch (error) {
-      logger.error('Captcha verification failed', error)
-      showFeedback(getErrorMessage(error, t('auth.forget.messages.captcha_invalid')), 'error')
-      getCaptchaImage()
-      return
-    }
   }
 
   sendingEmailCode.value = true
@@ -412,7 +306,6 @@ const sendEmailCode = async () => {
   } catch (error) {
     logger.error('Failed to send verification code', error)
     showFeedback(getErrorMessage(error, t('auth.forget.errors.send_code')), 'error')
-    getCaptchaImage()
   } finally {
     sendingEmailCode.value = false
   }
@@ -500,16 +393,6 @@ timerWorker.onMessage((event) => {
       sendBtnDisabled.value = false
       emailCodeBtnText.value = t('auth.forget.actions.resend')
     }
-  } else if (msgId === CAPTCHA_TIMER_ID) {
-    // 图片验证码冷却计时器消息处理
-    if (event.type === 'debug') {
-      // 更新剩余冷却时间，供用户点击时显示
-      captchaCooldownRemaining.value = Math.ceil(event.remainingTime / 1000)
-    } else {
-      // 冷却结束
-      captchaInCooldown.value = false
-      captchaCooldownRemaining.value = 0
-    }
   }
 })
 
@@ -520,12 +403,11 @@ timerWorker.onError((error) => {
   emailCodeBtnText.value = t('auth.forget.actions.resend')
 })
 
-// 页面加载时获取验证码
+// 页面加载时显示窗口
 onMounted(async () => {
   if (hasTauriRuntime()) {
     await getCurrentWebviewWindow().show()
   }
-  getCaptchaImage()
 })
 
 // 组件销毁时清除定时器
@@ -534,12 +416,6 @@ onBeforeUnmount(() => {
   timerWorker.postMessage({
     type: 'clearTimer',
     msgId: EMAIL_TIMER_ID
-  })
-
-  // 清除图片验证码冷却计时器
-  timerWorker.postMessage({
-    type: 'clearTimer',
-    msgId: CAPTCHA_TIMER_ID
   })
 
   // 释放共享 Worker 句柄

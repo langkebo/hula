@@ -44,7 +44,19 @@
     </div>
   </Transition>
 
-  <E2EEBanner v-if="currentRoomId" :key="currentRoomId" :room-id="currentRoomId" />
+  <E2EEBanner
+    v-if="currentRoomId"
+    :key="currentRoomId"
+    :room-id="currentRoomId"
+    @manage-devices="handleManageDevices" />
+
+  <DeviceTrustManager
+    v-if="showDeviceManager"
+    v-model:show="showDeviceManager"
+    :initial-room-id="deviceManagerRoomId"
+    initial-tab="unverified"
+    @setup-cross-signing="handleSetupCrossSigning" />
+  <CrossSigningDialog v-if="showCrossSigningDialog" v-model:show="showCrossSigningDialog" />
 
   <!-- 私密模式提示（S 按钮由 ChatHeaderToolbar 提供，此处仅显示状态） -->
   <PrivateModeBanner v-if="privateModeActive" :burn-enabled="burnEnabled" />
@@ -74,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, toRef } from 'vue'
+import { defineAsyncComponent, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import E2EEBanner from '@/components/chat/E2EEBanner.vue'
 import PrivateModeBanner from '@/components/common/PrivateModeBanner.vue'
@@ -110,4 +122,22 @@ defineEmits<{
 // F-2：房间级防截屏标记。私密 DM 由服务端（B-2）写入 `com.hula.privacy`，
 // 这里读出来驱动水印 —— 只是「警示」，不阻止任何截屏工具。
 const { enabled: antiScreenshotEnabled } = useRoomAntiScreenshot(toRef(props, 'currentRoomId'))
+
+// 设备管理弹窗按需加载，避免把加密设备管理逻辑打进首屏
+const DeviceTrustManager = defineAsyncComponent(() => import('@/components/encryption/DeviceTrustManager.vue'))
+const CrossSigningDialog = defineAsyncComponent(() => import('@/components/encryption/CrossSigningDialog.vue'))
+
+const showDeviceManager = ref(false)
+const showCrossSigningDialog = ref(false)
+const deviceManagerRoomId = ref<string | null>(null)
+
+function handleManageDevices() {
+  deviceManagerRoomId.value = props.currentRoomId
+  showDeviceManager.value = true
+}
+
+function handleSetupCrossSigning() {
+  showDeviceManager.value = false
+  showCrossSigningDialog.value = true
+}
 </script>

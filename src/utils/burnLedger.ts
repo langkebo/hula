@@ -197,9 +197,3 @@ export function getDueBurns(userId: string, now: number, storage: StorageLike = 
   }
   return due.sort((a, b) => a.deleteAt - b.deleteAt)
 }
-
-export function removeBurnEntry(userId: string, eventId: string, storage: StorageLike = localStorage): void {
-  const ledger = loadBurnLedger(userId, storage)
-  if (!ledger.delete(eventId)) return
-  persist(userId, storage, ledger)
-}

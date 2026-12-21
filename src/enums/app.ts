@@ -83,8 +83,6 @@ export enum StoresEnum {
   /** 空间 */
   /** 通话 */
   /** Widget */
-  /** 徽章 */
-  BADGE = 'badge',
   /** 配额 */
   QUOTA = 'quota',
   /** 内容审核 */

@@ -10,14 +10,15 @@ import { matrixQrLoginSdkService } from '../MatrixQrLoginSdkService'
 
 const mocks = vi.hoisted(() => ({
   getClient: vi.fn(),
-  authedRequestWithPath: vi.fn(),
+  generateQrLoginToken: vi.fn(),
   loadSdkRendezvous: vi.fn(),
   ensureCryptoWasmReady: vi.fn(),
   getRuntimeAwareFetch: vi.fn(),
   bytesToBase64: vi.fn(),
   base64ToBytes: vi.fn(),
   generateDeviceId: vi.fn(),
-  postJson: vi.fn(),
+  createTemporaryMatrixClient: vi.fn(),
+  loginRequest: vi.fn(),
   resolveEndpoint: vi.fn(),
   qrFromBytes: vi.fn()
 }))
@@ -26,14 +27,8 @@ vi.mock('../../MatrixClientService', () => ({
   matrixClientService: { getClient: mocks.getClient }
 }))
 
-vi.mock('../../MatrixHttpClient', () => ({
-  authedRequestWithPath: mocks.authedRequestWithPath,
-  matrixHttpClient: { request: vi.fn() }
-}))
-
-vi.mock('../../paths', () => ({
-  PREFIX_V3: '/_matrix/client/v3',
-  MATRIX_PATHS: { AUTH: { QR_GENERATE_TOKEN: '/_matrix/client/v1/login/qr_token' } }
+vi.mock('../authHelpers', () => ({
+  createTemporaryMatrixClient: mocks.createTemporaryMatrixClient
 }))
 
 vi.mock('../qrLoginHelpers', () => ({
@@ -44,7 +39,6 @@ vi.mock('../qrLoginHelpers', () => ({
   getRuntimeAwareFetch: mocks.getRuntimeAwareFetch,
   loadSdkRendezvous: mocks.loadSdkRendezvous,
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
-  postJson: mocks.postJson,
   resolveMatrixRuntimeEndpointConfig: mocks.resolveEndpoint,
   PREFIX_V3: '/_matrix/client/v3'
 }))
@@ -101,9 +95,13 @@ function mockSdk(opts: { channel?: Record<string, unknown>; session?: Record<str
       Object.assign(this, opts.channel)
     }
   }
+  class QrSignIn {
+    generateQrLoginToken = mocks.generateQrLoginToken
+  }
   mocks.loadSdkRendezvous.mockResolvedValue({
     MSC4108RendezvousSession: S,
-    MSC4108SecureChannel: C
+    MSC4108SecureChannel: C,
+    MSC4108SignInWithQR: QrSignIn
   } as never)
 }
 
@@ -125,6 +123,7 @@ function makeQueue(receives: unknown[]): { channel: unknown; session: unknown } 
 
 function injectSession(channel: unknown, session: unknown): void {
   ;(matrixQrLoginSdkService as unknown as { channel: unknown }).channel = channel
+  ;(matrixQrLoginSdkService as unknown as { sdkChannel: unknown }).sdkChannel = channel
   ;(matrixQrLoginSdkService as unknown as { session: unknown }).session = session
 }
 
@@ -148,13 +147,15 @@ describe('MatrixQrLoginSdkService', () => {
     mocks.base64ToBytes.mockReturnValue(new Uint8Array([1, 2, 3]))
     mocks.generateDeviceId.mockReturnValue('NEW_DEVICE_001')
     mocks.resolveEndpoint.mockReturnValue({ homeserverUrl: 'https://fallback.example.com' })
-    mocks.postJson.mockResolvedValue({
+    mocks.loginRequest.mockResolvedValue({
       user_id: '@user:example.com',
       access_token: 'at',
       device_id: 'NEW_DEVICE_001',
       refresh_token: 'rt',
       expires_in: 3600
     })
+    mocks.createTemporaryMatrixClient.mockReturnValue({ loginRequest: mocks.loginRequest })
+    mocks.generateQrLoginToken.mockResolvedValue({ login_token: 'tok', expires_in_ms: 60000 })
     mockSdk()
     svc.reset()
   })
@@ -285,7 +286,9 @@ describe('MatrixQrLoginSdkService', () => {
         homeserver_url: 'https://hs.example.com'
       })
       expect(svc.getStatus()).toBe('success')
-      expect(mocks.postJson).toHaveBeenCalledWith('/_matrix/client/v3/login', expect.objectContaining({ token: 'tok' }))
+      expect(mocks.loginRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'm.login.token', token: 'tok', device_id: 'NEW_DEVICE_001' })
+      )
     })
 
     it('falls back to runtime endpoint config when homeserver_url is missing', async () => {
@@ -315,7 +318,6 @@ describe('MatrixQrLoginSdkService', () => {
       const { channel, session } = makeQueue([{ type: 'm.other' }])
       injectSession(channel, session)
       mocks.getClient.mockReturnValue(makeClient() as never)
-      mocks.authedRequestWithPath.mockResolvedValue({ login_token: 'tok', expires_in_ms: 60000 })
       await expect(svc.reciprocateLogin()).rejects.toThrow('协议协商失败')
       expect(svc.getStatus()).toBe('failed')
     })
@@ -327,7 +329,6 @@ describe('MatrixQrLoginSdkService', () => {
       ])
       injectSession(channel, session)
       mocks.getClient.mockReturnValue(makeClient() as never)
-      mocks.authedRequestWithPath.mockResolvedValue({ login_token: 'tok', expires_in_ms: 60000 })
       await expect(svc.reciprocateLogin()).rejects.toThrow('新设备登录未成功完成')
       expect(svc.getStatus()).toBe('failed')
     })
@@ -339,15 +340,10 @@ describe('MatrixQrLoginSdkService', () => {
       ])
       injectSession(channel, session)
       mocks.getClient.mockReturnValue(makeClient() as never)
-      mocks.authedRequestWithPath.mockResolvedValue({ login_token: 'tok', expires_in_ms: 60000 })
       const result = await svc.reciprocateLogin()
       expect(result).toEqual({ user_id: '@user:example.com', device_id: 'NEW_DEV' })
       expect(svc.getStatus()).toBe('success')
-      expect(mocks.authedRequestWithPath).toHaveBeenCalledWith(
-        expect.anything(),
-        'POST',
-        '/_matrix/client/v1/login/qr_token'
-      )
+      expect(mocks.generateQrLoginToken).toHaveBeenCalledTimes(1)
     })
   })
 

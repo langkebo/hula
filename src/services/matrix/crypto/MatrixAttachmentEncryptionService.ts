@@ -1,3 +1,5 @@
+import { encryptAttachment } from '@/services/matrix/sdk'
+
 export interface EncryptedAttachmentFile {
   url: string
   key: {
@@ -17,67 +19,30 @@ interface EncryptedAttachmentPayload {
   encryptedFile: Omit<EncryptedAttachmentFile, 'url'>
 }
 
+/**
+ * Matrix v2 附件加密适配层。
+ *
+ * 核心加解密算法由 SDK `encryptAttachment` 提供（P1-4，AES-256-CTR + SHA-256）；
+ * 本层只负责把返回的 `Uint8Array` 包装为上传所用的 `Blob`，并输出事件 content.file 所需描述符。
+ */
 class MatrixAttachmentEncryptionService {
-  private ensureCrypto(): Crypto {
-    if (!globalThis.crypto?.subtle) {
-      throw new Error('当前环境不支持 Web Crypto')
-    }
-
-    return globalThis.crypto
-  }
-
-  private encodeUnpaddedBase64(input: ArrayBuffer | Uint8Array): string {
-    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input)
-    let binary = ''
-    const chunkSize = 0x8000
-
-    for (let index = 0; index < bytes.length; index += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
-    }
-
-    return btoa(binary).replace(/=+$/g, '')
-  }
-
-  private createInitialCounterBlock(cryptoApi: Crypto): Uint8Array<ArrayBuffer> {
-    const counter = new Uint8Array(new ArrayBuffer(16))
-    cryptoApi.getRandomValues(counter.subarray(0, 8))
-    counter.fill(0, 8)
-    return counter
-  }
-
-  /** 使用 AES-CTR 加密附件并返回密文与密钥描述符 */
+  /** 使用 SDK AES-CTR 加密附件并返回密文与密钥描述符 */
   async encryptAttachment(source: Blob): Promise<EncryptedAttachmentPayload> {
-    const cryptoApi = this.ensureCrypto()
-    const plaintext = await source.arrayBuffer()
-    const counter = this.createInitialCounterBlock(cryptoApi)
-    const cryptoKey = await cryptoApi.subtle.generateKey({ name: 'AES-CTR', length: 256 }, true, ['encrypt', 'decrypt'])
-    const jwk = await cryptoApi.subtle.exportKey('jwk', cryptoKey)
-    const ciphertext = await cryptoApi.subtle.encrypt(
-      {
-        name: 'AES-CTR',
-        counter,
-        length: 64
-      },
-      cryptoKey,
-      plaintext
-    )
-    const digest = await cryptoApi.subtle.digest('SHA-256', ciphertext)
+    const { data, file } = await encryptAttachment(source)
 
     return {
-      encryptedData: new Blob([ciphertext], { type: 'application/octet-stream' }),
+      encryptedData: new Blob([data], { type: 'application/octet-stream' }),
       encryptedFile: {
         key: {
-          alg: typeof jwk.alg === 'string' ? jwk.alg : 'A256CTR',
-          key_ops: Array.isArray(jwk.key_ops) ? [...jwk.key_ops] : ['encrypt', 'decrypt'],
-          kty: typeof jwk.kty === 'string' ? jwk.kty : 'oct',
-          k: typeof jwk.k === 'string' ? jwk.k : '',
-          ext: typeof jwk.ext === 'boolean' ? jwk.ext : true
+          alg: file.key.alg,
+          key_ops: [...file.key.key_ops],
+          kty: file.key.kty,
+          k: file.key.k,
+          ext: file.key.ext
         },
-        iv: this.encodeUnpaddedBase64(counter),
-        hashes: {
-          sha256: this.encodeUnpaddedBase64(digest)
-        },
-        v: 'v2'
+        iv: file.iv,
+        hashes: { ...file.hashes },
+        v: file.v
       }
     }
   }

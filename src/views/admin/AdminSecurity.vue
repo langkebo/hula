@@ -172,6 +172,9 @@
           </n-form>
         </n-spin>
       </n-tab-pane>
+
+      <!-- 管理员 MFA Tab -->
+      <n-tab-pane name="mfa" :tab="t('admin.security.mfa_tab')"><AdminSecurityMfa ref="mfaRef" /></n-tab-pane>
     </n-tabs>
   </div>
 </template>
@@ -205,6 +208,8 @@ import { adminService } from '@/services/matrix/admin'
 import { createLogger } from '@/utils/Logger'
 // biome-ignore lint/style/useImportType: Vue 组件在模板中作为值使用
 import AdminSecurityIpBlocks from './AdminSecurityIpBlocks.vue'
+// biome-ignore lint/style/useImportType: Vue 组件在模板中作为值使用
+import AdminSecurityMfa from './AdminSecurityMfa.vue'
 
 const logger = createLogger('AdminSecurity')
 const { t } = useI18n()
@@ -301,6 +306,7 @@ async function handleAuditPageChange(page: number) {
 
 // ===== IP 封禁 =====
 const ipBlocksRef = ref<InstanceType<typeof AdminSecurityIpBlocks> | null>(null)
+const mfaRef = ref<InstanceType<typeof AdminSecurityMfa> | null>(null)
 
 // ===== 安全事件 =====
 const securityEvents = ref<Array<Record<string, unknown>>>([])
@@ -620,38 +626,24 @@ async function savePasswordPolicy() {
 }
 
 // ===== Tab 切换 =====
+const tabLoaders: Record<string, () => void> = {
+  audit: () => loadAuditLogs(auditPagination.pageSize),
+  ip_blocks: () => ipBlocksRef.value?.refresh(),
+  security_events: () => loadSecurityEvents(),
+  login_failures: () => loadLoginFailures(),
+  registration: () => loadRegistrationPolicy(),
+  federation: () => loadFederationPolicy(),
+  password: () => loadPasswordPolicy(),
+  mfa: () => mfaRef.value?.refresh()
+}
+
 function handleTabChange(tab: string) {
-  if (tab === 'ip_blocks') {
-    ipBlocksRef.value?.refresh()
-  } else if (tab === 'security_events') {
-    loadSecurityEvents()
-  } else if (tab === 'login_failures') {
-    loadLoginFailures()
-  } else if (tab === 'registration') {
-    loadRegistrationPolicy()
-  } else if (tab === 'federation') {
-    loadFederationPolicy()
-  } else if (tab === 'password') {
-    loadPasswordPolicy()
-  }
+  if (tab === 'audit') return
+  tabLoaders[tab]?.()
 }
 
 function refreshCurrentTab() {
-  if (activeTab.value === 'audit') {
-    loadAuditLogs(auditPagination.pageSize)
-  } else if (activeTab.value === 'ip_blocks') {
-    ipBlocksRef.value?.refresh()
-  } else if (activeTab.value === 'security_events') {
-    loadSecurityEvents()
-  } else if (activeTab.value === 'login_failures') {
-    loadLoginFailures()
-  } else if (activeTab.value === 'registration') {
-    loadRegistrationPolicy()
-  } else if (activeTab.value === 'federation') {
-    loadFederationPolicy()
-  } else if (activeTab.value === 'password') {
-    loadPasswordPolicy()
-  }
+  tabLoaders[activeTab.value]?.()
 }
 
 onMounted(() => {

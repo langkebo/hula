@@ -140,7 +140,6 @@ describe('i18n 回归测试 — 防止 key 路径不匹配复发', () => {
       { key: 'chat.header.video_call', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
       { key: 'chat.header.voice_call', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
       { key: 'chat.header.start_meeting', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
-      { key: 'chat.header.screen_share', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
       { key: 'chat.header.more_options', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
       { key: 'chat.header.search_messages', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },
       { key: 'chat.header.group_qr_code', namespace: 'chat', locale: 'zh-CN', data: zhCNChat },

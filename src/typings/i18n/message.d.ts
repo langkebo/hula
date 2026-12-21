@@ -315,12 +315,6 @@ export type Messages = {
     "copy_failed": "复制消息失败，请稍后再试",
     "delete_success": "已删除选中消息"
   },
-  "copy_empty": "剪贴板为空",
-  "copy_failed": "复制失败",
-  "copy_success": "复制成功",
-  "delete_confirm_content": "确定删除该条消息？此操作不可撤销。",
-  "delete_confirm_title": "删除消息",
-  "delete_failed": "删除失败",
   "delete_success": "删除成功",
   "edit_failed": "编辑失败",
   "edit_inline_hint": "点击编辑…",
@@ -340,15 +334,10 @@ export type Messages = {
     "event_types": "消息类型分布"
   },
   "load_messages_failed": "加载消息失败",
-  "mark_failed": "标记失败",
   "no_actions": "暂无操作",
-  "pin_failed": "固定失败",
-  "pin_success": "已固定",
   "recall_confirm_content": "确定撤回该条消息？",
-  "recall_confirm_title": "撤回消息",
   "recall_failed": "撤回失败",
   "recall_success": "已撤回",
-  "unpin_success": "已取消固定",
   "empty_input": "请输入消息内容",
   "reply_preview_alt": "回复预览图",
   "reedit": "重新编辑",
@@ -627,12 +616,6 @@ export type KeyPaths =
   | "message.multi_select.copy_success"
   | "message.multi_select.copy_failed"
   | "message.multi_select.delete_success"
-  | "message.copy_empty"
-  | "message.copy_failed"
-  | "message.copy_success"
-  | "message.delete_confirm_content"
-  | "message.delete_confirm_title"
-  | "message.delete_failed"
   | "message.delete_success"
   | "message.edit_failed"
   | "message.edit_inline_hint"
@@ -650,15 +633,10 @@ export type KeyPaths =
   | "message.event_perspective.sender_activity"
   | "message.event_perspective.event_types"
   | "message.load_messages_failed"
-  | "message.mark_failed"
   | "message.no_actions"
-  | "message.pin_failed"
-  | "message.pin_success"
   | "message.recall_confirm_content"
-  | "message.recall_confirm_title"
   | "message.recall_failed"
   | "message.recall_success"
-  | "message.unpin_success"
   | "message.empty_input"
   | "message.reply_preview_alt"
   | "message.reedit"

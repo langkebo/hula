@@ -86,6 +86,7 @@ vi.mock('../CryptoSDKAdapter', () => ({
     exportKeys: vi.fn(),
     importKeys: vi.fn(),
     setupCrossSigning: vi.fn(),
+    restoreCrossSigningFromSecretStorage: vi.fn(),
     isRoomEncrypted: vi.fn(),
     invalidateCryptoCache: vi.fn()
   }
@@ -419,15 +420,60 @@ describe('MatrixE2EEBootstrapService', () => {
       expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('existing-keys')
     })
 
-    it('私钥仅在 4S 时跳过自动新建，交由既有密钥恢复流程', async () => {
+    it('私钥仅在 4S 时调用 SDK 从 4S 恢复并签名当前设备，不新建身份', async () => {
+      mockedSDKAdapter.restoreCrossSigningFromSecretStorage.mockResolvedValue('restored')
       armCrossSigningLoginPassword('login-password')
 
       await bootstrapWith({
         autoStatus: { ...allAbsent, privateKeysInSecretStorage: true }
       })
 
+      expect(mockedSDKAdapter.restoreCrossSigningFromSecretStorage).toHaveBeenCalledTimes(1)
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(takeCrossSigningLoginPassword()).toBeNull()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('secret-storage-recovery')
+    })
+
+    it('4S 有私钥且公钥也在本机时仍走恢复（公钥判断不拦截）', async () => {
+      mockedSDKAdapter.restoreCrossSigningFromSecretStorage.mockResolvedValue('restored')
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({
+        autoStatus: { ...allAbsent, publicKeysOnDevice: true, privateKeysInSecretStorage: true }
+      })
+
+      expect(mockedSDKAdapter.restoreCrossSigningFromSecretStorage).toHaveBeenCalledTimes(1)
       expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
       expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('secret-storage-recovery')
+    })
+
+    it('crossSigningReady 为真但本机缺私钥、4S 有私钥时仍执行 SDK 恢复', async () => {
+      mockedSDKAdapter.restoreCrossSigningFromSecretStorage.mockResolvedValue('restored')
+      armCrossSigningLoginPassword('login-password')
+
+      await bootstrapWith({
+        crossSigningReady: true,
+        autoStatus: { ...allAbsent, privateKeysInSecretStorage: true }
+      })
+
+      expect(mockedSDKAdapter.restoreCrossSigningFromSecretStorage).toHaveBeenCalledTimes(1)
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('secret-storage-recovery')
+    })
+
+    it('4S 恢复失败时记录状态并警告，不阻塞 E2EE 初始化', async () => {
+      mockedSDKAdapter.restoreCrossSigningFromSecretStorage.mockResolvedValue('failed')
+      armCrossSigningLoginPassword('login-password')
+
+      await expect(
+        bootstrapWith({
+          autoStatus: { ...allAbsent, privateKeysInSecretStorage: true }
+        })
+      ).resolves.toBeUndefined()
+
+      expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
+      expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('secret-storage-recovery')
+      expect(countLogs(hoisted.logger.warn, '从 4S 恢复交叉签名私钥失败')).toBe(1)
     })
 
     it('本机存在未上传的交叉签名私钥时不重复创建', async () => {
@@ -484,7 +530,8 @@ describe('MatrixE2EEBootstrapService', () => {
 
       await bootstrapWith({ crossSigningReady: true })
 
-      expect(mockedSDKAdapter.readCrossSigningStatusForAutoSetup).not.toHaveBeenCalled()
+      expect(mockedSDKAdapter.readCrossSigningStatusForAutoSetup).toHaveBeenCalledTimes(1)
+      expect(mockedSDKAdapter.restoreCrossSigningFromSecretStorage).not.toHaveBeenCalled()
       expect(mockedSDKAdapter.setupCrossSigning).not.toHaveBeenCalled()
       expect(takeCrossSigningLoginPassword()).toBeNull()
       expect(matrixE2EEBootstrapService.getCrossSigningAutoBootstrapResult()).toBe('already-ready')

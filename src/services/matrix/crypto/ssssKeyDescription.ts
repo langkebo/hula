@@ -1,12 +1,9 @@
+import { SecretStorage } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
-import { requireSubtleCrypto } from '@/utils/webCompat'
 
 const logger = createLogger('SsssKeyDescription')
 
-/** 规范算法名（Matrix Client-Server API, m.secret_storage.v1.aes-hmac-sha2） */
-const SSSS_ALGORITHM = 'm.secret_storage.v1.aes-hmac-sha2'
-
-/** 默认密钥名，作为 HKDF 的 info 参与派生，必须与解密方一致 */
+/** 默认密钥名（写入 m.secret_storage.key.<keyId>，供用户识别） */
 const DEFAULT_SSSS_KEY_NAME = 'TJG Security Key'
 
 /** 可写入 `m.secret_storage.key.<keyId>` 的密钥描述 */
@@ -31,13 +28,11 @@ interface BuildSsssKeyDescriptionOptions {
 }
 
 /**
- * 按规范从原始私钥计算 SSSS 密钥描述。
+ * 构造 SSSS 密钥描述（R1：直接复用 SDK `SecretStorage.calculateKeyCheck`）。
  *
- * 规范步骤（client-server API #msecret_storagev1aes-hmac-sha2 步骤 1-4）：
- *  1. HKDF-SHA256(key, salt = 8 字节 0, info = name) → 64 字节；
- *     前 32 字节为 AES-CTR key，后 32 字节为 HMAC key。
- *  2. 生成 16 字节随机 IV，并把 bit 63 清零（避免 64 位计数器边界，兼容 Android）。
- *  3. `mac = HMAC-SHA256(AES-CTR-encrypt(32 个 0 字节, iv))`。
+ * SDK 按 m.secret_storage.v1.aes-hmac-sha2 规范生成 16 字节 IV（bit 63 清零）
+ * 并计算 `mac = HMAC-SHA256(AES-CTR-encrypt(32 个 0 字节, iv))`，与
+ * `SecretStorage.addKey` / `checkKey` 完全一致。
  *
  * 重要：**不要**从 `GeneratedSecretStorageKey.keyInfo` 读取 algorithm/iv/mac——
  * vendored SDK 的该字段只有 `{ passphrase?, name? }`（见 crypto-api/index.d.ts
@@ -58,32 +53,15 @@ export async function buildSsssKeyDescription(
     throw new Error('无法构造 SSSS 密钥描述：私钥为空')
   }
 
-  // 1. HKDF 派生 AES / HMAC key
-  const subtle = requireSubtleCrypto()
-  const hkdfKey = await subtle.importKey('raw', privateKey, { name: 'HKDF' }, false, ['deriveBits'])
-  const bits = await subtle.deriveBits(
-    { name: 'HKDF', salt: new Uint8Array(8), info: new TextEncoder().encode(name), hash: 'SHA-256' },
-    hkdfKey,
-    512
-  )
-  const aesKey = await subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CTR' }, false, ['encrypt'])
-  const hmacKey = await subtle.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const { iv, mac } = await SecretStorage.calculateKeyCheck(privateKey)
 
-  // 2. 16 字节 IV，bit 63 清零
-  const iv = crypto.getRandomValues(new Uint8Array(16))
-  iv[8] &= 0x7f
-
-  // 3. mac = HMAC(AES-CTR(32 个 0 字节, iv))
-  const ciphertext = await subtle.encrypt({ name: 'AES-CTR', counter: iv, length: 64 }, aesKey, new Uint8Array(32))
-  const mac = await subtle.sign({ name: 'HMAC' }, hmacKey, ciphertext)
-
-  logger.info(`已按规范计算 SSSS 密钥描述: name=${name}`)
+  logger.info(`已按 SDK 规范计算 SSSS 密钥描述: name=${name}`)
 
   const description: SsssKeyDescription = {
-    algorithm: SSSS_ALGORITHM,
+    algorithm: SecretStorage.SECRET_STORAGE_ALGORITHM_V1_AES,
     name,
-    iv: btoa(String.fromCharCode(...iv)),
-    mac: btoa(String.fromCharCode(...new Uint8Array(mac)))
+    iv,
+    mac
   }
   if (options.passphrase) {
     description.passphrase = options.passphrase

@@ -244,24 +244,13 @@ describe('QR 登录协议一致性（MSC4108）', () => {
   })
 
   describe('前端路径常量的 MSC4108 收敛（Batch C-0）', () => {
-    it('rendezvous 路径常量已移除，仅保留 SDK 未覆盖的 qr_token', async () => {
-      const { AUTH } = await import('../paths/auth')
+    it('AUTH 路径命名空间已移除：qr_token 由 SDK MSC4108SignInWithQR 生成', async () => {
+      const { MATRIX_PATHS } = await import('../paths')
 
-      // 2026-10-17 Batch C-0：Tjg 不再维护 MSC4108 rendezvous 路径常量 ——
-      // rendezvous 传输由 SDK `MSC4108RendezvousSession` 内部实现，
-      // Tjg 的路径常量不可能被 SDK 内部消费（旧注释的说法不成立）。
-      expect(AUTH).not.toHaveProperty('MSC4108_CREATE_RENDEZVOUS')
-      expect(AUTH).not.toHaveProperty('MSC4108_RENDEZVOUS_SESSION')
-
-      // MSC4108 qr_token path（Tjg 侧仍需要，SDK 无对应）
-      expect(AUTH.QR_GENERATE_TOKEN).toContain('login/qr_token')
-
-      // MSC4388 paths should NOT exist (removed in step 1.4 RED-2)
-      expect(AUTH).not.toHaveProperty('GET_QR_CODE')
-      expect(AUTH).not.toHaveProperty('QR_CONFIRM')
-      expect(AUTH).not.toHaveProperty('QR_START')
-      expect(AUTH).not.toHaveProperty('QR_STATUS')
-      expect(AUTH).not.toHaveProperty('QR_INVALIDATE')
+      // 2026-12-21：QR token 生成已迁移到 SDK `MSC4108SignInWithQR.generateQrLoginToken()`，
+      // 前端不再维护 AUTH 路径命名空间，也不保留任何 MSC4108 / MSC4388 路径常量。
+      expect(MATRIX_PATHS).not.toHaveProperty('AUTH')
+      expect(MATRIX_PATHS).not.toHaveProperty('NOTIFICATION')
     })
   })
 })

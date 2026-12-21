@@ -37,7 +37,7 @@ const readTimestamp = (entry: Record<string, unknown>): number => {
  * 后端审计事件（`event_id` / `actor_id` / `action` / `resource_*` / `created_ts`）
  * 转成视图别名（`id` / `user_id` / `type` / `target` / `timestamp`）。
  */
-export function toAuditEntryView(raw: unknown): AuditEntryView | null {
+function toAuditEntryView(raw: unknown): AuditEntryView | null {
   const entry = unknownToObject<Record<string, unknown>>(raw)
   if (!entry) return null
   const details = unknownToObject<Record<string, unknown>>(entry.details)

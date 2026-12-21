@@ -207,6 +207,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.isCrossSigningReady()
   }
 
+  /** 本地就绪判定：身份已验证且三把交叉签名私钥均已缓存本地（用于签名/验证前置检查） */
+  isCrossSigningReadyLocally(): Promise<boolean> {
+    return this.securityAdapter.isCrossSigningReadyLocally()
+  }
+
   /**
    * 4S（服务端密钥存储）是否已就绪。
    *
@@ -225,6 +230,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
    */
   storeCrossSigningKeysInSecretStorage(): Promise<StoreCrossSigningKeysResult> {
     return this.securityAdapter.storeCrossSigningKeysInSecretStorage()
+  }
+
+  /** 从 4S 导入交叉签名私钥并签名当前设备（仅在 4S 有私钥时调用 SDK 恢复） */
+  restoreCrossSigningFromSecretStorage() {
+    return this.securityAdapter.restoreCrossSigningFromSecretStorage()
   }
 
   setupCrossSigning(authParams?: {

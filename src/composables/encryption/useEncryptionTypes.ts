@@ -98,6 +98,10 @@ export interface UseEncryptionResult {
   exportRoomKeys: () => Promise<string>
   importRoomKeys: (keysJson: string) => Promise<{ imported: number; total: number }>
   getUnverifiedDevicesInRoom: (roomId: string) => Promise<string[]>
+  /** 未验证设备完整明细（含 userId / deviceId，供「本机 / 历史设备 / 对端」分类） */
+  getUnverifiedDeviceDetailsInRoom: (
+    roomId: string
+  ) => Promise<import('@/services/matrix/crypto/cryptoAdapterTypes').DeviceInfo[]>
 
   getCurrentSessionContext: () => { userId: string | null; deviceId: string | null; isCryptoEnabled: boolean }
   getDeviceFingerprint: (userId?: string | null, deviceId?: string | null) => Promise<string | null>

@@ -48,6 +48,7 @@ export const DESKTOP_ONLY_SPECS: readonly string[] = [
   'desktop-keyboard-flows',
   'desktop-secondary-routes',
   'desktop-settings-tabs',
+  'file-manager-upload',
   'friend-operations',
   'login-flow',
   'matrix-live',

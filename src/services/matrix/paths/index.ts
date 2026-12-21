@@ -1,8 +1,6 @@
 import { matrixExtensionEndpoints } from '@/services/backend/endpoints'
-import { AUTH } from './auth'
 import { CLIENT_CONFIG } from './clientConfig'
 import { FRIENDS } from './friends'
-import { NOTIFICATION } from './notification'
 import { ROOM } from './room'
 import { SYNC } from './sync'
 import { VOICE } from './voice'
@@ -24,11 +22,9 @@ export * from './sdk-paths'
  * 强制开发者同步前端路径常量。
  */
 export const MATRIX_PATHS = {
-  AUTH,
   ROOM,
   FRIENDS,
   SYNC,
-  NOTIFICATION,
   VOICE,
   WELL_KNOWN,
   CLIENT_CONFIG,

@@ -75,6 +75,16 @@
     "count": "Media count",
     "unavailable": "Media quota unavailable"
   },
+  "upload": {
+    "button": "Upload file",
+    "uploading": "Uploading...",
+    "targetPlaceholder": "Choose conversation",
+    "targetLabel": "Send to conversation",
+    "noTarget": "Select a conversation to send to first",
+    "noSession": "Session is not ready yet, please try again later",
+    "success": "File uploaded and sent to {room}",
+    "failed": "File upload failed, please retry"
+  },
   "userList": {
     "searchPlaceholder": {
       "default": "Search",

@@ -1,7 +1,7 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { createLogger } from '@/utils/Logger'
 import { AI_EXTENSION_ENABLED, AIExtensionDisabledError, isAiExtensionEndpoint } from './MatrixHttpClientAiGate'
-import { buildAbsoluteEndpointUrl, type MatrixRawRequestOptions, performRawUpload } from './MatrixRawUploadChannel'
+import { buildAbsoluteEndpointUrl } from './MatrixRawUploadChannel'
 import { createMatrixTransportError } from './MatrixRequestHelper'
 import { getMatrixAccessToken, getMatrixClient, getMatrixHomeserverUrl } from './matrixClientAccessor'
 import { getRuntimeAwareFetch } from './network/runtimeFetch'
@@ -177,8 +177,8 @@ class MatrixHttpClient {
 
     // 未鉴权回退传输（client 尚未初始化时进入）。
     //
-    // 仅承载**登录前**的未认证请求（如新设备扫码登录的 `/_matrix/client/v3/login`
-    // 令牌交换，见 auth/qrLoginHelpers.postJson）。此路径不持有、也不注入 access token：
+    // 仅承载**登录前**的未认证请求（如健康探测、服务端能力查询）。扫码登录令牌交换
+    // 已改由 SDK 临时客户端 `loginRequest` 完成。此路径不持有、也不注入 access token：
     // accessor 的 token 与 client 同源（MatrixConnectionManager 注册
     // `getAccessToken: () => this.client?.getAccessToken()`），client 为 null 时 token
     // 必为 null，故显式标注为「未鉴权」语义；错误仍经 MatrixRequestHelper 的
@@ -242,20 +242,6 @@ class MatrixHttpClient {
       }
       return defaultValue as T | null
     }
-  }
-
-  /**
-   * 发送**原始 body**（`Blob` / `File` / `ArrayBuffer`）的请求。
-   *
-   * 与 {@link request} 的分工：`request` 会把 body `JSON.stringify` 并假定响应是 JSON；
-   * 媒体上传必须把文件字节原样发出、显式指定 `Content-Type`，故单列一条通道。
-   * 认证、URL 解析（含 dev 同源改写）、限流/重试与错误归一化都在通道模块里复用既有逻辑 ——
-   * 调用点不再需要自己 `new XMLHttpRequest`（那会绕过限流熔断，见图谱 §8.5 C5）。
-   *
-   * @throws {MatrixError} 非 2xx 时抛出（经 `createMatrixTransportError` 归一化，带 `httpStatus`）。
-   */
-  async uploadRaw<T>(path: string, body: BodyInit, options: MatrixRawRequestOptions = {}): Promise<T> {
-    return performRawUpload<T>(path, body, options)
   }
 
   /**

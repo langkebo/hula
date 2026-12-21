@@ -237,8 +237,8 @@ export const useLoginFlow = () => {
     // 429 可能只带 httpStatus（SDK 未透出 errcode），两种形态都要识别为限流。
     const isRateLimited = matrixErr.errcode === 'M_LIMIT_EXCEEDED' || matrixErr.httpStatus === 429
     if (isRateLimited) {
-      // 长限流（>60s）由 MatrixClientAuthHttp 直接上抛，不再重试；这里只负责提示，
-      // 并按服务端 retry_after_ms 告知用户需要等待的时长（写在日志里便于排查）。
+      // 登录统一走 SDK，429 由 SDK 抛出并携带 M_LIMIT_EXCEEDED / httpStatus=429；
+      // 这里只负责提示，并按服务端 retry_after_ms 记录等待时长便于排查。
       logger.warn(`登录被限流，retryAfterMs=${translated.retryAfterMs ?? 'unknown'}`)
     }
     const userMessage = isRateLimited

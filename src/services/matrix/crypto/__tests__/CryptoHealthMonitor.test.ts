@@ -38,6 +38,7 @@ function createDefaultMockClient() {
       getLatestBackupVersion: vi.fn().mockResolvedValue({ version: '1', algorithm: 'test', auth_data: {} })
     })),
     getCrypto: vi.fn(() => ({
+      isCrossSigningReadyLocally: vi.fn().mockResolvedValue(true),
       isCrossSigningReady: vi.fn().mockResolvedValue(true)
     })),
     getDeviceKeysManager: vi.fn(() => ({
@@ -198,7 +199,7 @@ describe('CryptoHealthMonitor', () => {
       vi.spyOn(matrixClientService, 'getClient').mockReturnValue({
         ...createDefaultMockClient(),
         getCrypto: vi.fn(() => ({
-          isCrossSigningReady: vi.fn().mockRejectedValue(new Error('cross-signing boom'))
+          isCrossSigningReadyLocally: vi.fn().mockRejectedValue(new Error('cross-signing boom'))
         }))
       } as never)
 

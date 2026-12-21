@@ -56,6 +56,7 @@
         }
       },
       "files": {},
+      "entitlements": "Entitlements.plist",
       "signingIdentity": "-",
       "hardenedRuntime": true,
       "minimumSystemVersion": "12.0"

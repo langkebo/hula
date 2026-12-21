@@ -28,7 +28,7 @@ function createClientSecret(): string {
  * 账号服务门面：3PID 绑定入口 + 本实例导出。
  *
  * 资料 / 密码 / 设备方法见 `MatrixAccountProfileDeviceMethods`；
- * 账号数据 / 邀请策略 / 能力表 / 房间列表 / 事件流见 `MatrixAccountDataMethods`。
+ * 账号数据 / 邀请策略 / 能力表 / 房间列表见 `MatrixAccountDataMethods`。
  * 三者通过继承链合并为同一实例，公开方法签名保持不变。
  */
 class MatrixAccountService extends MatrixAccountDataMethods {

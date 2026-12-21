@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MatrixClientLifecycle } from '@/services/matrix/MatrixClientLifecycle'
-import { getRuntimeAwareFetch } from '@/services/matrix/network/runtimeFetch'
 import { AvatarUtils } from '@/utils/AvatarUtils'
+
+const sdkMocks = vi.hoisted(() => ({ createClient: vi.fn() }))
 
 /**
  * `startClient()` 的两个用例走的是真实的重试/退避与 sync 启动编排。
@@ -39,8 +40,14 @@ vi.mock('@/services/matrix/paths', () => ({
 }))
 
 vi.mock('@/services/matrix/network/runtimeFetch', () => ({
-  getRuntimeAwareFetch: vi.fn()
+  getRuntimeAwareFetch: vi.fn(),
+  getRuntimeAwareFetchFn: vi.fn(() => undefined)
 }))
+
+vi.mock('@/services/matrix/sdk', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/matrix/sdk')>()
+  return { ...actual, createClient: sdkMocks.createClient }
+})
 
 // ---- 测试工具 ----------------------------------------------------------------
 
@@ -358,55 +365,58 @@ describe('MatrixClientLifecycle', () => {
   })
 
   describe('resolveDeviceIdByWhoami', () => {
-    type FetchMock = Mock<(...args: unknown[]) => Promise<unknown>>
-    const getRuntimeAwareFetchMock = getRuntimeAwareFetch as unknown as Mock<() => FetchMock>
-
     beforeEach(() => {
-      getRuntimeAwareFetchMock.mockReset()
-      getRuntimeAwareFetchMock.mockReturnValue(vi.fn() as FetchMock)
+      sdkMocks.createClient.mockReset()
     })
 
-    it('ok 且含 device_id 时返回 device_id', async () => {
-      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
-      fetchMock.mockResolvedValue({ ok: true, json: async () => ({ device_id: 'WHOAMI-DEV' }) })
+    function mockWhoami(impl: () => Promise<unknown>) {
+      const whoami = vi.fn(impl)
+      sdkMocks.createClient.mockReturnValue({ whoami })
+      return whoami
+    }
+
+    it('SDK whoami 返回 device_id 时返回 device_id', async () => {
+      const whoami = mockWhoami(async () => ({ user_id: '@u:hs', device_id: 'WHOAMI-DEV' }))
 
       const { lifecycle } = makeLifecycle()
       const result = await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs/')
 
-      expect(fetchMock).toHaveBeenCalledWith('https://hs/_matrix/client/v3/account/whoami', {
-        method: 'GET',
-        headers: { Authorization: 'Bearer tok' }
-      })
+      expect(sdkMocks.createClient).toHaveBeenCalledWith(
+        expect.objectContaining({ baseUrl: 'https://hs/', accessToken: 'tok', allowInsecureHttp: false })
+      )
+      expect(whoami).toHaveBeenCalledTimes(1)
       expect(result).toBe('WHOAMI-DEV')
     })
 
-    it('ok 但无 device_id 时返回 undefined', async () => {
-      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
-      fetchMock.mockResolvedValue({ ok: true, json: async () => ({ user_id: '@u' }) })
+    it('whoami 无 device_id 时返回 undefined', async () => {
+      mockWhoami(async () => ({ user_id: '@u' }))
 
       const { lifecycle } = makeLifecycle()
       expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
     })
 
-    it('非 ok 非鉴权响应（503）时返回 undefined', async () => {
-      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
-      fetchMock.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    it('whoami 非鉴权错误（503）时返回 undefined', async () => {
+      mockWhoami(async () => {
+        throw Object.assign(new Error('M_UNKNOWN'), { httpStatus: 503 })
+      })
 
       const { lifecycle } = makeLifecycle()
       expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
     })
 
     it('whoami 返回 401 时抛错（token 已失效，不得兜底生成随机设备）', async () => {
-      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
-      fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) })
+      mockWhoami(async () => {
+        throw Object.assign(new Error('M_UNKNOWN_TOKEN'), { httpStatus: 401 })
+      })
 
       const { lifecycle } = makeLifecycle()
       await expect(lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).rejects.toThrow('401')
     })
 
-    it('fetch 异常时返回 undefined', async () => {
-      const fetchMock = getRuntimeAwareFetchMock() as Mock<(...args: unknown[]) => Promise<unknown>>
-      fetchMock.mockRejectedValue(new Error('network error'))
+    it('whoami 网络异常时返回 undefined', async () => {
+      mockWhoami(async () => {
+        throw new Error('network error')
+      })
 
       const { lifecycle } = makeLifecycle()
       expect(await lifecycle.resolveDeviceIdByWhoami('tok', 'https://hs')).toBeUndefined()
@@ -480,7 +490,8 @@ describe('MatrixClientLifecycle', () => {
       expect(cryptoTracker.releaseStoppedCryptoBinding).toHaveBeenCalledWith(client)
       expect(cryptoTracker.ensureCrypto).toHaveBeenCalledWith(client, true)
 
-      const orderOf = (mock: Mock) => mock.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER
+      const orderOf = (mock: { mock: { invocationCallOrder: number[] } }) =>
+        mock.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER
       expect(orderOf(vi.mocked(client.stopClient))).toBeLessThan(orderOf(cryptoTracker.releaseStoppedCryptoBinding))
       // D9：停止后必须立刻作废旧 crypto 状态，否则「重连窗口」里会读到
       // initialized=true 而 getCrypto() 为 undefined（真机脚本会直接判失败）。

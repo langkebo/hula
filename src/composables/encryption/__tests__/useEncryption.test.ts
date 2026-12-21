@@ -12,7 +12,7 @@ const {
   mockCryptoSDKIsRoomEncrypted,
   mockCryptoSDKGetCrossSigningStatus,
   mockCryptoSDKSetupCrossSigning,
-  mockCryptoSDKIsCrossSigningReady,
+  mockCryptoSDKIsCrossSigningReadyLocally,
   mockCryptoSDKSetupKeyBackupWithOptions,
   mockCryptoSDKRestoreFromBackup,
   mockCryptoSDKExportKeys,
@@ -46,7 +46,7 @@ const {
   mockCryptoSDKIsRoomEncrypted: vi.fn(),
   mockCryptoSDKGetCrossSigningStatus: vi.fn(),
   mockCryptoSDKSetupCrossSigning: vi.fn(),
-  mockCryptoSDKIsCrossSigningReady: vi.fn(),
+  mockCryptoSDKIsCrossSigningReadyLocally: vi.fn(),
   mockCryptoSDKSetupKeyBackupWithOptions: vi.fn(),
   mockCryptoSDKRestoreFromBackup: vi.fn(),
   mockCryptoSDKExportKeys: vi.fn(),
@@ -93,7 +93,7 @@ vi.mock('@/services/matrix/crypto/CryptoSDKAdapter', () => ({
     isRoomEncrypted: mockCryptoSDKIsRoomEncrypted,
     getCrossSigningStatus: mockCryptoSDKGetCrossSigningStatus,
     setupCrossSigning: mockCryptoSDKSetupCrossSigning,
-    isCrossSigningReady: mockCryptoSDKIsCrossSigningReady,
+    isCrossSigningReadyLocally: mockCryptoSDKIsCrossSigningReadyLocally,
     setupKeyBackupWithOptions: mockCryptoSDKSetupKeyBackupWithOptions,
     restoreFromBackup: mockCryptoSDKRestoreFromBackup,
     exportKeys: mockCryptoSDKExportKeys,
@@ -248,7 +248,7 @@ describe('useEncryption', () => {
     })
 
     it('checkCrossSigningReady updates ref and returns value', async () => {
-      mockCryptoSDKIsCrossSigningReady.mockResolvedValueOnce(true)
+      mockCryptoSDKIsCrossSigningReadyLocally.mockResolvedValueOnce(true)
       const { checkCrossSigningReady, isCrossSigningReady } = useEncryption()
       const result = await checkCrossSigningReady()
       expect(result).toBe(true)
@@ -256,7 +256,7 @@ describe('useEncryption', () => {
     })
 
     it('checkCrossSigningReady sets ref to false when not ready', async () => {
-      mockCryptoSDKIsCrossSigningReady.mockResolvedValueOnce(false)
+      mockCryptoSDKIsCrossSigningReadyLocally.mockResolvedValueOnce(false)
       const { checkCrossSigningReady, isCrossSigningReady } = useEncryption()
       const result = await checkCrossSigningReady()
       expect(result).toBe(false)
@@ -492,6 +492,20 @@ describe('useEncryption', () => {
       const result = await getUnverifiedDevicesInRoom('!room1')
 
       expect(result).toEqual(['DEV1', 'DEV2'])
+      expect(mockCryptoSDKGetUnverifiedDevicesInRoom).toHaveBeenCalledWith('!room1')
+    })
+
+    it('getUnverifiedDeviceDetailsInRoom 返回完整设备明细（含 userId 供分类）', async () => {
+      const detailDevices = [
+        { deviceId: 'DEV1', userId: '@alice:server', isVerified: false },
+        { deviceId: 'DEV2', userId: '@bob:server', isVerified: false }
+      ]
+      mockCryptoSDKGetUnverifiedDevicesInRoom.mockResolvedValueOnce(detailDevices)
+      const { getUnverifiedDeviceDetailsInRoom } = useEncryption()
+
+      const result = await getUnverifiedDeviceDetailsInRoom('!room1')
+
+      expect(result).toEqual(detailDevices)
       expect(mockCryptoSDKGetUnverifiedDevicesInRoom).toHaveBeenCalledWith('!room1')
     })
 

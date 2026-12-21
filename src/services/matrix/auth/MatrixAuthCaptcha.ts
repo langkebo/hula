@@ -1,18 +1,64 @@
 import { useI18nGlobal } from '@/services/i18n'
 import { matrixClientService } from '../MatrixClientService'
-import { authedRequestWithPath } from '../MatrixHttpClient'
-import { PREFIX_V3 } from '../paths'
+import type { CaptchaStatusResponse } from '../sdk'
 import { normalizeSdkMatrixError } from './authErrors'
-import { createTemporaryMatrixClient, type MatrixCaptchaResult, matrixGetCaptcha, postMatrixJson } from './authHelpers'
+import { createTemporaryMatrixClient } from './authHelpers'
 
-/** 获取验证码
+export interface CaptchaSendResult {
+  captchaId: string
+  expiresIn: number
+  captchaType: string
+}
+
+export interface CaptchaVerifyResult {
+  success: boolean
+}
+
+export interface CaptchaStatusResult {
+  captchaId: string
+  captchaType: string
+  target: string
+  status: string
+  attemptCount: number
+  maxAttempts: number
+  expiresAt: number
+  createdAt: number
+  verified: boolean
+}
+
+function isVerificationServiceUnavailable(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false
+  }
+  const matrixErr = err as Error & { errcode?: unknown; httpStatus?: unknown }
+  if (matrixErr.httpStatus === 422 || matrixErr.errcode === 'M_UNKNOWN') {
+    return true
+  }
+  return err.message.includes('422') || err.message.includes('M_UNKNOWN')
+}
+
+/** 发送验证码
  */
-export async function getCaptcha(options?: {
-  session?: string
-  captchaType?: string
-  length?: number
-}): Promise<MatrixCaptchaResult> {
-  return matrixGetCaptcha(options)
+export async function sendCaptcha(
+  captchaType: string,
+  target: string,
+  templateName?: string
+): Promise<CaptchaSendResult> {
+  try {
+    const result = await createTemporaryMatrixClient()
+      .getCaptchaManager()
+      .sendCaptcha(captchaType, target, templateName)
+    return {
+      captchaId: result.captcha_id,
+      expiresIn: result.expires_in,
+      captchaType: result.captcha_type
+    }
+  } catch (err) {
+    if (isVerificationServiceUnavailable(err)) {
+      throw new Error(useI18nGlobal().t('matrix_error.auth.verification_service_unavailable'))
+    }
+    throw normalizeSdkMatrixError(err, '获取验证码失败')
+  }
 }
 
 /** 启动注册验证码会话
@@ -46,28 +92,34 @@ export async function startRegistrationSession(): Promise<{
 
 /** 验证验证码
  */
-export async function verifyCaptcha(session: string, response: string): Promise<{ success: boolean }> {
-  return postMatrixJson<{ success: boolean }>(
-    `${PREFIX_V3}/register/captcha/verify`,
-    { session, response },
-    '验证验证码失败'
-  )
+export async function verifyCaptcha(captchaId: string, code: string): Promise<CaptchaVerifyResult> {
+  try {
+    const result = await createTemporaryMatrixClient().getCaptchaManager().verifyCaptcha(captchaId, code)
+    return { success: result.verified }
+  } catch (err) {
+    throw normalizeSdkMatrixError(err, '验证验证码失败')
+  }
 }
 
 /** 获取验证码状态
  */
-export async function getCaptchaStatus(session: string): Promise<{ verified: boolean }> {
-  const client = matrixClientService.getClient()
-  if (!client) {
-    throw new Error(useI18nGlobal().t('matrix_error.common.client_not_initialized'))
-  }
+export async function getCaptchaStatus(captchaId: string): Promise<CaptchaStatusResult> {
+  let result: CaptchaStatusResponse
   try {
-    const result = await authedRequestWithPath<{ verified: boolean }>(client, 'GET', '/register/captcha/status', {
-      session
-    })
-    return result
+    result = await createTemporaryMatrixClient().getCaptchaManager().getCaptchaStatus(captchaId)
   } catch {
     throw new Error(useI18nGlobal().t('matrix_error.auth.query_code_status_failed'))
+  }
+  return {
+    captchaId: result.captcha_id,
+    captchaType: result.captcha_type,
+    target: result.target,
+    status: result.status,
+    attemptCount: result.attempt_count,
+    maxAttempts: result.max_attempts,
+    expiresAt: result.expires_at,
+    createdAt: result.created_at,
+    verified: result.status === 'verified'
   }
 }
 

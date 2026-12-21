@@ -5,14 +5,19 @@
 
 export type Messages = {
   "verify": "验证",
-  "refresh": "刷新验证码",
+  "send": "发送验证码",
+  "resend": "重新发送",
   "verify_success": "验证通过",
   "verify_failed": "验证失败,请重试",
+  "send_failed": "发送验证码失败",
+  "send_required": "请先发送验证码",
+  "target_placeholder": "请输入邮箱或手机号",
+  "target_required": "请先填写邮箱或手机号",
   "input_placeholder": "请输入验证码",
-  "image_alt": "验证码图片",
-  "load_failed": "获取验证码失败",
-  "not_verified": "未验证",
-  "click_image_to_refresh": "点击图片刷新验证码"
+  "status_sent": "验证码已发送，请注意查收",
+  "status_pending": "等待验证",
+  "status_expired": "验证码已过期，请重新发送",
+  "status_exhausted": "尝试次数过多，请重新发送"
 }
 
 /**
@@ -26,11 +31,16 @@ export type Messages = {
  */
 export type KeyPaths =
   | "captcha.verify"
-  | "captcha.refresh"
+  | "captcha.send"
+  | "captcha.resend"
   | "captcha.verify_success"
   | "captcha.verify_failed"
+  | "captcha.send_failed"
+  | "captcha.send_required"
+  | "captcha.target_placeholder"
+  | "captcha.target_required"
   | "captcha.input_placeholder"
-  | "captcha.image_alt"
-  | "captcha.load_failed"
-  | "captcha.not_verified"
-  | "captcha.click_image_to_refresh"
+  | "captcha.status_sent"
+  | "captcha.status_pending"
+  | "captcha.status_expired"
+  | "captcha.status_exhausted"

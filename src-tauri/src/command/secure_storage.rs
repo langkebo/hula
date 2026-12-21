@@ -57,8 +57,10 @@ pub struct SecureStorageCheckResponse {
 const ALLOWED_KEY_PREFIXES: &[&str] = &[
     // per 用户/设备的 Matrix crypto store 密钥（cryptoStorageKey.ts）
     "tjg-crypto-storage-password:",
-    // TrendRadar API Key，可带 `::<scope>` 账号后缀（robotAiProviderStorage.ts）
+    // 历史 TrendRadar API Key，可带 `::<scope>` 账号后缀（旧存储模块已移除，保留前缀用于清理遗留钥匙串条目）
     "tjg-chat-trendradar-api-key",
+    // 管理员 TOTP Base32 密钥（AdminMfaSecretService.ts）
+    "admin_mfa_totp_secret",
 ];
 
 /// 校验键名，返回可安全写入日志的脱敏形式。
@@ -287,6 +289,10 @@ mod tests {
             "tjg-chat-trendradar-api-key***"
         );
         assert!(authorize_key("tjg-chat-trendradar-api-key::@alice:example.com").is_ok());
+        assert_eq!(
+            authorize_key("admin_mfa_totp_secret").unwrap(),
+            "admin_mfa_totp_secret***"
+        );
     }
 
     /// 未登记键名必须拒绝，且错误信息不得回显键名。

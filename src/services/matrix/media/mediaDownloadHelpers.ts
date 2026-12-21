@@ -3,6 +3,13 @@
  *
  * 从 MatrixMediaService 抽离，包含 URL 解析、文件下载、加密文件下载逻辑。
  * 纯函数，接收 MatrixClient 作为依赖。
+ *
+ * 字节下载保留 `matrixHttpClient.downloadRaw` 作为极薄传输兜底（P1-6 评估结论）：
+ * SDK .10 的 `MediaManager.downloadContent` 只接受 mxc 地址，不覆盖签署名 `download_signed`
+ * 地址、外部 http(s) 直链，也没有 404 → MSC3916 鉴权端点 → query token 的三级回退链；
+ * 其「仅对未签名 mxc 附加 token」的修复不改变上述覆盖范围。下载 URL 仍由 SDK
+ * `getDownloadUrl` 构建；外部/签名链接不附加 Authorization，鉴权与错误归一化复用
+ * `MatrixHttpClient`。
  */
 
 import {

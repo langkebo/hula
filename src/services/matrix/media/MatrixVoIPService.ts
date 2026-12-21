@@ -19,7 +19,6 @@ class MatrixVoIPService extends BaseMatrixService {
   private calls: Map<string, CallInfo> = new Map()
   private callHandlers: Map<string, Set<(call: CallInfo) => void>> = new Map()
   private incomingCallCallback: ((callInfo: CallInfo) => void) | null = null
-  private screenStream: MediaStream | null = null
   // v40：本地/远端媒体流由 SDK 在 placeCall/answer 之后通过 feeds_changed 事件下发，
   // 服务层不再自行 getUserMedia 持有流，避免与 SDK 内部采集重复竞争摄像头/麦克风。
   private callMediaState: Map<string, { audioMuted: boolean; videoMuted: boolean }> = new Map()
@@ -86,9 +85,6 @@ class MatrixVoIPService extends BaseMatrixService {
     this.callHandlers.clear()
     this.callMediaState.clear()
     this.callAudioQualityPreferences.clear()
-    // screenStream 是服务层通过 getDisplayMedia 持有的共享屏幕流，需自行释放。
-    this.screenStream?.getTracks().forEach((t) => t.stop())
-    this.screenStream = null
   }
 
   // ── 通话事件处理 ──
@@ -330,32 +326,6 @@ class MatrixVoIPService extends BaseMatrixService {
     this.callMediaState.set(callId, state)
     logger.info(`[VoIP] ${next ? '开启视频' : '关闭视频'}: ${callId}`)
     return next
-  }
-
-  /**
-   * 开始屏幕共享：屏幕流由本服务通过 `getDisplayMedia` 持有（需自行释放），随后经 SDK 开启共享。
-   */
-  async startScreenshare(callId: string): Promise<void> {
-    try {
-      this.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-      const call = getCallById(callId, this.getClient())
-      if (call && this.screenStream) {
-        await call.setScreensharingEnabled(true, { audio: false })
-      }
-      logger.info(`[VoIP] 开始屏幕共享: ${callId}`)
-    } catch (err) {
-      logger.error(`[VoIP] 屏幕共享失败: ${err}`)
-      throw err
-    }
-  }
-
-  /** 停止屏幕共享并释放本服务持有的屏幕流轨道。 */
-  async stopScreenshare(callId: string): Promise<void> {
-    const call = getCallById(callId, this.getClient())
-    if (call) await call.setScreensharingEnabled(false)
-    this.screenStream?.getTracks().forEach((t) => t.stop())
-    this.screenStream = null
-    logger.info(`[VoIP] 停止屏幕共享: ${callId}`)
   }
 
   // ── 通话信息 & 订阅 ──

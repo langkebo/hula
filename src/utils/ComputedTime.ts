@@ -8,7 +8,7 @@ import { shallowRef } from 'vue'
 import { useI18nGlobal } from '@/services/i18n'
 
 /** 相对时间/日期分隔的全局刷新周期（毫秒） */
-export const NOW_TICK_INTERVAL_MS = 60_000
+const NOW_TICK_INTERVAL_MS = 60_000
 
 /**
  * 全仓共享的“当前时间”tick：每 60 秒更新一次。

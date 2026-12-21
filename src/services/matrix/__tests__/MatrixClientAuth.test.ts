@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { senderDeviceCache } from '@/services/matrix/crypto/messageTrustCache'
 import { MatrixClientAuth, resolveStableDeviceId } from '@/services/matrix/MatrixClientAuth'
-import { loginByHttpFallback, tokenLoginByHttpFallback } from '@/services/matrix/MatrixClientAuthHttp'
 import { persistRefreshedToken } from '@/services/matrix/matrixClientPlatform'
 import { clearSecretStorageKeys } from '@/services/matrix/secretStorageKeyVault'
 import { clearCryptoStorageKeyCache, deleteCryptoStorageKey } from '@/services/secure/cryptoStorageKey'
@@ -15,11 +14,6 @@ vi.mock('@/utils/Logger', () => ({
 
 vi.mock('@/services/i18n', () => ({
   useI18nGlobal: () => ({ t: (key: string) => key })
-}))
-
-vi.mock('@/services/matrix/MatrixClientAuthHttp', () => ({
-  loginByHttpFallback: vi.fn(),
-  tokenLoginByHttpFallback: vi.fn()
 }))
 
 vi.mock('@/services/matrix/matrixClientPlatform', () => ({
@@ -182,44 +176,48 @@ describe('MatrixClientAuth.login', () => {
     expect(deps.tokenManager.schedule).toHaveBeenCalledWith(client, 'rt', 86400_000)
   })
 
-  it('SDK 登录失败时回退到 HTTP 登录', async () => {
+  it('SDK 登录失败时直接返回错误并置 ERROR（不再自行 HTTP 重放）', async () => {
     const { auth, deps, client } = makeAuth()
     deps.connectionManager.getClient.mockReturnValue(client)
     deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
     client.loginRequest.mockRejectedValue(new Error('fetch failed'))
-    ;(loginByHttpFallback as ReturnType<typeof vi.fn>).mockResolvedValue(makeLoginResponse({ device_id: 'FB-DEV' }))
 
     const result = await auth.login('alice', 'pw')
 
-    expect(loginByHttpFallback).toHaveBeenCalledWith('https://hs', 'alice', 'pw', undefined, undefined)
-    expect(result.success).toBe(true)
-    expect(result.deviceId).toBe('FB-DEV')
-  })
-
-  it('SDK 登录失败且无 homeserverUrl 时返回配置缺失错误', async () => {
-    const { auth, deps, client } = makeAuth()
-    deps.connectionManager.getClient.mockReturnValue(client)
-    deps.connectionManager.getConfig.mockReturnValue({})
-    client.loginRequest.mockRejectedValue(new Error('fetch failed'))
-
-    const result = await auth.login('alice', 'pw')
-
-    expect(result.success).toBe(false)
-    expect(result.error).toBe('matrix_error.auth.client_config_missing')
+    expect(result).toEqual({ success: false, error: 'fetch failed', errcode: undefined, httpStatus: undefined })
     expect(deps.connectionManager.updateConnectionState).toHaveBeenCalledWith('ERROR')
   })
 
-  it('HTTP 回退也失败时返回错误并置 ERROR 状态', async () => {
+  it('SDK 抛出的 429 限流错误保留 errcode / httpStatus 供上层识别', async () => {
     const { auth, deps, client } = makeAuth()
     deps.connectionManager.getClient.mockReturnValue(client)
     deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
-    client.loginRequest.mockRejectedValue(new Error('fetch failed'))
-    ;(loginByHttpFallback as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('http fallback failed'))
+    client.loginRequest.mockRejectedValue(
+      Object.assign(new Error('Rate limited'), { errcode: 'M_LIMIT_EXCEEDED', httpStatus: 429 })
+    )
 
     const result = await auth.login('alice', 'pw')
 
-    expect(result).toEqual({ success: false, error: 'http fallback failed' })
+    expect(result).toMatchObject({
+      success: false,
+      error: 'Rate limited',
+      errcode: 'M_LIMIT_EXCEEDED',
+      httpStatus: 429
+    })
     expect(deps.connectionManager.updateConnectionState).toHaveBeenCalledWith('ERROR')
+  })
+
+  it('SDK 抛出的 401 / 403 错误保留 errcode / httpStatus', async () => {
+    const { auth, deps, client } = makeAuth()
+    deps.connectionManager.getClient.mockReturnValue(client)
+    deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
+    client.loginRequest.mockRejectedValue(
+      Object.assign(new Error('Invalid password'), { errcode: 'M_FORBIDDEN', httpStatus: 401 })
+    )
+
+    const result = await auth.login('alice', 'pw')
+
+    expect(result).toMatchObject({ success: false, errcode: 'M_FORBIDDEN', httpStatus: 401 })
   })
 
   it('复用持久化 deviceId 作为 device_id 登录，避免累积新设备', async () => {
@@ -307,17 +305,16 @@ describe('MatrixClientAuth.completeSSOLogin', () => {
     expect(deps.lifecycle.initialize).toHaveBeenCalled()
   })
 
-  it('SDK 登录失败时经 tokenLoginByHttpFallback 回退', async () => {
+  it('SDK SSO 登录失败时返回错误并置 ERROR（不再自行 HTTP 重放）', async () => {
     const { auth, deps, client } = makeAuth()
     deps.connectionManager.getClient.mockReturnValue(client)
     deps.connectionManager.getConfig.mockReturnValue({ homeserverUrl: 'https://hs' })
     client.login.mockRejectedValue(new Error('fetch failed'))
-    ;(tokenLoginByHttpFallback as ReturnType<typeof vi.fn>).mockResolvedValue(makeLoginResponse())
 
     const result = await auth.completeSSOLogin('sso-token')
 
-    expect(tokenLoginByHttpFallback).toHaveBeenCalledWith('https://hs', 'sso-token')
-    expect(result.success).toBe(true)
+    expect(result).toEqual({ success: false, error: 'fetch failed' })
+    expect(deps.connectionManager.updateConnectionState).toHaveBeenCalledWith('ERROR')
   })
 
   it('SSO 登录成功后持久化 deviceId，供下次登录复用', async () => {

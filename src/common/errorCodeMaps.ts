@@ -84,5 +84,10 @@ export const FALLBACK_I18N_KEYS: ReadonlySet<string> = new Set<string>([
   'error.matrix.invalid_credentials',
   'error.matrix.network',
   'error.matrix.server_unavailable',
+  'error.matrix.timeout',
+  'error.matrix.uia_required',
+  'error.matrix.saml_binding_required',
+  'error.matrix.oidc_not_enabled',
+  'error.matrix.cas_not_enabled',
   'error.matrix.unknown'
 ])

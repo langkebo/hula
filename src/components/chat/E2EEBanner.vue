@@ -7,6 +7,9 @@
       </svg>
       <div class="e2ee-notice__text">
         <span class="e2ee-notice__title">{{ noticeTitle }}</span>
+        <span v-if="breakdownText" class="e2ee-notice__breakdown" data-testid="e2ee-notice-breakdown">
+          {{ breakdownText }}
+        </span>
         <span class="e2ee-notice__desc">{{ noticeDesc }}</span>
       </div>
     </div>
@@ -19,23 +22,31 @@
         @click="refresh">
         {{ t('e2ee.unverified.retry') }}
       </button>
-      <template v-else-if="!strictActive">
+      <template v-else>
         <button
+          type="button"
+          class="e2ee-notice__action"
+          data-testid="e2ee-notice-manage-devices"
+          @click="emit('manageDevices')">
+          {{ t('e2ee.unverified.action_manage') }}
+        </button>
+        <button
+          v-if="!strictActive"
           type="button"
           class="e2ee-notice__action e2ee-notice__action--primary"
           data-testid="e2ee-notice-enable-strict"
           @click="setRoomStrict(true)">
           {{ t('e2ee.unverified.action_strict') }}
         </button>
+        <button
+          v-else-if="roomOverride === true"
+          type="button"
+          class="e2ee-notice__action"
+          data-testid="e2ee-notice-revert-strict"
+          @click="setRoomStrict(false)">
+          {{ t('e2ee.unverified.action_revert') }}
+        </button>
       </template>
-      <button
-        v-else-if="roomOverride === true"
-        type="button"
-        class="e2ee-notice__action"
-        data-testid="e2ee-notice-revert-strict"
-        @click="setRoomStrict(false)">
-        {{ t('e2ee.unverified.action_revert') }}
-      </button>
       <button
         type="button"
         class="e2ee-notice__close"
@@ -48,6 +59,21 @@
       </button>
     </div>
   </div>
+
+  <!-- 持久折叠态：保留紧凑安全提示，避免一次关闭永久静音 -->
+  <button
+    v-else-if="isEncrypted && collapsedNoticeVisible"
+    type="button"
+    class="e2ee-notice-collapsed"
+    :aria-label="collapsedLabel"
+    :title="collapsedLabel"
+    data-testid="e2ee-notice-collapsed"
+    @click="expandNotice">
+    <svg class="e2ee-notice-collapsed__icon" aria-hidden="true">
+      <use href="#encrypted-lock"></use>
+    </svg>
+    <span class="e2ee-notice-collapsed__text">{{ collapsedLabel }}</span>
+  </button>
 
   <div v-else-if="isEncrypted && showBanner" class="e2ee-banner" role="status">
     <div class="e2ee-banner__content">
@@ -84,28 +110,46 @@ const props = defineProps<{
   roomId: string
 }>()
 
+const emit = defineEmits<{
+  manageDevices: []
+}>()
+
 const { isRoomEncrypted } = useEncryption()
-const { unverifiedCount, status, strictActive, roomOverride, setRoomStrict, refresh } = useRoomStrictness(
-  () => props.roomId || null
-)
+const { unverifiedCount, unverifiedBreakdown, status, strictActive, roomOverride, setRoomStrict, refresh } =
+  useRoomStrictness(() => props.roomId || null)
 
 const isEncrypted = ref(false)
 const dismissed = ref(false)
 /**
- * 未验证设备提示的关闭状态**只保留在本次会话内**：它是一条安全信号
- * （意味着有人收不到消息），一次点击不应永久静音，故不写盘。
+ * 未验证设备提示折叠状态按房间持久化：折叠后仍保留紧凑的安全提示，
+ * 避免一次点击永久静音，同时降低重复大横幅的干扰。
  */
-const noticeDismissed = ref(false)
+const noticeCollapsed = ref(false)
+const COLLAPSED_PREFIX = 'tjg-e2ee-unverified-collapsed-'
 
 const STORAGE_KEY = computed(() => `tjg-e2ee-banner-dismissed-${props.roomId}`)
 
 const hasUnverified = computed(() => status.value === 'ready' && (unverifiedCount.value ?? 0) > 0)
-const noticeVisible = computed(() => !noticeDismissed.value && (hasUnverified.value || status.value === 'failed'))
+const noticeVisible = computed(() => !noticeCollapsed.value && (hasUnverified.value || status.value === 'failed'))
+const collapsedNoticeVisible = computed(
+  () => noticeCollapsed.value && (hasUnverified.value || status.value === 'failed')
+)
 const showBanner = computed(() => !dismissed.value)
 
 const noticeTitle = computed(() => {
   if (status.value === 'failed') return t('e2ee.unverified.query_failed_title')
+  if ((unverifiedBreakdown.value?.currentDeviceCount ?? 0) > 0) return t('e2ee.unverified.title_self')
   return t('e2ee.unverified.title', { count: unverifiedCount.value ?? 0 })
+})
+
+const breakdownText = computed(() => {
+  if (status.value !== 'ready' || !unverifiedBreakdown.value) return ''
+  const breakdown = unverifiedBreakdown.value
+  return t('e2ee.unverified.breakdown', {
+    self: breakdown.currentDeviceCount,
+    history: breakdown.historicalDeviceCount,
+    peers: breakdown.peerDeviceCount
+  })
 })
 
 const noticeDesc = computed(() => {
@@ -116,6 +160,11 @@ const noticeDesc = computed(() => {
   return t('e2ee.unverified.desc')
 })
 
+const collapsedLabel = computed(() => {
+  if (status.value === 'failed') return t('e2ee.unverified.query_failed_title')
+  return t('e2ee.unverified.collapsed', { count: unverifiedCount.value ?? 0 })
+})
+
 function dismiss() {
   dismissed.value = true
   if (typeof localStorage !== 'undefined') {
@@ -123,8 +172,22 @@ function dismiss() {
   }
 }
 
+function collapsedKey(roomId: string) {
+  return `${COLLAPSED_PREFIX}${roomId}`
+}
+
 function dismissNotice() {
-  noticeDismissed.value = true
+  noticeCollapsed.value = true
+  if (props.roomId && typeof localStorage !== 'undefined') {
+    localStorage.setItem(collapsedKey(props.roomId), '1')
+  }
+}
+
+function expandNotice() {
+  noticeCollapsed.value = false
+  if (props.roomId && typeof localStorage !== 'undefined') {
+    localStorage.removeItem(collapsedKey(props.roomId))
+  }
 }
 
 function readDismissed(roomId: string) {
@@ -132,8 +195,14 @@ function readDismissed(roomId: string) {
   return localStorage.getItem(`tjg-e2ee-banner-dismissed-${roomId}`) === '1'
 }
 
+function readCollapsed(roomId: string) {
+  if (!roomId || typeof localStorage === 'undefined') return false
+  return localStorage.getItem(collapsedKey(roomId)) === '1'
+}
+
 onMounted(async () => {
   dismissed.value = readDismissed(props.roomId)
+  noticeCollapsed.value = readCollapsed(props.roomId)
   if (props.roomId) {
     isEncrypted.value = await isRoomEncrypted(props.roomId)
   }
@@ -142,8 +211,8 @@ onMounted(async () => {
 watch(
   () => props.roomId,
   async (newId) => {
-    // 换房间时重置会话级关闭状态，避免上一个房间的决定影响新房间
-    noticeDismissed.value = false
+    // 折叠状态按房间隔离：每个房间读取自己的持久化状态
+    noticeCollapsed.value = readCollapsed(newId)
     if (!newId) {
       isEncrypted.value = false
       return
@@ -193,9 +262,39 @@ watch(
   font-weight: 500;
 }
 
+.e2ee-notice__breakdown {
+  font-size: 12px;
+  color: var(--tjg-text-secondary);
+}
+
 .e2ee-notice__desc {
   font-size: 11px;
   color: var(--tjg-text-tertiary);
+}
+
+.e2ee-notice-collapsed {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--tjg-color-warning-400);
+  border-radius: 6px;
+  background: var(--tjg-color-warning-100);
+  color: var(--tjg-color-warning-700);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.e2ee-notice-collapsed__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.e2ee-notice-collapsed__text {
+  white-space: nowrap;
 }
 
 .e2ee-notice__actions {

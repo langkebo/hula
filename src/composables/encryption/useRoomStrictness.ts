@@ -1,5 +1,6 @@
 import { type ComputedRef, computed, type MaybeRefOrGetter, type Ref, ref, toValue, watch } from 'vue'
 import { useEncryption } from '@/composables/encryption/useEncryption'
+import type { DeviceInfo } from '@/services/matrix/crypto/cryptoAdapterTypes'
 import { applyGlobalStrict, applyRoomStrict } from '@/services/matrix/crypto/strictDevicePolicy'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { createLogger } from '@/utils/Logger'
@@ -9,9 +10,25 @@ const logger = createLogger('RoomStrictness')
 /** 权威查询的状态：`ready` 才代表 `unverifiedCount` 可信 */
 type RoomStrictnessStatus = 'idle' | 'loading' | 'ready' | 'failed'
 
+/**
+ * 未验证设备分类明细：
+ * - `currentDeviceCount`：当前账号的当前设备（本机）
+ * - `historicalDeviceCount`：当前账号除当前设备外的其他设备（通常是历史登录遗留）
+ * - `peerDeviceCount`：房间其他成员的设备（对端）
+ */
+export interface UnverifiedDeviceBreakdown {
+  total: number
+  currentDeviceCount: number
+  historicalDeviceCount: number
+  peerDeviceCount: number
+  peerUserCount: number
+}
+
 interface UseRoomStrictnessReturn {
   /** 未验证设备台数；`null` = 尚未取到（见 `status`） */
   unverifiedCount: Ref<number | null>
+  /** 未验证设备分类明细；`null` = 尚未取到或查询失败 */
+  unverifiedBreakdown: Ref<UnverifiedDeviceBreakdown | null>
   status: Ref<RoomStrictnessStatus>
   /** 本房间是否已启用严格模式（房间覆盖 或 全局） */
   strictActive: ComputedRef<boolean>
@@ -43,10 +60,40 @@ interface UseRoomStrictnessReturn {
  */
 export function useRoomStrictness(roomId: MaybeRefOrGetter<string | null>): UseRoomStrictnessReturn {
   const settingStore = useSettingStore()
-  const { getUnverifiedDevicesInRoom } = useEncryption()
+  const { getUnverifiedDeviceDetailsInRoom, getCurrentSessionContext } = useEncryption()
 
   const unverifiedCount = ref<number | null>(null)
+  const unverifiedBreakdown = ref<UnverifiedDeviceBreakdown | null>(null)
   const status = ref<RoomStrictnessStatus>('idle')
+
+  function summarizeDevices(devices: DeviceInfo[]): UnverifiedDeviceBreakdown {
+    const { userId, deviceId } = getCurrentSessionContext()
+    const peerUserIds = new Set<string>()
+    let currentDeviceCount = 0
+    let historicalDeviceCount = 0
+    let peerDeviceCount = 0
+
+    for (const device of devices) {
+      if (userId && device.userId === userId) {
+        if (deviceId && device.deviceId === deviceId) {
+          currentDeviceCount += 1
+        } else {
+          historicalDeviceCount += 1
+        }
+      } else {
+        peerDeviceCount += 1
+        if (device.userId) peerUserIds.add(device.userId)
+      }
+    }
+
+    return {
+      total: devices.length,
+      currentDeviceCount,
+      historicalDeviceCount,
+      peerDeviceCount,
+      peerUserCount: peerUserIds.size
+    }
+  }
 
   const currentRoomId = computed(() => toValue(roomId) || null)
   const roomOverride = computed<boolean | null>(() => {
@@ -61,18 +108,21 @@ export function useRoomStrictness(roomId: MaybeRefOrGetter<string | null>): UseR
     const id = currentRoomId.value
     if (!id) {
       unverifiedCount.value = null
+      unverifiedBreakdown.value = null
       status.value = 'idle'
       return
     }
     status.value = 'loading'
     try {
-      const devices = await getUnverifiedDevicesInRoom(id)
+      const devices = await getUnverifiedDeviceDetailsInRoom(id)
       unverifiedCount.value = devices.length
+      unverifiedBreakdown.value = summarizeDevices(devices)
       status.value = 'ready'
     } catch (err) {
       // 「无法判定」绝不能被当成「都已验证」——保持 null 并置 failed。
       logger.warn(`未验证设备查询失败（房间 ${id}），不会退化为 0: ${(err as Error)?.message ?? err}`)
       unverifiedCount.value = null
+      unverifiedBreakdown.value = null
       status.value = 'failed'
     }
   }
@@ -101,6 +151,7 @@ export function useRoomStrictness(roomId: MaybeRefOrGetter<string | null>): UseR
     async (id) => {
       if (!id) {
         unverifiedCount.value = null
+        unverifiedBreakdown.value = null
         status.value = 'idle'
         return
       }
@@ -112,6 +163,7 @@ export function useRoomStrictness(roomId: MaybeRefOrGetter<string | null>): UseR
 
   return {
     unverifiedCount,
+    unverifiedBreakdown,
     status,
     strictActive,
     roomOverride,

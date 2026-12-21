@@ -2,8 +2,9 @@ import { createLogger } from '@/utils/Logger'
 import { requireSubtleCrypto } from '@/utils/webCompat'
 import { matrixClientService } from '../MatrixClientService'
 import { matrixHttpClient } from '../MatrixHttpClient'
-import { MATRIX_PATHS, PREFIX_V3 } from '../paths'
+import { MATRIX_PATHS } from '../paths'
 import { createTemporaryMatrixClient } from './authHelpers'
+import { exchangeOidcTokenForMatrixToken, type MatrixTokenExchangeResult } from './oidcTokenExchange'
 
 const logger = createLogger('MatrixOidcService')
 
@@ -359,7 +360,7 @@ class MatrixOidcService {
   async exchangeOidcForMatrixToken(
     oidcAccessToken: string,
     oidcRefreshToken?: string
-  ): Promise<{ user_id: string; access_token: string; device_id: string; refresh_token?: string } | null> {
+  ): Promise<MatrixTokenExchangeResult | null> {
     this.callbackFailureReason = null
     const homeserverUrl = this.resolveHomeserverUrl()
     if (!homeserverUrl) {
@@ -370,19 +371,13 @@ class MatrixOidcService {
     try {
       logger.info(`[MatrixOidcService] Exchanging OIDC token for Matrix token`)
 
-      const result = await matrixHttpClient.request<{
-        user_id: string
-        access_token: string
-        device_id: string
-        refresh_token?: string
-      }>('POST', `${homeserverUrl}${PREFIX_V3}/oidc/token`, {
-        body: {
-          grant_type: 'urn:matrix:oidc:grant-type:token-exchange',
-          oidc_access_token: oidcAccessToken,
-          oidc_refresh_token: oidcRefreshToken
-        }
-      })
+      const client = this.getClient()
+      if (!client) {
+        this.callbackFailureReason = 'exchange-failed'
+        return null
+      }
 
+      const result = await exchangeOidcTokenForMatrixToken(client, oidcAccessToken, oidcRefreshToken)
       logger.info(`[MatrixOidcService] OIDC to Matrix token exchange successful`)
       return result
     } catch (err) {

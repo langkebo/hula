@@ -17,7 +17,6 @@ describe('MatrixVoIPService', () => {
     ;(matrixVoIPService as unknown as { calls: Map<string, unknown> }).calls.clear()
     ;(matrixVoIPService as unknown as { callHandlers: Map<string, unknown> }).callHandlers.clear()
     ;(matrixVoIPService as unknown as { callMediaState: Map<string, unknown> }).callMediaState.clear()
-    ;(matrixVoIPService as unknown as { screenStream: unknown }).screenStream = null
     ;(matrixVoIPService as unknown as { observedClient: unknown }).observedClient = null
   })
 

@@ -112,8 +112,6 @@ export type Messages = {
     "form": {
       "email_label": "邮箱账号",
       "email_placeholder": "请输入您的邮箱",
-      "captcha_label": "图片验证码",
-      "captcha_placeholder": "请输入图片验证码",
       "code_label": "邮箱验证码",
       "code_placeholder": "请输入邮箱验证码",
       "password_label": "新密码",
@@ -135,12 +133,9 @@ export type Messages = {
     "actions": {
       "send_code": "发送验证码",
       "retry_in": "{seconds}秒后重新获取",
-      "resend": "重新获取",
-      "refresh_captcha": "刷新验证码"
+      "resend": "重新获取"
     },
     "messages": {
-      "captcha_cooldown": "请求过于频繁，{seconds}秒后再试",
-      "captcha_invalid": "图片验证码错误，请重新输入",
       "enter_email": "请先输入邮箱",
       "email_format": "请输入正确的邮箱格式",
       "code_sent": "验证码已发送至您的邮箱"
@@ -160,7 +155,6 @@ export type Messages = {
       "desc": "您已成功重置密码，可以使用新密码登录"
     },
     "errors": {
-      "captcha": "获取验证码失败，请稍后重试",
       "send_code": "发送验证码失败，请稍后重试",
       "verify_code": "邮箱验证码校验失败，请稍后重试",
       "reset_password": "重置密码失败，请稍后重试"
@@ -250,8 +244,6 @@ export type KeyPaths =
   | "auth.forget.steps.done.desc"
   | "auth.forget.form.email_label"
   | "auth.forget.form.email_placeholder"
-  | "auth.forget.form.captcha_label"
-  | "auth.forget.form.captcha_placeholder"
   | "auth.forget.form.code_label"
   | "auth.forget.form.code_placeholder"
   | "auth.forget.form.password_label"
@@ -268,9 +260,6 @@ export type KeyPaths =
   | "auth.forget.actions.send_code"
   | "auth.forget.actions.retry_in"
   | "auth.forget.actions.resend"
-  | "auth.forget.actions.refresh_captcha"
-  | "auth.forget.messages.captcha_cooldown"
-  | "auth.forget.messages.captcha_invalid"
   | "auth.forget.messages.enter_email"
   | "auth.forget.messages.email_format"
   | "auth.forget.messages.code_sent"
@@ -284,7 +273,6 @@ export type KeyPaths =
   | "auth.forget.rules.confirm_mismatch"
   | "auth.forget.success.title"
   | "auth.forget.success.desc"
-  | "auth.forget.errors.captcha"
   | "auth.forget.errors.send_code"
   | "auth.forget.errors.verify_code"
   | "auth.forget.errors.reset_password"

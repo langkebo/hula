@@ -15,8 +15,12 @@ const logger = createLogger('DeviceTrustManager')
  * DeviceTrustManager 的交互编排：设备信任/屏蔽动作、房间未验证设备筛选、验证对话框目标。
  * 组件保留模板与样式，仅通过该 composable 暴露的状态与动作完成渲染。
  */
-export function useDeviceTrustActions(options: { visible: Ref<boolean> }) {
-  const { visible } = options
+export function useDeviceTrustActions(options: {
+  visible: Ref<boolean>
+  initialRoomId?: Ref<string | null | undefined>
+  initialTab?: Ref<string | undefined>
+}) {
+  const { visible, initialRoomId, initialTab } = options
   const { t } = useI18n()
   const { showFeedback } = useActionFeedback()
   const roomStore = useRoomStore()
@@ -231,11 +235,22 @@ export function useDeviceTrustActions(options: { visible: Ref<boolean> }) {
     visible.value = false
   }
 
-  watch(visible, async (val) => {
-    if (val) {
-      await handleRefresh()
-    }
-  })
+  watch(
+    visible,
+    async (val) => {
+      if (val) {
+        // 从横幅入口进入时预选房间与「未验证」页签，再统一刷新
+        if (initialTab?.value) {
+          activeTab.value = initialTab.value
+        }
+        if (initialRoomId?.value) {
+          selectedRoomId.value = initialRoomId.value
+        }
+        await handleRefresh()
+      }
+    },
+    { immediate: true }
+  )
 
   return {
     loading,

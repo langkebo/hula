@@ -78,14 +78,6 @@ describe('ChatHeaderRoot 通话按钮接线 (#5)', () => {
     expect(startRtcCallMock).toHaveBeenCalledWith(CallTypeEnum.VIDEO)
   })
 
-  it('屏幕共享按钮复用视频通话窗口 startRtcCall(VIDEO)', async () => {
-    const wrapper = mountComponent()
-    await (wrapper.vm as unknown as { handleScreenShare: () => Promise<void> }).handleScreenShare()
-
-    expect(startRtcCallMock).toHaveBeenCalledTimes(1)
-    expect(startRtcCallMock).toHaveBeenCalledWith(CallTypeEnum.VIDEO)
-  })
-
   it('缺少会话房间时静默返回，不发起通话', async () => {
     useGlobalStore(pinia).currentSessionRoomId = ''
 

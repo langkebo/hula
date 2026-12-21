@@ -37,6 +37,10 @@ const enableBundleAnalyze = process.env.BUNDLE_ANALYZE === '1' || process.env.np
 const enableAssetCompression = process.env.COMPRESS_ASSETS === '1'
 
 export const baseConfig: UserConfig = {
+  // Tauri CLI 在构建进程注入 TAURI_ENV_PLATFORM（darwin/windows/linux/android/ios），
+  // 默认 envPrefix 只暴露 VITE_ 前缀，生产产物里 import.meta.env.TAURI_ENV_PLATFORM
+  // 会被折叠成 undefined（macOS 原生定位判定失效），故显式放行 TAURI_ENV_ 前缀。
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('../../src', import.meta.url)),

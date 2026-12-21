@@ -10,13 +10,17 @@ export type Messages = {
   },
   "unverified": {
     "title": "本房间有 {count} 台设备未通过交叉签名验证",
+    "title_self": "当前设备尚未通过交叉签名验证",
+    "breakdown": "本机 {self} 台，本账号其他设备（历史设备）{history} 台，其他成员设备 {peers} 台",
     "desc": "这些设备尚未通过交叉签名验证。默认仍会向它们发送密钥（便于与 Element 等客户端互通）；你也可以只向已验证设备发送。",
+    "action_manage": "查看设备",
     "action_strict": "仅向已验证设备发送",
     "strict_on_desc": "严格模式已开启：本房间的密钥只发给已验证设备，当前有 {count} 台设备收不到消息。此改动只影响之后发送的消息，已发出的密钥无法收回。",
     "action_revert": "恢复默认",
     "query_failed_title": "无法确认设备验证状态",
     "query_failed_desc": "暂时读不到本房间的设备列表，因此无法判断是否存在未验证设备。",
-    "retry": "重试"
+    "retry": "重试",
+    "collapsed": "本房间有 {count} 台未验证设备，点击展开详情"
   }
 }
 
@@ -33,10 +37,14 @@ export type KeyPaths =
   | "e2ee.banner.title"
   | "e2ee.banner.desc"
   | "e2ee.unverified.title"
+  | "e2ee.unverified.title_self"
+  | "e2ee.unverified.breakdown"
   | "e2ee.unverified.desc"
+  | "e2ee.unverified.action_manage"
   | "e2ee.unverified.action_strict"
   | "e2ee.unverified.strict_on_desc"
   | "e2ee.unverified.action_revert"
   | "e2ee.unverified.query_failed_title"
   | "e2ee.unverified.query_failed_desc"
   | "e2ee.unverified.retry"
+  | "e2ee.unverified.collapsed"

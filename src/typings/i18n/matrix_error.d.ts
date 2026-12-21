@@ -22,13 +22,10 @@ export type Messages = {
     "sso_login_failed": "SSO 登录失败，请稍后重试",
     "sso_session_incomplete": "SSO 登录成功但会话信息不完整",
     "user_id_missing_for_init": "缺少用户ID，无法初始化登录状态",
-    "client_config_missing": "客户端配置缺失，无法执行登录回退请求",
     "sso_not_supported": "服务器不支持 SSO 登录",
-    "login_failed_with_status": "登录失败 ({status})",
     "login_failed_check_network": "登录失败，请检查网络连接或服务器配置",
     "guest_login_failed": "访客登录失败，请稍后重试",
     "guest_upgrade_failed": "访客账号升级失败，请稍后重试",
-    "register_no_valid_session": "注册服务未返回有效会话，请联系管理员检查服务器配置",
     "register_no_session": "注册服务未返回有效会话",
     "verification_service_unavailable": "验证码服务暂不可用，请稍后重试或联系管理员 (服务器未就绪)",
     "query_code_status_failed": "查询验证码状态失败"
@@ -47,7 +44,8 @@ export type Messages = {
   },
   "crypto": {
     "not_enabled": "加密未启用",
-    "passphrase_verification_failed": "密码短语验证失败，无法导出密钥"
+    "passphrase_verification_failed": "密码短语验证失败，无法导出密钥",
+    "cross_signing_not_ready": "交叉签名私钥尚未在本机就绪，请先完成当前设备验证或从密钥备份恢复"
   },
   "media": {
     "url_empty": "媒体 URL 不能为空",
@@ -126,13 +124,10 @@ export type KeyPaths =
   | "matrix_error.auth.sso_login_failed"
   | "matrix_error.auth.sso_session_incomplete"
   | "matrix_error.auth.user_id_missing_for_init"
-  | "matrix_error.auth.client_config_missing"
   | "matrix_error.auth.sso_not_supported"
-  | "matrix_error.auth.login_failed_with_status"
   | "matrix_error.auth.login_failed_check_network"
   | "matrix_error.auth.guest_login_failed"
   | "matrix_error.auth.guest_upgrade_failed"
-  | "matrix_error.auth.register_no_valid_session"
   | "matrix_error.auth.register_no_session"
   | "matrix_error.auth.verification_service_unavailable"
   | "matrix_error.auth.query_code_status_failed"
@@ -146,6 +141,7 @@ export type KeyPaths =
   | "matrix_error.room.direct_message_manager_not_initialized"
   | "matrix_error.crypto.not_enabled"
   | "matrix_error.crypto.passphrase_verification_failed"
+  | "matrix_error.crypto.cross_signing_not_ready"
   | "matrix_error.media.url_empty"
   | "matrix_error.media.voip_call_creation_failed"
   | "matrix_error.media.voip_call_not_found"

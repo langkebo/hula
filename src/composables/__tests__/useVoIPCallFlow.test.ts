@@ -43,8 +43,6 @@ vi.mock('@/services/matrix/media/MatrixVoIPService', () => ({
     startCall: startCallMock,
     toggleMute: vi.fn(),
     toggleVideo: vi.fn(),
-    startScreenshare: vi.fn(),
-    stopScreenshare: vi.fn(),
     checkMediaPermissions: vi.fn(),
     checkVoipAvailability: vi.fn()
   }

@@ -9,6 +9,7 @@ import { CryptoEvent, VerificationPhase } from 'matrix-js-sdk/crypto'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
+import { requireLocallyReadyCrypto } from './crossSigningGuard'
 import { SasStartCoordinator } from './sasStartCoordinator'
 import type {
   SasVerificationView,
@@ -253,11 +254,7 @@ export class VerificationService extends BaseMatrixService {
   private async doStartSasVerification(userId: string, deviceId: string): Promise<string> {
     const client = this.getVerificationClient()
     try {
-      const crypto = client.getCrypto()
-      if (!crypto) {
-        throw new Error(this.t('matrix_error.crypto.not_enabled'))
-      }
-
+      const crypto = await requireLocallyReadyCrypto(client, (key) => this.t(key))
       const verificationRequest = await crypto.requestDeviceVerification(userId, deviceId)
       const transactionId = verificationRequest?.transactionId || ''
 
@@ -282,8 +279,10 @@ export class VerificationService extends BaseMatrixService {
   }
 
   async acceptVerification(transactionId: string): Promise<void> {
-    this.getVerificationClient()
+    const client = this.getVerificationClient()
     try {
+      await requireLocallyReadyCrypto(client, (key) => this.t(key))
+
       const verification = this.registry.requireRequest(transactionId, 'accept verification request')
       if (isTerminalPhase(verification.phase)) {
         throw new Error(`Cannot accept verification request: ${transactionId} is already closed`)
@@ -424,7 +423,8 @@ export class VerificationService extends BaseMatrixService {
       return
     }
     try {
-      await entry.request.cancel({ reason })
+      // SDK .10 起 cancel() 仅接受默认 code="m.user" / reason="User declined"，透传自定义 reason 会抛 ValidationError
+      await entry.request.cancel()
       this.unregister(transactionId, 'cancelled')
       logger.info(`[Verification] 验证已取消: ${transactionId}, 原因: ${reason}`)
     } catch (err) {

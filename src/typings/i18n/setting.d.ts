@@ -700,8 +700,6 @@ export type Messages = {
       "rejected_title": "验证失败",
       "rejected_desc": "指纹不匹配，此设备可能不是您的设备。",
       "rejected_hint": "建议您检查设备或联系支持。",
-      "load_fingerprint_failed": "获取设备密钥失败",
-      "verify_failed": "验证失败",
       "decline_request": "拒绝",
       "declined_success": "已拒绝验证请求",
       "declined_failed": "拒绝验证请求失败",
@@ -854,11 +852,7 @@ export type Messages = {
     "version": "版本",
     "matrix_sdk_version": "Matrix SDK",
     "check_update": "检查更新",
-    "checking": "检查中...",
     "current_version": "当前版本",
-    "up_to_date": "已是最新版本",
-    "new_version_found": "发现新版本: {version}",
-    "update_now": "立即更新",
     "links": "链接",
     "matrix_website": "Matrix 官网",
     "matrix_spec": "Matrix 规范",
@@ -877,7 +871,6 @@ export type Messages = {
     "platform_web": "Web Browser",
     "tauri_version": "Tauri 版本",
     "vue_version": "Vue 版本",
-    "check_update_failed": "检查更新失败",
     "open_logs_failed": "无法打开日志目录",
     "open_logs_unsupported": "Web 版本暂不支持此功能"
   },
@@ -1846,8 +1839,6 @@ export type KeyPaths =
   | "setting.encryption.device_verify_dialog.rejected_title"
   | "setting.encryption.device_verify_dialog.rejected_desc"
   | "setting.encryption.device_verify_dialog.rejected_hint"
-  | "setting.encryption.device_verify_dialog.load_fingerprint_failed"
-  | "setting.encryption.device_verify_dialog.verify_failed"
   | "setting.encryption.device_verify_dialog.decline_request"
   | "setting.encryption.device_verify_dialog.declined_success"
   | "setting.encryption.device_verify_dialog.declined_failed"
@@ -1977,11 +1968,7 @@ export type KeyPaths =
   | "setting.help_about.version"
   | "setting.help_about.matrix_sdk_version"
   | "setting.help_about.check_update"
-  | "setting.help_about.checking"
   | "setting.help_about.current_version"
-  | "setting.help_about.up_to_date"
-  | "setting.help_about.new_version_found"
-  | "setting.help_about.update_now"
   | "setting.help_about.links"
   | "setting.help_about.matrix_website"
   | "setting.help_about.matrix_spec"
@@ -2000,7 +1987,6 @@ export type KeyPaths =
   | "setting.help_about.platform_web"
   | "setting.help_about.tauri_version"
   | "setting.help_about.vue_version"
-  | "setting.help_about.check_update_failed"
   | "setting.help_about.open_logs_failed"
   | "setting.help_about.open_logs_unsupported"
   | "setting.voice_video.test_microphone"

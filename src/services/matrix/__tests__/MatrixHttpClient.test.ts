@@ -30,8 +30,7 @@ vi.mock('@/services/backend', () => ({
 
 vi.mock('../network/runtimeFetch', () => ({
   getRuntimeAwareFetch: () => runtimeFetchMock,
-  // 原始 body 通道从本模块取 dev 同源改写（此处原样透传，其行为在
-  // MatrixRawUploadChannel.test.ts 里单独断言）
+  // 未鉴权回退路径从本模块取 dev 同源改写（此处原样透传）
   rewriteToDevProxyUrl: (url: string) => url
 }))
 

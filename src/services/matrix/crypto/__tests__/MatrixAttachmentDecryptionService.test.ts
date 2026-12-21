@@ -1,6 +1,47 @@
 import { describe, expect, it } from 'vitest'
+import { decryptAttachment as sdkDecryptAttachment, encryptAttachment as sdkEncryptAttachment } from '../../sdk'
 import { matrixAttachmentDecryptionService } from '../MatrixAttachmentDecryptionService'
 import { matrixAttachmentEncryptionService } from '../MatrixAttachmentEncryptionService'
+
+const toUnpaddedBase64 = (bytes: Uint8Array): string => {
+  let binary = ''
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte)
+  }
+  return btoa(binary).replace(/=+$/g, '')
+}
+
+/** 复刻迁移前的旧前端 WebCrypto 实现，用于历史密文互解回归 */
+const legacyEncrypt = async (plaintext: Uint8Array<ArrayBuffer>) => {
+  const counter = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(counter.subarray(0, 8))
+  const cryptoKey = await globalThis.crypto.subtle.generateKey({ name: 'AES-CTR', length: 256 }, true, [
+    'encrypt',
+    'decrypt'
+  ])
+  const jwk = await globalThis.crypto.subtle.exportKey('jwk', cryptoKey)
+  const ciphertext = new Uint8Array(
+    await globalThis.crypto.subtle.encrypt({ name: 'AES-CTR', counter, length: 64 }, cryptoKey, plaintext)
+  )
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', ciphertext))
+
+  return {
+    ciphertext,
+    fileLike: {
+      url: 'mxc://hs.test/legacy',
+      key: {
+        alg: typeof jwk.alg === 'string' ? jwk.alg : 'A256CTR',
+        key_ops: Array.isArray(jwk.key_ops) ? [...jwk.key_ops] : ['encrypt', 'decrypt'],
+        kty: typeof jwk.kty === 'string' ? jwk.kty : 'oct',
+        k: typeof jwk.k === 'string' ? jwk.k : '',
+        ext: typeof jwk.ext === 'boolean' ? jwk.ext : true
+      },
+      iv: toUnpaddedBase64(counter),
+      hashes: { sha256: toUnpaddedBase64(digest) },
+      v: 'v2'
+    }
+  }
+}
 
 const encryptForTest = async (plaintext: Uint8Array) => {
   const { encryptedData, encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(
@@ -45,6 +86,41 @@ describe('MatrixAttachmentDecryptionService', () => {
 
     await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)).rejects.toThrow(
       '加密附件校验失败'
+    )
+  })
+
+  it('旧前端算法加密的历史密文可由 SDK 解密链路读取', async () => {
+    const plaintext = new TextEncoder().encode('legacy webcrypto ciphertext')
+    const { ciphertext, fileLike } = await legacyEncrypt(plaintext)
+
+    const viaSdk = await sdkDecryptAttachment(ciphertext, fileLike)
+    expect(Array.from(viaSdk)).toEqual(Array.from(plaintext))
+
+    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)
+    expect(Array.from(viaService)).toEqual(Array.from(plaintext))
+  })
+
+  it('SDK encryptAttachment 产出的密文可由现有服务链路读取', async () => {
+    const plaintext = new TextEncoder().encode('sdk attachment ciphertext')
+    const { data, file } = await sdkEncryptAttachment(plaintext, { url: 'mxc://hs.test/sdk' })
+
+    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(data, file)
+    expect(Array.from(viaService)).toEqual(Array.from(plaintext))
+
+    const viaAdapter = await matrixAttachmentEncryptionService.encryptAttachment(new Blob([plaintext]))
+    const decryptedAgain = await matrixAttachmentDecryptionService.decryptAttachment(
+      new Uint8Array(await viaAdapter.encryptedData.arrayBuffer()),
+      { ...viaAdapter.encryptedFile, url: 'mxc://hs.test/adapter' }
+    )
+    expect(Array.from(decryptedAgain)).toEqual(Array.from(plaintext))
+  })
+
+  it('SDK 描述符校验失败时映射为描述符无效文案', async () => {
+    const { ciphertext, fileLike } = await encryptForTest(new TextEncoder().encode('invalid descriptor'))
+    fileLike.v = 'v1'
+
+    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)).rejects.toThrow(
+      '加密附件描述符无效'
     )
   })
 

@@ -16,8 +16,6 @@ export type Messages = {
   "duration_8hour": "8 小时",
   "my_location": "我的位置",
   "lat_lng": "经度 {lat}, 纬度 {lng}",
-  "permission_denied": "未授予位置权限,请在系统设置中开启",
-  "permission_failed": "获取定位失败",
   "start_success": "位置共享已开启",
   "stop_success": "位置共享已停止",
   "start_failed": "开启位置共享失败",
@@ -50,8 +48,6 @@ export type KeyPaths =
   | "location_share.duration_8hour"
   | "location_share.my_location"
   | "location_share.lat_lng"
-  | "location_share.permission_denied"
-  | "location_share.permission_failed"
   | "location_share.start_success"
   | "location_share.stop_success"
   | "location_share.start_failed"

@@ -16,9 +16,4 @@ export type {
   Room,
   SlidingSync
 } from 'matrix-js-sdk'
-export {
-  NotificationCountType,
-  PendingEventOrdering,
-  SlidingSyncEvent,
-  SlidingSyncState
-} from 'matrix-js-sdk'
+export { SlidingSyncEvent, SlidingSyncState } from 'matrix-js-sdk'

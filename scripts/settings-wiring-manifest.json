@@ -164,24 +164,6 @@
       "kind": "legacy",
       "note": "旧版话题 @ 通知开关，仅迁移读取后 removeItem"
     },
-    "tjg-integrations-enabled": {
-      "owner": "src/composables/useIntegrations.ts:STORAGE_KEYS.enabled",
-      "consumers": ["src/composables/useIntegrations.ts", "src/mobile/views/my/IntegrationsSettings.vue"],
-      "kind": "preference",
-      "note": "集成总开关；useIntegrations 读写，移动端集成设置页消费"
-    },
-    "tjg-integrations-permissions": {
-      "owner": "src/composables/useIntegrations.ts:STORAGE_KEYS.permissions",
-      "consumers": ["src/composables/useIntegrations.ts", "src/mobile/views/my/IntegrationsSettings.vue"],
-      "kind": "preference",
-      "note": "集成权限清单；useIntegrations 读写"
-    },
-    "tjg-integrations-state": {
-      "owner": "src/composables/useIntegrations.ts:STORAGE_KEYS.state",
-      "consumers": ["src/composables/useIntegrations.ts", "src/mobile/views/my/IntegrationsSettings.vue"],
-      "kind": "preference",
-      "note": "集成状态快照；useIntegrations 读写"
-    },
     "tjg.rightPaneWidth": {
       "owner": "src/composables/layout/useRightPaneWidth.ts:DEFAULT_STORAGE_KEY",
       "consumers": ["src/composables/layout/useRightPaneWidth.ts", "src/layout/right/index.vue"],
@@ -213,35 +195,16 @@
       "note": "深链待跳转房间：房间未就绪时写入，consumePendingDeepLinkRoom 读取后立即 removeItem；App.vue 启动时消费"
     },
     "tjg-chat-ai-provider": {
-      "owner": "src/services/secure/robotAiProviderStorage.ts:STORAGE_KEYS.AI_PROVIDER",
-      "consumers": [
-        "src/services/secure/robotAiProviderStorage.ts",
-        "src/plugins/robot/composables/useAiProviderConfig.ts"
-      ],
+      "owner": "src/plugins/robot/composables/useAiProviderConfig.ts:STORAGE_KEYS.AI_PROVIDER",
+      "consumers": ["src/plugins/robot/composables/useAiProviderConfig.ts"],
       "kind": "preference",
-      "note": "机器人 AI 提供方选择；storage 模块读写，AI 配置 composable 消费"
+      "note": "机器人 AI 提供方选择；AI 配置 composable 读写"
     },
     "tjg-chat-trendradar-config": {
-      "owner": "src/services/secure/robotAiProviderStorage.ts:STORAGE_KEYS.TRENDRADAR_CONFIG",
-      "consumers": [
-        "src/services/secure/robotAiProviderStorage.ts",
-        "src/plugins/robot/composables/useAiProviderConfig.ts"
-      ],
+      "owner": "src/plugins/robot/composables/useAiProviderConfig.ts:STORAGE_KEYS.TRENDRADAR_CONFIG",
+      "consumers": ["src/plugins/robot/composables/useAiProviderConfig.ts"],
       "kind": "preference",
-      "note": "TrendRadar 配置；storage 模块读写"
-    },
-    "tjg-chat-trendradar-api-key": {
-      "owner": "src/services/secure/robotAiProviderStorage.ts:STORAGE_KEYS.TRENDRADAR_API_KEY_SECURE",
-      "consumers": ["src/services/secure/robotAiProviderStorage.ts"],
-      "kind": "credential",
-      "note": "TrendRadar API key 的 secure storage 标识（经 setSecureSecret → Tauri 安全存储），SecureStorage 不可用时降级为加密后写 sessionStorage；不写 localStorage（旧 note 说“localStorage 备份”不实，2026-09-22 review 更正）"
-    },
-    "tjg-chat-trendradar-api-key-session": {
-      "owner": "src/services/secure/robotAiProviderStorage.ts:STORAGE_KEYS.TRENDRADAR_API_KEY_SESSION",
-      "consumers": ["src/services/secure/robotAiProviderStorage.ts"],
-      "kind": "credential",
-      "storage": "session",
-      "note": "secure storage 不可用时的加密 sessionStorage 回退位；storage 模块在 persistSecret/loadSecret 中读写（可带 `::<userId>` 账号后缀）。密钥自 2026-10-31 起由 Rust 钥匙串托管（审计 H-3），前端不持久化任何密钥"
+      "note": "TrendRadar 配置（仅 apiUrl 等非敏感字段，apiKey 不落盘）；AI 配置 composable 读写"
     },
     "proxySettings": {
       "owner": "src/composables/useBootstrap.ts:localStorage.setItem(proxySettings)",

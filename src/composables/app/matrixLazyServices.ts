@@ -1,6 +1,6 @@
 // Lazy service loaders (used by App composables): 按需加载 Matrix 服务，避免把重服务链拖入首屏
 
-export function createLazyLoader<T, K extends keyof T>(importFn: () => Promise<T>, key: K): () => Promise<T[K]> {
+function createLazyLoader<T, K extends keyof T>(importFn: () => Promise<T>, key: K): () => Promise<T[K]> {
   let cached: T[K] | undefined
   let loaded = false
   return async () => {

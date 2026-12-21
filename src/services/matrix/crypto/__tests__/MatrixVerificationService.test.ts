@@ -87,6 +87,7 @@ describe('MatrixVerificationService', () => {
   let mockCrypto: {
     requestDeviceVerification: ReturnType<typeof vi.fn>
     getDeviceVerificationStatus: ReturnType<typeof vi.fn>
+    isCrossSigningReadyLocally: ReturnType<typeof vi.fn>
   }
   let receivedHandler: ((request: FakeSdkRequest) => void) | undefined
 
@@ -96,7 +97,8 @@ describe('MatrixVerificationService', () => {
 
     mockCrypto = {
       requestDeviceVerification: vi.fn(),
-      getDeviceVerificationStatus: vi.fn()
+      getDeviceVerificationStatus: vi.fn(),
+      isCrossSigningReadyLocally: vi.fn().mockResolvedValue(true)
     }
 
     mockClient = {
@@ -151,6 +153,15 @@ describe('MatrixVerificationService', () => {
       await expect(service.startSasVerification('@user:example.com', 'DEVICE123')).rejects.toThrow('加密未启用')
     })
 
+    it('本机交叉签名私钥未就绪时应尽早失败，而不是发起请求', async () => {
+      mockCrypto.isCrossSigningReadyLocally.mockResolvedValueOnce(false)
+
+      await expect(service.startSasVerification('@user:example.com', 'DEVICE123')).rejects.toThrow(
+        /交叉签名私钥尚未在本机就绪/
+      )
+      expect(mockCrypto.requestDeviceVerification).not.toHaveBeenCalled()
+    })
+
     it('应该处理验证请求失败', async () => {
       mockCrypto.requestDeviceVerification.mockRejectedValue(new Error('Network error'))
 
@@ -199,10 +210,24 @@ describe('MatrixVerificationService', () => {
       receivedHandler?.(request)
 
       await expect(service.cancelVerification('txn-4', 'user_cancelled')).resolves.toBeUndefined()
-      expect(request.cancel).toHaveBeenCalledWith({ reason: 'user_cancelled' })
+      expect(request.cancel).toHaveBeenCalledWith()
 
       // 已注销：再次操作必须报「未找到」
       await expect(service.acceptVerification('txn-4')).rejects.toThrow(/was not found/)
+    })
+
+    it('SDK .10 校验下取消不向 cancel() 传自定义 reason', async () => {
+      const cancel = vi.fn(async (params?: { code?: string; reason?: string }) => {
+        if (params?.reason !== undefined && params.reason !== 'User declined') {
+          throw new Error('ValidationError: only supports the default cancellation')
+        }
+      })
+      const request = makeSdkRequest({ transactionId: 'txn-custom-reason', cancel })
+      receivedHandler?.(request)
+
+      await expect(service.cancelVerification('txn-custom-reason', 'component_unmounted')).resolves.toBeUndefined()
+      expect(cancel).toHaveBeenCalledWith()
+      await expect(service.acceptVerification('txn-custom-reason')).rejects.toThrow(/was not found/)
     })
 
     it('远端取消进入 Cancelled 时通知终态订阅并以 cancelled 清理事务', async () => {

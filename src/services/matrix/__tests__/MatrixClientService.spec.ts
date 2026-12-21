@@ -1,4 +1,3 @@
-import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import type { MatrixClient } from 'matrix-js-sdk'
 import * as sdk from 'matrix-js-sdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -388,72 +387,49 @@ describe('MatrixClientService', () => {
     expect(result.error).toContain('Invalid password')
   })
 
-  it('should fallback to http login when sdk login fails to fetch', async () => {
+  it('should surface sdk login fetch failure without raw http replay', async () => {
     const mockClient = sdk.createClient({ baseUrl: '' }) as LoginCapableClient
     mockClient.loginRequest.mockRejectedValue(new Error('fetch failed: Load failed'))
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          user_id: '@user:example.com',
-          device_id: 'DEV1',
-          access_token: 'token123'
-        })
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        user_id: '@user:example.com',
+        device_id: 'DEV1',
+        access_token: 'token123'
       })
-    )
+    })
+    vi.stubGlobal('fetch', fetchSpy)
 
     await matrixClientService.initialize({ homeserverUrl: 'http://localhost:28008' })
 
     const result = await matrixClientService.login('user', 'password')
 
-    expect(result.success).toBe(true)
-    expect(result.userId).toBe('@user:example.com')
-    expect(fetch).toHaveBeenCalledWith(
-      'http://localhost:28008/_matrix/client/v3/login',
-      expect.objectContaining({
-        method: 'POST'
-      })
-    )
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('fetch failed')
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('should fallback to browser fetch in tauri runtime when native fetch cannot send request', async () => {
+  it('should not bypass sdk login with browser fetch in tauri runtime', async () => {
     vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
     const mockClient = sdk.createClient({ baseUrl: '' }) as LoginCapableClient
     mockClient.loginRequest.mockRejectedValue(new Error('fetch failed: error sending request for url'))
-    ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('error sending request for url (https://matrix.test/_matrix/client/v3/login)')
-    )
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          user_id: '@ljf:matrix.test',
-          device_id: 'DEV1',
-          access_token: 'token123'
-        })
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        user_id: '@ljf:matrix.test',
+        device_id: 'DEV1',
+        access_token: 'token123'
       })
-    )
+    })
+    vi.stubGlobal('fetch', fetchSpy)
 
     await matrixClientService.initialize({ homeserverUrl: 'https://matrix.test' })
 
     const result = await matrixClientService.login('ljf', 'ChangeMe@2026')
 
-    expect(result.success).toBe(true)
-    expect(result.userId).toBe('@ljf:matrix.test')
-    expect(nativeFetch).toHaveBeenCalledWith(
-      'https://matrix.test/_matrix/client/v3/login',
-      expect.objectContaining({
-        method: 'POST'
-      })
-    )
-    expect(fetch).toHaveBeenCalledWith(
-      'https://matrix.test/_matrix/client/v3/login',
-      expect.objectContaining({
-        method: 'POST'
-      })
-    )
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('fetch failed')
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   describe('MatrixConnectionManager globalThis 单例守卫', () => {

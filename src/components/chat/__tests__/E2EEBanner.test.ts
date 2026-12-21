@@ -38,13 +38,27 @@ vi.mock('@/composables/encryption/useRoomStrictness', async () => {
   // ⚠️ 必须用**真实 ref**做数据源：若 computed 读的是普通对象属性，
   // 它没有任何响应式依赖 ⇒ 首次求值后被永久缓存（本轮实测踩到，测试假绿/假红都由此产生）。
   const unverifiedCount = ref<number | null>(null)
+  const unverifiedBreakdown = ref<{
+    total: number
+    currentDeviceCount: number
+    historicalDeviceCount: number
+    peerDeviceCount: number
+    peerUserCount: number
+  } | null>(null)
   const status = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const strictActiveSource = ref(false)
   const roomOverrideSource = ref<boolean | null>(null)
-  Object.assign(harness, { unverifiedCount, status, strictActiveSource, roomOverrideSource })
+  Object.assign(harness, {
+    unverifiedCount,
+    unverifiedBreakdown,
+    status,
+    strictActiveSource,
+    roomOverrideSource
+  })
   return {
     useRoomStrictness: () => ({
       unverifiedCount,
+      unverifiedBreakdown,
       status,
       strictActive: computed(() => strictActiveSource.value),
       roomOverride: computed(() => roomOverrideSource.value),
@@ -60,6 +74,15 @@ import E2EEBanner from '@/components/chat/E2EEBanner.vue'
 
 interface Harness {
   unverifiedCount: { value: number | null }
+  unverifiedBreakdown: {
+    value: {
+      total: number
+      currentDeviceCount: number
+      historicalDeviceCount: number
+      peerDeviceCount: number
+      peerUserCount: number
+    } | null
+  }
   status: { value: 'idle' | 'loading' | 'ready' | 'failed' }
   strictActiveSource: { value: boolean }
   roomOverrideSource: { value: boolean | null }
@@ -80,6 +103,7 @@ describe('E2EEBanner（R-1 未验证设备提示）', () => {
     vi.clearAllMocks()
     isRoomEncryptedMock.mockResolvedValue(true)
     h.unverifiedCount.value = null
+    h.unverifiedBreakdown.value = null
     h.status.value = 'idle'
     h.strictActiveSource.value = false
     h.roomOverrideSource.value = null
@@ -141,19 +165,86 @@ describe('E2EEBanner（R-1 未验证设备提示）', () => {
     expect(wrapper.find('[data-testid="e2ee-notice-revert-strict"]').exists()).toBe(false)
   })
 
-  it('关闭提示只作用于本次会话（不写盘），换房间后重置', async () => {
+  it('本机未验证时标题明确指向当前设备，避免只报笼统台数', async () => {
+    h.unverifiedCount.value = 1
+    h.unverifiedBreakdown.value = {
+      total: 1,
+      currentDeviceCount: 1,
+      historicalDeviceCount: 0,
+      peerDeviceCount: 0,
+      peerUserCount: 0
+    }
+    h.status.value = 'ready'
+    const wrapper = await mountBanner()
+    const notice = wrapper.get('[data-testid="e2ee-unverified-notice"]')
+    expect(notice.text()).toContain('e2ee.unverified.title_self')
+    expect(notice.text()).toContain('self=1')
+    expect(notice.text()).toContain('history=0')
+    expect(notice.text()).toContain('peers=0')
+  })
+
+  it('展示本机 / 本账号历史设备 / 对端设备的分类台数', async () => {
+    h.unverifiedCount.value = 6
+    h.unverifiedBreakdown.value = {
+      total: 6,
+      currentDeviceCount: 0,
+      historicalDeviceCount: 2,
+      peerDeviceCount: 3,
+      peerUserCount: 2
+    }
+    h.status.value = 'ready'
+    const wrapper = await mountBanner()
+    const notice = wrapper.get('[data-testid="e2ee-unverified-notice"]')
+    expect(notice.text()).toContain('count=6')
+    expect(notice.text()).toContain('self=0')
+    expect(notice.text()).toContain('history=2')
+    expect(notice.text()).toContain('peers=3')
+  })
+
+  it('提供"查看设备"操作入口并向外抛出 manageDevices', async () => {
     h.unverifiedCount.value = 1
     h.status.value = 'ready'
     const wrapper = await mountBanner()
+    await wrapper.get('[data-testid="e2ee-notice-manage-devices"]').trigger('click')
+    expect(wrapper.emitted('manageDevices')).toHaveLength(1)
+  })
+
+  it('折叠状态持久化到本地，重挂载后仍保持紧凑安全提示且可展开', async () => {
+    h.unverifiedCount.value = 1
+    h.status.value = 'ready'
+    const wrapper = await mountBanner('!r:e')
     await wrapper.get('[data-testid="e2ee-notice-dismiss"]').trigger('click')
     await nextTick()
+
     expect(wrapper.find('[data-testid="e2ee-unverified-notice"]').exists()).toBe(false)
+    const collapsed = wrapper.get('[data-testid="e2ee-notice-collapsed"]')
+    expect(collapsed.text()).toContain('count=1')
+    expect(wrapper.find('.e2ee-banner').exists()).toBe(false)
+    expect(localStorage.getItem('tjg-e2ee-unverified-collapsed-!r:e')).toBe('1')
+
+    // 模拟重新进入：新挂载同一房间仍为折叠态，但安全状态仍可见
+    const remounted = await mountBanner('!r:e')
+    expect(remounted.find('[data-testid="e2ee-unverified-notice"]').exists()).toBe(false)
+    expect(remounted.find('[data-testid="e2ee-notice-collapsed"]').exists()).toBe(true)
+
+    await remounted.get('[data-testid="e2ee-notice-collapsed"]').trigger('click')
+    await nextTick()
+    expect(remounted.find('[data-testid="e2ee-unverified-notice"]').exists()).toBe(true)
+    expect(localStorage.getItem('tjg-e2ee-unverified-collapsed-!r:e')).toBeNull()
+  })
+
+  it('折叠按房间隔离，换房间后仍显示完整提示', async () => {
+    h.unverifiedCount.value = 1
+    h.status.value = 'ready'
+    const wrapper = await mountBanner('!r:e')
+    await wrapper.get('[data-testid="e2ee-notice-dismiss"]').trigger('click')
+    await nextTick()
 
     await wrapper.setProps({ roomId: '!other:e' })
     await nextTick()
     await nextTick()
     expect(wrapper.find('[data-testid="e2ee-unverified-notice"]').exists()).toBe(true)
-    // 安全信号不应被一次点击永久静音
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem('tjg-e2ee-unverified-collapsed-!other:e')).toBeNull()
+    expect(localStorage.getItem('tjg-e2ee-unverified-collapsed-!r:e')).toBe('1')
   })
 })

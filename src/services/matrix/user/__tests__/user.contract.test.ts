@@ -49,10 +49,6 @@ setupMswServer(
       total: 2
     })
   }),
-  http.get(`${HOMESERVER}/_matrix/client/v3/events`, ({ request }) => {
-    seenUrls.push(request.url)
-    return HttpResponse.json({ start: 's1', end: 's2', chunk: [] })
-  }),
   http.get(`${HOMESERVER}/_matrix/client/v3/devices`, ({ request }) => {
     seenUrls.push(request.url)
     return HttpResponse.json({ devices: [{ device_id: 'DEV1', display_name: 'Test' }] })
@@ -112,14 +108,6 @@ describe('User service URL construction contract (real SDK + msw)', () => {
       { roomId: '!room1:test', name: 'Room 1', avatarUrl: undefined, membership: 'join' },
       { roomId: '!room2:test', name: 'Room 2', avatarUrl: undefined, membership: 'invite' }
     ])
-  })
-
-  it('getEventStream hits /_matrix/client/v3/events (no duplication)', async () => {
-    await matrixAccountService.getEventStream(undefined, 1000)
-
-    const calls = seenUrls.filter((u) => u.includes('/events'))
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toBe(`${HOMESERVER}/_matrix/client/v3/events?timeout=1000`)
   })
 
   // --- MatrixDeviceService ---

@@ -1,7 +1,7 @@
 /**
  * FT-120: L3 路径常量"无死常量"契约测试
  *
- * 验证 AUTH / VOICE / ROOM 模块中只保留被 L2 服务实际引用的常量，
+ * 验证 VOICE / ROOM 模块中只保留被 L2 服务实际引用的常量，
  * 防止维护者被从未使用的路径常量误导。
  *
  * 当某常量不再被任何 L2 服务引用时，应将其从此处的 expected 集合中移除并从源文件删除；
@@ -10,6 +10,9 @@
  * C-2（§7/§8）：MODERATION / MEDIA / ADMIN / WIDGET / USER / BURN / GUEST /
  * ACCOUNT_DATA / RELATIONS / RENDEZVOUS 等命名空间因生产零引用，其源模块与
  * 本用例中的对应断言已一并删除，见 __tests__/index.test.ts 的删除结果锁定用例。
+ * 2026-12-21：AUTH（QR token）与 NOTIFICATION（ack）已分别迁移到 SDK
+ * `MSC4108SignInWithQR.generateQrLoginToken` 与 `NotificationsManager.ackNotification`，
+ * 两个路径模块与对应断言一并删除。
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +20,6 @@ import { describe, expect, it, vi } from 'vitest'
 // （断言从未真正执行）。显式放宽到 120s。见审计报告 §12.2 / §13。
 vi.setConfig({ testTimeout: 120_000 })
 
-import { AUTH } from '../auth'
 import { ROOM } from '../room'
 import { VOICE } from '../voice'
 
@@ -27,32 +29,6 @@ function expectKeys(obj: object, expectedKeys: string[]): void {
 }
 
 describe('FT-120: 无死路径常量', () => {
-  describe('AUTH 模块仅保留被 L2 服务引用的常量', () => {
-    // MatrixQrLoginSdkService.reciprocateLogin → AUTH.QR_GENERATE_TOKEN
-    // 2026-10-17 Batch C-0：MSC4108_CREATE_RENDEZVOUS / MSC4108_RENDEZVOUS_SESSION 已删除。
-    // 原注释称其「由 SDK 内部 rendezvous 传输使用」不成立 —— Tjg 的路径常量不可能被 SDK
-    // 内部消费；QR 登录的 rendezvous 由 SDK `MSC4108RendezvousSession` 自行实现。
-    it('AUTH 仅包含 QR_GENERATE_TOKEN', () => {
-      expectKeys(AUTH, ['QR_GENERATE_TOKEN'])
-    })
-
-    it('AUTH 不再包含已废弃的字符串常量', () => {
-      for (const dead of [
-        'LOGIN',
-        'LOGOUT',
-        'REFRESH',
-        'REGISTER',
-        'WHOAMI',
-        'CAPABILITIES',
-        'PASSWORD_CHANGE',
-        'DEACTIVATE',
-        'EMAIL_REQUEST_TOKEN'
-      ]) {
-        expect(AUTH).not.toHaveProperty(dead)
-      }
-    })
-  })
-
   describe('DM 模块已完全移除', () => {
     it('MATRIX_PATHS 不再包含 DM 键', async () => {
       const { MATRIX_PATHS } = await import('../index')

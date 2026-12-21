@@ -34,6 +34,11 @@ export type Messages = {
     "burn_requires_encryption": "阅后即焚仅支持已加密的聊天",
     "network": "网络连接中断，请检查网络设置",
     "server_unavailable": "服务器暂时不可用，请稍后重试",
+    "timeout": "请求超时，请检查网络后重试",
+    "uia_required": "需要完成额外身份验证后才能继续",
+    "saml_binding_required": "请先绑定本地账号后再完成登录",
+    "oidc_not_enabled": "当前服务器未启用 OIDC 登录",
+    "cas_not_enabled": "当前服务器未启用 CAS 登录",
     "unknown": "操作失败，请稍后重试"
   },
   "cmd": {
@@ -116,6 +121,11 @@ export type KeyPaths =
   | "error.matrix.burn_requires_encryption"
   | "error.matrix.network"
   | "error.matrix.server_unavailable"
+  | "error.matrix.timeout"
+  | "error.matrix.uia_required"
+  | "error.matrix.saml_binding_required"
+  | "error.matrix.oidc_not_enabled"
+  | "error.matrix.cas_not_enabled"
   | "error.matrix.unknown"
   | "error.cmd.admin_not_logged_in"
   | "error.cmd.file_manager_nav_unsupported"

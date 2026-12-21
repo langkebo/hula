@@ -12,24 +12,60 @@
           </p>
         </n-flex>
 
-        <!-- 搜索框 -->
-        <n-input
-          v-model:value="fileSearchKeyword"
-          :placeholder="getFileSearchPlaceholder()"
-          :input-props="{ spellcheck: false }"
-          clearable
-          spellCheck="false"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          size="small"
-          class="w-[200px] rounded-[var(--tjg-radius-md)] border-(solid 1px [--tjg-border-default])">
-          <template #prefix>
-            <svg class="size-16px text-[--tjg-text-secondary] opacity-60" aria-hidden="true">
-              <use href="#search"></use>
-            </svg>
-          </template>
-        </n-input>
+        <div class="flex items-center gap-12px">
+          <!-- 上传入口：选择目标会话后上传文件 -->
+          <div class="flex items-center gap-8px" data-testid="file-manager-upload-toolbar">
+            <n-select
+              v-model:value="uploadTargetRoomId"
+              :options="uploadTargetOptions"
+              :loading="uploadTargetsLoading"
+              :placeholder="t('fileManager.upload.targetPlaceholder')"
+              :aria-label="t('fileManager.upload.targetLabel')"
+              size="small"
+              filterable
+              class="w-[180px]" />
+            <n-button
+              :loading="uploading"
+              :disabled="!uploadTargetRoomId || uploading"
+              size="small"
+              type="primary"
+              secondary
+              data-testid="file-manager-upload-button"
+              @click="triggerUpload">
+              <template #icon>
+                <svg class="size-14px" aria-hidden="true">
+                  <use href="#add"></use>
+                </svg>
+              </template>
+              {{ uploading ? t('fileManager.upload.uploading') : t('fileManager.upload.button') }}
+            </n-button>
+            <input
+              ref="uploadInputRef"
+              type="file"
+              class="hidden"
+              data-testid="file-manager-upload-input"
+              @change="handleUploadChange" />
+          </div>
+
+          <!-- 搜索框 -->
+          <n-input
+            v-model:value="fileSearchKeyword"
+            :placeholder="getFileSearchPlaceholder()"
+            :input-props="{ spellcheck: false }"
+            clearable
+            spellCheck="false"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            size="small"
+            class="w-[200px] rounded-[var(--tjg-radius-md)] border-(solid 1px [--tjg-border-default])">
+            <template #prefix>
+              <svg class="size-16px text-[--tjg-text-secondary] opacity-60" aria-hidden="true">
+                <use href="#search"></use>
+              </svg>
+            </template>
+          </n-input>
+        </div>
       </div>
     </div>
 
@@ -118,6 +154,7 @@ import {
   type User,
   useFileContentDisplay
 } from './useFileContentDisplay'
+import { useFileManagerUpload } from './useFileManagerUpload'
 
 const logger = createLogger('FileContent')
 
@@ -128,6 +165,7 @@ type FileManagerState = {
   searchKeyword: Ref<string>
   activeNavigation: Ref<string>
   selectedUser: Ref<string>
+  selectedRoom: Ref<string>
   userList: Ref<User[]>
   setSearchKeyword: (keyword: string) => void
   setSelectedUser: (userId: string) => void
@@ -144,11 +182,28 @@ const {
   searchKeyword,
   activeNavigation,
   selectedUser,
+  selectedRoom,
   userList,
   setSearchKeyword,
   setSelectedUser,
   retryLoad
 } = fileManagerState
+
+const uploadInputRef = useTemplateRef<HTMLInputElement>('uploadInputRef')
+
+const {
+  uploading,
+  targetsLoading: uploadTargetsLoading,
+  targetRoomId: uploadTargetRoomId,
+  targetOptions: uploadTargetOptions,
+  loadUploadTargets,
+  triggerUpload,
+  handleUploadChange
+} = useFileManagerUpload({ selectedRoom, retryLoad, uploadInputRef })
+
+onMounted(() => {
+  void loadUploadTargets()
+})
 
 const fileSearchKeyword = computed({
   get: () => searchKeyword.value,

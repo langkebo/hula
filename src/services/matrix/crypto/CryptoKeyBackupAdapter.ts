@@ -9,6 +9,7 @@ import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/typ
 import { createLogger } from '@/utils/Logger'
 import { setSecretStorageKeyFromRecoveryKey } from '../secretStorageKeyVault'
 import { buildSessionUiaAuthData } from './crossSigningLoginCredential'
+import { restoreCrossSigningFromSecretStorage } from './crossSigningRecovery'
 import type {
   CryptoAdapterAccessors,
   KeyBackupRestoreResult,
@@ -130,6 +131,8 @@ export class CryptoKeyBackupAdapter {
     if (recoveryKey) {
       log('分支 1: recoveryKey 已提供，调用 crypto.restoreKeyBackup()')
       await crypto.restoreKeyBackup()
+      // 备份恢复后同样从 4S 导入交叉签名私钥并签名当前设备
+      await restoreCrossSigningFromSecretStorage(crypto, (msg) => log(msg))
       log('分支 1 完成: restoreKeyBackup 成功')
       return recoveryKey
     }
@@ -303,10 +306,23 @@ export class CryptoKeyBackupAdapter {
 
     // 3. 用已就位的密钥恢复备份
     const result = await crypto.restoreKeyBackup()
+
+    // 4. 备份密钥恢复后，从 SSSS 导入已有的交叉签名私钥并签名当前设备
+    await this.restoreCrossSigningAfterRestore(crypto)
+
     return {
       imported: result.imported,
       total: result.total
     }
+  }
+
+  /**
+   * 恢复交叉签名身份：仅当 SSSS 中已有交叉签名私钥时导入，绝不新建/覆盖账号级密钥。
+   *
+   * 失败只记录 warning，不影响已经成功的备份恢复结果。
+   */
+  private async restoreCrossSigningAfterRestore(crypto: CryptoApi): Promise<void> {
+    await restoreCrossSigningFromSecretStorage(crypto, (msg) => logger.info(msg))
   }
 
   /** 使用恢复短语从备份恢复密钥
@@ -327,6 +343,10 @@ export class CryptoKeyBackupAdapter {
     }
 
     const result = await crypto.restoreKeyBackupWithPassphrase(passphrase)
+
+    // 备份密钥恢复后，若 SSSS 密钥可用且其中已有交叉签名私钥，同样恢复交叉签名身份
+    await this.restoreCrossSigningAfterRestore(crypto)
+
     return {
       imported: result.imported,
       total: result.total

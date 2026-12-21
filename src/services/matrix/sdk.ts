@@ -53,6 +53,7 @@ export {
   PushRuleKind,
   RoomMemberEvent,
   RoomVersionStability,
+  SecretStorage,
   SlidingSync,
   SlidingSyncEvent,
   SlidingSyncState,
@@ -113,6 +114,8 @@ export type {
   UserStatsResponse,
   WhoisResponse
 } from 'matrix-js-sdk/admin'
+// AD-03：注入管理员 MFA 取码器（覆盖 AdminManager 的 adminMfaCodeProvider，需在首次 getAdminManager 前调用）
+export { extendMatrixClient } from 'matrix-js-sdk/admin'
 export { ClientEvent } from 'matrix-js-sdk/client'
 export type {} from 'matrix-js-sdk/contract'
 // 契约路由表：SDK 的聚合出口（`matrix-js-sdk/contract` 汇总全部 __generated__/route-table）。
@@ -122,12 +125,25 @@ export { SDK_CONTRACT_ROUTE_TABLES } from 'matrix-js-sdk/contract'
 // UserEvent / MatrixEventEvent 只在 `matrix-js-sdk/core` 出口提供（根出口未转发）。
 export { MatrixEventEvent, UserEvent } from 'matrix-js-sdk/core'
 // 仅用于 sdkRuntimeConstants 的 `import type`（漂移校验真值来源）；运行时消费走本地镜像。
-export type { CryptoCallbacks, VerificationRequest, Verifier } from 'matrix-js-sdk/crypto'
+// 附件加解密（P1-4）：核心算法由 SDK 提供，前端仅保留 Blob/File 适配与批量编排。
+export type {
+  AttachmentData,
+  AttachmentDecryptionErrorReason,
+  CryptoCallbacks,
+  EncryptAttachmentOptions,
+  EncryptedAttachment,
+  EncryptedFileV2,
+  VerificationRequest,
+  Verifier
+} from 'matrix-js-sdk/crypto'
 export {
+  AttachmentDecryptionError,
   CrossSigningKey,
   CryptoEvent,
   decodeRecoveryKey,
+  decryptAttachment,
   encodeRecoveryKey,
+  encryptAttachment,
   VerificationPhase,
   VerificationRequestEvent
 } from 'matrix-js-sdk/crypto'
@@ -220,3 +236,9 @@ export type AccountStatusEntry = NonNullable<AccountStatusBatchResponse['account
 
 // SAML IdP 元数据：SDK 的 `./saml` 子路径未转发到根入口，从客户端访问器派生。
 export type SamlMetadata = Awaited<ReturnType<ReturnType<MatrixClient['getSamlAuthManager']>['getIdpMetadata']>>
+
+// 验证码管理器：SDK 的 `./captcha` 子路径未在 package exports 暴露，从客户端访问器派生类型。
+export type CaptchaManager = ReturnType<MatrixClient['getCaptchaManager']>
+export type CaptchaSendResponse = Awaited<ReturnType<CaptchaManager['sendCaptcha']>>
+export type CaptchaVerifyResponse = Awaited<ReturnType<CaptchaManager['verifyCaptcha']>>
+export type CaptchaStatusResponse = Awaited<ReturnType<CaptchaManager['getCaptchaStatus']>>

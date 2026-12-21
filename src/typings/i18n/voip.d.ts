@@ -15,13 +15,8 @@ export type Messages = {
   "call": {
     "hangup": "挂断",
     "mute": "静音",
-    "unmute": "取消静音",
     "speaker": "扬声器",
-    "switch_camera": "翻转摄像头",
-    "video_on": "开启视频",
-    "video_off": "关闭视频",
-    "screen_share": "共享屏幕",
-    "stop_screen_share": "停止共享"
+    "switch_camera": "翻转摄像头"
   },
   "errors": {
     "voip_unavailable": "VoIP 服务不可用",
@@ -31,7 +26,6 @@ export type Messages = {
     "hangup_failed": "挂断通话失败",
     "mute_failed": "静音操作失败",
     "video_failed": "切换视频失败",
-    "screenshare_failed": "屏幕共享失败",
     "call_failed": "通话出现错误，已结束",
     "mic_permission_denied": "麦克风权限被拒绝",
     "mic_permission_guide": "请在系统设置中允许麦克风权限后重试",
@@ -71,13 +65,8 @@ export type KeyPaths =
   | "voip.states.reconnecting"
   | "voip.call.hangup"
   | "voip.call.mute"
-  | "voip.call.unmute"
   | "voip.call.speaker"
   | "voip.call.switch_camera"
-  | "voip.call.video_on"
-  | "voip.call.video_off"
-  | "voip.call.screen_share"
-  | "voip.call.stop_screen_share"
   | "voip.errors.voip_unavailable"
   | "voip.errors.turn_unavailable"
   | "voip.errors.start_failed"
@@ -85,7 +74,6 @@ export type KeyPaths =
   | "voip.errors.hangup_failed"
   | "voip.errors.mute_failed"
   | "voip.errors.video_failed"
-  | "voip.errors.screenshare_failed"
   | "voip.errors.call_failed"
   | "voip.errors.mic_permission_denied"
   | "voip.errors.mic_permission_guide"

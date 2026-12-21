@@ -11,8 +11,6 @@
   "duration_8hour": "8 hours",
   "my_location": "My location",
   "lat_lng": "Lat {lat}, Lng {lng}",
-  "permission_denied": "Location permission denied. Please enable it in system settings.",
-  "permission_failed": "Failed to get location",
   "start_success": "Location sharing started",
   "stop_success": "Location sharing stopped",
   "start_failed": "Failed to start location sharing",

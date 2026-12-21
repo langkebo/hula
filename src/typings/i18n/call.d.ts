@@ -3,15 +3,7 @@
  * DO NOT EDIT MANUALLY
  */
 
-export type Messages = {
-  "video_call": "视频通话",
-  "voice_call": "语音通话",
-  "ringing": "呼叫中",
-  "connecting": "正在连接…",
-  "connected": "已接通",
-  "ended": "通话已结束",
-  "error": "通话出错"
-}
+export type Messages = {}
 
 /**
  * 语言包中可翻译叶子 key 的扁平点分联合（首段为语言包文件名命名空间）。
@@ -22,11 +14,4 @@ export type Messages = {
  * 数组值按终止路径处理（不下钻元素）：数组是 UI 列表，经 tm() 消费，
  * 不会被某个点分 t() key 直接寻址。
  */
-export type KeyPaths =
-  | "call.video_call"
-  | "call.voice_call"
-  | "call.ringing"
-  | "call.connecting"
-  | "call.connected"
-  | "call.ended"
-  | "call.error"
+export type KeyPaths = never

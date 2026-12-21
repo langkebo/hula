@@ -14,6 +14,7 @@ import type {
 } from './CryptoSDKAdapter'
 import { cryptoSDKAdapter } from './CryptoSDKAdapter'
 import { clearCrossSigningLoginPassword, takeCrossSigningLoginPassword } from './crossSigningLoginCredential'
+import type { CrossSigningAutoSetupStatus } from './cryptoAdapterTypes'
 import type { EncryptionAlgorithm } from './MatrixCryptoService'
 import { matrixCryptoService } from './MatrixCryptoService'
 import { matrixVerificationService } from './MatrixVerificationService'
@@ -82,22 +83,31 @@ class MatrixE2EEManager {
   /**
    * 登录后交叉签名自动初始化（K-22，幂等、fail-soft）。
    *
-   * 仅在账号确实没有任何交叉签名密钥、且本次密码登录提供了 UIA 凭据时创建并上传；
-   * 已有公钥 / 4S 私钥 / 本机私钥时一律跳过，避免覆盖账号级交叉签名密钥。
+   * - 4S 中已有交叉签名私钥：调用 SDK `bootstrapCrossSigning({ setupNewCrossSigning: false })`
+   *   从 4S 导入私钥并为当前设备签名（先于公钥判断，避免新登录设备跳过恢复）。
+   * - 账号已有公钥 / 本机私钥：跳过，避免覆盖账号级交叉签名密钥。
+   * - 账号无任何交叉签名密钥且本次密码登录提供了 UIA 凭据：创建并上传。
    * 任何失败只记录状态与日志，不抛出、不阻塞登录。
    */
-  private async autoBootstrapCrossSigning(): Promise<void> {
+  private async autoBootstrapCrossSigning(prefetched?: CrossSigningAutoSetupStatus): Promise<void> {
     const password = takeCrossSigningLoginPassword()
     try {
-      const status = await cryptoSDKAdapter.readCrossSigningStatusForAutoSetup()
+      const status = prefetched ?? (await cryptoSDKAdapter.readCrossSigningStatusForAutoSetup())
+      if (status.privateKeysInSecretStorage) {
+        const restored = await cryptoSDKAdapter.restoreCrossSigningFromSecretStorage()
+        if (restored !== 'skipped') {
+          this.crossSigningAutoBootstrapResult = 'secret-storage-recovery'
+          if (restored === 'failed') {
+            logger.warn('从 4S 恢复交叉签名私钥失败（不阻塞登录），可稍后在设置中重新恢复')
+          } else {
+            logger.info('已从 4S 导入交叉签名私钥并签名当前设备')
+          }
+          return
+        }
+      }
       if (status.publicKeysOnDevice) {
         logger.info('账号已存在交叉签名公钥，跳过自动初始化以避免覆盖（请在已验证设备上验证本机）')
         this.crossSigningAutoBootstrapResult = 'existing-keys'
-        return
-      }
-      if (status.privateKeysInSecretStorage) {
-        logger.info('检测到 4S 中已有交叉签名私钥，跳过自动初始化并交由密钥恢复流程处理')
-        this.crossSigningAutoBootstrapResult = 'secret-storage-recovery'
         return
       }
       if (status.privateKeysCachedLocally) {
@@ -133,9 +143,23 @@ class MatrixE2EEManager {
       const status = await matrixCryptoService.getCryptoStatus()
       logger.debug('当前 E2EE 状态:', status)
 
-      if (status && !status.crossSigningReady) {
+      // `getCryptoStatus()` 的 crossSigningReady 取全局 `isCrossSigningReady()`：
+      // 在「身份已信任且 4S 有私钥」时即使本机缺私钥也返回 true（仅用于状态展示）。
+      // SDK .10 的 `isCrossSigningReadyLocally()` 才表示本机私钥可立即使用，
+      // 因此新登录设备仍按「4S 有私钥但本机未缓存」补一次 SDK 恢复。
+      let autoStatus: CrossSigningAutoSetupStatus | null = null
+      try {
+        autoStatus = await cryptoSDKAdapter.readCrossSigningStatusForAutoSetup()
+      } catch (err) {
+        logger.warn(`读取交叉签名预检状态失败: ${formatMatrixError(err)}`)
+      }
+      const needsSecretStorageRestore = Boolean(
+        autoStatus?.privateKeysInSecretStorage && !autoStatus?.privateKeysCachedLocally
+      )
+
+      if ((status && !status.crossSigningReady) || needsSecretStorageRestore) {
         logger.info('跨签名未就绪，尝试同步密钥...')
-        await this.autoBootstrapCrossSigning()
+        await this.autoBootstrapCrossSigning(autoStatus ?? undefined)
       } else {
         clearCrossSigningLoginPassword()
         this.crossSigningAutoBootstrapResult = 'already-ready'

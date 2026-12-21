@@ -6,70 +6,57 @@
       <span class="text-13px color-[--tjg-color-success-500]">{{ t('captcha.verify_success') }}</span>
     </div>
 
-    <!-- 验证输入区 -->
+    <!-- 发送与验证输入区 -->
     <div v-else class="flex flex-col gap-10px">
       <div class="flex items-center gap-10px">
-        <!-- 验证码输入 -->
+        <van-field
+          v-model="target"
+          class="flex-1 captcha-input"
+          :placeholder="t('captcha.target_placeholder')"
+          :disabled="loading || verifying"
+          clearable
+          autocomplete="off"
+          :spellcheck="false"
+          autocorrect="off"
+          autocapitalize="off" />
+        <van-button
+          class="captcha-btn"
+          size="small"
+          plain
+          :loading="loading"
+          :disabled="verifying || !target.trim()"
+          @click="handleSend">
+          {{ captchaId ? t('captcha.resend') : t('captcha.send') }}
+        </van-button>
+      </div>
+
+      <div class="flex items-center gap-10px">
         <van-field
           v-model="captchaInput"
           class="flex-1 captcha-input"
           :placeholder="t('captcha.input_placeholder')"
-          :disabled="loading || verifying"
+          :disabled="loading || verifying || !captchaId"
           maxlength="8"
           clearable
           autocomplete="off"
           :spellcheck="false"
           autocorrect="off"
           autocapitalize="off" />
-
-        <!-- 验证码图片(点击刷新) -->
-        <div
-          v-clickable="t('captcha.click_image_to_refresh')"
-          class="captcha-img-wrap h-36px w-100px flex-shrink-0 cursor-pointer rounded-[var(--tjg-radius-md)] overflow-hidden"
-          :title="t('captcha.click_image_to_refresh')"
-          @click="refresh">
-          <van-image
-            v-if="captchaImage"
-            :src="captchaImage"
-            :alt="t('captcha.image_alt')"
-            fit="cover"
-            width="100"
-            height="36" />
-          <div
-            v-else-if="loading"
-            class="size-full flex items-center justify-center bg-[--tjg-overlay-mobile-sheet] text-12px color-[--tjg-text-secondary]">
-            ...
-          </div>
-          <div
-            v-else
-            class="size-full flex items-center justify-center bg-[--tjg-overlay-mobile-sheet] text-12px color-[--tjg-text-secondary]">
-            {{ t('captcha.not_verified') }}
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-10px">
         <van-button
-          class="flex-1 captcha-btn"
-          size="small"
-          plain
-          :loading="loading"
-          :disabled="verifying"
-          @click="refresh">
-          {{ t('captcha.refresh') }}
-        </van-button>
-        <van-button
-          class="flex-1 captcha-btn gradient-button"
+          class="captcha-btn gradient-button"
           size="small"
           type="primary"
           :loading="verifying"
-          :disabled="loading || !captchaInput"
+          :disabled="loading || verifying || !captchaId || !captchaInput"
           @click="handleVerify">
           {{ t('captcha.verify') }}
         </van-button>
       </div>
 
       <p v-if="errorMessage" class="text-12px color-[--tjg-color-danger-500] m-0">{{ errorMessage }}</p>
+      <p v-else-if="status === 'pending'" class="text-12px color-[--tjg-text-secondary] m-0">
+        {{ t('captcha.status_pending') }}
+      </p>
     </div>
   </div>
 </template>
@@ -78,31 +65,42 @@
 import { useI18n } from 'vue-i18n'
 import { useRegisterCaptcha } from '@/composables/auth/useRegisterCaptcha'
 
-const props = defineProps<{
-  /** 是否已通过验证(v-model) */
-  verified?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** 是否已通过验证(v-model) */
+    verified?: boolean
+    /** 验证码类型（email / phone / image） */
+    captchaType?: string
+    /** 接收验证码目标（邮箱或手机号） */
+    target?: string
+  }>(),
+  { captchaType: 'email', target: '' }
+)
 
 const emit = defineEmits<{
   (e: 'update:verified', value: boolean): void
   (e: 'verified-change', value: boolean): void
-  (e: 'session-ready', session: string): void
+  (e: 'captcha-id-ready', captchaId: string): void
 }>()
 
 const { t } = useI18n()
-const captcha = useRegisterCaptcha()
+const captcha = useRegisterCaptcha({
+  captchaType: props.captchaType,
+  target: props.target
+})
 
 const {
-  captchaImage,
+  target,
+  captchaId,
   captchaInput,
   loading,
   verifying,
   errorMessage,
-  session,
+  status,
   verified: internalVerified,
-  load,
-  refresh,
-  verify
+  send,
+  verify,
+  stopPolling
 } = captcha
 
 // 同步内部 verified 到 v-model
@@ -113,19 +111,23 @@ watch(internalVerified, (val) => {
   }
 })
 
-// session 就绪后通知父组件
-watch(session, (val) => {
+// captchaId 就绪后通知父组件
+watch(captchaId, (val) => {
   if (val) {
-    emit('session-ready', val)
+    emit('captcha-id-ready', val)
   }
 })
+
+const handleSend = async () => {
+  await send()
+}
 
 const handleVerify = async () => {
   await verify()
 }
 
-onMounted(() => {
-  void load()
+onBeforeUnmount(() => {
+  stopPolling()
 })
 </script>
 

@@ -8,7 +8,7 @@ import { matrixAccountService } from '../MatrixAccountService'
 const TEST_BASE_URL = 'https://matrix.example.com'
 const PREFIX_V3 = '/_matrix/client/v3'
 
-const server = setupMswServer(
+setupMswServer(
   http.get(`${TEST_BASE_URL}${PREFIX_V3}/capabilities`, () => {
     return HttpResponse.json({
       capabilities: { 'm.room.tombstone': { enabled: true } },
@@ -26,9 +26,6 @@ const server = setupMswServer(
       ],
       total: 2
     })
-  }),
-  http.get(`${TEST_BASE_URL}${PREFIX_V3}/events`, () => {
-    return HttpResponse.json({ chunk: [], end: 'token1' })
   })
 )
 
@@ -316,39 +313,6 @@ describe('MatrixAccountService', () => {
       mockClient.getJoinedRooms.mockRejectedValue(new Error('network down'))
 
       await expect(matrixAccountService.getMyRooms()).resolves.toEqual([])
-    })
-  })
-
-  describe('getEventStream', () => {
-    it('should get event stream with params', async () => {
-      const mockEvents = { chunk: [], end: 'token1' }
-      server.use(
-        http.get(`${TEST_BASE_URL}${PREFIX_V3}/events`, () => {
-          return HttpResponse.json(mockEvents)
-        })
-      )
-
-      const result = await matrixAccountService.getEventStream('from_token', 15000)
-      expect(result).toEqual(mockEvents)
-      expect(mockAuthedRequest).toHaveBeenCalledWith(
-        'GET',
-        '/events',
-        {
-          timeout: '15000',
-          from: 'from_token'
-        },
-        undefined
-      )
-    })
-
-    it('should return empty object on error', async () => {
-      server.use(
-        http.get(`${TEST_BASE_URL}${PREFIX_V3}/events`, () => {
-          return new HttpResponse(null, { status: 500 })
-        })
-      )
-      const result = await matrixAccountService.getEventStream()
-      expect(result).toEqual({})
     })
   })
 

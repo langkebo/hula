@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T04:20:32.394Z",
+  "generatedAt": "2026-12-20T15:41:29.193Z",
   "routeSources": ["sdk-contract(installed): 928", "backend-authority(sibling-manifest): 777（并入判据面 +49）"],
   "note": "knownDefects = 当前未修的裸调 404 缺陷（须为 0 或显式登记；--strict 时失败）。history = 已修缺陷沿革（仅记录，不参与豁免）。",
   "defectEvidence": "每条缺陷已回源 synapse-rust 后端源码/守卫测试复核（证据见各条 reason 字段）。",
@@ -28,29 +28,11 @@
     "/_matrix/client/v1/login/qr_token": {
       "files": ["src/services/matrix/paths/auth.ts"]
     },
-    "/_matrix/client/v3/account/3pid/email/submitToken": {
-      "files": ["src/services/matrix/user/accountThreePids.ts"]
-    },
-    "/_matrix/client/v3/account/password": {
-      "files": ["src/services/matrix/auth/authHelpers.ts"]
-    },
-    "/_matrix/client/v3/account/password/email/requestToken": {
-      "files": ["src/services/matrix/auth/authHelpers.ts"]
-    },
-    "/_matrix/client/v3/account/whoami": {
-      "files": ["src/services/matrix/MatrixClientLifecycle.ts"]
-    },
     "/_matrix/client/v3/capabilities": {
       "files": ["src/workers/workerProbeHandlers.ts"]
     },
     "/_matrix/client/v3/login": {
-      "files": [
-        "src/services/matrix/MatrixClientAuthHttp.ts",
-        "src/services/matrix/auth/MatrixQrLoginSdkService.ts",
-        "src/services/matrix/auth/authHelpers.ts",
-        "src/utils/MatrixDiagnostics.ts",
-        "src/workers/workerProbeHandlers.ts"
-      ]
+      "files": ["src/utils/MatrixDiagnostics.ts", "src/workers/workerProbeHandlers.ts"]
     },
     "/_matrix/client/v3/oidc/token": {
       "files": ["src/services/matrix/auth/MatrixOidcService.ts"]
@@ -63,9 +45,6 @@
     },
     "/_matrix/client/v3/register/captcha/verify": {
       "files": ["src/services/matrix/auth/MatrixAuthCaptcha.ts"]
-    },
-    "/_matrix/client/v3/register/email/requestToken": {
-      "files": ["src/services/matrix/auth/authHelpers.ts"]
     },
     "/_matrix/client/v3/rooms/{p}/ephemeral": {
       "files": ["src/services/matrix/extensions/SynapseRoomSummaryService.ts"]

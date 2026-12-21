@@ -1,4 +1,3 @@
-import { authedRequestWithPath } from '@/services/matrix/MatrixHttpClient'
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { getMatrixAccessToken } from '@/services/matrix/matrixClientAccessor'
 import type { Capabilities, IContent, IProtocol, MatrixClient } from '@/services/matrix/sdk'
@@ -22,29 +21,6 @@ export interface MyRoomEntry {
   name?: string | undefined
   avatarUrl?: string | undefined
   membership: 'join' | 'invite' | 'leave' | string
-}
-
-/**
- * `/events` 返回的原始客户端事件条目：字段随事件类型变化，属真·动态包。
- */
-interface EventStreamChunkItem {
-  type?: string
-  sender?: string
-  event_id?: string
-  origin_server_ts?: number
-  content?: IContent
-  [field: string]: unknown
-}
-
-/**
- * `GET /events` 长轮询响应。
- * `chunk` 为原始客户端事件 JSON（字段随事件类型变化，保持开放），
- * 失败时本服务返回空对象，故全部字段可选。
- */
-interface EventStreamResponse {
-  chunk?: EventStreamChunkItem[]
-  start?: string
-  end?: string
 }
 
 interface MyRoomsSdkResponse {
@@ -363,21 +339,6 @@ export abstract class MatrixAccountDataMethods extends MatrixAccountProfileDevic
     } catch (fallbackErr) {
       logger.error(`[MatrixAccount] 降级 getJoinedRooms() 也失败: ${fallbackErr}`)
       return []
-    }
-  }
-
-  /** 拉取 `/events` 事件流（长轮询，带 timeout）；失败返回空对象。 */
-  async getEventStream(from?: string, timeout: number = 30000): Promise<EventStreamResponse> {
-    const client = this.getClient()
-
-    try {
-      const queryParams: Record<string, string> = { timeout: String(timeout) }
-      if (from) queryParams.from = from
-      const result = await authedRequestWithPath<EventStreamResponse>(client, 'GET', '/events', queryParams)
-      return result
-    } catch (err) {
-      logger.error(`[MatrixAccount] 获取事件流失败: ${err}`)
-      return {}
     }
   }
 }

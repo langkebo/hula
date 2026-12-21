@@ -9,9 +9,6 @@ import { resolveMatrixRuntimeEndpointConfig } from '@/services/backend/config'
 import { getRuntimeAwareFetch } from '@/services/matrix/network/runtimeFetch'
 import { createLogger } from '@/utils/Logger'
 import { bytesToHex } from '@/utils/StringUtils'
-import { matrixHttpClient } from '../MatrixHttpClient'
-import { PREFIX_V3 } from '../paths'
-import type { MatrixJsonBody } from './authHelpers'
 import type { SdkRendezvousModule } from './qrLoginTypes'
 
 const logger = createLogger('QrLoginHelpers')
@@ -45,7 +42,8 @@ export async function loadSdkRendezvous(): Promise<SdkRendezvousModule> {
   if (!sdkModulePromise) {
     sdkModulePromise = import('matrix-js-sdk/rendezvous').then((mod) => ({
       MSC4108RendezvousSession: mod.MSC4108RendezvousSession,
-      MSC4108SecureChannel: mod.MSC4108SecureChannel
+      MSC4108SecureChannel: mod.MSC4108SecureChannel,
+      MSC4108SignInWithQR: mod.MSC4108SignInWithQR
     })) as Promise<SdkRendezvousModule>
   }
   return sdkModulePromise
@@ -80,12 +78,3 @@ export function generateDeviceId(): string {
 }
 
 export { getRuntimeAwareFetch, logger, resolveMatrixRuntimeEndpointConfig }
-
-/**
- * FT-087: 通过 matrixHttpClient 发送未认证的 POST 请求（走 SDK 基础设施：重试、URL 解析）。
- */
-export async function postJson<T>(path: string, body: MatrixJsonBody): Promise<T> {
-  return matrixHttpClient.request<T>('POST', path, { body })
-}
-
-export { PREFIX_V3 }

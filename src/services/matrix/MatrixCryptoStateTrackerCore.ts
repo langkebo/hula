@@ -18,6 +18,7 @@ import {
 } from '@/services/matrix/crypto/cryptoLifecycleDiagnostics'
 import { clearLastCryptoUser } from '@/services/matrix/crypto/cryptoLocalState'
 import { clearStaleCryptoStores } from '@/services/matrix/crypto/cryptoStoreCleanup'
+import { clearPersistedDeviceId } from '@/services/matrix/deviceIdPersistence'
 import type { MatrixClient, MatrixEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
@@ -290,6 +291,10 @@ export abstract class MatrixCryptoStateTrackerCore {
    */
   async clearCryptoStoreForLogout(userId: string): Promise<void> {
     clearLastCryptoUser()
+    // crypto store 已清空，旧 deviceId 对应的本地密钥不再存在；
+    // 必须同步失效 persistedDeviceId，否则下次登录会复用旧 deviceId 生成新密钥，
+    // 触发 SDK 的 M_DEVICE_KEY_MISMATCH 拒绝初始化。
+    clearPersistedDeviceId(userId)
     if (typeof globalThis.indexedDB !== 'undefined') {
       try {
         const result = await clearStaleCryptoStores(userId)

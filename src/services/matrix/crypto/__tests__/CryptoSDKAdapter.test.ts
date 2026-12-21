@@ -45,7 +45,6 @@ interface MockExtendedClient {
   checkDeviceTrust: MockFn
   getStoredDevicesForUser: MockFn
   getStoredDevice: MockFn
-  isCrossSigningReady: MockFn
   setAccountDataRaw: MockFn
 }
 
@@ -65,7 +64,6 @@ function createMockExtendedClient(): MockExtendedClient {
     checkDeviceTrust: vi.fn(),
     getStoredDevicesForUser: vi.fn(),
     getStoredDevice: vi.fn(),
-    isCrossSigningReady: vi.fn(() => false),
     setAccountDataRaw: vi.fn().mockResolvedValue({})
   }
 }
@@ -413,17 +411,49 @@ describe('CryptoSDKAdapter', () => {
       logSpy.mockClear()
     })
 
-    it('应在 client.isCrossSigningReady 抛错时记录 error 日志并返回 false (R-11)', async () => {
-      // 模拟 isCrossSigningReady 方法抛错
-      mockClient.isCrossSigningReady = vi.fn(() => {
-        throw new Error('cross-signing check failed')
-      })
+    it('应在 CryptoApi.isCrossSigningReady 抛错时记录 error 日志并返回 false (R-11)', async () => {
+      // 模拟 isCrossSigningReady 方法抛错（真实成员位于 CryptoApi，而非 MatrixClient）
+      mockClient.getCrypto = vi.fn(() => ({
+        isCrossSigningReady: () => {
+          throw new Error('cross-signing check failed')
+        }
+      }))
 
       const result = await cryptoSDKAdapter.isCrossSigningReady()
 
       // 返回值仍为 false（不变）
       expect(result).toBe(false)
       // catch 块必须记录 error 日志，不能静默吞没
+      expect(logSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('CryptoApi 缺失时返回 false', async () => {
+      mockClient.getCrypto = vi.fn(() => null)
+      await expect(cryptoSDKAdapter.isCrossSigningReady()).resolves.toBe(false)
+    })
+  })
+
+  describe('isCrossSigningReadyLocally', () => {
+    beforeEach(() => {
+      logSpy.mockClear()
+    })
+
+    it('委托 CryptoApi.isCrossSigningReadyLocally 并返回结果', async () => {
+      const isCrossSigningReadyLocally = vi.fn().mockResolvedValue(true)
+      mockClient.getCrypto = vi.fn(() => ({ isCrossSigningReadyLocally }))
+
+      await expect(cryptoSDKAdapter.isCrossSigningReadyLocally()).resolves.toBe(true)
+      expect(isCrossSigningReadyLocally).toHaveBeenCalledTimes(1)
+    })
+
+    it('CryptoApi 抛错时记录 error 日志并返回 false', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        isCrossSigningReadyLocally: () => {
+          throw new Error('local ready failed')
+        }
+      }))
+
+      await expect(cryptoSDKAdapter.isCrossSigningReadyLocally()).resolves.toBe(false)
       expect(logSpy).toHaveBeenCalledTimes(1)
     })
   })

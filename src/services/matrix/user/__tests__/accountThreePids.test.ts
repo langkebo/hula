@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { authedRequestWithPath } from '@/services/matrix/MatrixHttpClient'
 import type { MatrixClient } from '@/services/matrix/sdk'
 import { addThreePid, fetchThreePids, requestAddEmailToken, submitEmailToken } from '../accountThreePids'
 
@@ -9,18 +8,13 @@ vi.mock('@tauri-apps/plugin-log', () => ({
   warn: vi.fn()
 }))
 
-vi.mock('@/services/matrix/MatrixHttpClient', () => ({
-  authedRequestWithPath: vi.fn()
-}))
-
-const authedRequestMock = vi.mocked(authedRequestWithPath)
-
 interface FakeClientOptions {
   threepids?: unknown[]
   getThreePidsError?: Error
   requestTokenResponse?: Record<string, unknown>
   requestTokenError?: Error
   addError?: Error
+  submitTokenError?: Error
 }
 
 function createFakeClient(options: FakeClientOptions = {}) {
@@ -39,8 +33,18 @@ function createFakeClient(options: FakeClientOptions = {}) {
     })
   }
 
+  const accountManager = {
+    submitEmailToken: vi.fn(async () => {
+      if (options.submitTokenError) {
+        throw options.submitTokenError
+      }
+      return { success: true }
+    })
+  }
+
   const client = {
     getThreePidsManager: () => manager,
+    getAccountManager: () => accountManager,
     requestAdd3pidEmailToken: vi.fn(async () => {
       if (options.requestTokenError) {
         throw options.requestTokenError
@@ -49,13 +53,12 @@ function createFakeClient(options: FakeClientOptions = {}) {
     })
   }
 
-  return { client: client as unknown as MatrixClient, manager }
+  return { client: client as unknown as MatrixClient, manager, accountManager }
 }
 
 describe('accountThreePids', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    authedRequestMock.mockResolvedValue({} as never)
   })
 
   describe('fetchThreePids', () => {
@@ -137,24 +140,16 @@ describe('accountThreePids', () => {
   })
 
   describe('submitEmailToken', () => {
-    it('走 SDK 鉴权通道提交 sid / client_secret / token', async () => {
-      const { client } = createFakeClient()
+    it('委托 SDK AccountManager.submitEmailToken 且 scope 为 threepid', async () => {
+      const { client, accountManager } = createFakeClient()
 
       await submitEmailToken(() => client, 'sid-1', 'secret', ' 123456 ')
 
-      expect(authedRequestMock).toHaveBeenCalledWith(
-        client,
-        'POST',
-        '/_matrix/client/v3/account/3pid/email/submitToken',
-        undefined,
-        { sid: 'sid-1', client_secret: 'secret', token: '123456' }
-      )
+      expect(accountManager.submitEmailToken).toHaveBeenCalledWith('sid-1', 'secret', '123456', 'threepid')
     })
 
     it('提交失败时向上抛出', async () => {
-      authedRequestMock.mockRejectedValue(new Error('M_THREEPID_AUTH_FAILED') as never)
-
-      const { client } = createFakeClient()
+      const { client } = createFakeClient({ submitTokenError: new Error('M_THREEPID_AUTH_FAILED') })
 
       await expect(submitEmailToken(() => client, 'sid-1', 'secret', '000000')).rejects.toThrow(
         'M_THREEPID_AUTH_FAILED'

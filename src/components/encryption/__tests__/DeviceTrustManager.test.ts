@@ -173,4 +173,15 @@ describe('DeviceTrustManager', () => {
     expect(wrapper.text()).toContain('旧设备')
     expect(wrapper.text()).not.toContain('暂无设备')
   })
+
+  it('以开启状态挂载时立即刷新，并预选指定房间', async () => {
+    const state = trustState()
+    const wrapper = mount(DeviceTrustManager, {
+      props: { show: true, initialRoomId: '!room:server', initialTab: 'unverified' }
+    })
+    await flushPromises()
+
+    expect(state.loadDevices).toHaveBeenCalledWith('@me:server')
+    expect(wrapper.findComponent({ name: 'NSelect' }).props('value')).toBe('!room:server')
+  })
 })

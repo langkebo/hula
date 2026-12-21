@@ -14,8 +14,7 @@
  */
 
 import { matrixClientService } from '../MatrixClientService'
-import { authedRequestWithPath } from '../MatrixHttpClient'
-import { MATRIX_PATHS } from '../paths'
+import { createTemporaryMatrixClient } from './authHelpers'
 import {
   base64ToBytes,
   bytesToBase64,
@@ -24,7 +23,6 @@ import {
   getRuntimeAwareFetch,
   loadSdkRendezvous,
   logger,
-  postJson,
   resolveMatrixRuntimeEndpointConfig
 } from './qrLoginHelpers'
 import type {
@@ -38,6 +36,7 @@ import type {
   QrLoginStatus,
   RendezvousSessionInstance,
   ScannedSessionInfo,
+  SdkRendezvousModule,
   SecureChannelInstance,
   StatusListener,
   SuccessPayload
@@ -56,8 +55,8 @@ export class MatrixQrLoginSdkService {
   private listeners = new Set<StatusListener>()
 
   private channel: SecureChannelInstance | null = null
+  private sdkChannel: InstanceType<SdkRendezvousModule['MSC4108SecureChannel']> | null = null
   private session: RendezvousSessionInstance | null = null
-
   /** 获取扫码登录当前状态
    */
   getStatus(): QrLoginStatus {
@@ -111,6 +110,7 @@ export class MatrixQrLoginSdkService {
 
       this.session = session as RendezvousSessionInstance
       this.channel = channel as SecureChannelInstance
+      this.sdkChannel = channel
 
       await session.send('')
 
@@ -219,6 +219,7 @@ export class MatrixQrLoginSdkService {
 
       this.session = session as RendezvousSessionInstance
       this.channel = channel as SecureChannelInstance
+      this.sdkChannel = channel
 
       await session.send('')
 
@@ -249,7 +250,7 @@ export class MatrixQrLoginSdkService {
   /** 确认对端登录请求
    */
   async reciprocateLogin(): Promise<ExistingDeviceReciprocateResult> {
-    if (!this.channel || !this.session) {
+    if (!this.channel || !this.sdkChannel || !this.session) {
       throw new Error('No active QR session — call generateQrCode() or scanQrCode() first')
     }
 
@@ -277,11 +278,9 @@ export class MatrixQrLoginSdkService {
 
       this.setStatus('waiting_confirm')
 
-      const tokenResponse = await authedRequestWithPath<{ login_token: string; expires_in_ms: number }>(
-        client,
-        'POST',
-        MATRIX_PATHS.AUTH.QR_GENERATE_TOKEN
-      )
+      const { MSC4108SignInWithQR } = await loadSdkRendezvous()
+      const qrSignIn = new MSC4108SignInWithQR(this.sdkChannel, false, client)
+      const tokenResponse = await qrSignIn.generateQrLoginToken()
 
       const homeserverUrl = client.getHomeserverUrl()
       const userId = (client as { getUserId(): string }).getUserId()
@@ -371,6 +370,7 @@ export class MatrixQrLoginSdkService {
 
       this.session = session as RendezvousSessionInstance
       this.channel = channel as SecureChannelInstance
+      this.sdkChannel = channel
 
       await channel.connect()
 
@@ -476,8 +476,7 @@ export class MatrixQrLoginSdkService {
     refresh_token?: string
     expires_in?: number
   }> {
-    const { PREFIX_V3 } = await import('./qrLoginHelpers')
-    return postJson(`${PREFIX_V3}/login`, {
+    return createTemporaryMatrixClient().loginRequest({
       type: 'm.login.token',
       token: loginToken,
       device_id: deviceId,
@@ -511,6 +510,7 @@ export class MatrixQrLoginSdkService {
 
   private cleanupSession() {
     this.channel = null
+    this.sdkChannel = null
     this.session = null
   }
 }

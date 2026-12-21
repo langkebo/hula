@@ -329,6 +329,127 @@ describe('errors', () => {
       const result = toAppError(new Error('transient'))
       expect(result.i18nKey).toBe('error.matrix.network')
     })
+
+    describe('SDK typed errors (.10 SdkError subclasses)', () => {
+      it('maps synthetic ValidationError to validation with bad_request copy', () => {
+        const err = Object.assign(new Error('bad param'), {
+          name: 'ValidationError',
+          errorCode: 'VALIDATION_ERROR',
+          statusCode: 400
+        })
+        const result = toAppError(err, { field: 'roomId' })
+        expect(result.kind).toBe('validation')
+        expect((result as AppErrorValidation).code).toBe('VALIDATION_ERROR')
+        expect((result as AppErrorValidation).field).toBe('roomId')
+        expect((result as AppErrorValidation).i18nKey).toBe('error.matrix.bad_request')
+      })
+
+      it('maps NotFoundError synthetic NOT_FOUND to not_found with i18nKey', () => {
+        const err = Object.assign(new Error('missing'), {
+          name: 'NotFoundError',
+          errorCode: 'NOT_FOUND',
+          statusCode: 404
+        })
+        const result = toAppError(err, { resource: 'media' })
+        expect(result.kind).toBe('not_found')
+        expect((result as AppErrorNotFound).resource).toBe('media')
+        expect((result as AppErrorNotFound).i18nKey).toBe('error.matrix.not_found')
+      })
+
+      it('maps RetryableError with status 0 (connection failure) to network retryable', () => {
+        const err = Object.assign(new Error('connect ECONNREFUSED'), {
+          name: 'RetryableError',
+          errorCode: 'RETRYABLE',
+          statusCode: 0
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('retryable')
+        expect((result as AppErrorRetryable).code).toBe('RETRYABLE')
+        expect((result as AppErrorRetryable).i18nKey).toBe('error.matrix.network')
+      })
+
+      it('maps RetryableError with 5xx to server_unavailable and keeps retryAfter', () => {
+        const err = Object.assign(new Error('upstream failed'), {
+          name: 'RetryableError',
+          errorCode: 'RETRYABLE',
+          statusCode: 503,
+          retryAfter: 3000
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('retryable')
+        expect((result as AppErrorRetryable).i18nKey).toBe('error.matrix.server_unavailable')
+        expect((result as AppErrorRetryable).retryAfterMs).toBe(3000)
+      })
+
+      it('maps ConnectionError to network retryable', () => {
+        const err = Object.assign(new Error('connection reset'), { name: 'ConnectionError' })
+        const result = toAppError(err)
+        expect(result.kind).toBe('retryable')
+        expect((result as AppErrorRetryable).code).toBe('NETWORK_ERROR')
+        expect((result as AppErrorRetryable).i18nKey).toBe('error.matrix.network')
+      })
+
+      it('maps TimeoutError to retryable with timeout copy', () => {
+        const err = Object.assign(new Error('Request timed out'), {
+          name: 'TimeoutError',
+          errorCode: 'TIMEOUT',
+          statusCode: 408
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('retryable')
+        expect((result as AppErrorRetryable).code).toBe('TIMEOUT')
+        expect((result as AppErrorRetryable).i18nKey).toBe('error.matrix.timeout')
+      })
+
+      it('maps AuthError to auth instead of bare HTTP 401', () => {
+        const err = Object.assign(new Error('auth failed'), {
+          name: 'AuthError',
+          errorCode: 'AUTH_ERROR',
+          statusCode: 401
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('auth')
+        expect((result as AppErrorAuth).code).toBe('AUTH_ERROR')
+        expect((result as AppErrorAuth).i18nKey).toBe('error.matrix.unknown_token')
+      })
+
+      it('maps UIAError to uia_required instead of session-expired copy', () => {
+        const err = Object.assign(new Error('uia needed'), {
+          name: 'UIAError',
+          errorCode: 'M_UIA_REQUIRED',
+          statusCode: 401
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('auth')
+        expect((result as AppErrorAuth).code).toBe('M_UIA_REQUIRED')
+        expect((result as AppErrorAuth).i18nKey).toBe('error.matrix.uia_required')
+      })
+
+      it('maps OidcNotEnabledError / CasNotEnabledError to readable capability errors', () => {
+        const oidc = toAppError(Object.assign(new Error('oidc off'), { name: 'OidcNotEnabledError' }))
+        expect(oidc.kind).toBe('fatal')
+        expect((oidc as AppErrorFatal).code).toBe('OIDC_NOT_ENABLED')
+        expect((oidc as AppErrorFatal).i18nKey).toBe('error.matrix.oidc_not_enabled')
+
+        const cas = toAppError(Object.assign(new Error('cas off'), { name: 'CasNotEnabledError' }))
+        expect(cas.kind).toBe('fatal')
+        expect((cas as AppErrorFatal).code).toBe('CAS_NOT_ENABLED')
+        expect((cas as AppErrorFatal).i18nKey).toBe('error.matrix.cas_not_enabled')
+      })
+
+      it('maps SamlBindingRequiredError to readable binding hint', () => {
+        const err = Object.assign(new Error('SAML account binding required'), {
+          name: 'SamlBindingRequiredError',
+          errorCode: 'M_SAML_BINDING_REQUIRED',
+          statusCode: 302
+        })
+        const result = toAppError(err)
+        expect(result.kind).toBe('auth')
+        expect((result as AppErrorAuth).code).toBe('M_SAML_BINDING_REQUIRED')
+        expect((result as AppErrorAuth).recoverable).toBe(false)
+        expect((result as AppErrorAuth).i18nKey).toBe('error.matrix.saml_binding_required')
+      })
+    })
   })
 
   describe('resolveDisplayMessage', () => {

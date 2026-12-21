@@ -6,7 +6,7 @@ export const SETTINGS_ANCHOR_HIGHLIGHT_MS = 2000
 /** 等待页签异步组件挂载并定位锚点的最长时长（D-11） */
 export const SETTINGS_ANCHOR_WAIT_TIMEOUT_MS = 1000
 /** 轮询查询锚点的间隔（D-11） */
-export const SETTINGS_ANCHOR_POLL_INTERVAL_MS = 50
+const SETTINGS_ANCHOR_POLL_INTERVAL_MS = 50
 
 export interface LocateSettingsAnchorOptions {
   timeoutMs?: number

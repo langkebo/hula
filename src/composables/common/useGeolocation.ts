@@ -1,5 +1,11 @@
 import { useTypedI18n } from '@/plugins/i18n'
 import { wgs84ToGcj02 } from '@/utils/CoordinateTransform'
+import {
+  getGeolocationErrorCode,
+  isGeolocationSupported,
+  requestCurrentPosition,
+  startWatchingPosition
+} from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('Geolocation')
@@ -40,7 +46,7 @@ export const useGeolocation = () => {
     precision: 'high'
   })
 
-  const isSupported = computed(() => 'geolocation' in navigator)
+  const isSupported = computed(() => isGeolocationSupported())
   const hasPermission = computed(() => state.value.permission === 'granted')
   const isLoading = computed(() => state.value.loading)
   const error = computed(() => state.value.error)
@@ -67,14 +73,14 @@ export const useGeolocation = () => {
     ...options
   })
 
-  /** 将 GeolocationPositionError 映射为用户可读的本地化错误信息 */
-  const mapPositionError = (error: GeolocationPositionError): string => {
+  /** 将定位错误（原生或 WebView）映射为用户可读的本地化错误信息 */
+  const mapPositionError = (error: { code: number }): string => {
     switch (error.code) {
-      case error.PERMISSION_DENIED:
+      case 1:
         return t('message.location.hook.permission_denied')
-      case error.POSITION_UNAVAILABLE:
+      case 2:
         return t('message.location.hook.position_unavailable')
-      case error.TIMEOUT:
+      case 3:
         return t('message.location.hook.timeout')
       default:
         return t('message.location.hook.error_generic')
@@ -82,74 +88,61 @@ export const useGeolocation = () => {
   }
 
   const getCurrentPosition = async (options?: GeolocationOptions): Promise<GeolocationPosition> => {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        const unsupportedError = t('message.location.hook.unsupported')
-        reject(new Error(unsupportedError))
-        return
-      }
+    if (!isGeolocationSupported()) {
+      throw new Error(t('message.location.hook.unsupported'))
+    }
 
-      const defaultOptions = buildPositionOptions(options)
+    const defaultOptions = buildPositionOptions(options)
 
-      state.value.loading = true
-      state.value.error = null
+    state.value.loading = true
+    state.value.error = null
 
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          state.value.loading = false
-          state.value.position = position
-          resolve(position)
-        },
-        (error) => {
-          state.value.loading = false
-          const errorMessage = mapPositionError(error)
-          state.value.error = errorMessage
-          reject(new Error(errorMessage))
-        },
-        defaultOptions
-      )
-    })
+    try {
+      const position = await requestCurrentPosition(defaultOptions)
+      state.value.loading = false
+      state.value.position = position
+      return position
+    } catch (error) {
+      state.value.loading = false
+      const errorMessage = mapPositionError({ code: getGeolocationErrorCode(error) })
+      state.value.error = errorMessage
+      throw new Error(errorMessage)
+    }
   }
 
   /**
    * 实时监听位置变化（实时位置共享必需）。
    *
-   * 抽象点说明：当前统一走 WebView 的 `navigator.geolocation.watchPosition`，
-   * Tauri 在 Android/iOS 上会将其桥接到系统定位（前提是已声明移动端定位权限，
-   * 见 `src-tauri/gen/android/.../AndroidManifest.xml` 与 iOS Info.plist）。
-   * 若后续需要更强的原生能力（后台定位、自定义权限引导），可在此处替换为
-   * `@tauri-apps/plugin-geolocation` 的 watchPosition，公开接口保持
-   * `watchPosition(onUpdate, onError, options) => clear` 不变。
+   * 抽象点说明：桌面端 macOS 走 CoreLocation 原生命令轮询（`requestCurrentPosition`），
+   * 其余平台仍走 WebView 的 `navigator.geolocation.watchPosition`（Android/iOS 需已声明
+   * 定位权限，见 `src-tauri/gen/android/.../AndroidManifest.xml` 与 iOS Info.plist）。
+   * 公开接口保持 `watchPosition(onUpdate, onError, options) => clear` 不变。
    *
-   * @returns 清理函数：调用 `navigator.geolocation.clearWatch` 停止监听。
+   * @returns 清理函数：停止原生轮询或调用 `navigator.geolocation.clearWatch`。
    */
   const watchPosition = (
     onUpdate: (position: GeolocationPosition) => void,
     onError: (error: Error) => void,
     options?: GeolocationOptions
   ): (() => void) => {
-    if (!navigator.geolocation) {
+    if (!isGeolocationSupported()) {
       onError(new Error(t('message.location.hook.unsupported')))
       return () => {}
     }
 
     const watchOptions = buildPositionOptions(options)
-    const watchId = navigator.geolocation.watchPosition(
+    return startWatchingPosition(
       (position) => {
         state.value.position = position
         onUpdate(position)
       },
       (error) => {
-        const errorMessage = mapPositionError(error)
+        const errorMessage = mapPositionError({ code: getGeolocationErrorCode(error) })
         state.value.error = errorMessage
         onError(new Error(errorMessage))
       },
       watchOptions
     )
-
-    return () => {
-      navigator.geolocation.clearWatch(watchId)
-    }
   }
 
   const getLocationWithTransform = async (options?: GeolocationOptions): Promise<LocationWithTransform> => {

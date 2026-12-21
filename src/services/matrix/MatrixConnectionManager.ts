@@ -19,6 +19,7 @@
 import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
 import { resolveMatrixRuntimeHomeserverUrl } from '@/services/backend'
 import { useI18nGlobal } from '@/services/i18n'
+import { adminMfaSecretService } from '@/services/matrix/auth/AdminMfaSecretService'
 import { reportExtensionHealth } from '@/services/matrix/extensionHealthSink'
 import {
   CRITICAL_EXTENSION_IDS,
@@ -108,15 +109,16 @@ export class MatrixConnectionManager {
       this.config = config
       this.connectionState = 'CONNECTING'
 
-      const { createClient, initializeManagerExtensions } = await import('@/services/matrix/sdk')
+      const { createClient, extendMatrixClient, initializeManagerExtensions } = await import('@/services/matrix/sdk')
 
       try {
         await initializeManagerExtensions()
+        // AD-03：必须在首次 getAdminManager() 前注册取码器（SDK 首次调用即缓存 manager 实例）
+        await adminMfaSecretService.registerProvider(extendMatrixClient)
         logger.info('Manager 扩展注册完成')
       } catch (extErr) {
         logger.error('Manager 扩展注册失败:', extErr)
       }
-
       // Runtime resolve: https://matrix.test → dev proxy origin
       const runtimeHomeserverUrl = resolveMatrixRuntimeHomeserverUrl(config.homeserverUrl)
       if (runtimeHomeserverUrl !== config.homeserverUrl) {
@@ -125,8 +127,9 @@ export class MatrixConnectionManager {
       }
 
       const fetchFn = getRuntimeAwareFetchFn()
+      const fetchDesc = fetchFn ? 'custom' : 'undefined(SDK default)'
       logger.info(
-        `初始化 MatrixClient: baseUrl=${config.homeserverUrl}, hasTauriRuntime=${hasTauriRuntime()}, fetchFn=${fetchFn ? 'custom' : 'undefined(SDK default)'}`
+        `初始化 MatrixClient: baseUrl=${config.homeserverUrl}, hasTauriRuntime=${hasTauriRuntime()}, fetchFn=${fetchDesc}`
       )
 
       // SSSS 私钥只驻内存保险箱，绝不写 sessionStorage（历史缺陷：持久化且登出不清除）

@@ -1,7 +1,7 @@
 {
   "deadKeys": 0,
   "deadKeyNames": [],
-  "dynamicKeys": 236,
+  "dynamicKeys": 238,
   "dynamicKeyNames": [
     "admin.cleanup.all.confirmContent",
     "admin.cleanup.all.confirmTitle",
@@ -157,6 +157,7 @@
     "mobile_devices.untrust",
     "mobile_devices.unverified",
     "mobile_devices.verification_failed",
+    "mobile_devices.verification_started",
     "mobile_devices.verify",
     "mobile_invite_permission.mode_hint.allow_all",
     "mobile_invite_permission.mode_hint.allowlist",
@@ -202,6 +203,7 @@
     "room_preview.media.audio",
     "room_preview.media.audio_call",
     "room_preview.media.beacon",
+    "room_preview.media.decrypt_failed",
     "room_preview.media.emoji",
     "room_preview.media.file",
     "room_preview.media.image",

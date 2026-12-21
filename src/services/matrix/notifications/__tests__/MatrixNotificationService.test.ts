@@ -37,16 +37,6 @@ vi.mock('../../MatrixClientService', () => ({
   }
 }))
 
-const { matrixHttpClientRequestMock } = vi.hoisted(() => ({
-  matrixHttpClientRequestMock: vi.fn()
-}))
-
-vi.mock('../../MatrixHttpClient', () => ({
-  matrixHttpClient: {
-    request: matrixHttpClientRequestMock
-  }
-}))
-
 const mockPushManager = {
   getPushRules: vi.fn(),
   updatePushRule: vi.fn(),
@@ -1015,30 +1005,31 @@ describe('MatrixNotificationService', () => {
   })
 
   /**
-   * 拆分引入的回归：抽到 `notificationAck` 后，门面把客户端作为前导实参 eager 解析，
-   * 于是「纯 ack 路径」（探测成功 / 命中 ack 可用缓存）在客户端未初始化时也会抛错。
-   * 旧实现只在回执兜底分支（`sendReadReceipt` 内部）才解析客户端。这里钉住惰性解析。
+   * ack 迁移到 SDK `NotificationsManager.ackNotification` 后的回归：
+   * 客户端惰性解析，仅在真正发请求时读取；ack 失败时回退到强制已读回执。
    */
-  describe('ackNotificationWithFallback (lazy client resolution)', () => {
+  describe('ackNotificationWithFallback (SDK NotificationsManager)', () => {
     beforeEach(() => {
-      matrixHttpClientRequestMock.mockReset()
       matrixNotificationService.clearAckCache()
     })
 
-    it('acks without resolving an initialized client on the pure-ack path', async () => {
-      const getClient = vi.mocked(matrixClientService.getClient).mockReturnValue(null)
-      matrixHttpClientRequestMock.mockResolvedValue({})
+    it('acks through the lazily resolved SDK NotificationsManager', async () => {
+      const ackNotification = vi.fn().mockResolvedValue({})
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getNotificationsManager: () => ({ ackNotification })
+      } as unknown as MatrixClient)
 
       const result = await matrixNotificationService.ackNotificationWithFallback('notif-1', '!room:test', '$event-1')
 
       expect(result).toEqual({ success: true, method: 'ack' })
-      expect(getClient).not.toHaveBeenCalled()
+      expect(ackNotification).toHaveBeenCalledWith('notif-1')
     })
 
     it('still sends a read receipt through the lazily resolved client on the fallback path', async () => {
-      matrixHttpClientRequestMock.mockRejectedValue(new Error('ack unsupported'))
+      const ackNotification = vi.fn().mockRejectedValue(new Error('ack unsupported'))
       const sendReceiptForce = vi.fn().mockResolvedValue(undefined)
       vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getNotificationsManager: () => ({ ackNotification }),
         getReadReceiptsManager: () => ({ sendReceiptForce })
       } as unknown as MatrixClient)
 

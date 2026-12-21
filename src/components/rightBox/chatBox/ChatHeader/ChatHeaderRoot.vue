@@ -23,7 +23,6 @@
       @video-call="handleStartVideoCall"
       @voice-call="handleStartVoiceCall"
       @start-meeting="handleStartMeeting"
-      @screen-share="handleScreenShare"
       @show-qr-code="handleShowQRCode"
       @toggle-sidebar="handleSidebarShow"
       @open-in-new-window="handleOpenInNewWindow"
@@ -342,7 +341,7 @@ const handleShowQRCode = () => {
   showQRCodeModal.value = true
 }
 
-// 原型对齐项 #5：头部通话按钮接真实逻辑（复用项目既有 callWindow + CallView 独立窗口体系）
+// 原型对齐项 #5：头部通话按钮接真实逻辑（复用项目既有 callWindow 独立窗口体系）
 const { startRtcCall } = useWindow()
 
 // 私密模式：复用已有的 usePrivateMode 单例 composable
@@ -366,13 +365,6 @@ const handleStartVideoCall = async () => {
 const handleStartVoiceCall = async () => {
   if (!currentSessionRoomId.value) return
   await startRtcCall(CallTypeEnum.AUDIO)
-}
-
-// 屏幕共享在现有架构下只能在通话内进行（无独立发起入口，见优化方案 #5 备注），
-// 头部按钮复用视频通话窗口，用户在通话内再开启共享。
-const handleScreenShare = async () => {
-  if (!currentSessionRoomId.value) return
-  await startRtcCall(CallTypeEnum.VIDEO)
 }
 
 // 附录 C.6：在新窗口打开当前聊天

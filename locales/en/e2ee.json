@@ -5,12 +5,16 @@
   },
   "unverified": {
     "title": "{count} device(s) in this room are not cross-signing verified",
+    "title_self": "This device has not passed cross-signing verification",
+    "breakdown": "This device: {self}; other devices on your account (historical): {history}; devices of other members: {peers}",
     "desc": "These devices are not verified by cross-signing. By default keys are still sent to them (for interoperability with clients such as Element); you can also send only to verified devices.",
+    "action_manage": "View devices",
     "action_strict": "Send to verified devices only",
     "strict_on_desc": "Strict mode is on: this room's keys are only sent to verified devices, so {count} device(s) currently receive nothing. This only affects messages sent from now on — keys already shared cannot be recalled.",
     "action_revert": "Use default",
     "query_failed_title": "Cannot confirm device verification status",
     "query_failed_desc": "The device list for this room is temporarily unavailable, so it is unknown whether unverified devices exist.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "collapsed": "{count} unverified device(s) in this room. Click to expand."
   }
 }

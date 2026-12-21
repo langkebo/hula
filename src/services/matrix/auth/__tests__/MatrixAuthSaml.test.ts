@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { matrixClientService } from '../../MatrixClientService'
 import { authedRequestWithPath } from '../../MatrixHttpClient'
 import { normalizeSdkMatrixError } from '../authErrors'
-import { postMatrixJson } from '../authHelpers'
 import { getSamlMetadata, getSamlRedirect, handleSamlCallback, samlLogout } from '../MatrixAuthSaml'
 
 vi.mock('@/services/i18n', () => ({
@@ -21,13 +20,8 @@ vi.mock('../authErrors', () => ({
   normalizeSdkMatrixError: vi.fn((_err: unknown, label: string) => new Error(label))
 }))
 
-vi.mock('../authHelpers', () => ({
-  postMatrixJson: vi.fn()
-}))
-
 const mockGetClient = vi.mocked(matrixClientService.getClient)
 const mockAuthedRequestWithPath = vi.mocked(authedRequestWithPath)
-const mockPostMatrixJson = vi.mocked(postMatrixJson)
 const mockNormalizeSdkMatrixError = vi.mocked(normalizeSdkMatrixError)
 
 const mockSamlManager = {
@@ -95,8 +89,7 @@ describe('handleSamlCallback', () => {
 
     expect(result).toEqual({ user_id: '@u:matrix.org', access_token: 'tok', device_id: 'D' })
     expect(mockSamlManager.handleCallback).toHaveBeenCalledWith('raw-saml', undefined)
-    // 旧实现裸调 `POST ${PREFIX_V3}/login/saml/callback`
-    expect(mockPostMatrixJson).not.toHaveBeenCalled()
+    // 旧实现裸调 `POST ${PREFIX_V3}/login/saml/callback`，收口后不得再出现任何裸调
     expect(mockAuthedRequestWithPath).not.toHaveBeenCalled()
   })
 

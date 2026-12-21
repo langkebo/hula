@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { matrixClientService } from '../../MatrixClientService'
-import { authedRequestWithPath } from '../../MatrixHttpClient'
-import { PREFIX_V3 } from '../../paths'
 import { normalizeSdkMatrixError } from '../authErrors'
-import { createTemporaryMatrixClient, matrixGetCaptcha, postMatrixJson } from '../authHelpers'
+import { createTemporaryMatrixClient } from '../authHelpers'
 import {
   cleanupExpiredCaptchas,
-  getCaptcha,
   getCaptchaStatus,
+  sendCaptcha,
   startRegistrationSession,
   verifyCaptcha
 } from '../MatrixAuthCaptcha'
@@ -20,61 +18,63 @@ vi.mock('../../MatrixClientService', () => ({
   matrixClientService: { getClient: vi.fn() }
 }))
 
-vi.mock('../../MatrixHttpClient', () => ({
-  authedRequestWithPath: vi.fn()
-}))
-
-vi.mock('../../paths', () => ({
-  PREFIX_V3: '/_matrix/client/v3'
-}))
-
 vi.mock('../authErrors', () => ({
   normalizeSdkMatrixError: vi.fn((_err: unknown, label: string) => new Error(label))
 }))
 
 vi.mock('../authHelpers', () => ({
-  createTemporaryMatrixClient: vi.fn(),
-  matrixGetCaptcha: vi.fn(),
-  postMatrixJson: vi.fn()
+  createTemporaryMatrixClient: vi.fn()
 }))
 
 const mockGetClient = vi.mocked(matrixClientService.getClient)
-const mockAuthedRequestWithPath = vi.mocked(authedRequestWithPath)
-const mockPostMatrixJson = vi.mocked(postMatrixJson)
 const mockNormalizeSdkMatrixError = vi.mocked(normalizeSdkMatrixError)
-const mockMatrixGetCaptcha = vi.mocked(matrixGetCaptcha)
 const mockCreateTemporaryMatrixClient = vi.mocked(createTemporaryMatrixClient)
 
 const registerRequest = vi.fn()
 const mockCaptchaManager = {
-  deleteExpiredCaptchas: vi.fn(),
-  getCaptchaStatus: vi.fn()
+  sendCaptcha: vi.fn(),
+  verifyCaptcha: vi.fn(),
+  getCaptchaStatus: vi.fn(),
+  deleteExpiredCaptchas: vi.fn()
 }
 const dummyClient = {
-  some: 'client',
   getCaptchaManager: () => mockCaptchaManager
-} as unknown as Parameters<typeof authedRequestWithPath>[0]
+} as unknown as ReturnType<typeof createTemporaryMatrixClient>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockGetClient.mockReturnValue(dummyClient)
+  mockGetClient.mockReturnValue(dummyClient as never)
   mockCreateTemporaryMatrixClient.mockReturnValue({
-    registerRequest
+    registerRequest,
+    getCaptchaManager: () => mockCaptchaManager
   } as unknown as ReturnType<typeof createTemporaryMatrixClient>)
 })
 
-describe('getCaptcha', () => {
-  it('delegates to matrixGetCaptcha with the given options', async () => {
-    mockMatrixGetCaptcha.mockResolvedValue({ session: 's', api_path: '/captcha', mxc_url: 'mxc://x' })
-    const result = await getCaptcha({ session: 's', captchaType: 'sms', length: 4 })
-    expect(mockMatrixGetCaptcha).toHaveBeenCalledWith({ session: 's', captchaType: 'sms', length: 4 })
-    expect(result).toEqual({ session: 's', api_path: '/captcha', mxc_url: 'mxc://x' })
+describe('sendCaptcha', () => {
+  it('delegates to the SDK CaptchaManager and maps to camelCase fields', async () => {
+    mockCaptchaManager.sendCaptcha.mockResolvedValue({
+      captcha_id: 'cid-1',
+      expires_in: 300,
+      captcha_type: 'email'
+    })
+    const result = await sendCaptcha('email', 'user@example.com', 'tpl-1')
+    expect(mockCaptchaManager.sendCaptcha).toHaveBeenCalledWith('email', 'user@example.com', 'tpl-1')
+    expect(result).toEqual({ captchaId: 'cid-1', expiresIn: 300, captchaType: 'email' })
   })
 
-  it('delegates to matrixGetCaptcha without options when none given', async () => {
-    mockMatrixGetCaptcha.mockResolvedValue({ session: 's', api_path: '/captcha', mxc_url: 'mxc://x' })
-    await getCaptcha()
-    expect(mockMatrixGetCaptcha).toHaveBeenCalledWith(undefined)
+  it('maps verification service unavailable errors', async () => {
+    const err = Object.assign(new Error('422'), { httpStatus: 422 })
+    mockCaptchaManager.sendCaptcha.mockRejectedValue(err)
+    await expect(sendCaptcha('email', 'user@example.com')).rejects.toThrow(
+      'matrix_error.auth.verification_service_unavailable'
+    )
+    expect(mockNormalizeSdkMatrixError).not.toHaveBeenCalled()
+  })
+
+  it('normalizes generic errors', async () => {
+    mockCaptchaManager.sendCaptcha.mockRejectedValue(new Error('boom'))
+    await expect(sendCaptcha('email', 'user@example.com')).rejects.toThrow('获取验证码失败')
+    expect(mockNormalizeSdkMatrixError).toHaveBeenCalled()
   })
 })
 
@@ -114,36 +114,66 @@ describe('startRegistrationSession', () => {
 })
 
 describe('verifyCaptcha', () => {
-  it('posts the session and response to the verify endpoint', async () => {
-    mockPostMatrixJson.mockResolvedValue({ success: true })
-    const result = await verifyCaptcha('sess-1', 'resp-1')
+  it('delegates captchaId and code to the SDK CaptchaManager', async () => {
+    mockCaptchaManager.verifyCaptcha.mockResolvedValue({ verified: true })
+    const result = await verifyCaptcha('cid-1', '123456')
+    expect(mockCaptchaManager.verifyCaptcha).toHaveBeenCalledWith('cid-1', '123456')
     expect(result).toEqual({ success: true })
-    expect(mockPostMatrixJson).toHaveBeenCalledWith(
-      `${PREFIX_V3}/register/captcha/verify`,
-      { session: 'sess-1', response: 'resp-1' },
-      '验证验证码失败'
-    )
+  })
+
+  it('normalizes errors when verification fails', async () => {
+    mockCaptchaManager.verifyCaptcha.mockRejectedValue(new Error('boom'))
+    await expect(verifyCaptcha('cid-1', '123456')).rejects.toThrow('验证验证码失败')
+    expect(mockNormalizeSdkMatrixError).toHaveBeenCalled()
   })
 })
 
 describe('getCaptchaStatus', () => {
-  it('throws when the client is not initialized', async () => {
-    mockGetClient.mockReturnValue(null)
-    await expect(getCaptchaStatus('sess-1')).rejects.toThrow('matrix_error.common.client_not_initialized')
-  })
-
-  it('returns the verified flag from the homeserver', async () => {
-    mockAuthedRequestWithPath.mockResolvedValue({ verified: true })
-    const result = await getCaptchaStatus('sess-1')
-    expect(result).toEqual({ verified: true })
-    expect(mockAuthedRequestWithPath).toHaveBeenCalledWith(dummyClient, 'GET', '/register/captcha/status', {
-      session: 'sess-1'
+  it('maps the SDK status response to camelCase fields', async () => {
+    mockCaptchaManager.getCaptchaStatus.mockResolvedValue({
+      captcha_id: 'cid-1',
+      captcha_type: 'email',
+      target: 'user@example.com',
+      status: 'verified',
+      attempt_count: 1,
+      max_attempts: 5,
+      expires_at: 1700000300000,
+      created_at: 1700000000000
+    })
+    const result = await getCaptchaStatus('cid-1')
+    expect(mockCaptchaManager.getCaptchaStatus).toHaveBeenCalledWith('cid-1')
+    expect(result).toEqual({
+      captchaId: 'cid-1',
+      captchaType: 'email',
+      target: 'user@example.com',
+      status: 'verified',
+      attemptCount: 1,
+      maxAttempts: 5,
+      expiresAt: 1700000300000,
+      createdAt: 1700000000000,
+      verified: true
     })
   })
 
+  it('derives verified=false for non-verified status', async () => {
+    mockCaptchaManager.getCaptchaStatus.mockResolvedValue({
+      captcha_id: 'cid-1',
+      captcha_type: 'email',
+      target: 'user@example.com',
+      status: 'pending',
+      attempt_count: 0,
+      max_attempts: 5,
+      expires_at: 1700000300000,
+      created_at: 1700000000000
+    })
+    const result = await getCaptchaStatus('cid-1')
+    expect(result.verified).toBe(false)
+    expect(result.status).toBe('pending')
+  })
+
   it('throws query_code_status_failed when the request fails', async () => {
-    mockAuthedRequestWithPath.mockRejectedValue(new Error('boom'))
-    await expect(getCaptchaStatus('sess-1')).rejects.toThrow('matrix_error.auth.query_code_status_failed')
+    mockCaptchaManager.getCaptchaStatus.mockRejectedValue(new Error('boom'))
+    await expect(getCaptchaStatus('cid-1')).rejects.toThrow('matrix_error.auth.query_code_status_failed')
     expect(mockNormalizeSdkMatrixError).not.toHaveBeenCalled()
   })
 })

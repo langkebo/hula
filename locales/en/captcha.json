@@ -1,11 +1,16 @@
 {
   "verify": "Verify",
-  "refresh": "Refresh CAPTCHA",
+  "send": "Send code",
+  "resend": "Resend",
   "verify_success": "Verification successful",
   "verify_failed": "Verification failed, please try again",
-  "input_placeholder": "Enter the CAPTCHA code",
-  "image_alt": "CAPTCHA image",
-  "load_failed": "Failed to fetch CAPTCHA",
-  "not_verified": "Not verified",
-  "click_image_to_refresh": "Click image to refresh CAPTCHA"
+  "send_failed": "Failed to send verification code",
+  "send_required": "Please send the verification code first",
+  "target_placeholder": "Enter email or phone number",
+  "target_required": "Enter email or phone number first",
+  "input_placeholder": "Enter the verification code",
+  "status_sent": "Verification code sent, please check your inbox",
+  "status_pending": "Pending verification",
+  "status_expired": "Verification code expired, please resend",
+  "status_exhausted": "Too many attempts, please resend"
 }

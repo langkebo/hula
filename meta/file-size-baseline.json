@@ -1,11 +1,11 @@
 {
   "comment": "File size baseline: files >400 lines tracked here. Count must never grow, only shrink. Regenerate with `node scripts/check-file-size.mjs --update` after refactor batches.",
-  "updated_at": "2026-12-16T04:57:34.570Z",
+  "updated_at": "2026-12-21T01:05:00.988Z",
   "new_file_limit": 400,
   "warn_limit": 500,
   "red_line": 800,
   "critical_limit": 1000,
-  "total_oversized_files": 103,
+  "total_oversized_files": 99,
   "files": [
     {
       "file": "src/plugins/robot/layout/Left.vue",
@@ -20,12 +20,12 @@
       "lines": 688
     },
     {
-      "file": "src/views/admin/AdminSecurity.vue",
-      "lines": 684
-    },
-    {
       "file": "src/components/rightBox/chatBox/ChatSidebar.vue",
       "lines": 677
+    },
+    {
+      "file": "src/views/admin/AdminSecurity.vue",
+      "lines": 676
     },
     {
       "file": "src/layout/left/components/ActionList.vue",
@@ -84,15 +84,7 @@
       "lines": 581
     },
     {
-      "file": "src/App.vue",
-      "lines": 577
-    },
-    {
       "file": "src/services/matrix/admin/UserService.ts",
-      "lines": 569
-    },
-    {
-      "file": "src/shared/composables/useLoginFlow.ts",
       "lines": 569
     },
     {
@@ -100,12 +92,16 @@
       "lines": 568
     },
     {
-      "file": "src/services/matrix/MatrixEventRouter.ts",
-      "lines": 568
+      "file": "src/shared/composables/useLoginFlow.ts",
+      "lines": 564
     },
     {
-      "file": "src/views/forgetPasswordWindow/index.vue",
-      "lines": 557
+      "file": "src/services/matrix/MatrixEventRouter.ts",
+      "lines": 560
+    },
+    {
+      "file": "src/App.vue",
+      "lines": 553
     },
     {
       "file": "src/views/videoViewerWindow/index.vue",
@@ -120,14 +116,6 @@
       "lines": 542
     },
     {
-      "file": "src/services/matrix/crypto/MatrixVerificationService.ts",
-      "lines": 538
-    },
-    {
-      "file": "src/components/rightBox/chatBox/ChatHeader/ChatHeaderRoot.vue",
-      "lines": 534
-    },
-    {
       "file": "src/services/matrix/MatrixEventService.ts",
       "lines": 533
     },
@@ -136,12 +124,16 @@
       "lines": 531
     },
     {
+      "file": "src/components/rightBox/chatBox/ChatHeader/ChatHeaderRoot.vue",
+      "lines": 526
+    },
+    {
       "file": "src/components/encryption/E2EEOnboardingDialog.vue",
       "lines": 525
     },
     {
       "file": "src/services/matrix/room/MatrixSpaceService.ts",
-      "lines": 525
+      "lines": 524
     },
     {
       "file": "src/views/settingsWindow/tabs/PreferencesSettings.vue",
@@ -160,6 +152,10 @@
       "lines": 515
     },
     {
+      "file": "src/services/matrix/crypto/MatrixVerificationService.ts",
+      "lines": 515
+    },
+    {
       "file": "src/views/trendradar/TrendRadarView.vue",
       "lines": 515
     },
@@ -168,20 +164,12 @@
       "lines": 512
     },
     {
-      "file": "src/mobile/components/encryption/MobileDeviceTrustManager.vue",
-      "lines": 510
-    },
-    {
       "file": "src/components/encryption/SecurityKeySetupDialog.vue",
       "lines": 507
     },
     {
       "file": "src/services/matrix/MatrixConnectionManager.ts",
       "lines": 506
-    },
-    {
-      "file": "src/services/matrix/MatrixClientAuth.ts",
-      "lines": 502
     },
     {
       "file": "src/services/matrix/friends/MatrixFriendSync.ts",
@@ -200,10 +188,6 @@
       "lines": 492
     },
     {
-      "file": "src/components/common/NaiveProvider.vue",
-      "lines": 489
-    },
-    {
       "file": "src/components/rightBox/renderMessage/Image.vue",
       "lines": 487
     },
@@ -212,12 +196,12 @@
       "lines": 486
     },
     {
-      "file": "src/services/matrix/crypto/CryptoKeyBackupAdapter.ts",
-      "lines": 486
-    },
-    {
       "file": "src/utils/PathUtil.ts",
       "lines": 484
+    },
+    {
+      "file": "src/mobile/components/encryption/MobileDeviceTrustManager.vue",
+      "lines": 481
     },
     {
       "file": "src/utils/PerformanceReporter.ts",
@@ -230,14 +214,6 @@
     {
       "file": "src/plugins/robot/components/ApiKeyManagement.vue",
       "lines": 471
-    },
-    {
-      "file": "src/mobile/views/my/EncryptionSettings.vue",
-      "lines": 469
-    },
-    {
-      "file": "src/components/search/SearchPane.vue",
-      "lines": 468
     },
     {
       "file": "src/services/matrix/messaging/MatrixEmojiService.ts",
@@ -260,12 +236,20 @@
       "lines": 465
     },
     {
-      "file": "src/services/matrix/MatrixSearchService.ts",
-      "lines": 461
-    },
-    {
       "file": "src/composables/common/useImageViewer.ts",
       "lines": 460
+    },
+    {
+      "file": "src/mobile/views/my/EncryptionSettings.vue",
+      "lines": 460
+    },
+    {
+      "file": "src/components/common/NaiveProvider.vue",
+      "lines": 459
+    },
+    {
+      "file": "src/services/matrix/MatrixClientAuth.ts",
+      "lines": 459
     },
     {
       "file": "src/views/callWindow/index.vue",
@@ -284,16 +268,16 @@
       "lines": 454
     },
     {
-      "file": "src/services/matrix/notifications/MatrixNotificationService.ts",
-      "lines": 454
-    },
-    {
       "file": "src/stores/domains/widget/fileDownload.ts",
       "lines": 453
     },
     {
       "file": "src/stores/domains/widget/thumbnailCache.ts",
       "lines": 453
+    },
+    {
+      "file": "src/components/search/SearchPane.vue",
+      "lines": 452
     },
     {
       "file": "src/mobile/views/rooms/index.vue",
@@ -308,7 +292,15 @@
       "lines": 448
     },
     {
+      "file": "src/services/matrix/notifications/MatrixNotificationService.ts",
+      "lines": 447
+    },
+    {
       "file": "src/mobile/views/chat-room/ChatSetting.vue",
+      "lines": 442
+    },
+    {
+      "file": "src/services/matrix/MatrixSearchService.ts",
       "lines": 442
     },
     {
@@ -316,27 +308,15 @@
       "lines": 437
     },
     {
-      "file": "src/services/matrix/MatrixSyncManager.ts",
-      "lines": 437
-    },
-    {
-      "file": "src/services/matrix/media/MatrixVoIPService.ts",
-      "lines": 436
-    },
-    {
       "file": "src/components/widget/WidgetDialogs.vue",
       "lines": 435
     },
     {
-      "file": "src/layout/left/model.tsx",
-      "lines": 435
-    },
-    {
-      "file": "src/stores/domains/chat/sessionUnread.ts",
-      "lines": 434
-    },
-    {
       "file": "src/layout/index.vue",
+      "lines": 433
+    },
+    {
+      "file": "src/views/forgetPasswordWindow/index.vue",
       "lines": 433
     },
     {
@@ -344,12 +324,12 @@
       "lines": 432
     },
     {
-      "file": "src/stores/domains/chat/chat/session.ts",
+      "file": "src/views/admin/AdminTelemetry.vue",
       "lines": 431
     },
     {
-      "file": "src/views/admin/AdminTelemetry.vue",
-      "lines": 431
+      "file": "src/services/matrix/MatrixSyncManager.ts",
+      "lines": 430
     },
     {
       "file": "src/services/matrix/room/MatrixDirectMessageService.ts",
@@ -360,24 +340,24 @@
       "lines": 428
     },
     {
-      "file": "src/services/matrix/auth/MatrixAuthService.ts",
+      "file": "src/layout/left/model.tsx",
       "lines": 427
     },
     {
-      "file": "src/composables/encryption/useDeviceVerifyDialog.ts",
-      "lines": 425
-    },
-    {
-      "file": "src/services/matrix/MatrixCapabilityService.ts",
-      "lines": 423
+      "file": "src/services/matrix/auth/MatrixAuthService.ts",
+      "lines": 427
     },
     {
       "file": "src/views/chatHistory/index.vue",
       "lines": 423
     },
     {
-      "file": "src/views/LockScreen.vue",
-      "lines": 421
+      "file": "src/services/matrix/MatrixCapabilityService.ts",
+      "lines": 422
+    },
+    {
+      "file": "src/components/chat/E2EEBanner.vue",
+      "lines": 420
     },
     {
       "file": "src/services/offline/OfflineQueueService.ts",
@@ -388,11 +368,11 @@
       "lines": 419
     },
     {
-      "file": "src/composables/app/useWsEventHandler.ts",
+      "file": "src/services/matrix/auth/MatrixOidcService.ts",
       "lines": 419
     },
     {
-      "file": "src/services/matrix/auth/MatrixOidcService.ts",
+      "file": "src/stores/domains/chat/chat/session.ts",
       "lines": 419
     },
     {
@@ -413,10 +393,14 @@
     },
     {
       "file": "src/components/rightBox/chatBox/ChatMain.vue",
-      "lines": 406
+      "lines": 403
     },
     {
       "file": "src/mobile/views/my/MobileStorageSettings.vue",
+      "lines": 402
+    },
+    {
+      "file": "src/views/LockScreen.vue",
       "lines": 402
     }
   ]

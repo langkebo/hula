@@ -236,6 +236,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { NAlert, NButton, NFlex, NModal, NPopconfirm, NSelect, NSpace, NSpin, NTabPane, NTabs, NTag } from 'naive-ui'
+import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DeviceVerifyDialog from '@/components/encryption/DeviceVerifyDialog.vue'
 import { useDeviceTrustActions } from '@/composables/encryption/useDeviceTrustActions'
@@ -243,6 +244,14 @@ import { useDeviceTrustActions } from '@/composables/encryption/useDeviceTrustAc
 const { t } = useI18n()
 
 const visible = defineModel<boolean>('show', { default: false })
+
+const props = withDefaults(
+  defineProps<{
+    initialRoomId?: string | null
+    initialTab?: string
+  }>(),
+  { initialRoomId: null, initialTab: 'devices' }
+)
 
 const emit = defineEmits<{
   /** 交叉签名未建立：父组件应引导用户完成「安全检查」 */
@@ -278,7 +287,11 @@ const {
   handleRoomSelect,
   handleRefresh,
   handleClose
-} = useDeviceTrustActions({ visible })
+} = useDeviceTrustActions({
+  visible,
+  initialRoomId: toRef(props, 'initialRoomId'),
+  initialTab: toRef(props, 'initialTab')
+})
 </script>
 
 <style scoped lang="scss">

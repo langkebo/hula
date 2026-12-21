@@ -7,8 +7,6 @@
   },
   "include": [
     "src/typings/**/*.d.ts",
-    "src/composables/workbench/useSessionEvents.ts",
-    "src/composables/workbench/__tests__/useSessionEvents.test.ts",
     "src/hooks/useMitt.ts",
     "src/hooks/__tests__/useMitt.test.ts",
     "src/services/matrix/network/**/*.ts",

@@ -1,4 +1,5 @@
 import { GEOLOCATION_MAX_AGE_MS, GEOLOCATION_TIMEOUT_MS } from '@/common/constants'
+import { isGeolocationSupported, requestCurrentPosition } from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'
 import type { EventType, IContent, MatrixEvent } from '../sdk'
@@ -39,32 +40,25 @@ class MatrixLocationService {
    * 浏览器不支持或获取失败时 reject。
    */
   async getCurrentPosition(): Promise<LocationData> {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error('[Location] 浏览器不支持地理位置'))
-        return
+    if (!isGeolocationSupported()) {
+      throw new Error('[Location] 浏览器不支持地理位置')
+    }
+    try {
+      const position = await requestCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: GEOLOCATION_TIMEOUT_MS,
+        maximumAge: GEOLOCATION_MAX_AGE_MS
+      })
+      return {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        timestamp: position.timestamp
       }
-
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          resolve({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy,
-            timestamp: position.timestamp
-          })
-        },
-        (err) => {
-          logger.error(`[Location] 获取位置失败: ${err.message}`)
-          reject(err)
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: GEOLOCATION_TIMEOUT_MS,
-          maximumAge: GEOLOCATION_MAX_AGE_MS
-        }
-      )
-    })
+    } catch (err) {
+      logger.error(`[Location] 获取位置失败: ${err instanceof Error ? err.message : String(err)}`)
+      throw err
+    }
   }
 
   /**

@@ -1,3 +1,4 @@
+import { AttachmentDecryptionError, decryptAttachment as sdkDecryptAttachment } from '@/services/matrix/sdk'
 import { unknownToObject } from '@/utils/typeGuard'
 import type { EncryptedAttachmentFile } from './MatrixAttachmentEncryptionService'
 
@@ -15,50 +16,25 @@ export interface EncryptedAttachmentLike {
 
 export type MatrixEncryptedAttachmentLike = EncryptedAttachmentFile | EncryptedAttachmentLike
 
+/** 将 SDK 解密失败原因映射为现有用户文案 */
+function mapDecryptionError(error: AttachmentDecryptionError): Error {
+  switch (error.reason) {
+    case 'hash-mismatch':
+      return new Error('加密附件校验失败')
+    case 'decryption-failed':
+      return new Error('加密附件解密失败')
+    case 'invalid-descriptor':
+      return new Error('加密附件描述符无效')
+  }
+}
+
+/**
+ * Matrix v2 附件解密适配层。
+ *
+ * 解密与完整性校验由 SDK `decryptAttachment` 提供（P1-4）；
+ * 本层保留事件 content 的宽松解析（`parseEncryptedFile`）、错误文案映射与批量并发编排（`decryptBatch`）。
+ */
 class MatrixAttachmentDecryptionService {
-  private ensureCrypto(): Crypto {
-    if (!globalThis.crypto?.subtle) {
-      throw new Error('当前环境不支持 Web Crypto')
-    }
-
-    return globalThis.crypto
-  }
-
-  private decodeUnpaddedBase64(input: string): Uint8Array<ArrayBuffer> {
-    const normalized = input.padEnd(Math.ceil(input.length / 4) * 4, '=')
-    const binary = atob(normalized)
-    const bytes = new Uint8Array(new ArrayBuffer(binary.length))
-
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index)
-    }
-
-    return bytes
-  }
-
-  private toArrayBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
-    if (source instanceof ArrayBuffer) {
-      return source.slice(0)
-    }
-
-    const bytes = new Uint8Array(new ArrayBuffer(source.byteLength))
-    bytes.set(source)
-    return bytes.buffer
-  }
-
-  private assertValidHash(actual: Uint8Array, expectedBase64: string) {
-    const expected = this.decodeUnpaddedBase64(expectedBase64)
-    if (expected.length !== actual.length) {
-      throw new Error('加密附件校验失败')
-    }
-
-    for (let index = 0; index < expected.length; index += 1) {
-      if (expected[index] !== actual[index]) {
-        throw new Error('加密附件校验失败')
-      }
-    }
-  }
-
   /** 解析并校验加密附件元数据 */
   parseEncryptedFile(fileLike: MatrixEncryptedAttachmentLike): EncryptedAttachmentFile {
     const source: EncryptedAttachmentLike = fileLike
@@ -110,38 +86,15 @@ class MatrixAttachmentDecryptionService {
     source: ArrayBuffer | Uint8Array,
     fileLike: MatrixEncryptedAttachmentLike
   ): Promise<Uint8Array> {
-    const cryptoApi = this.ensureCrypto()
     const encryptedFile = this.parseEncryptedFile(fileLike)
-    const ciphertextBuffer = this.toArrayBuffer(source)
-    const digest = new Uint8Array(await cryptoApi.subtle.digest('SHA-256', ciphertextBuffer))
-    this.assertValidHash(digest, encryptedFile.hashes.sha256)
-
-    const counter = this.decodeUnpaddedBase64(encryptedFile.iv)
-    const cryptoKey = await cryptoApi.subtle.importKey(
-      'jwk',
-      {
-        kty: encryptedFile.key.kty,
-        key_ops: encryptedFile.key.key_ops,
-        alg: encryptedFile.key.alg,
-        ext: encryptedFile.key.ext,
-        k: encryptedFile.key.k
-      },
-      { name: 'AES-CTR', length: 256 },
-      false,
-      ['decrypt']
-    )
-
-    const plaintext = await cryptoApi.subtle.decrypt(
-      {
-        name: 'AES-CTR',
-        counter,
-        length: 64
-      },
-      cryptoKey,
-      ciphertextBuffer
-    )
-
-    return new Uint8Array(plaintext)
+    try {
+      return await sdkDecryptAttachment(source, encryptedFile)
+    } catch (err) {
+      if (err instanceof AttachmentDecryptionError) {
+        throw mapDecryptionError(err)
+      }
+      throw err
+    }
   }
 
   /**

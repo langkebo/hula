@@ -15,8 +15,7 @@ const {
   mockSetPresence,
   mockGetCapabilities,
   mockGetThirdPartyProtocols,
-  mockGetMyRooms,
-  mockGetEventStream
+  mockGetMyRooms
 } = vi.hoisted(() => ({
   mockUpdateDisplayName: vi.fn(),
   mockUpdateAvatar: vi.fn(),
@@ -32,8 +31,7 @@ const {
   mockSetPresence: vi.fn(),
   mockGetCapabilities: vi.fn(),
   mockGetThirdPartyProtocols: vi.fn(),
-  mockGetMyRooms: vi.fn(),
-  mockGetEventStream: vi.fn()
+  mockGetMyRooms: vi.fn()
 }))
 
 vi.mock('@/services/matrix/user/MatrixAccountService', () => ({
@@ -51,8 +49,7 @@ vi.mock('@/services/matrix/user/MatrixAccountService', () => ({
     setIgnoredUsers: mockSetIgnoredUsers,
     getCapabilities: mockGetCapabilities,
     getThirdPartyProtocols: mockGetThirdPartyProtocols,
-    getMyRooms: mockGetMyRooms,
-    getEventStream: mockGetEventStream
+    getMyRooms: mockGetMyRooms
   }
 }))
 
@@ -278,7 +275,7 @@ describe('useAccount', () => {
     })
   })
 
-  describe('rooms & event stream', () => {
+  describe('rooms', () => {
     it('getMyRooms returns room list', async () => {
       const rooms = [
         { roomId: '!r1', name: 'Room 1', avatarUrl: undefined, membership: 'join' },
@@ -288,24 +285,6 @@ describe('useAccount', () => {
       const { getMyRooms } = useAccount()
       const result = await getMyRooms()
       expect(result).toEqual(rooms)
-    })
-
-    it('getEventStream with from and timeout', async () => {
-      const stream = { chunk: [] }
-      mockGetEventStream.mockResolvedValueOnce(stream)
-      const { getEventStream } = useAccount()
-      const result = await getEventStream('token123', 30000)
-      expect(result).toEqual(stream)
-      expect(mockGetEventStream).toHaveBeenCalledWith('token123', 30000)
-    })
-
-    it('getEventStream without params', async () => {
-      const stream = { chunk: [] }
-      mockGetEventStream.mockResolvedValueOnce(stream)
-      const { getEventStream } = useAccount()
-      const result = await getEventStream()
-      expect(result).toEqual(stream)
-      expect(mockGetEventStream).toHaveBeenCalledWith(undefined, undefined)
     })
   })
 
@@ -368,12 +347,6 @@ describe('useAccount', () => {
       mockGetMyRooms.mockRejectedValueOnce(new Error('rooms fetch failed'))
       const { getMyRooms } = useAccount()
       await expect(getMyRooms()).rejects.toThrow('rooms fetch failed')
-    })
-
-    it('getEventStream propagates error', async () => {
-      mockGetEventStream.mockRejectedValueOnce(new Error('stream failed'))
-      const { getEventStream } = useAccount()
-      await expect(getEventStream()).rejects.toThrow('stream failed')
     })
   })
 })

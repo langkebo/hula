@@ -161,7 +161,7 @@ describe('相对时间自动刷新（共享 now tick）', () => {
 
     expect(label.value).toBe('1 分钟前')
 
-    await vi.advanceTimersByTimeAsync(freshTime.NOW_TICK_INTERVAL_MS)
+    await vi.advanceTimersByTimeAsync(60_000)
     await nextTick()
 
     expect(label.value).toBe('2 分钟前')

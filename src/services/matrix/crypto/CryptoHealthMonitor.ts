@@ -149,7 +149,18 @@ export class CryptoHealthMonitor {
     try {
       const client = matrixClientService.getClient()
       if (!client) return false
-      const crypto = (client as { getCrypto?: () => { isCrossSigningReady?: () => Promise<boolean> } }).getCrypto?.()
+      const crypto = (
+        client as {
+          getCrypto?: () => {
+            isCrossSigningReadyLocally?: () => Promise<boolean>
+            isCrossSigningReady?: () => Promise<boolean>
+          }
+        }
+      ).getCrypto?.()
+      // 健康检查关注本机是否可立即签名：优先本地就绪；兼容仅有全局方法的测试桩
+      if (crypto?.isCrossSigningReadyLocally) {
+        return await crypto.isCrossSigningReadyLocally()
+      }
       if (crypto?.isCrossSigningReady) {
         return await crypto.isCrossSigningReady()
       }

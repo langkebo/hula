@@ -159,7 +159,6 @@ describe('enums/index.ts', () => {
       expect(StoresEnum.SESSION_UNREAD).toBe('sessionUnread')
       expect(StoresEnum.MATRIX).toBe('matrix')
       expect(StoresEnum.ROOM).toBe('room')
-      expect(StoresEnum.BADGE).toBe('badge')
       expect(StoresEnum.QUOTA).toBe('quota')
       expect(StoresEnum.MODERATION).toBe('moderation')
       expect(StoresEnum.CAPABILITY).toBe('capability')

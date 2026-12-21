@@ -60,6 +60,29 @@ export function persistDeviceId(identifier: string, deviceId: string): void {
 }
 
 /**
+ * 清除本地持久化的 deviceId（同时删除完整 MXID 与 localpart 两个 key）。
+ *
+ * crypto store 是全局单库：登出、换账号或清库重建后，本地 Olm 身份密钥已失效。
+ * 若不清理 persistedDeviceId，下次登录会复用旧 deviceId 却携带新密钥，
+ * SDK 会以 `M_DEVICE_KEY_MISMATCH` 拒绝初始化（无法收发加密消息）。
+ *
+ * @param identifier 完整 MXID 或登录用 username
+ */
+export function clearPersistedDeviceId(identifier: string): void {
+  if (!identifier) return
+  if (typeof globalThis.localStorage === 'undefined') return
+  try {
+    globalThis.localStorage.removeItem(`${KEY_PREFIX}${identifier}`)
+    const localpart = toLocalpart(identifier)
+    if (localpart && localpart !== identifier) {
+      globalThis.localStorage.removeItem(`${KEY_PREFIX}${localpart}`)
+    }
+  } catch {
+    // localStorage 不可用时静默降级，不阻塞清理流程
+  }
+}
+
+/**
  * 生成一个新的设备 ID（16 位大写十六进制）。
  *
  * 用于 token 登录 / 会话恢复时，若 whoami 端点也未返回 device_id 的兜底：

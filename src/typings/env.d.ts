@@ -16,6 +16,8 @@ interface ImportMetaEnv {
   readonly VITE_GITEE_TOKEN: string
   /** Prometheus Pushgateway / ingest endpoint */
   readonly VITE_PROMETHEUS_ENDPOINT?: string
+  /** Tauri 构建目标平台（darwin/windows/linux/android/ios），由 envPrefix 放行 TAURI_ENV_ 后注入 */
+  readonly TAURI_ENV_PLATFORM?: string
 }
 
 interface ImportMeta {

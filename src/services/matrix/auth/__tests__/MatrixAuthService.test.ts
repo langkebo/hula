@@ -6,7 +6,7 @@ import { MatrixAuthService } from '../MatrixAuthService'
 
 const TEST_BASE_URL = 'https://matrix.test'
 
-const server = setupMswServer(
+setupMswServer(
   http.post(`${TEST_BASE_URL}/_matrix/client/v3/login`, () => {
     return HttpResponse.json({
       user_id: '@test:matrix.org',
@@ -42,11 +42,9 @@ const server = setupMswServer(
   }),
   http.post(`${TEST_BASE_URL}/_matrix/client/v3/register/captcha/send`, () => {
     return HttpResponse.json({
-      captcha_type: 'm.login.recaptcha',
-      public_key: 'test_key',
-      session: 'session-123',
-      api_path: '/api/captcha',
-      mxc_url: 'mxc://matrix.org/captcha/123'
+      captcha_id: 'captcha-id-123',
+      expires_in: 300,
+      captcha_type: 'email'
     })
   })
 )
@@ -153,19 +151,15 @@ describe('MatrixAuthService', () => {
         )
       })
 
-      it('should fall back to homeserver login when sdk throws runtime error', async () => {
+      it('should surface sdk runtime error without HTTP replay', async () => {
         const loginRequest = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
         vi.spyOn(sdk, 'createClient').mockReturnValue({
           loginRequest
         } as unknown as MatrixClient)
 
-        const result = await MatrixAuthService.login('testuser', 'password123', 'device-id', 'Device Name')
-
-        expect(result).toEqual({
-          user_id: '@test:matrix.org',
-          access_token: 'token123',
-          device_id: 'device123'
-        })
+        await expect(MatrixAuthService.login('testuser', 'password123', 'device-id', 'Device Name')).rejects.toThrow(
+          '登录失败: sdk bootstrap failed'
+        )
       })
 
       it('should keep using matrix client service when initialized', async () => {
@@ -187,9 +181,25 @@ describe('MatrixAuthService', () => {
         })
       })
 
-      it('should call matrixLogin with correct parameters', async () => {
+      it('should call sdk loginRequest with correct parameters', async () => {
+        const loginRequest = vi.fn().mockResolvedValue({
+          user_id: '@test:matrix.org',
+          access_token: 'token123',
+          device_id: 'device123'
+        })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          loginRequest
+        } as unknown as MatrixClient)
+
         const result = await MatrixAuthService.login('testuser', 'password123', 'device-id', 'Device Name')
 
+        expect(loginRequest).toHaveBeenCalledWith({
+          type: 'm.login.password',
+          user: 'testuser',
+          password: 'password123',
+          device_id: 'device-id',
+          initial_display_name: 'Device Name'
+        })
         expect(result).toEqual({
           user_id: '@test:matrix.org',
           access_token: 'token123',
@@ -243,22 +253,34 @@ describe('MatrixAuthService', () => {
         )
       })
 
-      it('should fall back to homeserver register when sdk throws runtime error', async () => {
+      it('should surface sdk runtime error without HTTP replay', async () => {
         const registerRequest = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
         vi.spyOn(sdk, 'createClient').mockReturnValue({
           registerRequest
         } as unknown as MatrixClient)
 
-        const result = await MatrixAuthService.register('newuser', 'password123')
-
-        expect(result).toEqual({
-          user_id: '@newuser:matrix.org'
-        })
+        await expect(MatrixAuthService.register('newuser', 'password123')).rejects.toThrow(
+          '注册失败: sdk bootstrap failed'
+        )
       })
 
-      it('should call matrixRegister with correct parameters', async () => {
+      it('should call sdk registerRequest with correct parameters', async () => {
+        const registerRequest = vi.fn().mockResolvedValue({
+          user_id: '@newuser:matrix.org'
+        })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          registerRequest
+        } as unknown as MatrixClient)
+
         const result = await MatrixAuthService.register('newuser', 'password123')
 
+        expect(registerRequest).toHaveBeenCalledWith({
+          type: 'm.login.dummy',
+          username: 'newuser',
+          password: 'password123',
+          initial_device_display_name: 'Tjg Desktop',
+          auth: { type: 'm.login.dummy' }
+        })
         expect(result).toEqual({
           user_id: '@newuser:matrix.org'
         })
@@ -286,9 +308,19 @@ describe('MatrixAuthService', () => {
         })
       })
 
-      it('should request email token through homeserver', async () => {
+      it('should request email token through sdk', async () => {
+        const requestRegisterEmailToken = vi.fn().mockResolvedValue({
+          sid: 'session-id-123',
+          submit_url: 'https://matrix.org/submit',
+          expires_in: 3600
+        })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          requestRegisterEmailToken
+        } as unknown as MatrixClient)
+
         const result = await MatrixAuthService.requestEmailToken('test@example.com')
 
+        expect(requestRegisterEmailToken).toHaveBeenCalledWith('test@example.com', expect.any(String), 1)
         expect(result).toMatchObject({
           sid: 'session-id-123',
           submit_url: 'https://matrix.org/submit',
@@ -316,31 +348,28 @@ describe('MatrixAuthService', () => {
       })
 
       it('should accept custom sendAttempt', async () => {
-        let requestBody: Record<string, unknown> = {}
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/register/email/requestToken`, async ({ request }) => {
-            requestBody = (await request.json()) as Record<string, unknown>
-            return HttpResponse.json({ sid: 'session-id-123' })
-          })
-        )
+        const requestRegisterEmailToken = vi.fn().mockResolvedValue({ sid: 'session-id-123' })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          requestRegisterEmailToken
+        } as unknown as MatrixClient)
 
         await MatrixAuthService.requestEmailToken('test@example.com', 3)
 
-        expect(requestBody).toHaveProperty('send_attempt', 3)
+        expect(requestRegisterEmailToken).toHaveBeenCalledWith('test@example.com', expect.any(String), 3)
       })
 
-      it('should request password reset email token through homeserver', async () => {
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/account/password/email/requestToken`, () => {
-            return HttpResponse.json({
-              sid: 'reset-session-id-123',
-              expires_in: 3600
-            })
-          })
-        )
+      it('should request password reset email token through sdk', async () => {
+        const requestPasswordEmailToken = vi.fn().mockResolvedValue({
+          sid: 'reset-session-id-123',
+          expires_in: 3600
+        })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          requestPasswordEmailToken
+        } as unknown as MatrixClient)
 
         const result = await MatrixAuthService.requestPasswordEmailToken('test@example.com', 1, 'secret123')
 
+        expect(requestPasswordEmailToken).toHaveBeenCalledWith('test@example.com', 'secret123', 1)
         expect(result).toEqual({
           sid: 'reset-session-id-123',
           expires_in: 3600,
@@ -368,37 +397,36 @@ describe('MatrixAuthService', () => {
         })
       })
 
-      it('should fall back to homeserver when sdk password token request throws runtime error', async () => {
+      it('should surface sdk password token runtime error without HTTP replay', async () => {
         const requestPasswordEmailToken = vi.fn().mockRejectedValue(new Error('temporary sdk init failure'))
         vi.mocked(sdk.createClient).mockReturnValue({
           requestPasswordEmailToken
         } as unknown as sdk.MatrixClient)
 
-        const result = await MatrixAuthService.requestPasswordEmailToken('test@example.com', 1, 'secret123')
-
-        expect(result).toEqual({
-          sid: 'reset-session-id-123',
-          client_secret: 'secret123'
-        })
+        await expect(MatrixAuthService.requestPasswordEmailToken('test@example.com', 1, 'secret123')).rejects.toThrow(
+          '请求找回密码邮箱令牌失败: temporary sdk init failure'
+        )
       })
     })
 
-    describe('getCaptcha', () => {
-      it('should get captcha through homeserver', async () => {
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/register`, () => {
-            return HttpResponse.json({ session: 'session-123' })
-          })
-        )
+    describe('sendCaptcha', () => {
+      it('should delegate captcha sending to the SDK CaptchaManager', async () => {
+        const sendCaptcha = vi.fn().mockResolvedValue({
+          captcha_id: 'captcha-id-123',
+          expires_in: 300,
+          captcha_type: 'email'
+        })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          getCaptchaManager: () => ({ sendCaptcha })
+        } as unknown as sdk.MatrixClient)
 
-        const result = await (MatrixAuthService as any).getCaptcha()
+        const result = await MatrixAuthService.sendCaptcha('email', 'user@example.com')
 
+        expect(sendCaptcha).toHaveBeenCalledWith('email', 'user@example.com', undefined)
         expect(result).toEqual({
-          captcha_type: 'm.login.recaptcha',
-          public_key: 'test_key',
-          session: 'session-123',
-          api_path: '/api/captcha',
-          mxc_url: 'mxc://matrix.org/captcha/123'
+          captchaId: 'captcha-id-123',
+          expiresIn: 300,
+          captchaType: 'email'
         })
       })
     })
@@ -422,19 +450,16 @@ describe('MatrixAuthService', () => {
         })
       })
 
-      it('should fall back to homeserver when sdk forget password flow throws runtime error', async () => {
+      it('should surface sdk forget password runtime error without HTTP replay', async () => {
         const requestPasswordEmailToken = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
         vi.mocked(matrixClientService.getClient).mockReturnValue(null)
         vi.spyOn(sdk, 'createClient').mockReturnValue({
           requestPasswordEmailToken
         } as unknown as sdk.MatrixClient)
 
-        const result = await MatrixAuthService.forgetPassword('test@example.com', 1, 'secret123')
-
-        expect(result).toEqual({
-          sid: 'reset-session-id-123',
-          client_secret: 'secret123'
-        })
+        await expect(MatrixAuthService.forgetPassword('test@example.com', 1, 'secret123')).rejects.toThrow(
+          '请求找回密码邮箱令牌失败: sdk bootstrap failed'
+        )
       })
     })
 
@@ -487,29 +512,22 @@ describe('MatrixAuthService', () => {
         ).rejects.toThrow('重置密码失败 (400): Session not found [M_SESSION_NOT_FOUND] (验证会话不存在或已失效)')
       })
 
-      it('should fall back to homeserver reset password when sdk throws runtime error', async () => {
+      it('should surface sdk reset password runtime error without HTTP replay', async () => {
         const setPassword = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
         vi.spyOn(sdk, 'createClient').mockReturnValue({
           setPassword
         } as unknown as MatrixClient)
 
-        await MatrixAuthService.resetPassword(
-          'newPassword123',
-          'sid123',
-          'm.login.email.identity',
-          undefined,
-          'secret123'
-        )
+        await expect(
+          MatrixAuthService.resetPassword('newPassword123', 'sid123', 'm.login.email.identity', undefined, 'secret123')
+        ).rejects.toThrow('重置密码失败: sdk bootstrap failed')
       })
 
-      it('should request password update through homeserver', async () => {
-        let requestBody: Record<string, unknown> = {}
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/account/password`, async ({ request }) => {
-            requestBody = (await request.json()) as Record<string, unknown>
-            return HttpResponse.json({ success: true })
-          })
-        )
+      it('should request password update through sdk setPassword', async () => {
+        const setPassword = vi.fn().mockResolvedValue({ success: true })
+        vi.mocked(sdk.createClient).mockReturnValue({
+          setPassword
+        } as unknown as MatrixClient)
 
         const result = await MatrixAuthService.resetPassword(
           'newPassword123',
@@ -518,30 +536,22 @@ describe('MatrixAuthService', () => {
           'token123'
         )
 
-        expect(requestBody).toEqual({
-          new_password: 'newPassword123',
-          auth: {
+        expect(setPassword).toHaveBeenCalledWith(
+          {
             session: 'session123',
             type: 'm.login.password',
             token: 'token123'
-          }
-        })
+          },
+          'newPassword123'
+        )
         expect(result).toEqual({ success: true })
       })
 
       it('should send threepid creds when reset password uses email identity auth', async () => {
-        const setPassword = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
+        const setPassword = vi.fn().mockResolvedValue({})
         vi.spyOn(sdk, 'createClient').mockReturnValue({
           setPassword
         } as unknown as MatrixClient)
-
-        let requestBody: Record<string, unknown> = {}
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/account/password`, async ({ request }) => {
-            requestBody = (await request.json()) as Record<string, unknown>
-            return HttpResponse.json({})
-          })
-        )
 
         await MatrixAuthService.resetPassword(
           'newPassword123',
@@ -551,32 +561,27 @@ describe('MatrixAuthService', () => {
           'secret123'
         )
 
-        expect(requestBody).toEqual({
-          new_password: 'newPassword123',
-          auth: {
+        expect(setPassword).toHaveBeenCalledWith(
+          {
             type: 'm.login.email.identity',
             threepid_creds: {
               sid: 'sid123',
               client_secret: 'secret123'
             }
-          }
-        })
+          },
+          'newPassword123'
+        )
       })
 
       it('should work without auth session', async () => {
-        let requestBody: Record<string, unknown> = {}
-        server.use(
-          http.post(`${TEST_BASE_URL}/_matrix/client/v3/account/password`, async ({ request }) => {
-            requestBody = (await request.json()) as Record<string, unknown>
-            return HttpResponse.json({})
-          })
-        )
+        const setPassword = vi.fn().mockResolvedValue({})
+        vi.mocked(sdk.createClient).mockReturnValue({
+          setPassword
+        } as unknown as MatrixClient)
 
         await MatrixAuthService.resetPassword('newPassword123')
 
-        expect(requestBody).toEqual({
-          new_password: 'newPassword123'
-        })
+        expect(setPassword).toHaveBeenCalledWith(undefined, 'newPassword123')
       })
     })
 
@@ -770,20 +775,20 @@ describe('MatrixAuthService', () => {
       })
     })
 
-    it('should show readable invalid email error from homeserver', async () => {
-      const requestRegisterEmailToken = vi.fn().mockRejectedValue(new Error('sdk bootstrap failed'))
+    it('should show readable invalid email error from sdk', async () => {
+      const requestRegisterEmailToken = vi.fn().mockRejectedValue(
+        Object.assign(new Error('Invalid email'), {
+          errcode: 'M_INVALID_EMAIL',
+          error: 'Invalid email',
+          httpStatus: 400
+        })
+      )
       vi.spyOn(sdk, 'createClient').mockReturnValue({
         requestRegisterEmailToken
       } as unknown as MatrixClient)
 
-      server.use(
-        http.post(`${TEST_BASE_URL}/_matrix/client/v3/register/email/requestToken`, () => {
-          return HttpResponse.json({ errcode: 'M_INVALID_EMAIL' }, { status: 400 })
-        })
-      )
-
       await expect(MatrixAuthService.requestEmailToken('invalid-email', 1, 'secret123')).rejects.toThrow(
-        '请求邮箱令牌失败 (400): [M_INVALID_EMAIL] (邮箱格式无效)'
+        '请求邮箱令牌失败 (400): Invalid email [M_INVALID_EMAIL] (邮箱格式无效)'
       )
     })
   })

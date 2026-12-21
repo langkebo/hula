@@ -1,12 +1,11 @@
+import type { AuthDict } from '../sdk'
+import { logger, normalizeSdkMatrixError } from './authErrors'
 import {
   buildResetPasswordAuth,
   createTemporaryMatrixClient,
   generateClientSecret,
   type MatrixRequestedEmailTokenResult,
-  matrixRequestPasswordEmailToken,
-  matrixResetPassword,
   type PasswordResetResponse,
-  runSdkFirst,
   withClientSecret
 } from './authHelpers'
 
@@ -18,21 +17,17 @@ export async function requestPasswordEmailToken(
   clientSecret?: string
 ): Promise<MatrixRequestedEmailTokenResult> {
   const resolvedClientSecret = clientSecret || generateClientSecret()
-  return runSdkFirst(
-    async () => {
-      const result = await createTemporaryMatrixClient().requestPasswordEmailToken(
-        email,
-        resolvedClientSecret,
-        sendAttempt
-      )
-      return withClientSecret(result, resolvedClientSecret)
-    },
-    async () => {
-      const result = await matrixRequestPasswordEmailToken(email, resolvedClientSecret, sendAttempt)
-      return withClientSecret(result, resolvedClientSecret)
-    },
-    '请求找回密码邮箱令牌失败'
-  )
+  try {
+    const result = await createTemporaryMatrixClient().requestPasswordEmailToken(
+      email,
+      resolvedClientSecret,
+      sendAttempt
+    )
+    return withClientSecret(result, resolvedClientSecret)
+  } catch (err) {
+    logger.warn(`请求找回密码邮箱令牌失败: ${err instanceof Error ? err.message : String(err)}`)
+    throw normalizeSdkMatrixError(err, '请求找回密码邮箱令牌失败')
+  }
 }
 
 /** 发起忘记密码流程
@@ -56,13 +51,10 @@ export async function resetPassword(
 ): Promise<PasswordResetResponse> {
   const auth = buildResetPasswordAuth(authSession, authType, authToken, clientSecret)
 
-  if (!auth) {
-    return matrixResetPassword(newPassword, authSession, authType, authToken, clientSecret)
+  try {
+    return await createTemporaryMatrixClient().setPassword(auth as AuthDict, newPassword)
+  } catch (err) {
+    logger.warn(`重置密码失败: ${err instanceof Error ? err.message : String(err)}`)
+    throw normalizeSdkMatrixError(err, '重置密码失败')
   }
-
-  return runSdkFirst<PasswordResetResponse>(
-    () => createTemporaryMatrixClient().setPassword(auth, newPassword),
-    () => matrixResetPassword(newPassword, authSession, authType, authToken, clientSecret),
-    '重置密码失败'
-  )
 }

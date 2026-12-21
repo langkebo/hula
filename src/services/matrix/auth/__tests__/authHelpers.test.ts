@@ -1,13 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { MatrixEmailTokenResult } from '../authHelpers'
-import {
-  buildRegisterAuth,
-  buildResetPasswordAuth,
-  generateClientSecret,
-  resolveMatrixClientUrl,
-  runSdkFirst,
-  withClientSecret
-} from '../authHelpers'
+import { buildRegisterAuth, buildResetPasswordAuth, generateClientSecret, withClientSecret } from '../authHelpers'
 
 vi.mock('@/utils/Logger', () => ({
   createLogger: () => ({
@@ -177,70 +170,5 @@ describe('generateClientSecret', () => {
       const secret = generateClientSecret()
       expect(secret).toMatch(/^[A-Za-z0-9]+$/)
     }
-  })
-})
-
-describe('resolveMatrixClientUrl', () => {
-  it('concatenates homeserver URL with path', () => {
-    expect(resolveMatrixClientUrl('/_matrix/client/v3/login')).toBe(
-      'https://matrix.example.com/_matrix/client/v3/login'
-    )
-  })
-
-  it('normalizes trailing slashes on homeserver URL', () => {
-    expect(resolveMatrixClientUrl('path')).toBe('https://matrix.example.com/path')
-  })
-
-  it('handles path with leading slash', () => {
-    expect(resolveMatrixClientUrl('/path')).toBe('https://matrix.example.com/path')
-  })
-
-  it('handles path without leading slash', () => {
-    expect(resolveMatrixClientUrl('path/to/resource')).toBe('https://matrix.example.com/path/to/resource')
-  })
-})
-
-describe('runSdkFirst', () => {
-  it('returns SDK result when SDK succeeds', async () => {
-    const sdkRequest = vi.fn().mockResolvedValue('sdk-result')
-    const fallbackRequest = vi.fn()
-    const result = await runSdkFirst(sdkRequest, fallbackRequest, '测试失败')
-    expect(result).toBe('sdk-result')
-    expect(fallbackRequest).not.toHaveBeenCalled()
-  })
-
-  it('falls back to HTTP when SDK throws without errcode', async () => {
-    const sdkRequest = vi.fn().mockRejectedValue(new Error('network error'))
-    const fallbackRequest = vi.fn().mockResolvedValue('http-result')
-    const result = await runSdkFirst(sdkRequest, fallbackRequest, '测试失败')
-    expect(result).toBe('http-result')
-    expect(fallbackRequest).toHaveBeenCalled()
-  })
-
-  it('rethrows without fallback when SDK throws with errcode (Matrix standard error)', async () => {
-    const matrixError = Object.assign(new Error('forbidden'), {
-      errcode: 'M_FORBIDDEN',
-      httpStatus: 403
-    })
-    const sdkRequest = vi.fn().mockRejectedValue(matrixError)
-    const fallbackRequest = vi.fn()
-    await expect(runSdkFirst(sdkRequest, fallbackRequest, '登录失败')).rejects.toThrow()
-    expect(fallbackRequest).not.toHaveBeenCalled()
-  })
-
-  it('wraps fallback error when both SDK and HTTP fail', async () => {
-    const sdkRequest = vi.fn().mockRejectedValue(new Error('sdk-down'))
-    const fallbackRequest = vi.fn().mockRejectedValue(new Error('http-down'))
-    await expect(runSdkFirst(sdkRequest, fallbackRequest, '操作失败')).rejects.toThrow('操作失败')
-  })
-
-  it('wraps Matrix error with errcode in the failure label', async () => {
-    const matrixError = Object.assign(new Error('rate limited'), {
-      errcode: 'M_LIMIT_EXCEEDED',
-      httpStatus: 429
-    })
-    const sdkRequest = vi.fn().mockRejectedValue(matrixError)
-    const fallbackRequest = vi.fn()
-    await expect(runSdkFirst(sdkRequest, fallbackRequest, '请求失败')).rejects.toThrow('请求失败')
   })
 })

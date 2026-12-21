@@ -13,7 +13,7 @@ export const BEACON_INFO_EVENT_TYPES = new Set(['m.beacon_info', 'org.matrix.msc
  * beacon_info 与 m.beacon 位置更新都应让列表预览显示为「实时位置共享」，
  * 避免位置更新到达时把 lastMessage 清空。
  */
-export const BEACON_EVENT_TYPES = new Set([
+const BEACON_EVENT_TYPES = new Set([
   'm.beacon_info',
   'm.beacon',
   'org.matrix.msc3672.beacon_info',

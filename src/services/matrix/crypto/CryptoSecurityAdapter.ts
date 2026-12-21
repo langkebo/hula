@@ -7,6 +7,7 @@
 import type { CryptoApi, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { CrossSigningKey } from '../sdkRuntimeConstants'
+import { type CrossSigningRestoreResult, restoreCrossSigningFromSecretStorage } from './crossSigningRecovery'
 import type {
   CrossSigningAutoSetupStatus,
   CrossSigningStatusResult,
@@ -143,6 +144,15 @@ export class CryptoSecurityAdapter {
   }
 
   /**
+   * 从 4S 导入交叉签名私钥并签名当前设备（调用 SDK `bootstrapCrossSigning`）。
+   *
+   * 仅在 4S 确有私钥时执行，绝不新建/覆盖账号级交叉签名身份。
+   */
+  restoreCrossSigningFromSecretStorage(): Promise<CrossSigningRestoreResult> {
+    return restoreCrossSigningFromSecretStorage(this.accessors.getCrypto(), (msg) => logger.info(msg))
+  }
+
+  /**
    * 4S（服务端密钥存储）是否已就绪。
    *
    * 这是「能否安全补存私钥」的前置判据：`bootstrapSecretStorage` 在 4S **不存在**时
@@ -219,14 +229,32 @@ export class CryptoSecurityAdapter {
     }
   }
 
-  /** 判断交叉签名是否就绪
+  /**
+   * 判断交叉签名是否全局就绪。
+   *
+   * SDK `CryptoApi.isCrossSigningReady()`：身份已信任，且私钥本地缓存或存于 SSSS。
+   * 私钥仅存于 SSSS 时也会返回 true，因此仅用于状态展示；签名/验证前置请用
+   * {@link isCrossSigningReadyLocally}。
    */
   async isCrossSigningReady(): Promise<boolean> {
-    const client = this.accessors.getExtendedClient()
+    const crypto = this.accessors.getCrypto()
+    if (!crypto || typeof crypto.isCrossSigningReady !== 'function') return false
     try {
-      return client.isCrossSigningReady?.() ?? false
+      return await crypto.isCrossSigningReady()
     } catch (err) {
       logger.error('Check cross-signing ready failed:', err)
+      return false
+    }
+  }
+
+  /** 判断本机是否本地就绪：公开身份已验证且三把交叉签名私钥均已缓存本地。 */
+  async isCrossSigningReadyLocally(): Promise<boolean> {
+    const crypto = this.accessors.getCrypto()
+    if (!crypto || typeof crypto.isCrossSigningReadyLocally !== 'function') return false
+    try {
+      return await crypto.isCrossSigningReadyLocally()
+    } catch (err) {
+      logger.error('Check local cross-signing ready failed:', err)
       return false
     }
   }
