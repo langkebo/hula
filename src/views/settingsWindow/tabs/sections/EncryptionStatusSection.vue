@@ -67,6 +67,13 @@
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.security.backup_label') }}</span>
         <span class="setting-desc">{{ backupStatusText }}</span>
+        <span
+          v-if="backupTrustStatus"
+          class="setting-desc backup-trust"
+          :class="`backup-trust--${backupTrustStatus.level}`"
+          data-test="backup-trust-status">
+          {{ backupTrustStatus.text }}
+        </span>
       </div>
       <n-button size="small" :loading="backupLoading" @click="emit('setup-backup')">
         {{ hasBackup ? t('setting.security.manage_backup') : t('setting.security.setup_backup') }}
@@ -124,6 +131,7 @@ import { Icon } from '@iconify/vue'
 import { NButton, NDivider } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { KeyBackupTrustStatus } from '@/services/matrix/crypto/keyBackupTypes'
 import { resetSecureStorageBackendCache } from '@/services/secure/secureStorage'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 
@@ -145,6 +153,8 @@ const props = defineProps<{
   exportLoading: boolean
   importLoading: boolean
   deviceKeysRefreshing: boolean
+  /** 备份信任健康态（isKeyBackupTrusted）；旧调用方未传时不展示 */
+  backupTrust?: KeyBackupTrustStatus | null
 }>()
 
 const emit = defineEmits<{
@@ -234,6 +244,25 @@ const backupStatusText = computed(() => {
   }
   return t('setting.security.backup_not_configured')
 })
+
+/** 备份信任状态与修复提示：仅在已开启加密且已存在备份时展示 trusted / degraded */
+const backupTrustStatus = computed<{ level: 'trusted' | 'degraded'; text: string } | null>(() => {
+  if (!props.encryptionEnabled || !props.hasBackup) return null
+  const trust = props.backupTrust
+  if (!trust) return null
+  if (trust.level === 'trusted') {
+    return { level: 'trusted', text: t('setting.security.backup_trust_trusted') }
+  }
+  if (trust.level === 'degraded') {
+    return {
+      level: 'degraded',
+      text: trust.matchesDecryptionKey
+        ? t('setting.security.backup_trust_degraded_untrusted')
+        : t('setting.security.backup_trust_degraded_mismatch')
+    }
+  }
+  return null
+})
 </script>
 
 <style scoped>
@@ -314,5 +343,13 @@ const backupStatusText = computed(() => {
   font-size: var(--tjg-font-size-sm);
   color: var(--tjg-text-quaternary);
   margin-top: var(--tjg-space-1);
+}
+
+.backup-trust--trusted {
+  color: var(--tjg-color-success-700);
+}
+
+.backup-trust--degraded {
+  color: var(--tjg-color-warning-700);
 }
 </style>

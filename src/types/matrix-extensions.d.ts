@@ -4,7 +4,15 @@
  * 为 matrix-js-sdk 提供额外的类型定义，避免使用 any 类型
  */
 
-import type { ICreatePushRuleRequest, IPusher, IPusherRequest, MatrixClient, PushRuleAction } from 'matrix-js-sdk'
+import type {
+  ICreatePushRuleRequest,
+  IPusher,
+  IPusherRequest,
+  MatrixClient,
+  MatrixEvent,
+  PushRuleAction
+} from 'matrix-js-sdk'
+import type { BackupTrustInfo, EventEncryptionInfo } from '../services/matrix/crypto/keyBackupTypes'
 import type {
   KeyBackupBatchRecoverResult,
   KeyBackupExportResult,
@@ -171,15 +179,16 @@ export interface CryptoApi {
   getUserDeviceInfo(userIds: string[], downloadUncached?: boolean): Promise<Map<string, Map<string, Device>>>
   setDeviceVerified(userId: string, deviceId: string, verified?: boolean): Promise<void>
   createRecoveryKeyFromPassphrase(password?: string): Promise<GeneratedSecretStorageKey>
-  /**
-   * 标记所有已跟踪用户的设备密钥为脏，促使 SDK 重新拉取设备密钥（K-29）。
-   *
-   * SDK 真身：`CryptoApi.markAllTrackedUsersAsDirty()`（`RustCrypto` 委托 olmMachine），
-   * 返回 `Promise<void>`。用于修复持久化 profile 中过期的设备密钥缓存。
-   */
+  /** 标记所有已跟踪用户设备密钥为脏并促使重新拉取（SDK 真身：CryptoApi.markAllTrackedUsersAsDirty） */
   markAllTrackedUsersAsDirty?(): Promise<void>
   /** 当前会话实际生效的密钥备份版本；未接入/未信任备份时为 null（SDK 真身成员，K-52） */
   getActiveSessionBackupVersion(): Promise<string | null>
+  /** 服务端备份是否受当前交叉签名身份信任（SDK 真身成员：CryptoApi.isKeyBackupTrusted） */
+  isKeyBackupTrusted(info: KeyBackupInfo): Promise<BackupTrustInfo>
+  /** 当前加密模块版本字符串（SDK 真身成员：CryptoApi.getVersion） */
+  getVersion(): string
+  /** 读取事件加密信息；未加密或尚未成功解密时返回 null（SDK 真身成员：CryptoApi.getEncryptionInfoForEvent） */
+  getEncryptionInfoForEvent(event: MatrixEvent): Promise<EventEncryptionInfo | null>
 }
 
 export interface KeyBackupRestoreOpts {

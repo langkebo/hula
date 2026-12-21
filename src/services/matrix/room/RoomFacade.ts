@@ -19,6 +19,7 @@ import type {
 import { matrixRoomAccountDataService } from './AccountDataService'
 import type { CreateGroupRoomOptions } from './CreationService'
 import { matrixRoomCreationService } from './CreationService'
+import type { RoomEventEncryptionOutcome } from './eventEncryptionInfo'
 import type { MembershipEventsOutcome, RecentMemberChangesOutcome } from './MembershipService'
 import { matrixRoomMembershipService } from './MembershipService'
 import type {
@@ -280,6 +281,8 @@ interface MatrixRoomReadFacade {
   getRoomSpaces(roomId: string): Promise<RoomSpacesOutcome>
   getRoomExternalIds(roomId: string): Promise<RoomExternalId[]>
   getRoomEventPerspective(roomId: string, eventId: string): Promise<RoomEventPerspectiveOutcome>
+  /** 事件加密信息（只读：算法、发送设备、密钥状态） */
+  getRoomEventEncryptionInfo(roomId: string, eventId: string): Promise<RoomEventEncryptionOutcome>
   getAntiScreenshot(roomId: string): Promise<{ enabled: boolean }>
   /** 读取房间私密标记；房间未加载时返回 null（调用方可回退到本地登记表） */
   getRoomPrivacy(roomId: string): Promise<{ is_private: boolean } | null>
@@ -339,6 +342,8 @@ export const matrixRoomReadFacade: MatrixRoomReadFacade = {
   getRoomSpaces: (roomId) => matrixRoomMetadataService.getRoomSpaces(roomId),
   getRoomExternalIds: (roomId) => matrixRoomMetadataService.getRoomExternalIds(roomId),
   getRoomEventPerspective: (roomId, eventId) => matrixRoomTimelineService.getRoomEventPerspective(roomId, eventId),
+  getRoomEventEncryptionInfo: (roomId, eventId) =>
+    matrixRoomTimelineService.getRoomEventEncryptionInfo(roomId, eventId),
   getAntiScreenshot: (roomId) => matrixRoomAccountDataService.getAntiScreenshot(roomId),
   getRoomPrivacy: (roomId) => matrixRoomAccountDataService.getRoomPrivacy(roomId),
   getMessageQueue: (roomId) => matrixRoomAccountDataService.getMessageQueue(roomId),

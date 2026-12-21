@@ -2,6 +2,8 @@ import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { resolveMxcToHttp } from '../media/mxcUrl'
 import { Direction } from '../sdkRuntimeConstants'
+import type { RoomEventEncryptionOutcome } from './eventEncryptionInfo'
+import { buildEventEncryptionInfo } from './eventEncryptionInfo'
 import type { RoomFilesOutcome } from './timelineFileOutcomes'
 import { normalizeRoomFilesPage } from './timelineFileOutcomes'
 import type {
@@ -22,7 +24,9 @@ import {
   normalizeReducedEvents,
   normalizeRendered,
   readErrcode,
-  toMediaEntries
+  toMediaEntries,
+  toOptionalFiniteNumber,
+  toOptionalString
 } from './timelineOutcomes'
 
 const logger = createLogger('TimelineService')
@@ -309,6 +313,58 @@ export class MatrixRoomTimelineService extends BaseMatrixService {
         return { status: 'unsupported' }
       }
       logger.warn(`[MatrixRoom] 获取房间文件列表失败: ${err}`)
+      return { status: 'error' }
+    }
+  }
+
+  /**
+   * 读取事件的加密信息（只读，供消息菜单「加密信息」面板展示）。
+   *
+   * 加密消息即使无法解密，wire content 仍带有算法、发送设备与 Megolm 会话 ID；
+   * 已解密事件再向 SDK `CryptoApi.getEncryptionInfoForEvent` 取盾牌数值并归并密钥状态。
+   * 明文事件返回 `unencrypted`，本地找不到事件返回 `empty`。
+   */
+  async getRoomEventEncryptionInfo(roomId: string, eventId: string): Promise<RoomEventEncryptionOutcome> {
+    try {
+      const client = this.getClient()
+      const event = client.getRoom(roomId)?.findEventById(eventId)
+      if (!event) return { status: 'empty' }
+      if (!event.isEncrypted()) return { status: 'unencrypted' }
+
+      const wireContent = event.getWireContent() ?? {}
+      const sender = toOptionalString(event.getSender())
+      const isDecryptionFailure = event.isDecryptionFailure?.() ?? false
+      const decrypted = !isDecryptionFailure && toOptionalString(event.getContent()?.msgtype) !== 'm.bad.encrypted'
+      if (!decrypted) {
+        return {
+          status: 'undecryptable',
+          info: buildEventEncryptionInfo({
+            wireContent,
+            sender,
+            decrypted: false,
+            shieldColour: null,
+            shieldReason: null
+          })
+        }
+      }
+
+      let shieldColour: number | null = null
+      let shieldReason: number | null = null
+      try {
+        const crypto = client.getCrypto()
+        const info = crypto?.getEncryptionInfoForEvent ? await crypto.getEncryptionInfoForEvent(event) : null
+        shieldColour = toOptionalFiniteNumber(info?.shieldColour)
+        shieldReason = toOptionalFiniteNumber(info?.shieldReason)
+      } catch (err) {
+        logger.warn(`[MatrixRoom] 获取事件盾牌状态失败: ${err}`)
+      }
+
+      return {
+        status: 'ok',
+        info: buildEventEncryptionInfo({ wireContent, sender, decrypted: true, shieldColour, shieldReason })
+      }
+    } catch (err) {
+      logger.warn(`[MatrixRoom] 获取事件加密信息失败: ${err}`)
       return { status: 'error' }
     }
   }

@@ -108,6 +108,87 @@ describe('MatrixKeyBackupService', () => {
     })
   })
 
+  describe('getBackupTrustStatus', () => {
+    const backupInfo = { version: 'v1', algorithm: 'm.megolm_backup.v1.curve25519-aes-sha2', auth_data: {} }
+
+    it('trusted 且解密密钥匹配时返回 trusted', async () => {
+      const isKeyBackupTrusted = vi.fn().mockResolvedValue({ trusted: true, matchesDecryptionKey: true })
+      mockClient.getCrypto = vi.fn(() => ({
+        getKeyBackupInfo: vi.fn().mockResolvedValue(backupInfo),
+        isKeyBackupTrusted
+      })) as never
+
+      await expect(matrixKeyBackupService.getBackupTrustStatus()).resolves.toEqual({
+        level: 'trusted',
+        trusted: true,
+        matchesDecryptionKey: true,
+        version: 'v1'
+      })
+      expect(isKeyBackupTrusted).toHaveBeenCalledWith(backupInfo)
+    })
+
+    it('备份未受信任时返回 degraded', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getKeyBackupInfo: vi.fn().mockResolvedValue(backupInfo),
+        isKeyBackupTrusted: vi.fn().mockResolvedValue({ trusted: false, matchesDecryptionKey: true })
+      })) as never
+
+      const result = await matrixKeyBackupService.getBackupTrustStatus()
+      expect(result).toEqual({
+        level: 'degraded',
+        trusted: false,
+        matchesDecryptionKey: true,
+        version: 'v1'
+      })
+    })
+
+    it('解密密钥不匹配时返回 degraded', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getKeyBackupInfo: vi.fn().mockResolvedValue({ ...backupInfo, version: 'v3' }),
+        isKeyBackupTrusted: vi.fn().mockResolvedValue({ trusted: true, matchesDecryptionKey: false })
+      })) as never
+
+      const result = await matrixKeyBackupService.getBackupTrustStatus()
+      expect(result).toEqual({
+        level: 'degraded',
+        trusted: true,
+        matchesDecryptionKey: false,
+        version: 'v3'
+      })
+    })
+
+    it('服务端无备份时返回 not_configured', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getKeyBackupInfo: vi.fn().mockResolvedValue(null),
+        isKeyBackupTrusted: vi.fn()
+      })) as never
+
+      await expect(matrixKeyBackupService.getBackupTrustStatus()).resolves.toEqual({
+        level: 'not_configured',
+        trusted: false,
+        matchesDecryptionKey: false,
+        version: null
+      })
+    })
+
+    it('crypto 不可用或缺少 API 时返回 unavailable', async () => {
+      mockClient.getCrypto = vi.fn(() => null) as never
+      await expect(matrixKeyBackupService.getBackupTrustStatus()).resolves.toMatchObject({ level: 'unavailable' })
+
+      mockClient.getCrypto = vi.fn(() => ({})) as never
+      await expect(matrixKeyBackupService.getBackupTrustStatus()).resolves.toMatchObject({ level: 'unavailable' })
+    })
+
+    it('isKeyBackupTrusted 抛错时返回 unavailable', async () => {
+      mockClient.getCrypto = vi.fn(() => ({
+        getKeyBackupInfo: vi.fn().mockResolvedValue(backupInfo),
+        isKeyBackupTrusted: vi.fn().mockRejectedValue(new Error('trust boom'))
+      })) as never
+
+      await expect(matrixKeyBackupService.getBackupTrustStatus()).resolves.toMatchObject({ level: 'unavailable' })
+    })
+  })
+
   describe('createKeyBackupVersion', () => {
     it('应该创建密钥备份版本', async () => {
       const mockVersion = { version: 'v1' }

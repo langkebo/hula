@@ -44,6 +44,12 @@
             :label="t('setting.diagnostics.retry_rate')"
             :value="`${retryRatePercent}%`" />
         </n-gi>
+        <n-gi>
+          <n-statistic
+            data-testid="metric-stat"
+            :label="t('setting.diagnostics.crypto_version')"
+            :value="cryptoVersion ?? t('setting.diagnostics.crypto_version_unknown')" />
+        </n-gi>
       </n-grid>
 
       <n-alert
@@ -103,6 +109,7 @@ import { useI18n } from 'vue-i18n'
 import ServiceCapabilityPanel from '@/components/common/ServiceCapabilityPanel.vue'
 import { useServiceCapabilityItems } from '@/composables/settings/useServiceCapabilityItems'
 import { useApiMetrics } from '@/composables/useApiMetrics'
+import { cryptoHealthMonitor } from '@/services/matrix/crypto/CryptoHealthMonitor'
 import { useCapabilityStore } from '@/stores/domains/chat/capability'
 
 defineOptions({
@@ -114,10 +121,12 @@ const { getMetricsSnapshot, reset: resetMetrics } = useApiMetrics()
 const capabilityStore = useCapabilityStore()
 
 const snapshot = ref(getMetricsSnapshot())
+const cryptoVersion = ref<string | null>(null)
 
 // 打开诊断面板时做一次「路由实体」探测：只在提示层标注「宣告/实现不一致」，
 // 不改变能力位判定（探测失败一律 inconclusive）。见 services/matrix/capabilityProbe.ts
 onMounted(() => {
+  cryptoVersion.value = cryptoHealthMonitor.getVersion()
   void probeRouting()
 })
 

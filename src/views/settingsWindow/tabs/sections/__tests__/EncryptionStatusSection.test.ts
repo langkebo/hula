@@ -170,6 +170,69 @@ describe('EncryptionStatusSection', () => {
     expect(buttons[0]?.attributes('data-loading')).toBe('false')
   })
 
+  it('备份受信任时展示 trusted 状态', () => {
+    const wrapper = mount(EncryptionStatusSection, {
+      props: {
+        ...baseProps(),
+        backupTrust: { level: 'trusted' as const, trusted: true, matchesDecryptionKey: true, version: '1' }
+      }
+    })
+
+    const status = wrapper.find('[data-test="backup-trust-status"]')
+    expect(status.exists()).toBe(true)
+    expect(status.classes()).toContain('backup-trust--trusted')
+    expect(status.text()).toBe(t('setting.security.backup_trust_trusted'))
+  })
+
+  it('备份未受信任时展示 degraded 状态与重新验证提示', () => {
+    const wrapper = mount(EncryptionStatusSection, {
+      props: {
+        ...baseProps(),
+        backupTrust: { level: 'degraded' as const, trusted: false, matchesDecryptionKey: true, version: '1' }
+      }
+    })
+
+    const status = wrapper.find('[data-test="backup-trust-status"]')
+    expect(status.classes()).toContain('backup-trust--degraded')
+    expect(status.text()).toBe(t('setting.security.backup_trust_degraded_untrusted'))
+  })
+
+  it('备份解密密钥不匹配时展示 degraded 状态与恢复密钥提示', () => {
+    const wrapper = mount(EncryptionStatusSection, {
+      props: {
+        ...baseProps(),
+        backupTrust: { level: 'degraded' as const, trusted: true, matchesDecryptionKey: false, version: '1' }
+      }
+    })
+
+    expect(wrapper.find('[data-test="backup-trust-status"]').text()).toBe(
+      t('setting.security.backup_trust_degraded_mismatch')
+    )
+  })
+
+  it('未配置备份或信任状态不可用时不展示信任文案', () => {
+    const noBackup = mount(EncryptionStatusSection, {
+      props: {
+        ...baseProps(),
+        hasBackup: false,
+        backupInfo: null,
+        backupTrust: { level: 'trusted' as const, trusted: true, matchesDecryptionKey: true, version: '1' }
+      }
+    })
+    expect(noBackup.find('[data-test="backup-trust-status"]').exists()).toBe(false)
+
+    const unavailable = mount(EncryptionStatusSection, {
+      props: {
+        ...baseProps(),
+        backupTrust: { level: 'unavailable' as const, trusted: false, matchesDecryptionKey: false, version: null }
+      }
+    })
+    expect(unavailable.find('[data-test="backup-trust-status"]').exists()).toBe(false)
+
+    const legacy = mount(EncryptionStatusSection, { props: baseProps() })
+    expect(legacy.find('[data-test="backup-trust-status"]').exists()).toBe(false)
+  })
+
   it.each([
     ['encrypted-native', 'native'],
     ['encrypted-degraded', 'degraded'],

@@ -349,6 +349,37 @@ export type Messages = {
     "edit": "编辑",
     "recall": "撤回"
   },
+  "event_encryption_info": {
+    "title": "加密信息",
+    "subtitle": "算法、发送设备与密钥状态",
+    "loading": "正在读取加密信息…",
+    "unencrypted": "此消息未加密",
+    "empty": "本地找不到该消息，可能尚未加载",
+    "error": "读取加密信息失败",
+    "undecryptable_hint": "无法解密此消息，可能缺少该会话的密钥",
+    "algorithm": "加密算法",
+    "sender_device": "发送设备",
+    "key_status": "密钥状态",
+    "sender": "发送者",
+    "sender_key": "曲线密钥",
+    "session_id": "会话 ID",
+    "unknown": "未知",
+    "status": {
+      "verified": "已验证",
+      "unverified": "未验证",
+      "warning": "存在风险",
+      "missing": "缺少密钥，无法解密",
+      "unknown": "未知"
+    },
+    "reason": {
+      "unverified_identity": "发送者身份尚未验证",
+      "unsigned_device": "发送设备未签名",
+      "unknown_device": "未知发送设备",
+      "authenticity_not_guaranteed": "无法保证消息真实性",
+      "verification_violation": "对方身份验证被破坏",
+      "mismatched_sender": "加密发送者与实际发送者不一致"
+    }
+  },
   "event_receipts": {
     "title": "已读明细",
     "subtitle": "共 {count} 人已读",
@@ -646,6 +677,31 @@ export type KeyPaths =
   | "message.action.forward"
   | "message.action.edit"
   | "message.action.recall"
+  | "message.event_encryption_info.title"
+  | "message.event_encryption_info.subtitle"
+  | "message.event_encryption_info.loading"
+  | "message.event_encryption_info.unencrypted"
+  | "message.event_encryption_info.empty"
+  | "message.event_encryption_info.error"
+  | "message.event_encryption_info.undecryptable_hint"
+  | "message.event_encryption_info.algorithm"
+  | "message.event_encryption_info.sender_device"
+  | "message.event_encryption_info.key_status"
+  | "message.event_encryption_info.sender"
+  | "message.event_encryption_info.sender_key"
+  | "message.event_encryption_info.session_id"
+  | "message.event_encryption_info.unknown"
+  | "message.event_encryption_info.status.verified"
+  | "message.event_encryption_info.status.unverified"
+  | "message.event_encryption_info.status.warning"
+  | "message.event_encryption_info.status.missing"
+  | "message.event_encryption_info.status.unknown"
+  | "message.event_encryption_info.reason.unverified_identity"
+  | "message.event_encryption_info.reason.unsigned_device"
+  | "message.event_encryption_info.reason.unknown_device"
+  | "message.event_encryption_info.reason.authenticity_not_guaranteed"
+  | "message.event_encryption_info.reason.verification_violation"
+  | "message.event_encryption_info.reason.mismatched_sender"
   | "message.event_receipts.title"
   | "message.event_receipts.subtitle"
   | "message.event_receipts.empty"

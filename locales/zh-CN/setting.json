@@ -179,7 +179,9 @@
     "extension_degraded_desc": "{id}: 降级（功能回退到 REST API）",
     "extension_ok_title": "扩展状态正常",
     "extension_ok_desc": "所有关键扩展已注册",
-    "service_capabilities": "服务能力"
+    "service_capabilities": "服务能力",
+    "crypto_version": "加密模块版本",
+    "crypto_version_unknown": "未知"
   },
   "push": {
     "invite": {
@@ -992,6 +994,9 @@
     "backup_not_enabled": "加密未启用",
     "backup_count": "已备份 {count} 个密钥",
     "backup_not_configured": "未设置备份",
+    "backup_trust_trusted": "备份已受信任，本设备可正常解密与恢复密钥",
+    "backup_trust_degraded_untrusted": "备份未受信任：请重新输入安全密钥或验证当前设备以恢复信任",
+    "backup_trust_degraded_mismatch": "备份解密密钥不匹配：请重新恢复恢复密钥后重试",
     "backup_setup_success": "安全备份设置成功",
     "enable_encryption_first": "请先启用加密功能",
     "keys_exported": "密钥已导出，请妥善保管",

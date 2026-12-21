@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import type { KeyBackupTrustStatus } from '@/services/matrix/crypto/keyBackupTypes'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 import { useKeyExport } from './useKeyExport'
@@ -12,6 +13,14 @@ interface SecurityBackupInfo {
 
 /** 恢复密钥导出结果：失败原因由调用方翻译成本端文案 */
 type RecoveryKeyExportResult = { ok: true } | { ok: false; reason: 'encryption-disabled' | 'empty' }
+
+/** 备份信任状态兜底（加密未初始化或旧测试 mock 未提供时） */
+const UNAVAILABLE_BACKUP_TRUST: KeyBackupTrustStatus = {
+  level: 'unavailable',
+  trusted: false,
+  matchesDecryptionKey: false,
+  version: null
+}
 
 /**
  * 安全设置的共享状态与动作（桌面 Settings → 安全 / 移动 我的 → 安全）。
@@ -37,6 +46,7 @@ export function useSecuritySettings() {
       : null
   )
   const backupLoading = computed(() => encryptionStore.loading)
+  const backupTrust = computed<KeyBackupTrustStatus>(() => encryptionStore.backupTrust ?? UNAVAILABLE_BACKUP_TRUST)
 
   /** 拉取加密 + 备份聚合状态（内部 allSettled，单项失败不影响其余项） */
   async function refreshEncryptionStatus(): Promise<void> {
@@ -99,6 +109,7 @@ export function useSecuritySettings() {
     hasBackup,
     backupInfo,
     backupLoading,
+    backupTrust,
     exportLoading: isExporting,
     importLoading: isImporting,
     deviceKeysRefreshing,

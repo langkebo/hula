@@ -131,6 +131,8 @@ export enum MittEnum {
   OPEN_EVENT_PERSPECTIVE = 'openEventPerspective',
   /** 打开「已读明细」浮层（ROOM-03 receipts 端点） */
   OPEN_EVENT_RECEIPTS = 'openEventReceipts',
+  /** 打开「加密信息」浮层（展示事件算法、发送设备与密钥状态） */
+  OPEN_EVENT_ENCRYPTION_INFO = 'openEventEncryptionInfo',
   /** access token 已被服务端吊销（401 M_UNKNOWN_TOKEN），需要清理会话并回到登录页 */
   SESSION_AUTH_INVALID = 'sessionAuthInvalid'
 }

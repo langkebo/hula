@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MessageStatusEnum, MsgEnum } from '@/enums'
+import { useMitt } from '@/composables/common/useMitt'
+import { MessageStatusEnum, MittEnum, MsgEnum } from '@/enums'
 
 /**
  * 右键菜单列表装配层（P0-13 拆分后的回归护栏）。
@@ -245,7 +246,7 @@ describe('右键菜单列表装配', () => {
     const lists = makeLists()
     const icons = lists.specialMenuList.value(MsgEnum.TEXT).map((menu) => menu.icon)
 
-    expect(icons).toEqual(['delete', 'info', 'check', 'link', 'download'])
+    expect(icons).toEqual(['delete', 'info', 'check', 'lock', 'link', 'download'])
 
     const deleteMenu = lists.specialMenuList.value(MsgEnum.TEXT).find((menu) => menu.icon === 'delete') as {
       visible?: (item: never) => boolean
@@ -259,6 +260,29 @@ describe('右键菜单列表装配', () => {
 
     expect(deleteMenu.visible?.(sentMessage as never)).toBe(false)
     expect(deleteMenu.visible?.(failedMessage as never)).toBe(true)
+  })
+
+  it('加密信息菜单项仅对已发送消息可见，点击广播事件', () => {
+    const lists = makeLists()
+    const encryptionMenu = lists.specialMenuList.value(MsgEnum.TEXT).find((menu) => menu.icon === 'lock') as {
+      visible?: (item: never) => boolean
+      click: (item: never) => void
+    }
+    const sentMessage = {
+      message: { id: '$event', roomId: '!room:hs', type: MsgEnum.TEXT, body: {}, status: MessageStatusEnum.SUCCESS }
+    }
+    const failedMessage = {
+      message: { id: '$event', roomId: '!room:hs', type: MsgEnum.TEXT, body: {}, status: MessageStatusEnum.FAILED }
+    }
+
+    expect(encryptionMenu.visible?.(sentMessage as never)).toBe(true)
+    expect(encryptionMenu.visible?.(failedMessage as never)).toBe(false)
+
+    const handler = vi.fn()
+    useMitt.on(MittEnum.OPEN_EVENT_ENCRYPTION_INFO, handler)
+    encryptionMenu.click(sentMessage as never)
+    useMitt.off(MittEnum.OPEN_EVENT_ENCRYPTION_INFO, handler)
+    expect(handler).toHaveBeenCalledWith({ roomId: '!room:hs', eventId: '$event' })
   })
 
   it('移动端不输出预览与在文件夹中显示的桌面专属项', () => {

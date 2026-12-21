@@ -43,6 +43,44 @@ export interface RestoreBackupResult {
   imported: number
 }
 
+/** SDK `BackupTrustInfo` 的本地契约镜像 */
+export interface BackupTrustInfo {
+  /** 备份是否被当前交叉签名身份信任 */
+  trusted: boolean
+  /** 当前备份解密密钥是否与备份匹配 */
+  matchesDecryptionKey: boolean
+}
+
+/** SDK `EventEncryptionInfo` 的本地契约镜像（仅保留面板需要的盾牌字段） */
+export interface EventEncryptionInfo {
+  /** 盾牌颜色（0=NONE, 1=GREY, 2=RED） */
+  shieldColour: number
+  /** 盾牌原因码；NONE 时为 null */
+  shieldReason: number | null
+}
+
+/**
+ * 密钥备份信任分级。
+ *
+ * - trusted: 备份被当前身份信任且与解密密钥匹配
+ * - degraded: 存在备份，但未受信任或解密密钥不匹配，需要用户修复
+ * - not_configured: 服务端尚无备份版本
+ * - unavailable: 加密模块不可用或读取失败
+ */
+export type KeyBackupTrustLevel = 'trusted' | 'degraded' | 'not_configured' | 'unavailable'
+
+/** 密钥备份信任状态（由 SDK CryptoApi.isKeyBackupTrusted 派生） */
+export interface KeyBackupTrustStatus {
+  /** 信任分级 */
+  level: KeyBackupTrustLevel
+  /** 服务端备份是否被当前交叉签名身份信任 */
+  trusted: boolean
+  /** 当前会话的备份解密密钥是否与备份匹配 */
+  matchesDecryptionKey: boolean
+  /** 涉及的备份版本号；未配置时为 null */
+  version: string | null
+}
+
 /** 创建备份版本的请求体（算法 + 算法相关 auth_data） */
 export interface CreateKeyBackupVersionRequest {
   algorithm: string

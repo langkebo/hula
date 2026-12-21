@@ -31,7 +31,12 @@ const {
     loadEncryptionStatusMock: vi.fn().mockResolvedValue(undefined),
     exportKeysMock: vi.fn().mockResolvedValue(''),
     // 导出前需要判断加密是否开启（与桌面端同一判定），默认开启以保留原有用例语义
-    encryptionFlags: { enabled: true }
+    encryptionFlags: {
+      enabled: true,
+      backupEnabled: false,
+      backupTrustLevel: 'unavailable' as 'trusted' | 'degraded' | 'not_configured' | 'unavailable',
+      backupMatchesKey: false
+    }
   }
 })
 
@@ -114,7 +119,15 @@ vi.mock('@/stores/domains/settings/encryption', async () => {
         return securityKeyConfigured.value
       },
       get backupEnabled() {
-        return backupEnabled.value
+        return encryptionFlags.backupEnabled || backupEnabled.value
+      },
+      get backupTrust() {
+        return {
+          level: encryptionFlags.backupTrustLevel,
+          trusted: encryptionFlags.backupTrustLevel === 'trusted',
+          matchesDecryptionKey: encryptionFlags.backupMatchesKey,
+          version: null
+        }
       },
       get backupVersion() {
         return ''
@@ -170,6 +183,17 @@ describe('SecuritySettings', () => {
     loadEncryptionStatusMock.mockResolvedValue(undefined)
     exportKeysMock.mockResolvedValue('')
     encryptionFlags.enabled = true
+    encryptionFlags.backupEnabled = false
+    encryptionFlags.backupTrustLevel = 'unavailable'
+    encryptionFlags.backupMatchesKey = false
+  })
+
+  it('备份未受信任时展示降级提示文案', () => {
+    encryptionFlags.backupEnabled = true
+    encryptionFlags.backupTrustLevel = 'degraded'
+    encryptionFlags.backupMatchesKey = true
+    const wrapper = mountSecuritySettings()
+    expect(wrapper.text()).toContain('mobile_security.key_backup_degraded')
   })
 
   it('renders correctly', () => {

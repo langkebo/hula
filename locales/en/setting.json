@@ -179,7 +179,9 @@
     "extension_degraded_desc": "{id}: degraded (feature falls back to REST API)",
     "extension_ok_title": "Extensions Healthy",
     "extension_ok_desc": "All critical extensions are registered",
-    "service_capabilities": "Service capabilities"
+    "service_capabilities": "Service capabilities",
+    "crypto_version": "Crypto Module Version",
+    "crypto_version_unknown": "Unknown"
   },
   "push": {
     "invite": {
@@ -992,6 +994,9 @@
     "backup_not_enabled": "Encryption is not enabled",
     "backup_count": "{count} keys backed up",
     "backup_not_configured": "Backup not configured",
+    "backup_trust_trusted": "Backup is trusted; this device can decrypt and restore keys normally",
+    "backup_trust_degraded_untrusted": "Backup is not trusted: re-enter your security key or verify this device to restore trust",
+    "backup_trust_degraded_mismatch": "Backup decryption key does not match: restore your recovery key and try again",
     "backup_setup_success": "Secure backup configured successfully",
     "enable_encryption_first": "Please enable encryption first",
     "keys_exported": "Keys exported, please store them securely",

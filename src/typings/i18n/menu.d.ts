@@ -44,6 +44,7 @@ export type Messages = {
   "add_friend": "添加好友",
   "report": "举报",
   "event_perspective": "消息视角",
+  "event_encryption_info": "加密信息",
   "ctx_menu_more": "更多",
   "set_admin": "设为管理员",
   "set_admin_success": "设置管理员成功",
@@ -197,6 +198,7 @@ export type KeyPaths =
   | "menu.add_friend"
   | "menu.report"
   | "menu.event_perspective"
+  | "menu.event_encryption_info"
   | "menu.ctx_menu_more"
   | "menu.set_admin"
   | "menu.set_admin_success"

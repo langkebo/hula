@@ -7,6 +7,7 @@
       :has-backup="hasBackup"
       :backup-info="backupInfo"
       :backup-loading="backupLoading"
+      :backup-trust="backupTrust"
       :export-loading="exportLoading"
       :import-loading="importLoading"
       :device-keys-refreshing="deviceKeysRefreshing"
@@ -84,6 +85,7 @@ const {
   hasBackup,
   backupInfo,
   backupLoading,
+  backupTrust,
   exportLoading,
   importLoading,
   deviceKeysRefreshing,

@@ -11,6 +11,8 @@ export interface CryptoHealthStatus {
   isKeyBackupSynced: boolean
   undecryptableMessageCount: number
   crossSigningReady: boolean
+  /** 当前生效的 SDK 加密模块版本（CryptoApi.getVersion），不可用时为 null */
+  cryptoVersion: string | null
   lastCheckTime: number
 }
 
@@ -32,6 +34,7 @@ export class CryptoHealthMonitor {
     isKeyBackupSynced: true,
     undecryptableMessageCount: 0,
     crossSigningReady: false,
+    cryptoVersion: null,
     lastCheckTime: 0
   }
   private callbacks: CryptoHealthCallbacks = {}
@@ -48,6 +51,28 @@ export class CryptoHealthMonitor {
   /** 返回当前健康状态的副本 */
   getStatus(): CryptoHealthStatus {
     return { ...this.status }
+  }
+
+  /**
+   * 读取 SDK 加密模块版本（CryptoApi.getVersion）。
+   *
+   * 用于诊断页与日志定位加密实现版本；客户端未初始化、加密未启用或读取失败时返回 null。
+   */
+  getVersion(): string | null {
+    try {
+      const client = matrixClientService.getClient()
+      if (!client) return null
+      const crypto = (
+        client as {
+          getCrypto?: () => { getVersion?: () => unknown } | null
+        }
+      ).getCrypto?.()
+      const version = crypto?.getVersion?.()
+      return typeof version === 'string' && version.length > 0 ? version : null
+    } catch (err) {
+      logger.warn('读取加密模块版本失败:', err)
+      return null
+    }
   }
 
   /** 启动定时健康检查 */
@@ -85,13 +110,20 @@ export class CryptoHealthMonitor {
       ])
 
       const prevStatus = { ...this.status }
+      const cryptoVersion = this.getVersion()
 
       this.status = {
         hasUnverifiedDevices: unverified.status === 'fulfilled' ? unverified.value : false,
         isKeyBackupSynced: backupSynced.status === 'fulfilled' ? backupSynced.value : true,
         crossSigningReady: crossSigning.status === 'fulfilled' ? crossSigning.value : false,
         undecryptableMessageCount: undecryptable.status === 'fulfilled' ? undecryptable.value : 0,
+        cryptoVersion,
         lastCheckTime: Date.now()
+      }
+
+      // 版本仅在首次可见或变化时输出一次，避免每轮巡检刷日志
+      if (cryptoVersion && cryptoVersion !== prevStatus.cryptoVersion) {
+        logger.info(`加密模块版本: ${cryptoVersion}`)
       }
 
       if (JSON.stringify(prevStatus) !== JSON.stringify(this.status)) {

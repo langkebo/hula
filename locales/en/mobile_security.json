@@ -32,6 +32,7 @@
   "key_backup": "Key Backup",
   "key_backup_disabled": "Your keys are not backed up",
   "key_backup_enabled": "Your keys are backed up",
+  "key_backup_degraded": "Key backup is not trusted; please verify your security key again",
   "privacy_section": "Privacy",
   "secret_chat": {
     "password": "Secret chat password",

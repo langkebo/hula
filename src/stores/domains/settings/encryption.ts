@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { StoresEnum } from '@/enums'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import type { StoreCrossSigningKeysResult } from '@/services/matrix/crypto/cryptoAdapterTypes'
+import type { KeyBackupTrustStatus } from '@/services/matrix/crypto/keyBackupTypes'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { matrixEncryptionContextService } from '@/services/matrix/crypto/MatrixEncryptionContextService'
 import { matrixEncryptionService } from '@/services/matrix/crypto/MatrixEncryptionService'
@@ -39,6 +40,13 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
   /** 服务端最新备份版本号（当前会话未接入时用于展示与关闭备份） */
   const serverBackupVersion = ref('')
   const backupKeyCount = ref(0)
+  /** 备份信任健康态（isKeyBackupTrusted）：trusted / degraded，供设置页展示与修复提示 */
+  const backupTrust = ref<KeyBackupTrustStatus>({
+    level: 'unavailable',
+    trusted: false,
+    matchesDecryptionKey: false,
+    version: null
+  })
   const deviceVerified = ref(false)
   const needsRotation = ref(false)
   const loading = ref(false)
@@ -182,10 +190,12 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
 
   async function loadBackupStatus() {
     try {
-      const [backupInfo, activeVersion] = await Promise.all([
+      const [backupInfo, activeVersion, trustStatus] = await Promise.all([
         matrixKeyBackupService.checkKeyBackup(),
-        matrixKeyBackupService.getActiveSessionBackupVersion()
+        matrixKeyBackupService.getActiveSessionBackupVersion(),
+        matrixKeyBackupService.getBackupTrustStatus()
       ])
+      backupTrust.value = trustStatus
       backupKeyCount.value = backupInfo?.count ?? 0
       // 服务端备份存在性与「当前会话是否已接入」分开记录：
       // 新设备登录时服务器已有备份，但当前会话尚未恢复密钥，仍应展示版本与恢复入口
@@ -204,6 +214,12 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
       backupVersion.value = ''
       serverBackupExists.value = false
       serverBackupVersion.value = ''
+      backupTrust.value = {
+        level: 'unavailable',
+        trusted: false,
+        matchesDecryptionKey: false,
+        version: null
+      }
     }
   }
 
@@ -317,6 +333,7 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     serverBackupExists,
     serverBackupVersion,
     backupKeyCount,
+    backupTrust,
     deviceVerified,
     needsRotation,
     loading,

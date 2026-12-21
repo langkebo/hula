@@ -39,6 +39,7 @@
   "add_friend": "Add Friend",
   "report": "Report",
   "event_perspective": "Message perspective",
+  "event_encryption_info": "Encryption info",
   "ctx_menu_more": "More",
   "set_admin": "Make admin",
   "set_admin_success": "Admin added",

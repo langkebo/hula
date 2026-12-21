@@ -69,6 +69,7 @@
   <!-- 消息视角浮层（G-08）：组件自行订阅 mitt，无 props -->
   <MessagePerspectiveOverlay />
   <EventReceiptsOverlay />
+  <EventEncryptionInfoOverlay />
 
   <!-- 私密模式确认对话框 -->
   <n-modal v-model:show="showPrivateConfirm" class="w-360px border-rd-8px" role="dialog" aria-modal="true">
@@ -109,6 +110,9 @@ const MessagePerspectiveOverlay = defineAsyncComponent(
 )
 const EventReceiptsOverlay = defineAsyncComponent(
   () => import('@/components/rightBox/chatBox/EventReceiptsOverlay.vue')
+)
+const EventEncryptionInfoOverlay = defineAsyncComponent(
+  () => import('@/components/rightBox/chatBox/EventEncryptionInfoOverlay.vue')
 )
 
 import MacCloseButton from '@/components/common/MacCloseButton.vue'

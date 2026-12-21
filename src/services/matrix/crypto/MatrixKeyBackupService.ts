@@ -3,6 +3,7 @@ import type { RecoverRoomKeysResult, RecoverSessionKeyResult, RoomSessions, Sess
 import type { BackupInfo, KeyBackupManager, MatrixAuthData, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { fetchKeyBackupTrustStatus } from './keyBackupTrust'
 import type {
   BackupVersion,
   BackupVersionInfo,
@@ -10,6 +11,7 @@ import type {
   CreateKeyBackupVersionRequest,
   ExportResult,
   ImportResult,
+  KeyBackupTrustStatus,
   RecoveryProgress,
   RestoreBackupResult,
   RoomKeyBackup,
@@ -18,7 +20,13 @@ import type {
 import { isKeyBackupNotFoundError } from './keyBackupTypes'
 import { extractRoomKeys } from './ssssKeyDescription'
 
-export type { BackupVersionInfo, ImportResult, VerifyResult } from './keyBackupTypes'
+export type {
+  BackupVersionInfo,
+  ImportResult,
+  KeyBackupTrustLevel,
+  KeyBackupTrustStatus,
+  VerifyResult
+} from './keyBackupTypes'
 
 const logger = createLogger('MatrixKeyBackupService')
 
@@ -71,6 +79,11 @@ class MatrixKeyBackupService extends BaseMatrixService {
       logger.warn(`[KeyBackup] 获取当前会话活跃备份版本失败: ${err}`)
       return null
     }
+  }
+
+  /** 读取服务端备份的信任健康态（受信任 / 降级 / 未配置 / 不可用），详见 keyBackupTrust。 */
+  getBackupTrustStatus(): Promise<KeyBackupTrustStatus> {
+    return fetchKeyBackupTrustStatus(() => this.getClient())
   }
 
   async createKeyBackupVersion(infoRequest: CreateKeyBackupVersionRequest): Promise<{ version: string }> {

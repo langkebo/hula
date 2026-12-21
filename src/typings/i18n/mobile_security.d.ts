@@ -37,6 +37,7 @@ export type Messages = {
   "key_backup": "密钥备份",
   "key_backup_disabled": "您的密钥未备份",
   "key_backup_enabled": "您的密钥已备份",
+  "key_backup_degraded": "密钥备份未受信任，请重新验证安全密钥",
   "privacy_section": "隐私设置",
   "secret_chat": {
     "password": "私密聊天密码",
@@ -126,6 +127,7 @@ export type KeyPaths =
   | "mobile_security.key_backup"
   | "mobile_security.key_backup_disabled"
   | "mobile_security.key_backup_enabled"
+  | "mobile_security.key_backup_degraded"
   | "mobile_security.privacy_section"
   | "mobile_security.secret_chat.password"
   | "mobile_security.secret_chat.set_password"

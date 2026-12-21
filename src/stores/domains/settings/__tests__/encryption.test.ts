@@ -7,6 +7,7 @@ const {
   getCrossSigningStatusMock,
   checkKeyBackupMock,
   getActiveSessionBackupVersionMock,
+  getBackupTrustStatusMock,
   getKeyRotationStatusMock,
   isDeviceVerifiedMock,
   storeCrossSigningKeysMock
@@ -16,6 +17,7 @@ const {
   getCrossSigningStatusMock: vi.fn(),
   checkKeyBackupMock: vi.fn(),
   getActiveSessionBackupVersionMock: vi.fn(),
+  getBackupTrustStatusMock: vi.fn(),
   getKeyRotationStatusMock: vi.fn(),
   isDeviceVerifiedMock: vi.fn(),
   storeCrossSigningKeysMock: vi.fn()
@@ -49,9 +51,18 @@ vi.mock('@/services/matrix/crypto/MatrixEncryptionService', () => ({
 vi.mock('@/services/matrix/crypto/MatrixKeyBackupService', () => ({
   matrixKeyBackupService: {
     checkKeyBackup: checkKeyBackupMock,
-    getActiveSessionBackupVersion: getActiveSessionBackupVersionMock
+    getActiveSessionBackupVersion: getActiveSessionBackupVersionMock,
+    getBackupTrustStatus: getBackupTrustStatusMock
   }
 }))
+
+const UNAVAILABLE_TRUST = {
+  level: 'unavailable' as const,
+  trusted: false,
+  matchesDecryptionKey: false,
+  version: null
+}
+getBackupTrustStatusMock.mockResolvedValue(UNAVAILABLE_TRUST)
 
 vi.mock('@/services/matrix/crypto/MatrixVerificationService', () => ({
   matrixVerificationService: {
@@ -495,6 +506,38 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.backupEnabled).toBe(false)
     expect(store.serverBackupExists).toBe(false)
     expect(store.serverBackupVersion).toBe('')
+  })
+
+  it('loadBackupStatus 写入备份信任状态（trusted / degraded）', async () => {
+    checkKeyBackupMock.mockResolvedValue({ version: 'v9', count: 100 })
+    getActiveSessionBackupVersionMock.mockResolvedValue('v9')
+    getBackupTrustStatusMock.mockResolvedValue({
+      level: 'degraded',
+      trusted: false,
+      matchesDecryptionKey: true,
+      version: 'v9'
+    })
+    const store = useEncryptionStore()
+    await store.loadBackupStatus()
+    expect(store.backupTrust).toEqual({
+      level: 'degraded',
+      trusted: false,
+      matchesDecryptionKey: true,
+      version: 'v9'
+    })
+  })
+
+  it('loadBackupStatus 失败时信任状态回退为 unavailable', async () => {
+    getBackupTrustStatusMock.mockResolvedValue({
+      level: 'trusted',
+      trusted: true,
+      matchesDecryptionKey: true,
+      version: 'v1'
+    })
+    checkKeyBackupMock.mockRejectedValue(new Error('x'))
+    const store = useEncryptionStore()
+    await store.loadBackupStatus()
+    expect(store.backupTrust).toEqual(UNAVAILABLE_TRUST)
   })
 
   it('loadRotationStatus 写入 needsRotation', async () => {

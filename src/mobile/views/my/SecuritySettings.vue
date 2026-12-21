@@ -269,6 +269,7 @@ const ignoredUsersCount = ref('0')
 const {
   securityKeyConfigured: crossSigningEnabled,
   hasBackup: keyBackupEnabled,
+  backupTrust,
   refreshEncryptionStatus,
   exportRecoveryKeys,
   importRecoveryKeys
@@ -299,7 +300,9 @@ const crossSigningStatus = computed(() => {
 })
 
 const keyBackupStatus = computed(() => {
-  return keyBackupEnabled.value ? t('mobile_security.key_backup_enabled') : t('mobile_security.key_backup_disabled')
+  if (!keyBackupEnabled.value) return t('mobile_security.key_backup_disabled')
+  if (backupTrust.value.level === 'degraded') return t('mobile_security.key_backup_degraded')
+  return t('mobile_security.key_backup_enabled')
 })
 
 // 首次挂载加载；切 Tab 回来（keep-alive activate）时刷新计数。

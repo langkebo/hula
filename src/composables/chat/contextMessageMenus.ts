@@ -317,6 +317,17 @@ export const createMessageMenus = (deps: MessageMenuDeps) => {
               Boolean(userStore.userInfo?.uid) && item.fromUser?.uid === userStore.userInfo?.uid
           },
           {
+            label: () => t('menu.event_encryption_info'),
+            icon: 'lock',
+            click: (item: MessageType) => {
+              const roomId = item.message.roomId || globalStore.currentSessionRoomId
+              if (!roomId) return
+              useMitt.emit(MittEnum.OPEN_EVENT_ENCRYPTION_INFO, { roomId, eventId: item.message.id })
+            },
+            // 本地未发送成功的消息尚未成为服务端事件，无法查看加密信息
+            visible: (item: MessageType) => !isLocalOrFailedMessage(item)
+          },
+          {
             label: () => t('menu.copy_attachment_url'),
             icon: 'link',
             click: async (item: MessageType) => {

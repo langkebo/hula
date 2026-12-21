@@ -68,6 +68,7 @@ describe('CryptoHealthMonitor', () => {
     expect(status.isKeyBackupSynced).toBe(true)
     expect(status.undecryptableMessageCount).toBe(0)
     expect(status.crossSigningReady).toBe(false)
+    expect(status.cryptoVersion).toBeNull()
   })
 
   it('performs health check and detects unverified devices', async () => {
@@ -219,6 +220,79 @@ describe('CryptoHealthMonitor', () => {
       const status = await monitor.performCheck()
       expect(status.undecryptableMessageCount).toBe(0)
       expect(loggerSpy.error).toHaveBeenCalled()
+    })
+  })
+
+  describe('加密模块版本诊断', () => {
+    beforeEach(() => {
+      loggerSpy.info.mockClear()
+      loggerSpy.warn.mockClear()
+    })
+
+    it('getVersion 返回 SDK 加密模块版本', () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => ({ getVersion: () => '0.10.0' }))
+      } as never)
+
+      expect(monitor.getVersion()).toBe('0.10.0')
+    })
+
+    it('无客户端或加密模块时 getVersion 返回 null', () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue(null)
+      expect(monitor.getVersion()).toBeNull()
+
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => null)
+      } as never)
+      expect(monitor.getVersion()).toBeNull()
+    })
+
+    it('getVersion 返回空串或非字符串时视为未知', () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => ({ getVersion: () => '' }))
+      } as never)
+      expect(monitor.getVersion()).toBeNull()
+
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => ({ getVersion: () => 123 }))
+      } as never)
+      expect(monitor.getVersion()).toBeNull()
+    })
+
+    it('getVersion 抛错时记录 warn 并返回 null', () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => ({
+          getVersion: () => {
+            throw new Error('version boom')
+          }
+        }))
+      } as never)
+
+      expect(monitor.getVersion()).toBeNull()
+      expect(loggerSpy.warn).toHaveBeenCalled()
+    })
+
+    it('performCheck 写入 cryptoVersion 并在版本可见时记录 info 日志', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        ...createDefaultMockClient(),
+        getCrypto: vi.fn(() => ({
+          getVersion: () => '0.10.0',
+          isCrossSigningReadyLocally: vi.fn().mockResolvedValue(true)
+        }))
+      } as never)
+
+      const status = await monitor.performCheck()
+      expect(status.cryptoVersion).toBe('0.10.0')
+      expect(loggerSpy.info).toHaveBeenCalledWith(expect.stringContaining('0.10.0'))
+
+      loggerSpy.info.mockClear()
+      await monitor.performCheck()
+      expect(loggerSpy.info).not.toHaveBeenCalledWith(expect.stringContaining('0.10.0'))
     })
   })
 

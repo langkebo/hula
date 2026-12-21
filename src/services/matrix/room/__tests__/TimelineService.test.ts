@@ -44,6 +44,8 @@ describe('MatrixRoomTimelineService', () => {
     mxcUrlToHttp: (url: string) => string | null
     timestampToEvent: typeof timestampToEventMock
     getEventManager: () => { createMessagesRequest: typeof createMessagesRequestMock }
+    getRoom: ReturnType<typeof vi.fn>
+    getCrypto: ReturnType<typeof vi.fn>
   }
 
   beforeEach(() => {
@@ -69,7 +71,9 @@ describe('MatrixRoomTimelineService', () => {
       }),
       mxcUrlToHttp: (url: string) => (url.startsWith('mxc://') ? `https://media.example/${url.slice(6)}` : null),
       timestampToEvent: timestampToEventMock,
-      getEventManager: () => ({ createMessagesRequest: createMessagesRequestMock })
+      getEventManager: () => ({ createMessagesRequest: createMessagesRequestMock }),
+      getRoom: vi.fn(),
+      getCrypto: vi.fn()
     }
 
     vi.spyOn(matrixClientService, 'getClient').mockReturnValue(mockClient as never)
@@ -665,6 +669,148 @@ describe('MatrixRoomTimelineService', () => {
     it('classifies an uninitialized client as error instead of throwing', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue(null as never)
       expect(await service.getRoomFiles('!r:e')).toEqual({ status: 'error' })
+    })
+  })
+
+  describe('getRoomEventEncryptionInfo', () => {
+    const makeEvent = (overrides: Record<string, unknown> = {}) => ({
+      isEncrypted: () => true,
+      getWireContent: () => ({
+        algorithm: 'm.megolm.v1.aes-sha2',
+        sender_key: 'curve-key',
+        session_id: 'session-1',
+        device_id: 'DEVICE1',
+        ciphertext: 'cipher'
+      }),
+      getSender: () => '@alice:e',
+      getContent: () => ({ msgtype: 'm.text', body: 'hi' }),
+      isDecryptionFailure: () => false,
+      ...overrides
+    })
+
+    const mockRoomEvent = (event: unknown) => {
+      mockClient.getRoom.mockImplementation((roomId: string) =>
+        roomId === '!r:e' ? { findEventById: (eventId: string) => (eventId === '$e' ? event : null) } : null
+      )
+    }
+
+    it('已解密事件返回算法、发送设备与密钥状态', async () => {
+      mockRoomEvent(makeEvent())
+      mockClient.getCrypto.mockReturnValue({
+        getEncryptionInfoForEvent: vi.fn().mockResolvedValue({ shieldColour: 0, shieldReason: null })
+      })
+
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toEqual({
+        status: 'ok',
+        info: {
+          algorithm: 'm.megolm.v1.aes-sha2',
+          sender: '@alice:e',
+          senderDeviceId: 'DEVICE1',
+          senderKey: 'curve-key',
+          sessionId: 'session-1',
+          keyStatus: 'verified',
+          shieldColour: 0,
+          shieldReason: null
+        }
+      })
+    })
+
+    it('盾牌告警时归并 unverified/warning 并保留原因码', async () => {
+      mockRoomEvent(makeEvent())
+      mockClient.getCrypto.mockReturnValue({
+        getEncryptionInfoForEvent: vi.fn().mockResolvedValue({ shieldColour: 1, shieldReason: 1 })
+      })
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'ok',
+        info: { keyStatus: 'unverified', shieldColour: 1, shieldReason: 1 }
+      })
+
+      mockClient.getCrypto.mockReturnValue({
+        getEncryptionInfoForEvent: vi.fn().mockResolvedValue({ shieldColour: 2, shieldReason: 6 })
+      })
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'ok',
+        info: { keyStatus: 'warning', shieldColour: 2, shieldReason: 6 }
+      })
+    })
+
+    it('解密失败事件仍返回算法与发送设备，密钥状态为 missing', async () => {
+      mockRoomEvent(makeEvent({ isDecryptionFailure: () => true }))
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toEqual({
+        status: 'undecryptable',
+        info: {
+          algorithm: 'm.megolm.v1.aes-sha2',
+          sender: '@alice:e',
+          senderDeviceId: 'DEVICE1',
+          senderKey: 'curve-key',
+          sessionId: 'session-1',
+          keyStatus: 'missing',
+          shieldColour: null,
+          shieldReason: null
+        }
+      })
+      expect(mockClient.getCrypto).not.toHaveBeenCalled()
+    })
+
+    it('content 为 m.bad.encrypted 时同样归为无法解密', async () => {
+      mockRoomEvent(makeEvent({ isDecryptionFailure: undefined, getContent: () => ({ msgtype: 'm.bad.encrypted' }) }))
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'undecryptable',
+        info: { keyStatus: 'missing' }
+      })
+    })
+
+    it('明文事件返回 unencrypted', async () => {
+      mockRoomEvent(makeEvent({ isEncrypted: () => false }))
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toEqual({ status: 'unencrypted' })
+    })
+
+    it('本地找不到事件返回 empty', async () => {
+      mockRoomEvent(makeEvent())
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$missing')).toEqual({ status: 'empty' })
+      expect(await service.getRoomEventEncryptionInfo('!other:e', '$e')).toEqual({ status: 'empty' })
+    })
+
+    it('缺少加密模块或盾牌信息时密钥状态归 unknown', async () => {
+      mockRoomEvent(makeEvent())
+      mockClient.getCrypto.mockReturnValue(null)
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'ok',
+        info: { keyStatus: 'unknown', shieldColour: null, shieldReason: null }
+      })
+
+      mockClient.getCrypto.mockReturnValue({
+        getEncryptionInfoForEvent: vi.fn().mockResolvedValue(null)
+      })
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'ok',
+        info: { keyStatus: 'unknown' }
+      })
+    })
+
+    it('读取盾牌抛错时降级为 unknown，不影响其余信息', async () => {
+      mockRoomEvent(makeEvent())
+      mockClient.getCrypto.mockReturnValue({
+        getEncryptionInfoForEvent: vi.fn().mockRejectedValue(new Error('boom'))
+      })
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toMatchObject({
+        status: 'ok',
+        info: { algorithm: 'm.megolm.v1.aes-sha2', keyStatus: 'unknown' }
+      })
+    })
+
+    it('事件读取抛错或客户端未初始化时返回 error', async () => {
+      mockRoomEvent(
+        makeEvent({
+          getWireContent: () => {
+            throw new Error('broken')
+          }
+        })
+      )
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toEqual({ status: 'error' })
+
+      vi.mocked(matrixClientService.getClient).mockReturnValue(null as never)
+      expect(await service.getRoomEventEncryptionInfo('!r:e', '$e')).toEqual({ status: 'error' })
     })
   })
 })

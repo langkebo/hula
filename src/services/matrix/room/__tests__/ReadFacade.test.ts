@@ -55,6 +55,7 @@ const {
     getRoomCall: vi.fn(),
     getRoomNotifications: vi.fn(),
     getRoomEventPerspective: vi.fn(),
+    getRoomEventEncryptionInfo: vi.fn(),
     getRoomEventMediaUrls: vi.fn()
   }
 }))
@@ -277,6 +278,14 @@ describe('matrixRoomReadFacade', () => {
       timelineServiceMock.getRoomEventPerspective.mockResolvedValue(outcome)
       const result = await matrixRoomReadFacade.getRoomEventPerspective('!r:e', '$e')
       expect(timelineServiceMock.getRoomEventPerspective).toHaveBeenCalledWith('!r:e', '$e')
+      expect(result).toBe(outcome)
+    })
+
+    it('getRoomEventEncryptionInfo 委托', async () => {
+      const outcome = { status: 'unencrypted' } as never
+      timelineServiceMock.getRoomEventEncryptionInfo.mockResolvedValue(outcome)
+      const result = await matrixRoomReadFacade.getRoomEventEncryptionInfo('!r:e', '$e')
+      expect(timelineServiceMock.getRoomEventEncryptionInfo).toHaveBeenCalledWith('!r:e', '$e')
       expect(result).toBe(outcome)
     })
 

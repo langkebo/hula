@@ -344,6 +344,37 @@
     "edit": "Edit",
     "recall": "Recall"
   },
+  "event_encryption_info": {
+    "title": "Encryption info",
+    "subtitle": "Algorithm, sender device and key status",
+    "loading": "Reading encryption info…",
+    "unencrypted": "This message is not encrypted",
+    "empty": "Message not found locally; it may not be loaded yet",
+    "error": "Failed to read encryption info",
+    "undecryptable_hint": "Unable to decrypt this message; the session key may be missing",
+    "algorithm": "Algorithm",
+    "sender_device": "Sender device",
+    "key_status": "Key status",
+    "sender": "Sender",
+    "sender_key": "Curve key",
+    "session_id": "Session ID",
+    "unknown": "Unknown",
+    "status": {
+      "verified": "Verified",
+      "unverified": "Unverified",
+      "warning": "At risk",
+      "missing": "Key missing, cannot decrypt",
+      "unknown": "Unknown"
+    },
+    "reason": {
+      "unverified_identity": "Sender identity has not been verified",
+      "unsigned_device": "Sender device is not signed",
+      "unknown_device": "Unknown sender device",
+      "authenticity_not_guaranteed": "Message authenticity cannot be guaranteed",
+      "verification_violation": "The other party's verification was broken",
+      "mismatched_sender": "Encrypted sender does not match the event sender"
+    }
+  },
   "event_receipts": {
     "title": "Read receipts",
     "subtitle": "{count} reader(s)",
