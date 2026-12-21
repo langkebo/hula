@@ -66,6 +66,15 @@ exports[`buildMatrixContent > snapshot contracts > snapshot for location with in
     "timestamp": "1000",
   },
   "msgtype": "m.location",
+  "org.matrix.msc1767.text": "Home",
+  "org.matrix.msc3488.asset": {
+    "type": "m.pin",
+  },
+  "org.matrix.msc3488.location": {
+    "description": "Home",
+    "uri": "geo:1,2",
+  },
+  "org.matrix.msc3488.ts": 1000,
 }
 `;
 

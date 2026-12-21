@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { StoresEnum } from '@/enums'
+import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService'
 import { type LocationData, matrixLocationService } from '@/services/matrix/media/MatrixLocationService'
+import { startWatchingPosition } from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('LocationStore')
@@ -11,6 +13,8 @@ const logger = createLogger('LocationStore')
 const EXPIRY_STOP_RETRY_DELAY_MS = 5000
 /** 到期自动停止的最大连续重试次数：耗尽后放弃，避免失败任务永久占用定时器。 */
 const EXPIRY_STOP_MAX_RETRIES = 3
+/** 实时位置共享的周期发布间隔。 */
+const LIVE_PUBLISH_INTERVAL_MS = 15000
 
 /** 活跃信标状态（以 beacon_info 事件 ID 为键） */
 interface ActiveBeacon {
@@ -32,13 +36,92 @@ interface ActiveBeacon {
  */
 export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
   const activeBeacons = ref<Map<string, ActiveBeacon>>(new Map())
-  const sharing = ref(false)
   const currentLocation = ref<LocationData | null>(null)
+
+  /** 当前用户仍处于 live 的信标（他人信标仅展示，不参与本地共享态）。 */
+  const ownLiveBeaconIds = computed<string[]>(() => {
+    const userId = matrixClientService.getUserId()
+    if (!userId) return []
+    const ids: string[] = []
+    for (const [beaconInfoEventId, beacon] of activeBeacons.value) {
+      if (beacon.isLive && beacon.owner === userId) ids.push(beaconInfoEventId)
+    }
+    return ids
+  })
+  const sharing = computed(() => ownLiveBeaconIds.value.length > 0)
 
   /** 到期定时器（以 beacon_info 事件 ID 为键），到期后自动停止对应信标。 */
   const expiryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** 到期自动停止的连续失败次数（以 beacon_info 事件 ID 为键），成功后清零。 */
   const expiryStopRetryCounts = new Map<string, number>()
+  /** 周期发布会话（以 beacon_info 事件 ID 为键）：位置监听 + 15s 定时发布。 */
+  const liveSessions = new Map<
+    string,
+    { stopWatch: () => void; timer: ReturnType<typeof setInterval> | null; latest: LocationData | null }
+  >()
+
+  function stopLiveTracking(beaconInfoEventId: string): void {
+    const session = liveSessions.get(beaconInfoEventId)
+    if (!session) return
+    if (session.timer !== null) {
+      clearInterval(session.timer)
+    }
+    session.stopWatch()
+    liveSessions.delete(beaconInfoEventId)
+  }
+
+  function stopAllLiveTracking(): void {
+    for (const beaconInfoEventId of Array.from(liveSessions.keys())) {
+      stopLiveTracking(beaconInfoEventId)
+    }
+  }
+
+  /**
+   * 启动实时发布：监听设备位置并每 15s 重发最新位置。
+   * 停止/过期/重建会话时必须调用 stopLiveTracking，确保不再后台定位与上报。
+   */
+  function startLiveTracking(beaconInfoEventId: string): void {
+    const beacon = activeBeacons.value.get(beaconInfoEventId)
+    if (!beacon?.isLive) return
+    stopLiveTracking(beaconInfoEventId)
+
+    const session: {
+      stopWatch: () => void
+      timer: ReturnType<typeof setInterval> | null
+      latest: LocationData | null
+    } = {
+      stopWatch: () => {},
+      timer: null,
+      latest: null
+    }
+    liveSessions.set(beaconInfoEventId, session)
+
+    session.stopWatch = startWatchingPosition(
+      (position) => {
+        if (liveSessions.get(beaconInfoEventId) !== session) return
+        const location: LocationData = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          timestamp: position.timestamp
+        }
+        session.latest = location
+        currentLocation.value = location
+        void publishLocation(beaconInfoEventId, location).catch((error) => {
+          logger.warn('位置更新发布失败，等待周期重试:', error)
+        })
+      },
+      (error) => {
+        logger.warn('实时位置监听失败，等待下次更新或周期重试:', error)
+      }
+    )
+    session.timer = setInterval(() => {
+      if (liveSessions.get(beaconInfoEventId) !== session || !session.latest) return
+      void publishLocation(beaconInfoEventId, session.latest).catch((error) => {
+        logger.warn('周期位置发布失败:', error)
+      })
+    }, LIVE_PUBLISH_INTERVAL_MS)
+  }
 
   function clearExpiryTimer(beaconInfoEventId: string): void {
     const timer = expiryTimers.get(beaconInfoEventId)
@@ -122,16 +205,17 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
       latestUri: undefined
     }
     activeBeacons.value.set(beacon.event_id, active)
-    sharing.value = true
     scheduleExpiry(beacon.event_id, active)
 
     try {
       const location = await matrixLocationService.getCurrentPosition()
       await publishLocation(beacon.event_id, location)
     } catch (error) {
-      // 信标已创建成功，定位失败不阻塞共享开启（后续任务会周期重试发布位置）
+      // 信标已创建成功，定位失败不阻塞共享开启（后续由位置监听与周期发布重试）
       logger.warn('获取初始位置失败，信标已创建但未发布位置:', error)
     }
+
+    startLiveTracking(beacon.event_id)
 
     return beacon.event_id
   }
@@ -175,12 +259,10 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
       throw new Error('停止信标失败')
     }
 
+    stopLiveTracking(beaconInfoEventId)
     activeBeacons.value.set(beaconInfoEventId, { ...beacon, isLive: false })
     // 停止成功即清零失败计数，避免同一信标下一次到期被历史失败次数拖累。
     expiryStopRetryCounts.delete(beaconInfoEventId)
-
-    // 仅当不再存在任何 live 信标时才关闭共享态（为多信标场景预留）。
-    sharing.value = Array.from(activeBeacons.value.values()).some((item) => item.isLive)
     currentLocation.value = null
   }
 
@@ -200,9 +282,11 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
     }
 
     // 合并语义：仅清除该房间下的旧信标及其到期定时器，不触碰其它房间的信标。
+    const currentUserId = matrixClientService.getUserId()
     for (const [beaconInfoEventId, beacon] of activeBeacons.value) {
       if (beacon.roomId === roomId) {
         clearExpiryTimer(beaconInfoEventId)
+        stopLiveTracking(beaconInfoEventId)
         activeBeacons.value.delete(beaconInfoEventId)
       }
     }
@@ -219,24 +303,28 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
       }
       activeBeacons.value.set(beacon.event_id, active)
       scheduleExpiry(beacon.event_id, active)
+      const remaining =
+        active.timeout === undefined || active.timeout <= 0 ? Infinity : active.timestamp + active.timeout - Date.now()
+      if (active.isLive && currentUserId !== null && active.owner === currentUserId && remaining > 0) {
+        startLiveTracking(beacon.event_id)
+      }
     }
 
-    // 与 stopLiveShare 口径统一：只要还存在任一 live 信标即视为共享中。
-    sharing.value = Array.from(activeBeacons.value.values()).some((item) => item.isLive)
     currentLocation.value = null
   }
 
   /** 重置所有位置 / 信标状态。 */
   function reset(): void {
+    stopAllLiveTracking()
     clearAllExpiryTimers()
     activeBeacons.value = new Map()
-    sharing.value = false
     currentLocation.value = null
   }
 
   return {
     activeBeacons,
     sharing,
+    ownLiveBeaconIds,
     currentLocation,
     startLiveShare,
     publishLocation,

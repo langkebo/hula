@@ -133,7 +133,7 @@ describe('MatrixMessageAdapter', () => {
         latitude: '39.9042',
         longitude: '116.4074',
         address: '北京',
-        precision: '',
+        precision: '高精度',
         timestamp: '1700000000000'
       })
     })

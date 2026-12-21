@@ -4,6 +4,20 @@ import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService
 import { matrixLocationService } from '@/services/matrix/media/MatrixLocationService'
 import { useLocationStore } from '../index'
 
+const { mockStartWatchingPosition } = vi.hoisted(() => ({
+  mockStartWatchingPosition: vi.fn()
+}))
+
+vi.mock('@/services/matrix/MatrixClientService', () => ({
+  matrixClientService: {
+    getUserId: vi.fn(() => '@alice:example.com')
+  }
+}))
+
+vi.mock('@/utils/geolocationAdapter', () => ({
+  startWatchingPosition: mockStartWatchingPosition
+}))
+
 vi.mock('@/services/matrix/media/MatrixBeaconService', () => ({
   matrixBeaconService: {
     createBeacon: vi.fn(),
@@ -48,6 +62,7 @@ describe('useLocationStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    mockStartWatchingPosition.mockReturnValue(vi.fn())
     vi.useFakeTimers()
   })
 
@@ -111,6 +126,68 @@ describe('useLocationStore', () => {
       expect(store.sharing).toBe(true)
       expect(store.activeBeacons.get('$beacon1')?.latestUri).toBeUndefined()
       expect(store.currentLocation).toBeNull()
+      expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
+    })
+
+    it('启动位置监听并周期发布最新位置，停止后清理监听与定时器', async () => {
+      const stopWatch = vi.fn()
+      let onUpdate: ((position: GeolocationPosition) => void) | undefined
+      mockStartWatchingPosition.mockImplementation((success: (position: GeolocationPosition) => void) => {
+        onUpdate = success
+        return stopWatch
+      })
+      vi.mocked(matrixBeaconService.createBeacon).mockResolvedValue(BEACON)
+      vi.mocked(matrixLocationService.getCurrentPosition).mockResolvedValue(LOCATION)
+      vi.mocked(matrixBeaconService.updateBeaconLocation).mockResolvedValue(LOCATION_EVENT)
+      vi.mocked(matrixBeaconService.stopBeacon).mockResolvedValue(true)
+
+      const store = useLocationStore()
+      await store.startLiveShare('!room:id', '实时位置共享')
+      expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
+
+      vi.mocked(matrixBeaconService.updateBeaconLocation).mockClear()
+      onUpdate?.({
+        coords: {
+          latitude: 40.0,
+          longitude: 117.0,
+          accuracy: 8,
+          altitude: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null
+        },
+        timestamp: 1700000002000
+      } as GeolocationPosition)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(matrixBeaconService.updateBeaconLocation).toHaveBeenCalledWith({
+        roomId: '!room:id',
+        beaconInfoEventId: '$beacon1',
+        latitude: 40.0,
+        longitude: 117.0,
+        uncertainty: 8
+      })
+      expect(store.activeBeacons.get('$beacon1')?.latestUri).toBe('geo:40,117')
+
+      // 设备静止时仍每 15s 重发最新位置
+      vi.mocked(matrixBeaconService.updateBeaconLocation).mockClear()
+      await vi.advanceTimersByTimeAsync(15000)
+      expect(matrixBeaconService.updateBeaconLocation).toHaveBeenCalledTimes(1)
+      expect(matrixBeaconService.updateBeaconLocation).toHaveBeenCalledWith({
+        roomId: '!room:id',
+        beaconInfoEventId: '$beacon1',
+        latitude: 40.0,
+        longitude: 117.0,
+        uncertainty: 8
+      })
+
+      await store.stopLiveShare('$beacon1')
+      expect(stopWatch).toHaveBeenCalledTimes(1)
+
+      // 停止后不得继续后台定位并上报
+      vi.mocked(matrixBeaconService.updateBeaconLocation).mockClear()
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(matrixBeaconService.updateBeaconLocation).not.toHaveBeenCalled()
     })
   })
 
@@ -291,6 +368,67 @@ describe('useLocationStore', () => {
   })
 
   describe('restoreActiveBeacons（会话恢复）', () => {
+    it('恢复时仅为自己的 live 信标恢复位置监听，可停止且清理监听', async () => {
+      vi.setSystemTime(new Date('2024-01-01T00:00:00Z'))
+      const stopWatch = vi.fn()
+      mockStartWatchingPosition.mockReturnValue(stopWatch)
+      vi.mocked(matrixBeaconService.getActiveBeacons).mockResolvedValue([
+        {
+          event_id: '$own-beacon',
+          room_id: '!room:id',
+          user_id: '@alice:example.com',
+          description: '自己的共享',
+          timeout: 60000,
+          is_live: true,
+          last_updated: Date.now()
+        },
+        {
+          event_id: '$other-beacon',
+          room_id: '!room:id',
+          user_id: '@bob:example.com',
+          description: '他人的共享',
+          timeout: 60000,
+          is_live: true,
+          last_updated: Date.now()
+        }
+      ])
+      vi.mocked(matrixBeaconService.stopBeacon).mockResolvedValue(true)
+
+      const store = useLocationStore()
+      await store.restoreActiveBeacons('!room:id')
+
+      expect(store.ownLiveBeaconIds).toEqual(['$own-beacon'])
+      expect(store.sharing).toBe(true)
+      expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
+
+      await store.stopLiveShare('$own-beacon')
+      expect(matrixBeaconService.stopBeacon).toHaveBeenCalledWith('!room:id', '$own-beacon')
+      expect(stopWatch).toHaveBeenCalledTimes(1)
+      expect(store.ownLiveBeaconIds).toEqual([])
+      expect(store.sharing).toBe(false)
+    })
+
+    it('仅存在他人 live 信标时不视为本地共享', async () => {
+      vi.mocked(matrixBeaconService.getActiveBeacons).mockResolvedValue([
+        {
+          event_id: '$other-beacon',
+          room_id: '!room:id',
+          user_id: '@bob:example.com',
+          description: '他人的共享',
+          timeout: 60000,
+          is_live: true,
+          last_updated: Date.now()
+        }
+      ])
+
+      const store = useLocationStore()
+      await store.restoreActiveBeacons('!room:id')
+
+      expect(store.sharing).toBe(false)
+      expect(store.ownLiveBeaconIds).toEqual([])
+      expect(mockStartWatchingPosition).not.toHaveBeenCalled()
+    })
+
     it('从 getActiveBeacons 重建活跃信标并恢复共享态', async () => {
       vi.setSystemTime(new Date('2024-01-01T00:00:00Z'))
       vi.mocked(matrixBeaconService.getActiveBeacons).mockResolvedValue([
@@ -479,14 +617,21 @@ describe('useLocationStore', () => {
       vi.mocked(matrixLocationService.getCurrentPosition).mockResolvedValue(LOCATION)
       vi.mocked(matrixBeaconService.updateBeaconLocation).mockResolvedValue(LOCATION_EVENT)
 
+      const stopWatch = vi.fn()
+      mockStartWatchingPosition.mockReturnValue(stopWatch)
       const store = useLocationStore()
       await store.startLiveShare('!room:id', '实时位置共享')
 
       store.reset()
 
+      expect(stopWatch).toHaveBeenCalledTimes(1)
       expect(store.activeBeacons.size).toBe(0)
       expect(store.sharing).toBe(false)
       expect(store.currentLocation).toBeNull()
+
+      vi.mocked(matrixBeaconService.updateBeaconLocation).mockClear()
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(matrixBeaconService.updateBeaconLocation).not.toHaveBeenCalled()
     })
   })
 })

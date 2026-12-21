@@ -197,6 +197,7 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
           | { description?: unknown }
           | undefined
         const geo = parseGeoUri(locationEventGeoUri(content))
+        const precision = geo?.uncertainty === undefined ? '' : geo.uncertainty <= 50 ? '高精度' : '低精度'
         return {
           latitude: String(geo?.latitude ?? 0),
           longitude: String(geo?.longitude ?? 0),
@@ -204,7 +205,7 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
             (typeof location?.description === 'string' && location.description) ||
             (typeof content.body === 'string' ? content.body : '') ||
             '',
-          precision: '',
+          precision,
           timestamp: String(content['m.ts'] ?? content['org.matrix.msc3488.ts'] ?? 0)
         } as LocationBody
       }

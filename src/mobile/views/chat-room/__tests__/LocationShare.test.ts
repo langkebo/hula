@@ -3,26 +3,36 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-// 可控 mock：useGeolocation 的 getCurrentPosition / getLocationWithTransform / watchPosition
-const { mockGetCurrentPosition, mockGetLocationWithTransform, mockWatchPosition } = vi.hoisted(() => {
+// 可控 mock：useGeolocation 的单次定位 + store 使用的位置监听
+const { mockGetLocationWithTransform, mockStartWatchingPosition } = vi.hoisted(() => {
   type WatchUpdate = (pos: {
     coords: { latitude: number; longitude: number; accuracy: number }
     timestamp: number
   }) => void
   return {
-    mockGetCurrentPosition: vi.fn(),
     mockGetLocationWithTransform: vi.fn(),
-    mockWatchPosition: vi.fn<(onUpdate: WatchUpdate, onError: (err: Error) => void) => () => void>(() => vi.fn())
+    mockStartWatchingPosition: vi.fn<(onUpdate: WatchUpdate, onError: (err: Error) => void) => () => void>(() =>
+      vi.fn()
+    )
   }
 })
 
 vi.mock('@/composables/common/useGeolocation', () => ({
   useGeolocation: () => ({
-    getCurrentPosition: mockGetCurrentPosition,
+    getCurrentPosition: vi.fn(),
     getLocationWithTransform: mockGetLocationWithTransform,
-    watchPosition: mockWatchPosition,
     isLoading: { value: false }
   })
+}))
+
+vi.mock('@/utils/geolocationAdapter', () => ({
+  startWatchingPosition: mockStartWatchingPosition
+}))
+
+vi.mock('@/services/matrix/MatrixClientService', () => ({
+  matrixClientService: {
+    getUserId: vi.fn(() => '@alice:example.com')
+  }
 }))
 
 // 地图组件用桩替代，避免引入腾讯静态图代理与 HTTP 客户端
@@ -30,7 +40,8 @@ vi.mock('@/components/rightBox/location/StaticProxyMap.vue', () => ({
   default: {
     name: 'StaticProxyMap',
     template: '<div class="static-map-stub" />',
-    props: ['location', 'zoom', 'height', 'draggable', 'controls']
+    props: ['location', 'zoom', 'height', 'draggable', 'controls'],
+    emits: ['map-error']
   }
 }))
 
@@ -42,7 +53,8 @@ vi.mock('@/services/matrix/media/MatrixBeaconService', () => ({
   matrixBeaconService: {
     createBeacon: vi.fn(),
     updateBeaconLocation: vi.fn(),
-    stopBeacon: vi.fn()
+    stopBeacon: vi.fn(),
+    getActiveBeacons: vi.fn()
   }
 }))
 
@@ -105,7 +117,7 @@ const findButtonByText = (wrapper: ReturnType<typeof mount>, text: string) =>
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  mockGetCurrentPosition.mockResolvedValue(POSITION)
+  mockStartWatchingPosition.mockReturnValue(vi.fn())
   mockGetLocationWithTransform.mockResolvedValue({
     original: { lat: 39.9042, lng: 116.4074 },
     transformed: { lat: 39.9085, lng: 116.4127 },
@@ -140,13 +152,13 @@ async function startShare(wrapper: ReturnType<typeof mount>) {
   await flushPromises()
 }
 
-describe('LocationShare - store + watchPosition 闭环', () => {
-  it('开启共享:接入 store.startLiveShare 并建立 watchPosition 监听', async () => {
+describe('LocationShare - store 共享闭环', () => {
+  it('开启共享:接入 store.startLiveShare 并建立位置监听', async () => {
     const wrapper = await mountShare()
     await openAndLocate(wrapper)
     await startShare(wrapper)
 
-    expect(mockWatchPosition).toHaveBeenCalledTimes(1)
+    expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
     expect(matrixBeaconService.createBeacon).toHaveBeenCalledWith({
       roomId: '!room:test',
       description: undefined,
@@ -155,13 +167,13 @@ describe('LocationShare - store + watchPosition 闭环', () => {
     wrapper.unmount()
   })
 
-  it('watchPosition 位置更新时发布 m.beacon 位置', async () => {
+  it('位置监听更新时由 store 发布 m.beacon 位置', async () => {
     const wrapper = await mountShare()
     await openAndLocate(wrapper)
     await startShare(wrapper)
 
-    // 取 watchPosition 注册的 onUpdate 回调并模拟一次位置更新
-    const onUpdate = mockWatchPosition.mock.calls[0][0]
+    // 取 store 注册的 onUpdate 回调并模拟一次位置更新
+    const onUpdate = mockStartWatchingPosition.mock.calls[0][0]
     onUpdate(POSITION)
     await flushPromises()
 
@@ -177,9 +189,9 @@ describe('LocationShare - store + watchPosition 闭环', () => {
     wrapper.unmount()
   })
 
-  it('停止共享:清理 watchPosition 并调用 store.stopLiveShare', async () => {
+  it('停止共享:调用 store.stopLiveShare 并清理位置监听', async () => {
     const cleanup = vi.fn()
-    mockWatchPosition.mockReturnValue(cleanup)
+    mockStartWatchingPosition.mockReturnValue(cleanup)
 
     const wrapper = await mountShare()
     await openAndLocate(wrapper)
@@ -194,21 +206,41 @@ describe('LocationShare - store + watchPosition 闭环', () => {
     wrapper.unmount()
   })
 
-  it('到期后 sharing 变为 false 时自动清理 watchPosition 与周期发布定时器', async () => {
+  it('到期后自动清理位置监听与周期发布定时器', async () => {
     const cleanup = vi.fn()
-    mockWatchPosition.mockReturnValue(cleanup)
+    mockStartWatchingPosition.mockReturnValue(cleanup)
 
     const wrapper = await mountShare()
     await openAndLocate(wrapper)
     await startShare(wrapper)
-    expect(mockWatchPosition).toHaveBeenCalledTimes(1)
+    expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
 
-    // 模拟到期：store 停止信标使 sharing 变为 false，组件订阅该变化并自动清理 watch/timer
+    // 模拟到期：store 停止信标时同步清理位置监听与定时器
     const locationStore = useLocationStore()
     await locationStore.stopLiveShare('$beacon1')
     await nextTick()
     await flushPromises()
 
+    expect(matrixBeaconService.stopBeacon).toHaveBeenCalledWith('!room:test', '$beacon1')
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('恢复后的自有信标可直接停止共享', async () => {
+    const cleanup = vi.fn()
+    mockStartWatchingPosition.mockReturnValue(cleanup)
+    vi.mocked(matrixBeaconService.getActiveBeacons).mockResolvedValue([{ ...BEACON, last_updated: Date.now() }])
+
+    const locationStore = useLocationStore()
+    await locationStore.restoreActiveBeacons('!room:test')
+    const wrapper = await mountShare()
+    await openAndLocate(wrapper)
+
+    expect(mockStartWatchingPosition).toHaveBeenCalledTimes(1)
+    await findButtonByText(wrapper, 'location_share.stop_share')?.trigger('click')
+    await flushPromises()
+
+    expect(matrixBeaconService.stopBeacon).toHaveBeenCalledWith('!room:test', '$beacon1')
     expect(cleanup).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
@@ -234,6 +266,24 @@ describe('LocationShare - store + watchPosition 闭环', () => {
     const loc = map.props('location') as { latitude: number; longitude: number }
     expect(loc.latitude).toBeCloseTo(39.9085, 5)
     expect(loc.longitude).toBeCloseTo(116.4127, 5)
+    wrapper.unmount()
+  })
+
+  it('地图加载失败后显示降级文案且不阻塞发送位置', async () => {
+    const wrapper = await mountShare()
+    await openAndLocate(wrapper)
+
+    const map = wrapper.findComponent(StaticProxyMap)
+    expect(map.exists()).toBe(true)
+    map.vm.$emit('map-error', 'network error')
+    await nextTick()
+
+    expect(wrapper.find('.static-map-stub').exists()).toBe(false)
+    expect(wrapper.text()).toContain('chat.location.map_load_failed')
+
+    await findButtonByText(wrapper, 'location_share.share_once')?.trigger('click')
+    await flushPromises()
+    expect(matrixLocationService.sendLocation).toHaveBeenCalledWith('!room:test', LOCATION)
     wrapper.unmount()
   })
 })

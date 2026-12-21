@@ -28,6 +28,7 @@ vi.mock('@/components/rightBox/location/StaticProxyMap.vue', async () => {
     default: defineComponent({
       name: 'StaticProxyMap',
       props: ['location', 'zoom', 'height', 'draggable', 'controls'],
+      emits: ['map-error'],
       setup(props) {
         staticMapLocationMock(props.location)
         return () => h('div', { 'data-test': 'static-map' })
@@ -91,5 +92,37 @@ describe('renderMessage/Location', () => {
       address: 'Beijing',
       timestamp: 1700000000000
     })
+  })
+
+  it('地图代理加载失败时展示降级提示并支持重试', async () => {
+    wgs84ToGcj02Mock.mockImplementation((lat: number, lng: number) => ({ lat, lng }))
+
+    const wrapper = mount(LocationMessage, {
+      props: {
+        body: {
+          latitude: '39.9042',
+          longitude: '116.4074',
+          address: 'Beijing',
+          precision: '高精度',
+          timestamp: '1700000000000'
+        }
+      },
+      global: {
+        stubs: {
+          LocationModal: true
+        }
+      }
+    })
+
+    const map = wrapper.findComponent({ name: 'StaticProxyMap' })
+    expect(map.exists()).toBe(true)
+    map.vm.$emit('map-error', 'proxy unavailable')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('chat.location.map_load_failed')
+    expect(wrapper.find('[data-test="retry-map"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="retry-map"]').trigger('click')
+    expect(wrapper.findComponent({ name: 'StaticProxyMap' }).exists()).toBe(true)
   })
 })

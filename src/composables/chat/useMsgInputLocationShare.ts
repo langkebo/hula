@@ -23,7 +23,13 @@ export const useMsgInputLocationShare = ({ currentSessionRoomId, sendLocationDir
   const showLocationModal = ref(false)
 
   const stopSharing = async () => {
-    const liveBeaconId = Array.from(locationStore.activeBeacons.entries()).find(([, beacon]) => beacon.isLive)?.[0]
+    const roomId = currentSessionRoomId.value
+    const ownLiveBeaconIds = locationStore.ownLiveBeaconIds ?? []
+    // 优先停止当前房间内自己的信标；恢复后的信标同样可停止，避免误停他人信标
+    const liveBeaconId =
+      ownLiveBeaconIds.find((id) => locationStore.activeBeacons.get(id)?.roomId === roomId) ??
+      ownLiveBeaconIds[0] ??
+      Array.from(locationStore.activeBeacons.entries()).find(([, beacon]) => beacon.isLive)?.[0]
     if (!liveBeaconId) return
 
     try {

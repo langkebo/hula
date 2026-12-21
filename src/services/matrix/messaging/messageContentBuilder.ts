@@ -1,6 +1,6 @@
 import { MatrixBurnDuration, MatrixContentField, MatrixMsgType } from '@/common/matrixConstants'
 import { MsgEnum } from '@/enums'
-import type { IContent } from '@/services/matrix/sdk'
+import { ContentHelpers, type IContent, LocationAssetType } from '@/services/matrix/sdk'
 
 /**
  * 消息内容构建器 — 从 MatrixMessageService 抽离的纯函数模块。
@@ -148,9 +148,22 @@ export function buildMatrixContent(msgType: MsgEnum, body: unknown): IContent {
       break
     }
     case MsgEnum.LOCATION: {
-      content.body = (bodyRecord.description as string | undefined) || (bodyRecord.body as string | undefined) || ''
-      content.geo_uri = (bodyRecord.geoUri as string | undefined) || (bodyRecord.geo_uri as string | undefined) || ''
       const info = asRecord(bodyRecord.info)
+      const geoUri = (bodyRecord.geoUri as string | undefined) || (bodyRecord.geo_uri as string | undefined) || ''
+      const text = (bodyRecord.description as string | undefined) || (bodyRecord.body as string | undefined) || ''
+      const description =
+        (bodyRecord.description as string | undefined) ||
+        (bodyRecord.address as string | undefined) ||
+        (typeof info.address === 'string' ? info.address : undefined) ||
+        text
+      const rawTimestamp = bodyRecord.timestamp ?? info.timestamp
+      const parsedTimestamp = Number(rawTimestamp)
+      const timestamp = Number.isFinite(parsedTimestamp) && parsedTimestamp > 0 ? parsedTimestamp : undefined
+      // 统一复用 SDK MSC3488 位置内容构造（包含 m.location/m.asset/m.text/m.ts 扩展字段）
+      Object.assign(
+        content,
+        ContentHelpers.makeLocationContent(text, geoUri, timestamp, description, LocationAssetType.Pin)
+      )
       if (Object.keys(info).length > 0) {
         content.info = info
       }

@@ -29,7 +29,7 @@
           </template>
         </van-cell>
 
-        <van-cell v-if="sharing" :title="t('location_share.beacon_info')">
+        <van-cell v-if="roomSharing" :title="t('location_share.beacon_info')">
           <template #value>
             <span class="sharing-badge">{{ t('location_share.sharing') }}</span>
           </template>
@@ -38,11 +38,21 @@
 
       <!-- 地图预览（腾讯静态图，需 GCJ-02 坐标） -->
       <div v-if="mapLocation" class="map-preview">
-        <StaticProxyMap :location="mapLocation" :zoom="16" :height="160" :draggable="false" :controls="false" />
+        <StaticProxyMap
+          v-if="!mapFailed"
+          :location="mapLocation"
+          :zoom="16"
+          :height="160"
+          :draggable="false"
+          :controls="false"
+          @map-error="handleMapError" />
+        <div v-else class="map-fallback">
+          {{ t('chat.location.map_load_failed') }}
+        </div>
       </div>
 
       <!-- 共享时长选择(未共享时显示) -->
-      <div v-if="!sharing" class="duration-row">
+      <div v-if="!roomSharing" class="duration-row">
         <div class="duration-label">{{ t('location_share.live_duration') }}</div>
         <div class="duration-options">
           <van-button
@@ -68,7 +78,7 @@
           {{ t('location_share.share_once') }}
         </van-button>
 
-        <van-button v-if="!sharing" block type="success" :loading="starting" @click="handleStartBeacon">
+        <van-button v-if="!roomSharing" block type="success" :loading="starting" @click="handleStartBeacon">
           {{ t('location_share.start_share') }}
         </van-button>
         <van-button v-else block type="danger" :loading="stopping" @click="handleStopBeacon()">
@@ -86,7 +96,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StaticProxyMap from '@/components/rightBox/location/StaticProxyMap.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
@@ -97,9 +107,6 @@ import { wgs84ToGcj02 } from '@/utils/CoordinateTransform'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('LocationShare')
-
-/** 实时共享期间，即使设备静止也定期发布最新位置，保持 beacon 活跃 */
-const LIVE_PUBLISH_INTERVAL_MS = 15000
 
 const props = defineProps<{
   show: boolean
@@ -113,22 +120,31 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
-const { getLocationWithTransform, watchPosition, isLoading: locating } = useGeolocation()
+const { getLocationWithTransform, isLoading: locating } = useGeolocation()
 
-// 接入 store（C2）：统一管理 beacon 开/停与位置发布状态
+// 接入 store（C2）：统一管理 beacon 开/停、位置监听、周期发布与恢复
 const locationStore = useLocationStore()
-const { sharing } = storeToRefs(locationStore)
+const { ownLiveBeaconIds, currentLocation: storeLocation } = storeToRefs(locationStore)
 
 // 本地 UI 状态
 const currentLocation = ref<LocationData | null>(null)
 /** 地图预览用的 GCJ-02 坐标（发送仍用 WGS-84 的 currentLocation） */
 const mapLocation = ref<{ latitude: number; longitude: number } | null>(null)
 const error = ref<string | null>(null)
-const activeBeaconId = ref<string | null>(null)
+/** 静态地图代理不可用时降级为文案占位，不阻塞位置发送与共享 */
+const mapFailed = ref(false)
 
-// watchPosition（C5）清理句柄 + 周期发布定时器
-let stopWatch: (() => void) | null = null
-let publishTimer: number | undefined
+const handleMapError = () => {
+  mapFailed.value = true
+}
+
+// 当前房间内属于本地的 live 信标（恢复后同样可停止，不依赖组件内临时 ID）
+const activeBeaconId = computed<string | null>(() => {
+  const ids = ownLiveBeaconIds.value
+  if (!props.roomId) return ids[0] ?? null
+  return ids.find((id) => locationStore.activeBeacons.get(id)?.roomId === props.roomId) ?? null
+})
+const roomSharing = computed(() => activeBeaconId.value !== null)
 
 // 共享时长选项(毫秒)
 const durationOptions = [
@@ -182,6 +198,7 @@ const refreshPosition = async (): Promise<LocationData | null> => {
   try {
     const transformed = await getLocationWithTransform()
     currentLocation.value = toLocationData(transformed.position)
+    mapFailed.value = false
     mapLocation.value = { latitude: transformed.transformed.lat, longitude: transformed.transformed.lng }
     error.value = null
     return currentLocation.value
@@ -235,59 +252,21 @@ const handleSendOnce = async () => {
   }
 }
 
-const stopLiveWatch = () => {
-  stopWatch?.()
-  stopWatch = null
-  if (publishTimer !== undefined) {
-    window.clearInterval(publishTimer)
-    publishTimer = undefined
-  }
-}
-
-// 到期/手动停止后 sharing 变为 false 时，清理 watchPosition 与周期发布定时器，
-// 避免停止后仍后台定位并上报（Blocker 1：隐私级）。
-watch(sharing, (val) => {
-  if (!val) {
-    stopLiveWatch()
-    activeBeaconId.value = null
-  }
+// store 位置监听更新时同步本地预览（发送仍使用全精度 WGS-84 坐标）
+watch(storeLocation, (loc) => {
+  if (!loc) return
+  currentLocation.value = loc
+  const gcj = wgs84ToGcj02(loc.latitude, loc.longitude)
+  mapFailed.value = false
+  mapLocation.value = { latitude: gcj.lat, longitude: gcj.lng }
 })
-
-const startLiveWatch = () => {
-  stopLiveWatch()
-
-  // 实时监听位置变化（C5），位置更新即发布 m.beacon
-  stopWatch = watchPosition(
-    (pos) => {
-      const loc = toLocationData(pos)
-      currentLocation.value = loc
-      const gcj = wgs84ToGcj02(loc.latitude, loc.longitude)
-      mapLocation.value = { latitude: gcj.lat, longitude: gcj.lng }
-      if (activeBeaconId.value) {
-        void locationStore.publishLocation(activeBeaconId.value, loc)
-      }
-    },
-    (err) => {
-      error.value = err.message
-    }
-  )
-
-  // 周期发布：设备静止时也定期发布最新位置，保持 beacon 时效
-  publishTimer = window.setInterval(() => {
-    if (activeBeaconId.value && currentLocation.value) {
-      void locationStore.publishLocation(activeBeaconId.value, currentLocation.value)
-    }
-  }, LIVE_PUBLISH_INTERVAL_MS)
-}
 
 const handleStartBeacon = async () => {
   const roomId = props.roomId
   if (!roomId) return
   starting.value = true
   try {
-    const beaconId = await locationStore.startLiveShare(roomId, undefined, selectedDuration.value)
-    activeBeaconId.value = beaconId
-    startLiveWatch()
+    await locationStore.startLiveShare(roomId, undefined, selectedDuration.value)
     showFeedback(t('location_share.start_success'), 'success')
   } catch (err) {
     logger.error('Failed to start location sharing', err)
@@ -299,12 +278,11 @@ const handleStartBeacon = async () => {
 
 const handleStopBeacon = async (opts?: { silent?: boolean }) => {
   const silent = opts?.silent ?? false
-  if (!activeBeaconId.value) return
+  const beaconId = activeBeaconId.value
+  if (!beaconId) return
   stopping.value = true
   try {
-    stopLiveWatch()
-    await locationStore.stopLiveShare(activeBeaconId.value)
-    activeBeaconId.value = null
+    await locationStore.stopLiveShare(beaconId)
     if (!silent) {
       showFeedback(t('location_share.stop_success'), 'success')
     }
@@ -318,12 +296,10 @@ const handleStopBeacon = async (opts?: { silent?: boolean }) => {
   }
 }
 
-// 组件卸载时清理监听并停止 beacon，避免泄漏
+// 组件卸载时停止当前房间的 beacon（store 同步清理位置监听与周期发布定时器）
 onUnmounted(() => {
-  stopLiveWatch()
   if (activeBeaconId.value) {
     void locationStore.stopLiveShare(activeBeaconId.value).catch(() => {})
-    activeBeaconId.value = null
   }
 })
 </script>
@@ -377,6 +353,17 @@ onUnmounted(() => {
   overflow: hidden;
   border-radius: var(--tjg-radius-sm);
   border: 1px solid var(--tjg-border-default);
+}
+
+.map-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 12px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--tjg-text-tertiary);
 }
 
 .duration-row {

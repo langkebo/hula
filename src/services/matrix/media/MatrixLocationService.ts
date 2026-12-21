@@ -1,6 +1,7 @@
 import { GEOLOCATION_MAX_AGE_MS, GEOLOCATION_TIMEOUT_MS } from '@/common/constants'
 import { isGeolocationSupported, requestCurrentPosition } from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
+import { locationEventGeoUri, parseGeoUri } from '@/utils/location'
 import { matrixClientService } from '../MatrixClientService'
 import type { EventType, IContent, MatrixEvent } from '../sdk'
 import { ContentHelpers, LocationAssetType } from '../sdk'
@@ -23,6 +24,11 @@ interface LocationContent extends IContent {
     uri: string
     description?: string
   }
+  'org.matrix.msc3488.location'?: {
+    uri: string
+    description?: string
+  }
+  'm.ts'?: number
   'org.matrix.msc3488.asset'?: {
     type: string
   }
@@ -100,17 +106,22 @@ class MatrixLocationService {
       const content = event.getContent() as LocationContent
       if (content.msgtype !== 'm.location') return null
 
-      const geoUri = content.geo_uri || ''
-      const match = geoUri.match(/geo:([0-9.-]+),([0-9.-]+)(?:;u=([0-9.]+))?/)
+      const geo = parseGeoUri(locationEventGeoUri(content))
+      if (!geo) return null
 
-      if (!match) return null
+      const location = content['m.location'] ?? content['org.matrix.msc3488.location']
+      const description =
+        (typeof location?.description === 'string' && location.description) ||
+        (typeof content.body === 'string' && content.body) ||
+        undefined
+      const rawTimestamp = Number(content['m.ts'] ?? content['org.matrix.msc3488.ts'])
 
       return {
-        latitude: parseFloat(match[1]),
-        longitude: parseFloat(match[2]),
-        accuracy: match[3] ? parseFloat(match[3]) : undefined,
-        description: content.body || content['m.location']?.description,
-        timestamp: event.getTs()
+        latitude: geo.latitude,
+        longitude: geo.longitude,
+        accuracy: geo.uncertainty,
+        description,
+        timestamp: Number.isFinite(rawTimestamp) && rawTimestamp > 0 ? rawTimestamp : event.getTs()
       }
     } catch (err) {
       // R-19: log silent catch in parseLocationEvent

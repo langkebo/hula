@@ -163,6 +163,53 @@ describe('MatrixLocationService', () => {
 
       expect(result).toBeNull()
     })
+
+    it('should parse MSC3488 location fields with uncertainty and description', () => {
+      const mockEvent = {
+        getContent: () => ({
+          msgtype: 'm.location',
+          body: '位置: 北京',
+          geo_uri: 'geo:39.9042,116.4074;u=10',
+          'org.matrix.msc3488.location': {
+            uri: 'geo:39.9042,116.4074;u=10',
+            description: '北京'
+          },
+          'org.matrix.msc3488.ts': 1700000000000
+        }),
+        getTs: () => 1700000009999
+      }
+
+      const result = matrixLocationService.parseLocationEvent(mockEvent as unknown as MatrixEvent)
+
+      expect(result).toEqual({
+        latitude: 39.9042,
+        longitude: 116.4074,
+        accuracy: 10,
+        description: '北京',
+        timestamp: 1700000000000
+      })
+    })
+
+    it('should fall back to geo_uri and event timestamp for legacy events', () => {
+      const mockEvent = {
+        getContent: () => ({
+          msgtype: 'm.location',
+          body: '旧版位置',
+          geo_uri: 'geo:31.2304,121.4737'
+        }),
+        getTs: () => 1700000001111
+      }
+
+      const result = matrixLocationService.parseLocationEvent(mockEvent as unknown as MatrixEvent)
+
+      expect(result).toEqual({
+        latitude: 31.2304,
+        longitude: 121.4737,
+        accuracy: undefined,
+        description: '旧版位置',
+        timestamp: 1700000001111
+      })
+    })
   })
 
   describe('getGoogleMapsUrl', () => {

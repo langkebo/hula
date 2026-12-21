@@ -24,19 +24,29 @@
     <!-- 地图预览区域 -->
     <div class="relative rounded-[var(--tjg-radius-md)] overflow-hidden bg-[--tjg-surface-app] h-120px flex-center">
       <StaticProxyMap
-        v-if="body"
+        v-if="body && !mapFailed"
+        :key="mapRenderKey"
         :location="locationData"
         :zoom="18"
         :height="120"
         :draggable="false"
-        :controls="false" />
+        :controls="false"
+        @map-error="handleMapError" />
       <div v-else class="flex-col-center gap-8px">
         <svg class="size-32px color-[--tjg-text-quaternary]" aria-hidden="true">
           <use href="#cloudError"></use>
         </svg>
         <span class="text-[length:var(--tjg-font-size-sm)] color-[--tjg-text-quaternary]">
-          {{ t('chat.location.cannot_display') }}
+          {{ mapFailed ? t('chat.location.map_load_failed') : t('chat.location.cannot_display') }}
         </span>
+        <button
+          v-if="mapFailed"
+          type="button"
+          data-test="retry-map"
+          class="text-[length:var(--tjg-font-size-sm)] color-[--tjg-color-primary-500] bg-transparent border-(1px solid --tjg-color-primary-500) rounded-4px px-8px py-2px cursor-pointer"
+          @click.stop="handleRetryMap">
+          {{ t('chat.location.retry') }}
+        </button>
       </div>
     </div>
   </main>
@@ -83,19 +93,28 @@ const locationData = computed(() => {
   }
 })
 
+/** 静态地图代理不可用时降级为占位与重试，不留空白区域 */
+const mapFailed = ref(false)
+const mapRenderKey = ref(0)
+
+const handleMapError = () => {
+  mapFailed.value = true
+}
+
+const handleRetryMap = () => {
+  mapFailed.value = false
+  mapRenderKey.value += 1
+}
+
+watch(locationData, () => {
+  mapFailed.value = false
+})
+
 // 点击位置消息
 const handleLocationClick = () => {
   if (!isWindows()) return
   modalVisible.value = true
 }
-
-// 组件挂载无需加载密钥（后端静态图代理）
-
-watch(
-  () => props.body,
-  () => {},
-  { immediate: false }
-)
 </script>
 
 <style scoped lang="scss">
