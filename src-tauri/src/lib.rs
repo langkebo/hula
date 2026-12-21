@@ -69,6 +69,10 @@ use crate::command::app_state_command::is_app_state_ready;
 use crate::command::config_command::get_config;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use crate::command::geolocation_command::get_geolocation_position;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+use crate::command::geolocation_command::{
+    get_geolocation_watch_snapshot, start_geolocation_watch, stop_geolocation_watch,
+};
 use crate::command::room_member_command::cursor_page_room_members;
 use crate::command::room_member_command::update_my_room_info;
 use crate::command::secure_storage::check_secure_storage_available;
@@ -756,6 +760,12 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         set_window_movable,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         get_geolocation_position,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        start_geolocation_watch,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        stop_geolocation_watch,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        get_geolocation_watch_snapshot,
         #[cfg(desktop)]
         push_window_payload,
         #[cfg(desktop)]

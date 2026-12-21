@@ -13,6 +13,7 @@ vi.mock('@/utils/Logger', () => ({
 
 import {
   createGeolocationError,
+  isAndroidNativeGeolocation,
   isAppleNativeGeolocation,
   isGeolocationSupported,
   requestCurrentPosition,
@@ -38,6 +39,23 @@ function enableMacNative(): void {
 function enableIosNative(): void {
   hasTauriRuntimeMock.mockReturnValue(true)
   vi.stubEnv('TAURI_ENV_PLATFORM', 'ios')
+}
+
+function enableAndroidNative(): void {
+  hasTauriRuntimeMock.mockReturnValue(true)
+  vi.stubEnv('TAURI_ENV_PLATFORM', 'android')
+}
+
+function stubNavigatorGeolocation(overrides: Partial<Geolocation> = {}): void {
+  Object.defineProperty(navigator, 'geolocation', {
+    value: {
+      getCurrentPosition: vi.fn(),
+      watchPosition: vi.fn(),
+      clearWatch: vi.fn(),
+      ...overrides
+    },
+    configurable: true
+  })
 }
 
 describe('geolocationAdapter', () => {
@@ -74,12 +92,10 @@ describe('geolocationAdapter', () => {
         toJSON: () => ({})
       } as GeolocationPosition)
     })
-    Object.defineProperty(navigator, 'geolocation', {
-      value: { getCurrentPosition, watchPosition: vi.fn(), clearWatch: vi.fn() },
-      configurable: true
-    })
+    stubNavigatorGeolocation({ getCurrentPosition })
 
     expect(isAppleNativeGeolocation()).toBe(false)
+    expect(isAndroidNativeGeolocation()).toBe(false)
     expect(isGeolocationSupported()).toBe(true)
 
     const position = await requestCurrentPosition({ timeout: 3000 })
@@ -129,32 +145,57 @@ describe('geolocationAdapter', () => {
     await expect(requestCurrentPosition()).rejects.toMatchObject({ code: 2 })
   })
 
-  it('macOS 原生监听按间隔轮询并在清理后停止', async () => {
+  it('macOS 原生监听通过 start/stop/snapshot 命令轮询并在清理后停止', async () => {
     enableMacNative()
     vi.useFakeTimers()
-    invokeMock.mockResolvedValue(nativePayload)
+    let payload = { ...nativePayload }
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_geolocation_watch_snapshot') {
+        return { position: payload, error: null }
+      }
+      return undefined
+    })
 
     const onUpdate = vi.fn()
     const onError = vi.fn()
     const stop = startWatchingPosition(onUpdate, onError)
 
     await vi.advanceTimersByTimeAsync(0)
-    expect(invokeMock).toHaveBeenCalledTimes(1)
+    expect(invokeMock).toHaveBeenCalledWith('start_geolocation_watch')
+    expect(invokeMock).toHaveBeenCalledWith('get_geolocation_watch_snapshot')
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate.mock.calls[0][0].coords.latitude).toBe(31.2304)
+
+    // 时间戳未变化时不重复上报
+    await vi.advanceTimersByTimeAsync(5000)
     expect(onUpdate).toHaveBeenCalledTimes(1)
 
+    payload = { ...nativePayload, latitude: 31.24, timestamp: 1767225605000 }
     await vi.advanceTimersByTimeAsync(5000)
-    expect(invokeMock).toHaveBeenCalledTimes(2)
+    expect(onUpdate).toHaveBeenCalledTimes(2)
+    expect(onUpdate.mock.calls[1][0].coords.latitude).toBe(31.24)
 
     stop()
+    expect(invokeMock).toHaveBeenCalledWith('stop_geolocation_watch')
+    const snapshotCalls = invokeMock.mock.calls.filter(
+      ([command]) => command === 'get_geolocation_watch_snapshot'
+    ).length
     await vi.advanceTimersByTimeAsync(20000)
-    expect(invokeMock).toHaveBeenCalledTimes(2)
+    expect(invokeMock.mock.calls.filter(([command]) => command === 'get_geolocation_watch_snapshot')).toHaveLength(
+      snapshotCalls
+    )
     expect(onError).not.toHaveBeenCalled()
   })
 
-  it('macOS 原生监听失败时回调错误并继续轮询', async () => {
+  it('原生快照返回错误时回调错误并重试启动监听', async () => {
     enableMacNative()
     vi.useFakeTimers()
-    invokeMock.mockRejectedValue('position_unavailable')
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_geolocation_watch_snapshot') {
+        return { position: null, error: 'permission_denied' }
+      }
+      return undefined
+    })
 
     const onUpdate = vi.fn()
     const onError = vi.fn()
@@ -162,11 +203,82 @@ describe('geolocationAdapter', () => {
 
     await vi.advanceTimersByTimeAsync(0)
     expect(onError).toHaveBeenCalledTimes(1)
-    expect((onError.mock.calls[0][0] as { code: number }).code).toBe(2)
+    expect((onError.mock.calls[0][0] as { code: number }).code).toBe(1)
+    expect(invokeMock.mock.calls.filter(([command]) => command === 'start_geolocation_watch')).toHaveLength(2)
 
     await vi.advanceTimersByTimeAsync(5000)
-    expect(invokeMock).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenCalledTimes(2)
     stop()
+  })
+
+  it('Android 原生端预检权限后通过前台定位服务快照上报', async () => {
+    enableAndroidNative()
+    vi.useFakeTimers()
+    const getCurrentPosition = vi.fn((success: PositionCallback) => {
+      success({
+        coords: {
+          latitude: 1,
+          longitude: 2,
+          accuracy: 3,
+          altitude: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null,
+          toJSON: () => ({})
+        },
+        timestamp: 1,
+        toJSON: () => ({})
+      } as GeolocationPosition)
+    })
+    stubNavigatorGeolocation({ getCurrentPosition })
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_geolocation_watch_snapshot') {
+        return { position: nativePayload, error: null }
+      }
+      return undefined
+    })
+
+    expect(isAndroidNativeGeolocation()).toBe(true)
+    expect(isGeolocationSupported()).toBe(true)
+
+    const onUpdate = vi.fn()
+    const onError = vi.fn()
+    const stop = startWatchingPosition(onUpdate, onError)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+    expect(invokeMock).toHaveBeenCalledWith('start_geolocation_watch')
+    expect(invokeMock).toHaveBeenCalledWith('get_geolocation_watch_snapshot')
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate.mock.calls[0][0].coords.longitude).toBe(121.4737)
+
+    stop()
+    expect(invokeMock).toHaveBeenCalledWith('stop_geolocation_watch')
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('原生监听不可用时回退 navigator.geolocation.watchPosition', async () => {
+    vi.useFakeTimers()
+    enableMacNative()
+    const watchPosition = vi.fn(() => 42)
+    const clearWatch = vi.fn()
+    stubNavigatorGeolocation({ watchPosition, clearWatch })
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'start_geolocation_watch') throw 'unsupported'
+      return undefined
+    })
+
+    const onUpdate = vi.fn()
+    const onError = vi.fn()
+    const stop = startWatchingPosition(onUpdate, onError)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(watchPosition).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+
+    stop()
+    expect(clearWatch).toHaveBeenCalledWith(42)
+    expect(invokeMock).not.toHaveBeenCalledWith('stop_geolocation_watch')
   })
 
   it('iOS 原生端也走 CoreLocation 命令并返回定位结果', async () => {

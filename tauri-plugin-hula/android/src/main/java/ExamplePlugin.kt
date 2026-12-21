@@ -1,11 +1,17 @@
 package com.plugin.hula
 
+import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.webkit.WebView
+import androidx.core.content.ContextCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -60,14 +66,130 @@ class ExamplePlugin(private val activity: Activity): Plugin(activity) {
     private var pendingNotificationId: Int? = null
     private var pendingNotificationActionId: String? = null
 
+    /** 前台定位服务广播的最新位置快照（JSON 字符串）与错误码 */
+    private var latestLocationJson: String? = null
+    private var latestLocationError: String? = null
+    private var locationReceiverRegistered = false
+
+    /**
+     * 接收前台定位服务的广播。
+     *
+     * 原生服务只负责采集位置并写入进程内快照，前端通过 [takeGeolocationSnapshot]
+     * 轮询读取后再走 Matrix SDK 服务层上报。
+     */
+    private val locationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                LocationForegroundService.ACTION_LOCATION_UPDATE -> {
+                    val payload = intent.getStringExtra(LocationForegroundService.EXTRA_PAYLOAD)
+                    if (payload != null) {
+                        synchronized(this@ExamplePlugin) {
+                            latestLocationJson = payload
+                            latestLocationError = null
+                        }
+                    }
+                }
+                LocationForegroundService.ACTION_LOCATION_ERROR -> {
+                    val error = intent.getStringExtra(LocationForegroundService.EXTRA_ERROR)
+                    synchronized(this@ExamplePlugin) {
+                        latestLocationError = error ?: "position_unavailable"
+                    }
+                }
+            }
+        }
+    }
+
     override fun load(webView: WebView) {
         super.load(webView)
         captureNotificationTap(activity.intent)
+        registerLocationReceiver()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureNotificationTap(intent)
+    }
+
+    override fun onDestroy() {
+        unregisterLocationReceiver()
+        super.onDestroy()
+    }
+
+    private fun registerLocationReceiver() {
+        if (locationReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(LocationForegroundService.ACTION_LOCATION_UPDATE)
+            addAction(LocationForegroundService.ACTION_LOCATION_ERROR)
+        }
+        ContextCompat.registerReceiver(
+            activity.applicationContext,
+            locationReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        locationReceiverRegistered = true
+    }
+
+    private fun unregisterLocationReceiver() {
+        if (!locationReceiverRegistered) return
+        runCatching { activity.applicationContext.unregisterReceiver(locationReceiver) }
+        locationReceiverRegistered = false
+    }
+
+    /** 启动前台定位服务；无定位权限时记录 permission_denied 由快照返回给前端。 */
+    @Command
+    @Synchronized
+    fun startGeolocationUpdates(invoke: Invoke) {
+        val fine = ContextCompat.checkSelfPermission(
+            activity,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            activity,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            latestLocationJson = null
+            latestLocationError = "permission_denied"
+            invoke.resolve(JSObject())
+            return
+        }
+        latestLocationError = null
+        val started = runCatching {
+            val intent = Intent(activity, LocationForegroundService::class.java).apply {
+                action = LocationForegroundService.ACTION_START
+            }
+            ContextCompat.startForegroundService(activity, intent)
+        }
+        if (started.isFailure) {
+            latestLocationError = "position_unavailable"
+        }
+        invoke.resolve(JSObject())
+    }
+
+    /** 停止前台定位服务并清空位置快照。 */
+    @Command
+    @Synchronized
+    fun stopGeolocationUpdates(invoke: Invoke) {
+        runCatching {
+            activity.stopService(Intent(activity, LocationForegroundService::class.java))
+        }
+        latestLocationJson = null
+        latestLocationError = null
+        invoke.resolve(JSObject())
+    }
+
+    /** 返回前台定位服务最近一次位置或错误。 */
+    @Command
+    @Synchronized
+    fun takeGeolocationSnapshot(invoke: Invoke) {
+        val ret = JSObject()
+        val payload = latestLocationJson
+        if (payload != null) {
+            runCatching { ret.put("position", JSObject(payload)) }
+        }
+        latestLocationError?.let { ret.put("error", it) }
+        invoke.resolve(ret)
     }
 
     /**

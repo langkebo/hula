@@ -76,4 +76,23 @@ impl<R: Runtime> Hula<R> {
             .payload
             .ok_or_else(|| crate::Error::Keystore("missing payload in decrypt response".into()))
     }
+
+    /// 启动 Android 前台定位服务。
+    pub fn start_geolocation_updates(&self) -> crate::Result<()> {
+        let _: EmptyResponse = self.0.run_mobile_plugin("startGeolocationUpdates", ())?;
+        Ok(())
+    }
+
+    /// 停止 Android 前台定位服务并清空快照。
+    pub fn stop_geolocation_updates(&self) -> crate::Result<()> {
+        let _: EmptyResponse = self.0.run_mobile_plugin("stopGeolocationUpdates", ())?;
+        Ok(())
+    }
+
+    /// 读取前台定位服务缓存的最新位置或错误。
+    pub fn take_geolocation_snapshot(&self) -> crate::Result<MobileGeolocationSnapshot> {
+        self.0
+            .run_mobile_plugin("takeGeolocationSnapshot", ())
+            .map_err(Into::into)
+    }
 }

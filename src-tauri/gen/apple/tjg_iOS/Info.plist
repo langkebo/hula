@@ -53,6 +53,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>location</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Tjg needs local network access to reach your development server</string>

@@ -8,6 +8,10 @@
     <!-- 位置服务：发送位置、实时位置共享（WebView 地理定位授权由 Wry 的 RustWebChromeClient 请求） -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 实时位置共享期间的前台定位服务：退后台后继续上报位置 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -32,6 +36,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 前台定位服务：仅在实时位置共享期间由插件启动，停止共享即销毁 -->
+        <service
+            android:name="com.plugin.hula.LocationForegroundService"
+            android:foregroundServiceType="location"
+            android:exported="false" />
 
         <provider
           android:name="androidx.core.content.FileProvider"

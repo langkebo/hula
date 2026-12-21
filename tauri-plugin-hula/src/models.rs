@@ -40,3 +40,35 @@ pub struct NotificationTapResponse {
     pub notification_id: Option<i32>,
     pub action_id: Option<String>,
 }
+
+/// 仅返回空对象的插件命令响应。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct EmptyResponse {}
+
+/// Android 前台定位服务缓存的原始位置数据。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileGeolocationPosition {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub accuracy: f64,
+    #[serde(default)]
+    pub altitude: Option<f64>,
+    #[serde(default)]
+    pub altitude_accuracy: Option<f64>,
+    #[serde(default)]
+    pub heading: Option<f64>,
+    #[serde(default)]
+    pub speed: Option<f64>,
+    pub timestamp: f64,
+}
+
+/// Android 前台定位服务最近一次位置或错误码。
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileGeolocationSnapshot {
+    #[serde(default)]
+    pub position: Option<MobileGeolocationPosition>,
+    #[serde(default)]
+    pub error: Option<String>,
+}

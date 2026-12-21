@@ -36,6 +36,11 @@ interface NativePositionPayload {
   timestamp: number
 }
 
+interface NativeWatchSnapshot {
+  position: NativePositionPayload | null
+  error: string | null
+}
+
 const NATIVE_ERROR_CODE_MAP: Record<NativeErrorKey, number> = {
   permission_denied: 1,
   position_unavailable: 2,
@@ -69,8 +74,17 @@ export function isAppleNativeGeolocation(): boolean {
   return hasTauriRuntime() && (platform === 'darwin' || platform === 'ios')
 }
 
+/**
+ * Android 原生持续定位：实时位置共享期间由前台定位服务采集位置（退后台 JS 定时器会被挂起），
+ * 前端轮询插件快照后仍走 Matrix SDK 服务层上报。
+ */
+export function isAndroidNativeGeolocation(): boolean {
+  const platform = import.meta.env.TAURI_ENV_PLATFORM
+  return hasTauriRuntime() && platform === 'android'
+}
+
 export function isGeolocationSupported(): boolean {
-  if (isAppleNativeGeolocation()) return true
+  if (isAppleNativeGeolocation() || isAndroidNativeGeolocation()) return true
   return typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
 }
 
@@ -154,6 +168,109 @@ export async function requestCurrentPosition(options: AdapterPositionOptions = {
   })
 }
 
+function startNavigatorWatch(
+  onUpdate: (position: GeolocationPosition) => void,
+  onError: (error: unknown) => void,
+  resolved: Required<AdapterPositionOptions>
+): () => void {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    onError(createGeolocationError(2, 'geolocation unsupported'))
+    return () => {}
+  }
+  const watchId = navigator.geolocation.watchPosition(onUpdate, (error) => onError(error), resolved)
+  return () => {
+    navigator.geolocation.clearWatch(watchId)
+  }
+}
+
+function startNativeWatch(
+  onUpdate: (position: GeolocationPosition) => void,
+  onError: (error: unknown) => void,
+  resolved: Required<AdapterPositionOptions>
+): () => void {
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let fallbackStop: (() => void) | null = null
+  let lastTimestamp: number | null = null
+
+  const scheduleNext = (): void => {
+    if (stopped) return
+    timer = setTimeout(() => {
+      void tick()
+    }, NATIVE_WATCH_INTERVAL_MS)
+  }
+
+  const tick = async (): Promise<void> => {
+    if (stopped) return
+    try {
+      const snapshot = await invoke<NativeWatchSnapshot>('get_geolocation_watch_snapshot')
+      if (stopped) return
+      if (snapshot.error) {
+        onError(toNativeGeolocationError(snapshot.error))
+        // 权限或系统定位开关在后台恢复后，重新拉起原生监听以自动续传
+        if (snapshot.error === 'permission_denied' || snapshot.error === 'location_services_disabled') {
+          void invoke('start_geolocation_watch').catch((err) => {
+            logger.warn('重试启动原生持续定位失败', err)
+          })
+        }
+      } else if (snapshot.position && snapshot.position.timestamp !== lastTimestamp) {
+        lastTimestamp = snapshot.position.timestamp
+        onUpdate(buildNativePosition(snapshot.position))
+      }
+    } catch (err) {
+      if (stopped) return
+      logger.error('读取原生定位快照失败', err)
+      onError(toNativeGeolocationError(err))
+    }
+    scheduleNext()
+  }
+
+  const begin = async (): Promise<void> => {
+    if (isAndroidNativeGeolocation()) {
+      // Android 运行时定位权限依赖 WebView 地理定位请求触发弹窗，这里非阻塞预检一次；
+      // 权限未授予时原生快照返回 permission_denied，后续 tick 会自动重试启动。
+      void requestCurrentPosition(resolved).catch((err) => {
+        logger.warn('Android 定位权限预检未通过', err)
+      })
+    }
+    try {
+      await invoke('start_geolocation_watch')
+    } catch (err) {
+      if (stopped) return
+      if (extractNativeErrorKey(err) === 'unsupported') {
+        // 无原生 watch 实现的平台回退 navigator.geolocation
+        fallbackStop = startNavigatorWatch(onUpdate, onError, resolved)
+        return
+      }
+      logger.error('启动原生持续定位失败', err)
+      onError(toNativeGeolocationError(err))
+      return
+    }
+    if (stopped) {
+      void invoke('stop_geolocation_watch').catch((err) => {
+        logger.warn('停止原生持续定位失败', err)
+      })
+      return
+    }
+    void tick()
+  }
+
+  void begin()
+  return () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (fallbackStop) {
+      fallbackStop()
+      fallbackStop = null
+      return
+    }
+    void invoke('stop_geolocation_watch').catch((err) => {
+      logger.warn('停止原生持续定位失败', err)
+    })
+  }
+}
+
 export function startWatchingPosition(
   onUpdate: (position: GeolocationPosition) => void,
   onError: (error: unknown) => void,
@@ -164,38 +281,8 @@ export function startWatchingPosition(
     timeout: options.timeout ?? DEFAULT_TIMEOUT_MS,
     maximumAge: options.maximumAge ?? DEFAULT_MAXIMUM_AGE_MS
   }
-  if (isAppleNativeGeolocation()) {
-    let stopped = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const tick = async (): Promise<void> => {
-      if (stopped) return
-      try {
-        const position = await requestCurrentPosition(resolved)
-        if (stopped) return
-        onUpdate(position)
-      } catch (err) {
-        if (stopped) return
-        const mapped = err instanceof Error ? err : createGeolocationError(2, 'position_unavailable')
-        onError(mapped)
-      }
-      if (stopped) return
-      timer = setTimeout(() => {
-        void tick()
-      }, NATIVE_WATCH_INTERVAL_MS)
-    }
-    void tick()
-    return () => {
-      stopped = true
-      if (timer) clearTimeout(timer)
-      timer = null
-    }
+  if (isAppleNativeGeolocation() || isAndroidNativeGeolocation()) {
+    return startNativeWatch(onUpdate, onError, resolved)
   }
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    onError(createGeolocationError(2, 'geolocation unsupported'))
-    return () => {}
-  }
-  const watchId = navigator.geolocation.watchPosition(onUpdate, (error) => onError(error), resolved)
-  return () => {
-    navigator.geolocation.clearWatch(watchId)
-  }
+  return startNavigatorWatch(onUpdate, onError, resolved)
 }
