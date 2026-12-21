@@ -26,24 +26,8 @@
         <span class="h-1px w-full bg-[--tjg-border-default]"></span>
       </n-flex>
 
-      <!-- 地图加载错误 -->
-      <div v-if="mapError" class="h-340px flex-center">
-        <n-result status="error" :title="t('message.location.modal.result.map_error_title')" :description="mapError">
-          <template #footer>
-            <n-flex justify="center" :size="12">
-              <n-button secondary @click="modalVisible = false">
-                {{ t('message.location.modal.buttons.cancel') }}
-              </n-button>
-              <n-button type="primary" secondary @click="retryMapLoad">
-                {{ t('message.location.modal.buttons.retry') }}
-              </n-button>
-            </n-flex>
-          </template>
-        </n-result>
-      </div>
-
       <!-- 位置获取失败 -->
-      <div v-else-if="locationState.error && !selectedLocation" class="h-340px flex-center">
+      <div v-if="locationState.error && !selectedLocation" class="h-340px flex-center">
         <n-result
           status="warning"
           :title="t('message.location.modal.result.location_error_title')"
@@ -76,6 +60,19 @@
               }}
             </p>
           </div>
+
+          <!-- 地图代理不可用时降级为无地图提示，坐标信息与发送能力保持可用 -->
+          <n-result
+            v-else-if="mapError"
+            status="warning"
+            :title="t('message.location.modal.result.map_error_title')"
+            :description="mapError">
+            <template #footer>
+              <n-button type="primary" secondary @click="retryMapLoad">
+                {{ t('message.location.modal.buttons.retry') }}
+              </n-button>
+            </template>
+          </n-result>
 
           <!-- 地图组件 -->
           <StaticProxyMap
@@ -177,13 +174,12 @@ const { reportFailure } = useOperationFeedback()
 
 // 计算属性
 const modalTitle = computed(() => {
-  if (mapError.value) return t('message.location.modal.title.map_error')
   if (locationState.value.error) return t('message.location.modal.title.location_error')
   return t('message.location.modal.title.default')
 })
 
 const showActionButtons = computed(() => {
-  return !mapLoading.value && !locationState.value.loading && selectedLocation.value !== null && !mapError.value
+  return !mapLoading.value && !locationState.value.loading && selectedLocation.value !== null
 })
 
 // 处理关闭

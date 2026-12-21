@@ -67,31 +67,6 @@ export const getDesktopRoutes = (): Array<RouteRecordRaw> => [
     ]
   },
   {
-    path: '/trendradar',
-    name: 'trendradar',
-    component: () => import('@/views/trendradar/TrendRadarView.vue')
-  },
-  {
-    path: '/fileManager',
-    name: 'fileManager',
-    component: () => import('@/views/fileManagerWindow/index.vue')
-  },
-  {
-    path: '/dynamic',
-    name: 'dynamic',
-    component: () => import('@/plugins/dynamic/index.vue')
-  },
-  {
-    path: '/dynamic/:id',
-    name: 'dynamicDetailWithId',
-    component: () => import('@/plugins/dynamic/detail.vue')
-  },
-  {
-    path: '/dynamicDetail',
-    name: 'dynamicDetail',
-    component: () => import('@/plugins/dynamic/detail.vue')
-  },
-  {
     path: '/onlineStatus',
     name: 'onlineStatus',
     component: () => import('@/views/onlineStatusWindow/index.vue')
@@ -187,11 +162,6 @@ export const getDesktopRoutes = (): Array<RouteRecordRaw> => [
     path: '/window/chat/:roomId',
     name: 'windowChat',
     component: () => import('@/views/windowChat/index.vue')
-  },
-  {
-    path: '/addGroupVerify',
-    name: 'addGroupVerify',
-    component: () => import('@/views/friendWindow/AddGroupVerify.vue')
   },
   {
     path: '/admin',

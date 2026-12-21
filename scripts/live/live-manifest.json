@@ -102,7 +102,7 @@
       "routeSet": "desktop",
       "live": false,
       "oracle": "dom",
-      "covers": ["secondary-routes", "AddGroupVerify", "trendradar", "window-chat"],
+      "covers": ["secondary-routes", "removed-legacy-routes", "window-chat"],
       "owner": "ui"
     },
     {
@@ -383,6 +383,42 @@
       "oracle": "dom",
       "covers": ["session-restore"],
       "owner": "core"
+    },
+    {
+      "name": "file-manager-upload",
+      "file": "e2e/file-manager-upload.spec.ts",
+      "routeSet": "desktop",
+      "live": false,
+      "oracle": "dom",
+      "covers": ["removed-legacy-routes"],
+      "owner": "ui"
+    },
+    {
+      "name": "reset-encryption-live",
+      "file": "e2e/reset-encryption-live.spec.ts",
+      "routeSet": "desktop",
+      "live": true,
+      "oracle": "server-state",
+      "covers": ["encryption", "reset-encryption"],
+      "owner": "crypto"
+    },
+    {
+      "name": "key-backup-uia-live",
+      "file": "e2e/key-backup-uia-live.spec.ts",
+      "routeSet": "desktop",
+      "live": true,
+      "oracle": "server-state",
+      "covers": ["key-backup", "uia"],
+      "owner": "crypto"
+    },
+    {
+      "name": "sas-cross-device-live",
+      "file": "e2e/sas-cross-device-live.spec.ts",
+      "routeSet": "desktop",
+      "live": true,
+      "oracle": "dom",
+      "covers": ["sas", "device-verification"],
+      "owner": "crypto"
     }
   ],
   "probes": [
