@@ -62,17 +62,11 @@ export function useEncryption(): UseEncryptionResult {
   }
 
   /**
-   * 重置交叉签名。
-   *
-   * 注意：vendored matrix-js-sdk 的 CryptoApi **没有** resetCrossSigning 能力
-   * （只有 bootstrapCrossSigning）。此前这里是一个空函数，UI 却提示"重置成功"，
-   * 属于安全操作上的假成功。在真正实现（DELETE /keys/device_signing/keys + UIA）之前，
-   * 这里显式抛错，让调用方走失败分支。
-   *
-   * @throws 始终抛出，表示当前客户端不支持该操作
+   * 重置交叉签名与端到端加密状态（委托 SDK `CryptoApi.resetEncryption`）。
+   * 会清空 4S 与密钥备份并重建交叉签名，必须提供 UIA 认证参数。
    */
-  async function resetCrossSigning(): Promise<void> {
-    throw new Error('当前客户端不支持重置交叉签名（SDK 未提供该能力）')
+  async function resetCrossSigning(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+    await cryptoSDKAdapter.resetEncryption(authParams)
   }
 
   async function checkCrossSigningReady() {

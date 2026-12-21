@@ -26,15 +26,6 @@ interface UiaErrorPayload {
   [field: string]: unknown
 }
 
-/** 上传设备签名密钥时透传给 SDK 的认证数据（密码登录等），键随登录类型变化。 */
-interface UiaAuthData {
-  type?: string
-  session?: string
-  user?: string
-  password?: string
-  [field: string]: unknown
-}
-
 export class CryptoSecurityAdapter {
   constructor(private readonly accessors: CryptoAdapterAccessors) {}
 
@@ -259,6 +250,71 @@ export class CryptoSecurityAdapter {
     }
   }
 
+  /** 由密码构造 UIA 认证数据；缺密码或缺少当前用户 ID 时返回 undefined。 */
+  private buildPasswordAuthData(password?: string, session?: string): MatrixAuthData | undefined {
+    const trimmedPassword = password?.trim()
+    const userId = this.accessors.getClient().getUserId()
+    if (!trimmedPassword || !userId) return undefined
+    return {
+      type: 'm.login.password',
+      user: userId,
+      password: trimmedPassword,
+      ...(session ? { session } : {})
+    }
+  }
+
+  /** 从 UIA 错误对象中提取服务端认证上下文（兼容 err / err.cause 与 data 包裹）。 */
+  private extractUiaErrorData(err: unknown): UiaErrorPayload | null {
+    const candidates: unknown[] = [err]
+    if (err && typeof err === 'object' && 'cause' in err) {
+      candidates.push((err as { cause?: unknown }).cause)
+    }
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== 'object') continue
+      const record = candidate as UiaErrorPayload
+      if (record.data && typeof record.data === 'object') {
+        const data = record.data
+        if ('session' in data || 'flows' in data || 'params' in data) return data
+      }
+      if ('session' in record || 'flows' in record || 'params' in record) return record
+    }
+    return null
+  }
+
+  /**
+   * 构造透传给 SDK 的 UIA 回调：优先显式 authData，否则用密码构造；
+   * 首个请求返回 UIA session 时自动带上 session 重试一次。
+   */
+  private buildUiaAuthCallback(authParams?: {
+    password?: string
+    authData?: MatrixAuthData
+  }): (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown> {
+    return async (makeRequest) => {
+      const baseAuthData = authParams?.authData ?? this.buildPasswordAuthData(authParams?.password)
+      if (!baseAuthData) {
+        throw new Error('需要认证参数')
+      }
+      try {
+        return await makeRequest(baseAuthData)
+      } catch (err) {
+        const uiaData = this.extractUiaErrorData(err)
+        if (uiaData?.session && !baseAuthData.session) {
+          return makeRequest({ ...baseAuthData, session: uiaData.session })
+        }
+        throw err
+      }
+    }
+  }
+
+  /** 将服务端原始 UIA 错误转为用户可读信息；其他错误原样抛出。 */
+  private normalizeUiaError(err: unknown): never {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (msg.includes('Invalid password') || msg.includes('M_FORBIDDEN')) {
+      throw new Error('密码错误，请重新输入')
+    }
+    throw err
+  }
+
   /** 设置交叉签名
    */
   async setupCrossSigning(authParams?: {
@@ -271,62 +327,36 @@ export class CryptoSecurityAdapter {
       throw new Error('CryptoApi 不可用')
     }
 
-    const buildPasswordAuthData = (password?: string, session?: string) => {
-      const trimmedPassword = password?.trim()
-      const userId = this.accessors.getClient().getUserId()
-      if (!trimmedPassword || !userId) return undefined
-      return {
-        type: 'm.login.password',
-        user: userId,
-        password: trimmedPassword,
-        ...(session ? { session } : {})
-      }
-    }
-
-    const extractUiaErrorData = (err: unknown): UiaErrorPayload | null => {
-      const candidates: unknown[] = [err]
-      if (err && typeof err === 'object' && 'cause' in err) {
-        candidates.push((err as { cause?: unknown }).cause)
-      }
-      for (const candidate of candidates) {
-        if (!candidate || typeof candidate !== 'object') continue
-        const record = candidate as UiaErrorPayload
-        if (record.data && typeof record.data === 'object') {
-          const data = record.data
-          if ('session' in data || 'flows' in data || 'params' in data) return data
-        }
-        if ('session' in record || 'flows' in record || 'params' in record) return record
-      }
-      return null
-    }
-
     try {
       await crypto.bootstrapCrossSigning?.({
-        authUploadDeviceSigningKeys: async (makeRequest: (authData: unknown) => Promise<unknown>) => {
-          const baseAuthData: UiaAuthData | undefined =
-            (authParams?.authData as UiaAuthData | undefined) ?? buildPasswordAuthData(authParams?.password)
-          if (baseAuthData) {
-            try {
-              return await makeRequest(baseAuthData)
-            } catch (err) {
-              const uiaData = extractUiaErrorData(err)
-              if (uiaData?.session && !baseAuthData.session) {
-                return makeRequest({ ...baseAuthData, session: uiaData.session })
-              }
-              throw err
-            }
-          }
-          throw new Error('需要认证参数')
-        },
+        authUploadDeviceSigningKeys: this.buildUiaAuthCallback(authParams),
         ...(authParams?.setupNewCrossSigning ? { setupNewCrossSigning: true } : {})
       })
     } catch (err) {
-      // 将服务端原始 UIA 错误转为用户可读信息
-      const msg = err instanceof Error ? err.message : String(err)
-      if (msg.includes('Invalid password') || msg.includes('M_FORBIDDEN')) {
-        throw new Error('密码错误，请重新输入')
-      }
-      throw err
+      this.normalizeUiaError(err)
+    }
+  }
+
+  /**
+   * 重置端到端加密（SDK `CryptoApi.resetEncryption`）。
+   *
+   * 流程：删除脱水设备 → 删除全部密钥备份版本（auth）→ 清空 4S →
+   * 重建并上传交叉签名身份（UIA 回调）→ 新建密钥备份（auth）。
+   * 调用前先校验凭据，避免 SDK 先删除脱水设备后才发现缺凭据造成部分清理。
+   */
+  async resetEncryption(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+    const crypto = this.accessors.getCrypto()
+    if (!crypto || typeof crypto.resetEncryption !== 'function') {
+      throw new Error('CryptoApi 不可用')
+    }
+    const auth = authParams?.authData ?? this.buildPasswordAuthData(authParams?.password)
+    if (!auth) {
+      throw new Error('需要认证参数')
+    }
+    try {
+      await crypto.resetEncryption(this.buildUiaAuthCallback(authParams), auth)
+    } catch (err) {
+      this.normalizeUiaError(err)
     }
   }
 }

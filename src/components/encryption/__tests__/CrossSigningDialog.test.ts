@@ -187,12 +187,12 @@ describe('CrossSigningDialog', () => {
 
     await flushPromises()
     ;(wrapper.vm as unknown as { setupPassword: string }).setupPassword = 'pass'
-    ;(wrapper.vm as unknown as { setupPassword: string }).setupPassword = 'pass'
+    ;(wrapper.vm as unknown as { resetPassword: string }).resetPassword = 'reset-pass'
     await (wrapper.vm as unknown as CrossSigningDialogVm).handleSetup()
     await (wrapper.vm as unknown as CrossSigningDialogVm).handleReset()
 
     expect(setupCrossSigningMock).toHaveBeenCalled()
-    expect(resetCrossSigningMock).toHaveBeenCalled()
+    expect(resetCrossSigningMock).toHaveBeenCalledWith({ password: 'reset-pass' })
     expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.setup_success', 'success')
     expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.reset_success', 'success')
     expect(getCrossSigningInfoMock).toHaveBeenCalledTimes(3)
@@ -224,6 +224,47 @@ describe('CrossSigningDialog', () => {
     expect(setupCrossSigningMock).not.toHaveBeenCalled()
   })
 
+  it('重置交叉签名必须携带 UIA 密码', async () => {
+    getCrossSigningInfoMock.mockResolvedValue(
+      makeCrossSigningInfo({
+        isSetup: true,
+        masterPublicKey: 'm',
+        selfSigningPublicKey: 's',
+        userSigningPublicKey: 'u'
+      })
+    )
+
+    const wrapper = mountComponent(true)
+    await flushPromises()
+
+    ;(wrapper.vm as unknown as { resetPassword: string }).resetPassword = 'correct horse'
+    await (wrapper.vm as unknown as CrossSigningDialogVm).handleReset()
+    await flushPromises()
+
+    expect(resetCrossSigningMock).toHaveBeenCalledWith({ password: 'correct horse' })
+  })
+
+  it('未输入密码时不得发起重置请求（避免必然失败或部分清理）', async () => {
+    getCrossSigningInfoMock.mockResolvedValue(
+      makeCrossSigningInfo({
+        isSetup: true,
+        masterPublicKey: 'm',
+        selfSigningPublicKey: 's',
+        userSigningPublicKey: 'u'
+      })
+    )
+
+    const wrapper = mountComponent(true)
+    await flushPromises()
+
+    ;(wrapper.vm as unknown as { resetPassword: string }).resetPassword = ''
+    await (wrapper.vm as unknown as CrossSigningDialogVm).handleReset()
+    await flushPromises()
+
+    expect(resetCrossSigningMock).not.toHaveBeenCalled()
+    expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.password_required', 'error')
+  })
+
   it('重置失败时不得提示成功（禁止假成功）', async () => {
     getCrossSigningInfoMock.mockResolvedValue(
       makeCrossSigningInfo({
@@ -233,11 +274,12 @@ describe('CrossSigningDialog', () => {
         userSigningPublicKey: 'u'
       })
     )
-    resetCrossSigningMock.mockRejectedValueOnce(new Error('当前客户端不支持重置交叉签名'))
+    resetCrossSigningMock.mockRejectedValueOnce(new Error('密码错误，请重新输入'))
 
     const wrapper = mountComponent(true)
     await flushPromises()
 
+    ;(wrapper.vm as unknown as { resetPassword: string }).resetPassword = 'wrong'
     await (wrapper.vm as unknown as CrossSigningDialogVm).handleReset()
     await flushPromises()
 
@@ -281,6 +323,7 @@ describe('CrossSigningDialog', () => {
     resetCrossSigningMock.mockRejectedValueOnce(new Error('reset failed'))
 
     ;(wrapper.vm as unknown as { setupPassword: string }).setupPassword = 'pass'
+    ;(wrapper.vm as unknown as { resetPassword: string }).resetPassword = 'pass'
     await (wrapper.vm as unknown as CrossSigningDialogVm).handleSetup()
     await (wrapper.vm as unknown as CrossSigningDialogVm).handleReset()
 

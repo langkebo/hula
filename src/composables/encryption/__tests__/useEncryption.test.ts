@@ -12,6 +12,7 @@ const {
   mockCryptoSDKIsRoomEncrypted,
   mockCryptoSDKGetCrossSigningStatus,
   mockCryptoSDKSetupCrossSigning,
+  mockCryptoSDKResetEncryption,
   mockCryptoSDKIsCrossSigningReadyLocally,
   mockCryptoSDKSetupKeyBackupWithOptions,
   mockCryptoSDKRestoreFromBackup,
@@ -46,6 +47,7 @@ const {
   mockCryptoSDKIsRoomEncrypted: vi.fn(),
   mockCryptoSDKGetCrossSigningStatus: vi.fn(),
   mockCryptoSDKSetupCrossSigning: vi.fn(),
+  mockCryptoSDKResetEncryption: vi.fn(),
   mockCryptoSDKIsCrossSigningReadyLocally: vi.fn(),
   mockCryptoSDKSetupKeyBackupWithOptions: vi.fn(),
   mockCryptoSDKRestoreFromBackup: vi.fn(),
@@ -93,6 +95,7 @@ vi.mock('@/services/matrix/crypto/CryptoSDKAdapter', () => ({
     isRoomEncrypted: mockCryptoSDKIsRoomEncrypted,
     getCrossSigningStatus: mockCryptoSDKGetCrossSigningStatus,
     setupCrossSigning: mockCryptoSDKSetupCrossSigning,
+    resetEncryption: mockCryptoSDKResetEncryption,
     isCrossSigningReadyLocally: mockCryptoSDKIsCrossSigningReadyLocally,
     setupKeyBackupWithOptions: mockCryptoSDKSetupKeyBackupWithOptions,
     restoreFromBackup: mockCryptoSDKRestoreFromBackup,
@@ -242,9 +245,24 @@ describe('useEncryption', () => {
       expect(mockCryptoSDKSetupCrossSigning).toHaveBeenCalledWith(undefined)
     })
 
-    it('resetCrossSigning 显式失败，而不是静默成功（SDK 无该能力）', async () => {
+    it('resetCrossSigning delegates to cryptoSDKAdapter.resetEncryption with authParams', async () => {
+      mockCryptoSDKResetEncryption.mockResolvedValueOnce(undefined)
       const { resetCrossSigning } = useEncryption()
-      await expect(resetCrossSigning()).rejects.toThrow(/不支持重置交叉签名/)
+      await resetCrossSigning({ password: 'pass123' })
+      expect(mockCryptoSDKResetEncryption).toHaveBeenCalledWith({ password: 'pass123' })
+    })
+
+    it('resetCrossSigning works without authParams', async () => {
+      mockCryptoSDKResetEncryption.mockResolvedValueOnce(undefined)
+      const { resetCrossSigning } = useEncryption()
+      await resetCrossSigning()
+      expect(mockCryptoSDKResetEncryption).toHaveBeenCalledWith(undefined)
+    })
+
+    it('resetCrossSigning propagates service error', async () => {
+      mockCryptoSDKResetEncryption.mockRejectedValueOnce(new Error('密码错误，请重新输入'))
+      const { resetCrossSigning } = useEncryption()
+      await expect(resetCrossSigning({ password: 'wrong' })).rejects.toThrow('密码错误，请重新输入')
     })
 
     it('checkCrossSigningReady updates ref and returns value', async () => {

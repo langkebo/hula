@@ -421,4 +421,146 @@ describe('CryptoSecurityAdapter', () => {
       expect(makeRequest).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe('resetEncryption', () => {
+    type UiaCallback = (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>
+
+    function captureReset(resetEncryptionMock: ReturnType<typeof vi.fn>) {
+      let captured: { callback: UiaCallback; auth: unknown } | null = null
+      resetEncryptionMock.mockImplementation(async (callback: unknown, auth: unknown) => {
+        captured = { callback: callback as UiaCallback, auth }
+      })
+      const ensureCaptured = () => {
+        if (!captured) throw new Error('resetEncryption was not invoked')
+        return captured
+      }
+      return {
+        invokeAuth: (makeRequest: (authData: unknown) => Promise<unknown>) => ensureCaptured().callback(makeRequest),
+        getAuth: () => ensureCaptured().auth
+      }
+    }
+
+    it('CryptoApi 缺失或方法缺失时抛错', async () => {
+      await expect(
+        new CryptoSecurityAdapter(createMockAccessors({})).resetEncryption({ password: 'secret' })
+      ).rejects.toThrow('CryptoApi 不可用')
+
+      const noMember = { bootstrapCrossSigning: vi.fn() } as unknown as CryptoApi
+      await expect(
+        new CryptoSecurityAdapter(createMockAccessors({ crypto: noMember })).resetEncryption({ password: 'secret' })
+      ).rejects.toThrow('CryptoApi 不可用')
+    })
+
+    it('用密码构造 auth 作为第二参，并让 UIA 回调复用同一凭据', async () => {
+      const makeRequest = vi.fn().mockResolvedValue({ success: true })
+      const resetEncryption = vi.fn()
+      const reset = captureReset(resetEncryption)
+      const crypto = { resetEncryption } as unknown as CryptoApi
+      const matrixClient = { getUserId: () => '@alice:matrix.org' }
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto, matrixClient }))
+
+      await adapter.resetEncryption({ password: ' secret ' })
+      await reset.invokeAuth(makeRequest)
+
+      expect(resetEncryption).toHaveBeenCalledTimes(1)
+      expect(reset.getAuth()).toEqual({
+        type: 'm.login.password',
+        user: '@alice:matrix.org',
+        password: 'secret'
+      })
+      expect(makeRequest).toHaveBeenCalledWith({
+        type: 'm.login.password',
+        user: '@alice:matrix.org',
+        password: 'secret'
+      })
+    })
+
+    it('无密码且无 authData 时直接拒绝，禁止裸调 SDK 导致部分清理', async () => {
+      const resetEncryption = vi.fn()
+      const crypto = { resetEncryption } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.resetEncryption()).rejects.toThrow('需要认证参数')
+      expect(resetEncryption).not.toHaveBeenCalled()
+    })
+
+    it('显式 authData 同时作为第二参与回调凭据（不构造密码凭据）', async () => {
+      const makeRequest = vi.fn().mockResolvedValue({ success: true })
+      const resetEncryption = vi.fn()
+      const reset = captureReset(resetEncryption)
+      const crypto = { resetEncryption } as unknown as CryptoApi
+      const matrixClient = { getUserId: () => '@alice:matrix.org' }
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto, matrixClient }))
+
+      const authData = { type: 'm.login.token', token: 'abc' }
+      await adapter.resetEncryption({ authData })
+      await reset.invokeAuth(makeRequest)
+
+      expect(reset.getAuth()).toEqual(authData)
+      expect(makeRequest).toHaveBeenCalledWith(authData)
+    })
+
+    it('UIA 回调在首个响应携带 session 时自动重试一次', async () => {
+      const makeRequest = vi
+        .fn()
+        .mockRejectedValueOnce(makeUiaAuthErrorResponse())
+        .mockResolvedValueOnce(makeUiaSuccessResponse())
+      const resetEncryption = vi.fn()
+      const reset = captureReset(resetEncryption)
+      const crypto = { resetEncryption } as unknown as CryptoApi
+      const matrixClient = { getUserId: () => '@alice:matrix.org' }
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto, matrixClient }))
+
+      await adapter.resetEncryption({ password: 'secret' })
+      await reset.invokeAuth(makeRequest)
+
+      expect(makeRequest).toHaveBeenNthCalledWith(1, {
+        type: 'm.login.password',
+        user: '@alice:matrix.org',
+        password: 'secret'
+      })
+      expect(makeRequest).toHaveBeenNthCalledWith(2, {
+        type: 'm.login.password',
+        user: '@alice:matrix.org',
+        password: 'secret',
+        session: 'sess-1'
+      })
+    })
+
+    it('认证数据已含 session 时 UIA 错误原样抛出，不重复重试', async () => {
+      const makeRequest = vi.fn().mockRejectedValueOnce({ data: { session: 'existing' } })
+      const resetEncryption = vi.fn()
+      const reset = captureReset(resetEncryption)
+      const crypto = { resetEncryption } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+
+      const baseAuthData = {
+        type: 'm.login.password',
+        user: '@alice:matrix.org',
+        password: 'secret',
+        session: 'existing'
+      }
+      await adapter.resetEncryption({ authData: baseAuthData })
+      await expect(reset.invokeAuth(makeRequest)).rejects.toEqual({ data: { session: 'existing' } })
+      expect(makeRequest).toHaveBeenCalledTimes(1)
+    })
+
+    it('把服务端密码错误转为用户可读信息', async () => {
+      const crypto = {
+        resetEncryption: vi.fn().mockRejectedValue(new Error('M_FORBIDDEN: Invalid password'))
+      } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.resetEncryption({ password: 'wrong' })).rejects.toThrow('密码错误，请重新输入')
+    })
+
+    it('其他错误原样抛出，不伪装成功', async () => {
+      const crypto = {
+        resetEncryption: vi.fn().mockRejectedValue(new Error('network down'))
+      } as unknown as CryptoApi
+      const adapter = new CryptoSecurityAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.resetEncryption({ password: 'secret' })).rejects.toThrow('network down')
+    })
+  })
 })

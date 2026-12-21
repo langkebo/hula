@@ -26,7 +26,7 @@ export interface UseEncryptionResult {
 
   getCrossSigningInfo: () => Promise<CrossSigningInfo>
   setupCrossSigning: (authParams?: { password?: string; authData?: MatrixAuthData }) => Promise<void>
-  resetCrossSigning: () => Promise<void>
+  resetCrossSigning: (authParams?: { password?: string; authData?: MatrixAuthData }) => Promise<void>
   checkCrossSigningReady: () => Promise<boolean>
 
   setupKeyBackup: (input?: string | SetupKeyBackupOptions) => Promise<string>

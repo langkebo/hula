@@ -245,6 +245,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.setupCrossSigning(authParams)
   }
 
+  /** 重置端到端加密（删除备份/4S、重建交叉签名并新建备份），必须提供 UIA 认证参数。 */
+  resetEncryption(authParams?: { password?: string; authData?: MatrixAuthData }): Promise<void> {
+    return this.securityAdapter.resetEncryption(authParams)
+  }
+
   // ==================== Key Backup (delegated) ====================
 
   backupKeys(): Promise<void> {

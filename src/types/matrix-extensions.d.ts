@@ -114,6 +114,17 @@ export interface CryptoApi {
     authUploadDeviceSigningKeys: (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>
     setupNewCrossSigning?: boolean
   }): Promise<void>
+  /**
+   * 重置端到端加密（SDK 真身成员：CryptoApi.resetEncryption）。
+   *
+   * SDK 流程：删除脱水设备 → 删除全部密钥备份版本（auth）→ 清空 4S →
+   * 重建并上传交叉签名身份（UIA 回调）→ 新建密钥备份（auth）。
+   * 必须同时提供 UIA 回调与 auth，禁止裸调。
+   */
+  resetEncryption(
+    authUploadDeviceSigningKeys: (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>,
+    auth?: MatrixAuthData
+  ): Promise<void>
   getCrossSigningStatus(): Promise<{
     publicKeysOnDevice: boolean
     privateKeysInSecretStorage: boolean

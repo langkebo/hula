@@ -84,7 +84,6 @@
             v-model:value="setupPassword"
             type="password"
             show-password-on="click"
-            class="setup-password-input"
             :placeholder="t('encryption.cross_signing.password_placeholder')"
             :aria-label="t('encryption.cross_signing.password_placeholder')"
             @keyup.enter="handleSetup" />
@@ -101,7 +100,14 @@
               <span class="action-desc">{{ t('encryption.cross_signing.reset_cross_signing_desc') }}</span>
             </div>
           </div>
-          <n-button type="warning" :loading="resetting" @click="handleReset">
+          <n-input
+            v-model:value="resetPassword"
+            type="password"
+            show-password-on="click"
+            :placeholder="t('encryption.cross_signing.password_placeholder')"
+            :aria-label="t('encryption.cross_signing.password_placeholder')"
+            @keyup.enter="handleReset" />
+          <n-button type="warning" :loading="resetting" :disabled="!resetPassword" @click="handleReset">
             {{ t('encryption.cross_signing.reset') }}
           </n-button>
         </div>
@@ -151,6 +157,8 @@ const settingUp = ref(false)
 const resetting = ref(false)
 /** UIA 密码：上传交叉签名公钥需要认证，缺失时适配层会抛「需要认证参数」 */
 const setupPassword = ref('')
+/** 重置加密同样受 UIA 保护，必须输入密码 */
+const resetPassword = ref('')
 const isSetup = ref(false)
 const masterKey = ref<string | null>(null)
 const selfSigningKey = ref<string | null>(null)
@@ -159,7 +167,6 @@ const userSigningKey = ref<string | null>(null)
 const masterKeyDisplay = computed(() => formatKey(masterKey.value))
 const selfSigningKeyDisplay = computed(() => formatKey(selfSigningKey.value))
 const userSigningKeyDisplay = computed(() => formatKey(userSigningKey.value))
-
 function formatKey(key: string | null): string {
   if (!key) return '-'
   if (key.length > 16) {
@@ -190,7 +197,6 @@ const handleSetup = async () => {
     showFeedback(t('encryption.cross_signing.password_required'), 'error')
     return
   }
-
   settingUp.value = true
   try {
     await encryption.setupCrossSigning({ password: setupPassword.value })
@@ -206,9 +212,16 @@ const handleSetup = async () => {
 }
 
 const handleReset = async () => {
+  // 重置会删除备份与 4S 并重建交叉签名，属于 UIA 保护操作；缺失密码时直接返回，
+  // 避免必然失败的请求或 SDK 侧部分清理
+  if (!resetPassword.value) {
+    showFeedback(t('encryption.cross_signing.password_required'), 'error')
+    return
+  }
   resetting.value = true
   try {
-    await encryption.resetCrossSigning()
+    await encryption.resetCrossSigning({ password: resetPassword.value })
+    resetPassword.value = ''
     showFeedback(t('encryption.cross_signing.reset_success'), 'success')
     await loadCrossSigningInfo()
   } catch (err) {
@@ -218,7 +231,6 @@ const handleReset = async () => {
     resetting.value = false
   }
 }
-
 const handleCopyKeys = async () => {
   const keysText = [
     `Master Key: ${masterKey.value || '-'}`,
