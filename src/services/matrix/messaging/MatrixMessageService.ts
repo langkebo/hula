@@ -1,6 +1,6 @@
-import type { ISendEventResponse, MatrixEvent } from 'matrix-js-sdk'
 import { MatrixEventType, MatrixFormat, MatrixMsgType } from '@/common/matrixConstants'
 import type { MsgEnum } from '@/enums'
+import type { ISendEventResponse, MatrixEvent } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { upsertBurnEntry } from '@/utils/burnLedger'
 import { collectMediaUrls } from '@/utils/burnMedia'
@@ -41,28 +41,22 @@ export interface SendMessagePayload {
 
 const logger = createLogger('MatrixMessageService')
 
-/**
- * Matrix 消息服务 — 发送、撤回、编辑、查询与已读回执。
- *
- * 实现已拆分为两个子模块：
- * - messageContentBuilder：纯函数，将业务 body 转换为 Matrix content
- * - messageQueryHelpers：纯函数，接收 client 参数的消息查询逻辑
- *
- * 本文件保留：事件 ID 管理、发送重试、离线入队、已读回执。
- */
+/** Matrix 消息服务 — 发送、撤回、编辑、查询与已读回执；纯函数部分见 messageContentBuilder 与 messageQueryHelpers。 */
 class MatrixMessageService extends BaseMatrixService {
   private localToRemoteEventIdMap: Map<string, string> = new Map()
 
   // ===== 事件 ID 管理 =====
-
+  /** 判断事件 ID 是否为离线/待发送阶段生成的本地临时 ID（以 `local-` 为前缀）。 */
   isLocalEventId(eventId: string): boolean {
     return eventId.startsWith('local-')
   }
 
+  /** 按本地临时事件 ID 查询已登记的服务端远程事件 ID，未登记时返回 undefined。 */
   getRemoteEventId(localEventId: string): string | undefined {
     return this.localToRemoteEventIdMap.get(localEventId)
   }
 
+  /** 将事件 ID 统一解析为远程 ID：本地临时 ID 若已登记映射则替换为远程 ID，否则原样返回。 */
   resolveEventId(eventId: string): string {
     if (this.isLocalEventId(eventId)) {
       return this.getRemoteEventId(eventId) ?? eventId
@@ -70,6 +64,7 @@ class MatrixMessageService extends BaseMatrixService {
     return eventId
   }
 
+  /** 登记本地临时事件 ID 到服务端远程事件 ID 的映射；非本地 ID 会被忽略。 */
   registerSentMessage(localEventId: string, remoteEventId: string): void {
     if (this.isLocalEventId(localEventId)) {
       this.localToRemoteEventIdMap.set(localEventId, remoteEventId)
@@ -77,14 +72,13 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
-  // ===== 发送重试（实现见 messageSendRetry） =====
-
   // ===== 消息发送 =====
-
+  /** 发送流式（增量）消息，当前直接委托给 `sendTextMessage` 并返回发送响应。 */
   async sendMessageStream(roomId: string, content: string, txId?: string): Promise<ISendEventResponse> {
     return this.sendTextMessage(roomId, content, txId)
   }
 
+  /** 发送结构化消息：将业务 payload 转换为 Matrix content 后发送。离线时入离线队列并返回 `local-<queueId>` 临时 ID（阅后即焚消息拒绝离线入队）；在线时带重试发送，成功后登记本地→远程事件 ID 映射并记录阅后即焚账本。 */
   async sendStructuredMessage(payload: SendMessagePayload): Promise<ISendEventResponse> {
     const content = buildSendContent(payload)
     const txId = payload.txId ?? (payload.id ? `tx-${payload.id}` : undefined)
@@ -140,6 +134,7 @@ class MatrixMessageService extends BaseMatrixService {
     }, 'sendStructuredMessage')
   }
 
+  /** 发送纯文本消息；离线时入离线队列并返回本地临时 ID，在线时带重试通过 SDK 发送。 */
   async sendTextMessage(roomId: string, content: string, txId?: string): Promise<ISendEventResponse> {
     if (!navigator.onLine) {
       const id = offlineQueueService.enqueue('message', roomId, {
@@ -160,6 +155,7 @@ class MatrixMessageService extends BaseMatrixService {
     }, 'sendTextMessage')
   }
 
+  /** 发送带 HTML 格式的文本消息（body 为纯文本回退，html 为 formatted_body）；离线时入离线队列。 */
   async sendHtmlMessage(roomId: string, body: string, html: string, txId?: string): Promise<ISendEventResponse> {
     if (!navigator.onLine) {
       const id = offlineQueueService.enqueue('message', roomId, {
@@ -180,6 +176,7 @@ class MatrixMessageService extends BaseMatrixService {
     }, 'sendHtmlMessage')
   }
 
+  /** 发送 `/me` 动作（m.emote）消息；离线时入离线队列并返回本地临时 ID。 */
   async sendEmoteMessage(roomId: string, content: string, txId?: string): Promise<ISendEventResponse> {
     if (!navigator.onLine) {
       const id = offlineQueueService.enqueue('message', roomId, {
@@ -203,7 +200,7 @@ class MatrixMessageService extends BaseMatrixService {
   }
 
   // ===== 消息撤回与编辑 =====
-
+  /** 撤回消息（redact）：本地未发出的事件 ID 会抛错；离线时入离线队列稍后重放；在线时调用 SDK 的 `redactEvent` 并记录日志。 */
   async recallMessage(roomId: string, eventId: string, txId?: string): Promise<void> {
     const resolvedId = this.resolveEventId(eventId)
     if (this.isLocalEventId(resolvedId)) {
@@ -227,6 +224,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
+  /** 编辑消息（m.replace 替换事件），返回以新事件 ID 构造的发送响应。事件 ID 为尚未发出或解析失败（仍为本地 ID）时抛错。 */
   async editMessage(roomId: string, eventId: string, newContent: string): Promise<ISendEventResponse> {
     const resolvedId = this.resolveEventId(eventId)
     if (this.isLocalEventId(resolvedId)) {
@@ -243,7 +241,7 @@ class MatrixMessageService extends BaseMatrixService {
   }
 
   // ===== 表情回应 =====
-
+  /** 为指定消息添加表情回应（m.reaction），失败时记录日志并抛出异常。 */
   async addReaction(roomId: string, eventId: string, reaction: string): Promise<void> {
     try {
       await matrixReactionService.addReaction(roomId, eventId, reaction)
@@ -254,6 +252,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
+  /** 按表情事件 ID 撤回表情回应；`_reaction` 仅保留签名兼容，不参与实际撤回。 */
   async removeReaction(roomId: string, eventId: string, _reaction: string, reactionEventId: string): Promise<void> {
     try {
       await matrixReactionService.removeReaction(roomId, reactionEventId)
@@ -265,11 +264,12 @@ class MatrixMessageService extends BaseMatrixService {
   }
 
   // ===== 消息查询（委托 messageQueryHelpers）=====
-
+  /** 查询房间内的消息事件（支持按搜索选项过滤），实现委托给 messageQueryHelpers。 */
   async getMessageEvents(roomId: string, options?: MessageSearchOptions): Promise<MatrixEvent[]> {
     return getMessageEvents(this.getClient(), roomId, options)
   }
 
+  /** 按事件 ID 获取房间内的单条消息事件，不存在时返回 null。 */
   async getRoomMessage(roomId: string, eventId: string): Promise<MatrixEvent | null> {
     return getRoomMessage(this.getClient(), roomId, eventId)
   }
@@ -288,12 +288,12 @@ class MatrixMessageService extends BaseMatrixService {
     return getRawMessageJson(this.getClient(), roomId, eventId)
   }
 
+  /** 获取房间内的未读消息事件列表，实现委托给 messageQueryHelpers。 */
   async getUnreadMessages(roomId: string): Promise<MatrixEvent[]> {
     return getUnreadMessages(this.getClient(), roomId)
   }
 
-  /** 获取消息列表
-   */
+  /** 获取消息列表 */
   async getMessageList(options: MessageListOptions): Promise<MessageListResult> {
     return getMessageList(options, this.getClient())
   }
@@ -314,7 +314,7 @@ class MatrixMessageService extends BaseMatrixService {
   }
 
   // ===== 已读回执 =====
-
+  /** 查询当前用户是否已读指定事件：房间/事件不存在或未获取到当前用户时返回 `{ hasRead: false }`，否则依据 SDK `room.hasUserReadEvent` 判定。 */
   async getReadReceipt(roomId: string, eventId: string): Promise<{ hasRead: boolean }> {
     try {
       const client = this.getClient()
@@ -332,6 +332,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
+  /** 以指定事件为已读位置发送已读回执（经由 matrixReceiptService），失败时抛出异常。 */
   async markMessagesRead(roomId: string, eventId: string): Promise<void> {
     try {
       await matrixReceiptService.sendReadReceiptByEventId(roomId, eventId)
@@ -342,6 +343,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
+  /** 将整个房间标记为已读：取时间线最新事件作为已读位置；无可用事件时静默返回。 */
   async markRoomAsRead(roomId: string): Promise<void> {
     try {
       const client = this.getClient()
@@ -356,8 +358,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
-  /** 标记单条消息状态
-   */
+  /** 标记单条消息状态 */
   async markMsg(roomId: string, eventId: string): Promise<boolean> {
     try {
       await matrixReceiptService.sendReadReceiptByEventId(roomId, eventId)
@@ -369,8 +370,7 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
-  /** 批量标记消息状态
-   */
+  /** 批量标记消息状态 */
   async markMsgs(roomId: string, eventIds: string[]): Promise<number> {
     try {
       const resolvedIds = eventIds.map((id) => this.resolveEventId(id)).filter((id) => !this.isLocalEventId(id))

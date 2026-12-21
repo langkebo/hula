@@ -1,12 +1,11 @@
-import type { MatrixClient } from 'matrix-js-sdk'
-import type { RoomRetentionPolicy, RetentionPolicy as SdkRetentionPolicy } from '@/services/matrix/sdk'
+import type { MatrixClient, RoomRetentionPolicy, RetentionPolicy as SdkRetentionPolicy } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
 import type { RetentionPolicy, RoomRetention } from './AdminTypes'
 
 const logger = createLogger('RetentionService')
 
-type RetentionDomainSdkGetter = () => Promise<import('matrix-js-sdk/admin').AdminManager>
+type RetentionDomainSdkGetter = () => Promise<import('@/services/matrix/sdk').AdminManager>
 type GetClientGetter = () => MatrixClient
 
 /**

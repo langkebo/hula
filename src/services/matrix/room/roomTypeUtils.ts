@@ -1,4 +1,4 @@
-import type { MatrixClient, Room } from 'matrix-js-sdk'
+import type { MatrixClient, Room } from '@/services/matrix/sdk'
 
 /**
  * 检查房间创建事件上的 `is_direct` 标记。

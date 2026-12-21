@@ -40,6 +40,11 @@ overrides:
   # 命中 vitest / happy-dom / storybook 传递依赖，抬到修复版本；dompurify 是直接依赖，
   # 已在 package.json 升到 ^3.5.1（GHSA-hrxw-jjj6-2g2j，修复于 3.5.0）。
   ws@<8.23.0: ^8.23.0
+  # 2026-12-21 依赖审计收敛：basic-ftp high 告警（basic-ftp::1240853）修复于 6.2.1，
+  # 当前经 release-it → proxy-agent → pac-proxy-agent → get-uri@8.0.1 引入 5.3.1；
+  # get-uri@8.0.2 已将依赖切到 basic-ftp ^6.2.4，抬到 8.0.2 并让 basic-ftp 收敛到 6.x。
+  get-uri@<8.0.2: ^8.0.2
+  basic-ftp@<6.2.1: ^6.2.6
 
 # 依赖安装脚本的审批清单。pnpm 11 起 `onlyBuiltDependencies` /
 # `ignoredBuiltDependencies` 已被本设置取代，且不再读取 package.json 的 `pnpm` 字段，

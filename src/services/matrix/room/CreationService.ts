@@ -1,4 +1,4 @@
-import type { ICreateRoomOpts, Room, RoomMember } from 'matrix-js-sdk'
+import type { ICreateRoomOpts, Room, RoomMember } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import type { RoomInfo, RoomMemberInfo } from '@/services/types'
 import { createLogger } from '@/utils/Logger'
@@ -26,6 +26,15 @@ export interface CreateGroupRoomOptions {
   ignoreDuplicateName?: boolean
 }
 
+/** 离线创建房间时返回的占位结果，仅含调用方用于后续反馈的 roomId */
+export interface PendingRoomCreation {
+  readonly roomId: string
+  readonly pending: true
+}
+
+/** 创建房间结果：在线为真实 Room，离线入队时为占位结果 */
+export type RoomCreationResult = Room | PendingRoomCreation
+
 /**
  * Room creation, conversion, and join-with-info domain service.
  *
@@ -35,18 +44,15 @@ export interface CreateGroupRoomOptions {
  * - `joinRoomAndGetInfo`: convenience wrapper combining membership join + conversion
  */
 export class MatrixRoomCreationService {
-  /** 创建房间，离线时入队并返回占位房间对象 */
-  async createRoom(options: ICreateRoomOpts): Promise<Room> {
+  /** 创建房间，离线时入队并返回占位结果 */
+  async createRoom(options: ICreateRoomOpts): Promise<RoomCreationResult> {
     if (!navigator.onLine) {
       offlineQueueService.enqueue('creation', 'pending', { options })
       logger.info('[MatrixRoom] 离线状态，已将创建房间请求入队')
-      // 返回一个伪造的 Room 对象，包含必要的字段以避免前端崩溃
       return {
         roomId: `!pending-${Date.now()}`,
-        getLiveTimeline: () => ({ getEvents: () => [] }),
-        getMember: () => null,
-        getJoinedMembers: () => []
-      } as unknown as Room
+        pending: true
+      }
     }
     try {
       return await matrixClientService.createRoom(options)
@@ -57,7 +63,7 @@ export class MatrixRoomCreationService {
   }
 
   /** 按群组选项构造初始状态并创建房间 */
-  async createGroupRoom(options: CreateGroupRoomOptions): Promise<Room> {
+  async createGroupRoom(options: CreateGroupRoomOptions): Promise<RoomCreationResult> {
     const createOpts: ICreateRoomOpts = {
       name: options.name,
       ...(options.topic !== undefined ? { topic: options.topic } : {}),

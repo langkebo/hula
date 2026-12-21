@@ -20,7 +20,7 @@
  * - MemoryStore 失败 → 抛错到 caller（致命错误，不容静默）
  */
 
-import type { IStore } from 'matrix-js-sdk/store'
+import type { IStore } from '@/services/matrix/sdk'
 
 import { createLogger } from '@/utils/Logger'
 

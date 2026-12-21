@@ -4,16 +4,11 @@
  * 为 matrix-js-sdk 提供额外的类型定义，避免使用 any 类型
  */
 
+import type { BackupTrustInfo, EventEncryptionInfo } from '../services/matrix/crypto/keyBackupTypes'
 import type {
   ICreatePushRuleRequest,
   IPusher,
   IPusherRequest,
-  MatrixClient,
-  MatrixEvent,
-  PushRuleAction
-} from 'matrix-js-sdk'
-import type { BackupTrustInfo, EventEncryptionInfo } from '../services/matrix/crypto/keyBackupTypes'
-import type {
   KeyBackupBatchRecoverResult,
   KeyBackupExportResult,
   KeyBackupImportResult,
@@ -23,6 +18,9 @@ import type {
   KeyBackupRoomKeyBackup,
   KeyBackupVerifyResult,
   KeyBackupVersionInfo,
+  MatrixClient,
+  MatrixEvent,
+  PushRuleAction,
   RecoverKeysResult,
   RecoverRoomKeysResult,
   RecoverSessionKeyResult,
@@ -380,9 +378,9 @@ export interface MatrixClientExtended extends MatrixClient {
   getPushManager?(): PushManager | null // SDK-7: Push 管理器扩展
   getCrypto(): CryptoApi | null
   getKeyBackupManager?(): KeyBackupManager | null
-  getDeviceKeysManager?(): import('matrix-js-sdk/device-keys').DeviceKeysManager | null
-  getCryptoKeysManager?(): import('matrix-js-sdk/crypto-keys').CryptoKeysManager | null
-  getSDKKeyBackupManager?(): import('matrix-js-sdk/key-backup').KeyBackupManager | null
+  getDeviceKeysManager?(): import('../services/matrix/sdk').DeviceKeysManager | null
+  getCryptoKeysManager?(): import('../services/matrix/sdk').CryptoKeysManager | null
+  getSDKKeyBackupManager?(): import('../services/matrix/sdk').SDKKeyBackupManager | null
   getSecureBackupManager?(): SecureBackupManager | null
   // 以下为真实 SDK 成员（保留）：
   setDeviceVerified?(userId: string, deviceId: string, verified?: boolean): Promise<void>

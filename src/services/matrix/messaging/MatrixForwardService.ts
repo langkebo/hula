@@ -1,5 +1,4 @@
-import type { MatrixEvent } from 'matrix-js-sdk'
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, MatrixEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { cryptoSDKAdapter } from '../crypto/CryptoSDKAdapter'
 import { matrixEventService } from '../MatrixEventService'

@@ -46,6 +46,7 @@ class SiliconFlowClient {
     this.onStateChange = callback
   }
 
+  /** 获取当前连接状态的副本（含 connected、connecting、error、lastConnectedAt） */
   getConnectionState(): ConnectionState {
     return { ...this._connectionState.value }
   }
@@ -58,6 +59,7 @@ class SiliconFlowClient {
     this.onStateChange?.(this._connectionState.value)
   }
 
+  /** 合并更新客户端配置（apiKey、baseUrl、model、temperature、maxTokens 等） */
   configure(config: Partial<SiliconFlowConfig>) {
     this.config = {
       ...this.config,
@@ -65,10 +67,16 @@ class SiliconFlowClient {
     }
   }
 
+  /** 获取当前客户端配置的副本 */
   getConfig(): SiliconFlowConfig {
     return { ...this.config }
   }
 
+  /**
+   * 探测 SiliconFlow 服务连通性（请求 `/v1/models`）并同步连接状态。
+   *
+   * @returns 连通返回 `true`；401 或网络异常返回 `false` 并记录错误信息
+   */
   async ping(): Promise<boolean> {
     try {
       await HttpClient.get(`${this.config.baseUrl}/v1/models`, {
@@ -105,6 +113,7 @@ class SiliconFlowClient {
     }
   }
 
+  /** 获取内置的 SiliconFlow 可用模型列表 */
   getAvailableModels(): ModelInfo[] {
     return AVAILABLE_MODELS
   }
@@ -212,6 +221,7 @@ class SiliconFlowClient {
     })
   }
 
+  /** 断开连接：将状态置为未连接并标记错误为「已断开连接」 */
   disconnect() {
     this.updateConnectionState({
       connected: false,
@@ -220,6 +230,7 @@ class SiliconFlowClient {
     })
   }
 
+  /** 销毁客户端：重置连接状态与最近连接时间 */
   destroy() {
     this.updateConnectionState({
       connected: false,
@@ -236,6 +247,14 @@ const siliconFlowClient = new SiliconFlowClient()
 
 // ============ Vue Composable ============
 
+/**
+ * SiliconFlow 的 Vue Composable。
+ *
+ * 封装连接管理、流式对话、模型切换与历史清理，并暴露响应式连接状态与模型列表。
+ *
+ * @returns 响应式状态及 connect、disconnect、testConnection、sendMessage、setModel、
+ * clearHistory、destroy 等操作
+ */
 export function useSiliconFlow() {
   const isConnected = ref(false)
   const isConnecting = ref(false)

@@ -1,17 +1,17 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import type {
   CreateReportBody,
   DismissReportBody,
   EscalateReportBody,
   EventReportCountResponse,
   EventReportManager,
+  MatrixClient,
   QueryParams,
   ReportResponse,
   ResolveReportBody,
   StatsResponse,
   StatusCountResponse,
   UpdateReportBody
-} from 'matrix-js-sdk/event-report'
+} from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 

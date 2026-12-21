@@ -1,4 +1,3 @@
-import type { MatrixEvent } from 'matrix-js-sdk'
 import {
   MatrixContentField,
   MatrixEventType,
@@ -6,7 +5,7 @@ import {
   MatrixMsgType,
   MatrixRelType
 } from '@/common/matrixConstants'
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, MatrixEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'

@@ -1,6 +1,5 @@
 /** MatrixThreadService — orchestrator for the thread subsystem. Delegates *ViaApi to MatrixThreadApi, state to MatrixThreadState. */
 
-import type { EventType, MatrixEvent } from 'matrix-js-sdk'
 import {
   MatrixContentField,
   MatrixEventType,
@@ -8,7 +7,7 @@ import {
   MatrixMsgType,
   MatrixRelType
 } from '@/common/matrixConstants'
-import type { Room } from '@/services/matrix/sdk'
+import type { EventType, MatrixEvent, Room } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'

@@ -1,11 +1,11 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import type {
   CryptoApi,
+  MatrixClient,
   VerificationRequest as SDKVerificationRequest,
   ShowSasCallbacks,
   Verifier
-} from 'matrix-js-sdk/crypto'
-import { CryptoEvent, VerificationPhase } from 'matrix-js-sdk/crypto'
+} from '@/services/matrix/sdk'
+import { CryptoEvent, VerificationPhase } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
@@ -39,14 +39,7 @@ const logger = createLogger('MatrixVerificationService')
 /** confirm() 之后等待对端 MAC 的上限；超时只告警，不把验证判死 */
 const VERIFY_SETTLE_TIMEOUT_MS = 15_000
 
-/**
- * 设备验证服务。
- *
- * 核心不变量：**SDK 抛给我们的 `VerificationRequest` 是唯一可用于操作的对象**。
- * SDK 没有按 transactionId 反查的公开 API（`crypto.verificationRequests` 并不存在），
- * 因此本服务在收到 `VerificationRequestReceived` 时按 id 登记真身对象，
- * accept/confirm/cancel 全部从注册表取对象——不再向 SDK 反向查询。
- */
+/** 设备验证服务：SDK 抛出的 VerificationRequest 是唯一可操作对象，收到 VerificationRequestReceived 时按 id 登记真身，accept/confirm/cancel 全从注册表取。 */
 export class VerificationService extends BaseMatrixService {
   private observedClient: MatrixClient | null = null
   private readonly registry = new VerificationTransactionRegistry({
@@ -161,13 +154,12 @@ export class VerificationService extends BaseMatrixService {
     this.driveVerifier(transactionId, verifier)
   }
 
-  /**
-   * 订阅请求生命周期事件。
-   */
+  /** 订阅请求生命周期事件。 */
   private readonly handleRequestReceived = (request: SDKVerificationRequest): void => {
     this.registry.register(request)
   }
 
+  /** 初始化验证服务：订阅验证请求事件并与 SDK 进行中的请求对账。 */
   initialize(): void {
     this.setupEventListeners()
     reconcileRequests(() => this.getVerificationClient(), this.registry)
@@ -212,6 +204,7 @@ export class VerificationService extends BaseMatrixService {
     this.startPromises.clear()
   }
 
+  /** 获取当前登录用户的 Matrix ID；失败时返回 null。 */
   getCurrentUserId(): string | null {
     try {
       const client = this.getVerificationClient()
@@ -222,6 +215,7 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /** 获取当前设备的设备 ID；失败时返回 null。 */
   getCurrentDeviceId(): string | null {
     try {
       const client = this.getVerificationClient()
@@ -271,6 +265,7 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /** 以当前登录用户身份向指定设备发起 SAS 验证，返回事务 ID；未登录时抛错。 */
   async startSasVerificationWithCurrentUser(deviceId: string): Promise<string> {
     const userId = this.getCurrentUserId()
     if (!userId) {
@@ -279,6 +274,7 @@ export class VerificationService extends BaseMatrixService {
     return this.startSasVerification(userId, deviceId)
   }
 
+  /** 接受指定的验证请求；请求已进入终态时抛错，并校验加密模块可用。 */
   async acceptVerification(transactionId: string): Promise<void> {
     const client = this.getVerificationClient()
     try {
@@ -409,6 +405,7 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /** 取消指定验证事务；事务已结束或请求已不存在时按幂等成功处理。 */
   async cancelVerification(transactionId: string, reason: string): Promise<void> {
     this.getVerificationClient()
     const entry = this.registry.get(transactionId)
@@ -459,6 +456,7 @@ export class VerificationService extends BaseMatrixService {
     return pending.sort((a, b) => b.timestamp - a.timestamp)
   }
 
+  /** 查询指定设备是否已验证；加密未启用或查询失败时返回 false。 */
   async isDeviceVerified(userId: string, deviceId: string): Promise<boolean> {
     const client = this.getVerificationClient()
     try {
@@ -475,6 +473,7 @@ export class VerificationService extends BaseMatrixService {
     }
   }
 
+  /** 查询当前用户当前设备是否已验证；缺少用户或设备 ID 时返回 false。 */
   async isCurrentDeviceVerified(): Promise<boolean> {
     const userId = this.getCurrentUserId()
     const deviceId = this.getCurrentDeviceId()

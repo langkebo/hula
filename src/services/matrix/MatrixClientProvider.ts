@@ -1,4 +1,4 @@
-import type { MatrixClient } from 'matrix-js-sdk'
+import type { MatrixClient } from '@/services/matrix/sdk'
 
 export interface MatrixClientProvider {
   getClient(): MatrixClient | null

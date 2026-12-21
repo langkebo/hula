@@ -1,6 +1,5 @@
-import type { MatrixEvent, Room } from 'matrix-js-sdk'
 import { MessageStatusEnum, MsgEnum } from '@/enums'
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, MatrixEvent, Room } from '@/services/matrix/sdk'
 import type { MessageType } from '@/types/message'
 import matrixMessageAdapter from '../messaging/MatrixMessageAdapter'
 import { NotificationCountType } from '../sdkRuntimeConstants'

@@ -17,22 +17,29 @@ export type {
   ClientEventHandlerMap,
   IClientWellKnown,
   IContent,
+  ICreatePushRuleRequest,
   ICreateRoomOpts,
+  IDeviceUpdateRequest,
   IPowerLevelsContent,
   IProtocol,
   IPublicRoomsChunkRoom,
   IPusher,
+  IPusherRequest,
   IPushRule,
   IPushRules,
+  ISendEventResponse,
   LoginResponse,
   MatrixClient,
   MatrixEvent,
   MBeaconEventContent,
   MSC3575Filter,
   PushRuleAction,
+  ReadReceiptsManager,
   Room,
   RoomMember,
+  RoomState,
   SetAccountDataOptions,
+  TypingManager,
   User
 } from 'matrix-js-sdk'
 export {
@@ -83,7 +90,11 @@ export type {
   AdminRoomSearchItem,
   AdminServerConfig,
   AdminServerManager,
+  BatchCreateUsersRequest,
+  BatchDeactivateUsersRequest,
+  DeviceInfo,
   DynamicConfig,
+  FeatureFlag,
   FederationDestination as SdkFederationDestination,
   GlobalMediaQuarantineChange,
   GlobalMediaQuarantineChangesResponse,
@@ -97,7 +108,9 @@ export type {
   PolicyCheckRequest,
   PolicyCheckResponse,
   PolicyServerStatus,
+  PurgeHistoryPayload,
   RetentionPolicy,
+  RoomInfo,
   RoomMediaItem,
   RoomMediaPage,
   RoomMediaQuarantineResponse,
@@ -132,10 +145,12 @@ export { MatrixEventEvent, UserEvent } from 'matrix-js-sdk/core'
 export type {
   AttachmentData,
   AttachmentDecryptionErrorReason,
+  CryptoApi,
   CryptoCallbacks,
   EncryptAttachmentOptions,
   EncryptedAttachment,
   EncryptedFileV2,
+  ShowSasCallbacks,
   VerificationRequest,
   Verifier
 } from 'matrix-js-sdk/crypto'
@@ -150,6 +165,7 @@ export {
   VerificationPhase,
   VerificationRequestEvent
 } from 'matrix-js-sdk/crypto'
+export type { CryptoKeysManager } from 'matrix-js-sdk/crypto-keys'
 export type { DehydratedDeviceData } from 'matrix-js-sdk/dehydrated-device'
 export type { DeviceKeysManager } from 'matrix-js-sdk/device-keys'
 export type {
@@ -159,7 +175,19 @@ export type {
   DmRoomInfo,
   IDirectRoomsMap
 } from 'matrix-js-sdk/dm'
-export type { ReportResponse } from 'matrix-js-sdk/event-report'
+export type {
+  CreateReportBody,
+  DismissReportBody,
+  EscalateReportBody,
+  EventReportCountResponse,
+  EventReportManager,
+  QueryParams,
+  ReportResponse,
+  ResolveReportBody,
+  StatsResponse,
+  StatusCountResponse,
+  UpdateReportBody
+} from 'matrix-js-sdk/event-report'
 export type {
   Friend,
   FriendDmRoomInfo,
@@ -219,6 +247,7 @@ export {
   SYNAPSE_RUST_FEATURE_FALLBACK,
   SynapseRustFeature
 } from 'matrix-js-sdk/server-capabilities'
+export type { IStore } from 'matrix-js-sdk/store'
 export type { TelemetryManager } from 'matrix-js-sdk/telemetry'
 // 以下类型由 MatrixClient 访问器派生：SDK 的 package exports 未提供
 // `./cas` 与 `./invite-blocklist` 子路径，只能经客户端访问器取回管理器类型。

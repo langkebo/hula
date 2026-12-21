@@ -5,7 +5,7 @@
  * 参考 API 契约: device.md
  */
 
-import type { IDeviceUpdateRequest, MatrixClient } from 'matrix-js-sdk'
+import type { IDeviceUpdateRequest, MatrixClient } from '@/services/matrix/sdk'
 import type { AuthDict, DeviceManager, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'

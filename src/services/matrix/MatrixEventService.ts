@@ -1,6 +1,6 @@
-import type { IContent, MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk'
 import { isMessageEventType, MatrixBurnDuration, MatrixEventType, MatrixFormat } from '@/common/matrixConstants'
 import { MessageStatusEnum, MsgEnum } from '@/enums'
+import type { IContent, MatrixClient, MatrixEvent, Room } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import type { MessageType } from '@/types/message'
 import { createLogger } from '@/utils/Logger'
@@ -71,7 +71,6 @@ class MatrixEventService extends BaseMatrixService {
     if (typeof response === 'string') {
       return response
     }
-
     const uploadResponse = response as UploadResponse | null
     if (uploadResponse?.content_uri) {
       return uploadResponse.content_uri
@@ -79,7 +78,6 @@ class MatrixEventService extends BaseMatrixService {
     if (uploadResponse?.contentUri) {
       return uploadResponse.contentUri
     }
-
     throw new Error(this.t('matrix_error.messaging.media_uri_missing'))
   }
 
@@ -87,7 +85,6 @@ class MatrixEventService extends BaseMatrixService {
     if (typeof source === 'string') {
       return source
     }
-
     const client = this.getClient()
     const uploadType = source.type || mimetype
     const uploadOptions = uploadType ? { type: uploadType } : undefined
@@ -95,6 +92,7 @@ class MatrixEventService extends BaseMatrixService {
     return this.extractContentUri(response)
   }
 
+  /** 发送任意类型房间事件并返回事件 ID。离线时入离线队列并返回 `local-<queueId>` 临时 ID；加密房间但 crypto 未初始化时提前抛错；在线时调用 SDK `sendEvent`（可带事务 ID）并提取响应中的 `event_id`。 */
   async sendEvent(roomId: string, eventType: string, content: EventContent, txId?: string): Promise<string> {
     if (!navigator.onLine) {
       const id = offlineQueueService.enqueue('message', roomId, {
@@ -107,9 +105,7 @@ class MatrixEventService extends BaseMatrixService {
       // 返回一个带有前缀的临时 ID，以便前端识别
       return `local-${id}`
     }
-
     const client = this.getClient()
-
     // 预检查：加密房间但 crypto 未初始化时提前失败，避免触发 SDK 发送队列阻塞
     // （SDK 内部队列被失败事件阻塞后，后续所有发送都会报 "Event blocked by other events not yet sent"）
     if (isRoomEncrypted(client, roomId)) {
@@ -133,6 +129,7 @@ class MatrixEventService extends BaseMatrixService {
     }
   }
 
+  /** 发送文本消息（提供 html 时附加 HTML 格式），返回事件 ID（离线时为本地临时 ID）。 */
   async sendTextMessage(roomId: string, body: string, html?: string): Promise<string> {
     try {
       const content: EventContent = {
@@ -269,6 +266,7 @@ class MatrixEventService extends BaseMatrixService {
     }
   }
 
+  /** 撤回房间内指定事件，可选附带撤回原因；失败时记录日志并抛出异常。 */
   async redactEvent(roomId: string, eventId: string, reason?: string): Promise<void> {
     const client = this.getClient()
 
@@ -281,6 +279,7 @@ class MatrixEventService extends BaseMatrixService {
     }
   }
 
+  /** 将事件粗略转换为 TEXT 类型的客户端消息结构（不解析媒体/加密等细节）。内容为 `m.bad.encrypted` 时正文替换为「无法解密的消息」并标记 `isBadEncrypted`。 */
   convertEventToMessageType(event: MatrixEvent): MessageType {
     const content = event.getContent()
     const isBadEncrypted = content?.msgtype === 'm.bad.encrypted'
@@ -305,6 +304,7 @@ class MatrixEventService extends BaseMatrixService {
     }
   }
 
+  /** 将 Matrix 事件完整转换为客户端消息结构：解析消息类型、编辑事件归并、撤回态、加密/解密失败标记、阅后即焚元数据，并还原线程根与引用回复信息。 */
   convertEventToMessage(event: MatrixEvent, room: Room): MessageType | null {
     const rawContent = event.getContent()
     // 编辑事件（m.relates_to.rel_type = m.replace）不是独立消息，而是「指向原消息的替换事件」。

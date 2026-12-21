@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-04T14:01:41.645Z",
+  "generatedAt": "2026-12-21T13:18:10.676Z",
   "threshold": "high",
-  "count": 1,
-  "advisories": ["basic-ftp::1240853"]
+  "count": 0,
+  "advisories": []
 }

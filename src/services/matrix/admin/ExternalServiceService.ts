@@ -14,7 +14,7 @@
  *   PUT    /external_services/{as_id}                  更新
  *   DELETE /external_services/{as_id}                  注销
  */
-import type { MatrixClient } from 'matrix-js-sdk'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('AdminExternalService')

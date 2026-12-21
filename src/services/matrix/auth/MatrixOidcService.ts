@@ -61,12 +61,7 @@ type OidcCallbackFailureReason = 'unsupported' | 'exchange-failed'
 const DEFAULT_OIDC_SCOPES = ['openid', 'profile', 'email']
 const OIDC_HOMESERVER_STORAGE_KEY = 'oidc_homeserver_url'
 
-/**
- * `auth_metadata` 探测缓存。
- *
- * 登录页每次挂载都会探测一次，同一 homeserver 的 OIDC 支持情况在进程生命周期内
- * 基本不变：缓存结果并合并并发探测，避免重复请求和重复「未通过」日志。
- */
+/** auth_metadata 探测缓存：同一 homeserver 的 OIDC 支持情况在进程内基本不变，缓存结果并合并并发探测，避免重复请求与重复「未通过」日志。 */
 const AUTH_METADATA_PROBE_TTL_MS = 5 * 60 * 1000
 let authMetadataProbeCache: {
   homeserverUrl: string
@@ -88,6 +83,11 @@ class MatrixOidcService {
   private homeserverUrl: string = ''
   private callbackFailureReason: OidcCallbackFailureReason | null = null
 
+  /**
+   * 拉取并缓存指定 homeserver 的 OIDC 发现文档，同时记录 homeserver 地址。
+   *
+   * @returns 发现文档；请求失败时返回 `null`
+   */
   async discoverOidc(homeserverUrl: string): Promise<OidcDiscoveryDocument | null> {
     try {
       logger.info(`[MatrixOidcService] Discovering OIDC for ${homeserverUrl}`)
@@ -106,24 +106,17 @@ class MatrixOidcService {
     }
   }
 
+  /** 是否已完成 OIDC 发现且存在可用的 homeserver 地址 */
   isOidcEnabled(): boolean {
     return this.discovery !== null && this.resolveHomeserverUrl() !== ''
   }
 
-  /**
-   * 最近一次回调失败的原因（CAP-03）。
-   * 回调页据此区分「服务端未启用 OIDC」与「令牌交换失败」：
-   * 前者重试无意义，只保留返回登录。
-   */
+  /** 最近一次回调失败的原因（CAP-03）。回调页据此区分「服务端未启用 OIDC」与「令牌交换失败」：前者重试无意义，只保留返回登录。 */
   getLastCallbackFailureReason(): OidcCallbackFailureReason | null {
     return this.callbackFailureReason
   }
 
-  /**
-   * 识别「服务端未启用 OIDC」类错误。
-   * SDK 在服务端未实现 OIDC 时抛 `OidcNotEnabledError`；部分版本回退为
-   * `M_UNRECOGNIZED` 或 404，这里按 name / errcode / HTTP 状态统一归类。
-   */
+  /** 识别「服务端未启用 OIDC」类错误。 SDK 在服务端未实现 OIDC 时抛 `OidcNotEnabledError`；部分版本回退为 `M_UNRECOGNIZED` 或 404，这里按 name / errcode / HTTP 状态统一归类。 */
   private isOidcUnsupportedError(err: unknown): boolean {
     if (!err || typeof err !== 'object') {
       return false
@@ -137,18 +130,12 @@ class MatrixOidcService {
     )
   }
 
+  /** 获取当前 OIDC 使用的 homeserver 地址（内存值优先，缺失时回退 sessionStorage） */
   getHomeserverUrl(): string {
     return this.resolveHomeserverUrl()
   }
 
-  /**
-   * 探测服务端 `auth_metadata`（CAP-03）。
-   *
-   * 走 SDK `MatrixClient.getAuthMetadata()`（内部按 spec 版本回退到
-   * `/_matrix/client/v1/auth_metadata`），未鉴权临时客户端即可调用。
-   * 服务端未实现时 SDK 抛 `M_UNRECOGNIZED` / 404 —— 按不支持处理，
-   * 登录页据此隐藏 OIDC 入口而不是渲染死按钮。
-   */
+  /** 探测服务端 auth_metadata（CAP-03）：经 SDK getAuthMetadata()，未鉴权临时客户端即可调用；服务端未实现时按不支持处理，登录页据此隐藏 OIDC 入口。 */
   async probeAuthMetadata(): Promise<OidcAuthMetadataSummary> {
     const homeserverUrl = this.resolveHomeserverUrl()
     const cached = authMetadataProbeCache
@@ -196,6 +183,11 @@ class MatrixOidcService {
     }
   }
 
+  /**
+   * 基于发现文档构造 OIDC 授权 URL（PKCE），并把 state 与 code_verifier 写入 sessionStorage。
+   *
+   * @returns 授权 URL；未发现 OIDC 或构造失败时返回 `null`
+   */
   async getAuthorizationUrl(params: OidcAuthorizationUrlParams): Promise<string | null> {
     if (!this.discovery) {
       logger.error('[MatrixOidcService] OIDC not discovered. Call discoverOidc first.')
@@ -229,6 +221,7 @@ class MatrixOidcService {
     }
   }
 
+  /** 校验回调 state 与 code_verifier 后用授权码换取 OIDC 令牌；失败时记录 callbackFailureReason 供回调页区分 unsupported 与 exchange-failed。 */
   async handleCallback(code: string, state: string): Promise<OidcTokenResponse | null> {
     this.callbackFailureReason = null
     const savedState = sessionStorage.getItem('oidc_state')
@@ -286,6 +279,11 @@ class MatrixOidcService {
     return client
   }
 
+  /**
+   * 通过 SDK 的 OIDC Manager 获取当前登录用户信息。
+   *
+   * @returns 用户信息；未发现 OIDC、客户端未就绪或请求失败时返回 `null`
+   */
   async getUserInfo(): Promise<OidcUserInfo | null> {
     if (!this.discovery) {
       logger.error('[MatrixOidcService] OIDC not discovered')
@@ -304,6 +302,11 @@ class MatrixOidcService {
     }
   }
 
+  /**
+   * 通过 OIDC Manager 注销当前会话（按 device_id 吊销）。
+   *
+   * @returns 注销成功返回 `true`，失败返回 `false`
+   */
   async logout(): Promise<boolean> {
     try {
       logger.info(`[MatrixOidcService] Logging out via OIDC`)

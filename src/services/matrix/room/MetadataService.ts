@@ -28,9 +28,7 @@ export type RoomServiceTypesOutcome =
   /** 端点存在但本次读取失败（无权限、房间不存在、网络错误等） */
   | { status: 'error' }
 
-/**
- * 房间元数据动态读取包（后端 synapse-rust 扩展端点，字段随版本变化）。
- */
+/** 房间元数据动态读取包（后端 synapse-rust 扩展端点，字段随版本变化）。 */
 export interface RoomMetadataRecord {
   [field: string]: unknown
 }
@@ -188,6 +186,7 @@ function normalizeExternalIds(raw: unknown): RoomExternalId[] {
  * Extracted from `MatrixRoomService` as part of the P1-1 split.
  */
 export class MatrixRoomMetadataService extends BaseMatrixService {
+  /** 从房间 m.room.create 状态读取房间版本（room_version）；房间缺失或读取失败返回 null。 */
   async getRoomVersion(roomId: string): Promise<string | null> {
     const client = this.getClient()
     try {
@@ -202,6 +201,7 @@ export class MatrixRoomMetadataService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间能力配置；读取失败时记录日志并降级为空对象。 */
   async getRoomCapabilities(roomId: string): Promise<RoomCapabilitiesOutcome> {
     const client = this.getClient()
     try {
@@ -213,6 +213,7 @@ export class MatrixRoomMetadataService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间元数据（后端扩展字段）；读取失败时记录日志并降级为空对象。 */
   async getRoomMetadata(roomId: string): Promise<RoomMetadataOutcome> {
     const client = this.getClient()
     try {
@@ -250,11 +251,7 @@ export class MatrixRoomMetadataService extends BaseMatrixService {
     }
   }
 
-  /**
-   * 取事件的**附件地址**（不是 matrix.to 永久链接）：
-   * 服务端把 `mxc://` 解析成可直接访问的 http 地址，供「复制附件地址」使用。
-   * 无 `url` 且无 `mxc` 归 `empty`；端点缺失（M_UNRECOGNIZED）归 `unsupported`。
-   */
+  /** 取事件的**附件地址**（不是 matrix.to 永久链接）：服务端把 `mxc://` 解析成可直接访问的 http 地址，供「复制附件地址」使用。无 `url` 且无 `mxc` 归 `empty`；端点缺失（M_UNRECOGNIZED）归 `unsupported`。 */
   async getRoomEventUrl(roomId: string, eventId: string): Promise<RoomEventUrlOutcome> {
     try {
       const client = this.getClient()
@@ -283,6 +280,7 @@ export class MatrixRoomMetadataService extends BaseMatrixService {
     }
   }
 
+  /** 获取房间级同步数据；读取失败时记录日志并降级为空对象。 */
   async getRoomSync(roomId: string): Promise<RoomSyncOutcome> {
     const client = this.getClient()
     try {

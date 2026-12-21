@@ -36,10 +36,7 @@ const logger = createLogger('MatrixSpaceService')
 
 export type { SpaceMember } from '../sdk-compat'
 
-/**
- * Matrix Space 服务：Space CRUD / 成员 / 子房间 / 层级。
- * 纯函数在 `spaceHelpers`，查询工厂在 `spaceQueries`。
- */
+/** Matrix Space 服务：Space CRUD / 成员 / 子房间 / 层级。纯函数在 `spaceHelpers`，查询工厂在 `spaceQueries`。 */
 class SpaceService extends BaseMatrixService {
   private getSpaceManager(): SdkSpaceManager {
     return this.getClient().getSpaceManager()
@@ -51,7 +48,7 @@ class SpaceService extends BaseMatrixService {
   )
 
   // ── Space CRUD ──
-
+  /** 创建 Space（m.space 房间）并在后端空间注册表登记；返回新建空间信息，失败时抛出异常。 */
   async createSpace(options: SpaceOptions): Promise<SpaceInfo | null> {
     const client = this.getClient()
     try {
@@ -107,6 +104,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 获取 Space 信息；SpaceManager 失败时回退到本地房间数据，均不可用返回 null。 */
   async getSpace(spaceId: string): Promise<SpaceInfo | null> {
     try {
       const space = await this.getSpaceManager().lifecycle.getSpace(spaceId)
@@ -138,6 +136,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 更新 Space 的名称、主题、头像、加入规则等属性；SpaceManager 失败时回退到客户端房间设置调用。 */
   async updateSpace(spaceId: string, options: Partial<SpaceOptions>): Promise<void> {
     // Visibility 枚举值（"public"/"private"）与 SDK UpdateSpaceOptions.visibility 的
     // 字符串字面量精确一致，这里显式映射避免类型歧义。
@@ -170,6 +169,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 删除 Space；SpaceManager 失败时回退为离开对应房间。 */
   async deleteSpace(spaceId: string): Promise<void> {
     try {
       await this.getSpaceManager().lifecycle.deleteSpace(spaceId)
@@ -187,7 +187,7 @@ class SpaceService extends BaseMatrixService {
   }
 
   // ── Space membership ──
-
+  /** 获取 Space 成员列表；SpaceManager 失败时回退到本地房间成员，仍失败返回空数组。 */
   async getSpaceMembers(spaceId: string): Promise<SdkSpaceMember[]> {
     try {
       return await this.getSpaceManager().member.getSpaceMembers(spaceId)
@@ -208,6 +208,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 邀请用户加入 Space；SpaceManager 失败时回退到客户端 invite 调用。 */
   async inviteToSpace(spaceId: string, userId: string): Promise<void> {
     try {
       await this.getSpaceManager().member.inviteToSpace(spaceId, userId)
@@ -271,6 +272,7 @@ class SpaceService extends BaseMatrixService {
     logger.info(`[Space] 已更新空间成员角色: ${userId} -> ${role}(${powerLevel}) @ ${spaceId}`)
   }
 
+  /** 加入 Space（未传 viaServers 时从 spaceId 自动提取），临时错误自动重试，最终回退到客户端 joinRoom；仅限邀请或联邦失败时抛出友好错误。 */
   async joinSpace(spaceId: string, viaServers?: string[]): Promise<void> {
     // 自动获取 viaServers（如果未提供）
     if (!viaServers || viaServers.length === 0) {
@@ -327,6 +329,7 @@ class SpaceService extends BaseMatrixService {
     logger.info(`[Space] 申请加入 Space 成功: ${spaceId}`)
   }
 
+  /** 离开 Space；SpaceManager 失败时回退到客户端 leave 调用。 */
   async leaveSpace(spaceId: string): Promise<void> {
     try {
       await this.getSpaceManager().member.leaveSpace(spaceId)
@@ -344,7 +347,7 @@ class SpaceService extends BaseMatrixService {
   }
 
   // ── Space children ──
-
+  /** 获取 Space 的子房间条目列表；SpaceManager 失败时回退解析本地 m.space.child 状态，仍失败返回空数组。 */
   async getSpaceChildren(spaceId: string): Promise<SdkSpaceChild[]> {
     try {
       return await this.getSpaceManager().child.getSpaceChildren(spaceId)
@@ -360,6 +363,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 从 Space 移除子房间；SpaceManager 失败时回退为发送空的 m.space.child 状态事件。 */
   async removeChild(spaceId: string, roomId: string): Promise<void> {
     try {
       await this.getSpaceManager().child.removeChild(spaceId, roomId)
@@ -433,7 +437,7 @@ class SpaceService extends BaseMatrixService {
   }
 
   // ── Space queries（委托 spaceQueries）──
-
+  /** 获取包含指定房间的上级 Space 列表（委托 spaceQueries 查询）。 */
   async getRoomParentSpaces(roomId: string): Promise<SpaceInfo[]> {
     return this.queries.getRoomParentSpaces(roomId)
   }
@@ -446,27 +450,23 @@ class SpaceService extends BaseMatrixService {
     return this.queries.searchSpaces(query, limit, options)
   }
 
+  /** 获取当前用户已加入的 Space 列表（委托 spaceQueries 查询）。 */
   async getUserSpaces(): Promise<SpaceInfo[]> {
     return this.queries.getUserSpaces()
   }
 
+  /** 获取当前用户的 Space 列表（等价于 getUserSpaces）。 */
   async getSpaces(): Promise<SpaceInfo[]> {
     return this.getUserSpaces()
   }
 
+  /** 获取公开 Space 列表；limit 控制返回数量，options.throwOnError 控制失败时是否抛错。 */
   async getPublicSpaces(limit: number = 50, options?: { throwOnError?: boolean }): Promise<SpaceInfo[]> {
     return this.queries.getPublicSpaces(limit, options)
   }
 
   // ── Space rooms ──
-
-  /**
-   * 空间下的房间列表。
-   *
-   * ⚠️ 不要用 `child.getSpaceRooms()`：后端 `/spaces/{id}/rooms` 只回 `{rooms:["!id"]}`，
-   * SDK 却按 space 对象归一化 ⇒ 每项变成 `{roomId:'', name:''}`（UI 渲染空白行）。
-   * 改走 `children`（有 room_id）+ 本地房间名，缺失时兜底 roomId。
-   */
+  /** 空间下的房间列表：不要用 child.getSpaceRooms()（后端只回 ID 列表会被归一化为空 roomId），改走 children（有 room_id）+ 本地房间名兜底。 */
   async getSpaceRooms(spaceId: string): Promise<Array<{ roomId: string; name: string; avatarUrl?: string }>> {
     const client = this.getClient()
     const toRow = (roomId: string) => {
@@ -493,7 +493,6 @@ class SpaceService extends BaseMatrixService {
   }
 
   // ── Space hierarchy ──
-
   /** 获取空间层级（`maxDepth` 透传为后端 `max_depth`）；失败时降级为 `{ rooms: [] }`。 */
   async getSpaceHierarchy(spaceId: string, options?: { maxDepth?: number }): Promise<SpaceHierarchyPage> {
     try {
@@ -507,6 +506,7 @@ class SpaceService extends BaseMatrixService {
     }
   }
 
+  /** 获取 Space 的层级树路径（从根到当前空间）；失败时返回空数组。 */
   async getSpaceTreePath(spaceId: string): Promise<Array<{ space_id: string; name: string }>> {
     try {
       const result = (await this.getSpaceManager().hierarchy.getSpaceTreePath(spaceId)) as {

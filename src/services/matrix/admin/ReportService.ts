@@ -1,5 +1,4 @@
-import type { MatrixClient } from 'matrix-js-sdk'
-import type { AdminManager } from '@/services/matrix/sdk'
+import type { AdminManager, MatrixClient } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import type { AdminReport, ReportRequest, ReportRoomResponse, ScannerInfo } from './AdminTypes'
 

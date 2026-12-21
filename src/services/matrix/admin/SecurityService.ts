@@ -1,5 +1,5 @@
-import type { FeatureFlag, FederationDestination as SdkFederationDestination } from 'matrix-js-sdk/admin'
 import { DEFAULT_PAGE_LIMIT, LARGE_PAGE_LIMIT } from '@/common/constants'
+import type { FeatureFlag, SdkFederationDestination } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
 import type {
@@ -15,7 +15,7 @@ import { AdminSamlMethods } from './SecuritySamlMethods'
 
 const logger = createLogger('SecurityService')
 
-type SecurityDomainSdkGetter = () => Promise<import('matrix-js-sdk/admin').AdminManager>
+type SecurityDomainSdkGetter = () => Promise<import('@/services/matrix/sdk').AdminManager>
 
 /**
  * 安全事件查询参数。

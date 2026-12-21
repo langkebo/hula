@@ -124,10 +124,7 @@ class MatrixSearchService {
     }))
   }
 
-  /**
-   * 消息搜索结果的房间标题：优先房间名，其次单聊对端昵称，最后回退 roomId。
-   * 无名称的 DM 房间直接用 roomId 作为标题会让用户看到裸 Matrix ID。
-   */
+  /** 消息搜索结果的房间标题：优先房间名，其次单聊对端昵称，最后回退 roomId。无名称的 DM 房间直接用 roomId 作为标题会让用户看到裸 Matrix ID。 */
   private resolveMessageRoomName(roomId: string, fallbackName?: string): string {
     const client = matrixClientService.getClient()
     const room = client?.getRoom(roomId)
@@ -180,6 +177,7 @@ class MatrixSearchService {
     }))
   }
 
+  /** 搜索消息，按 `options.source` 选择数据来源： `local` 仅本地索引；`hybrid` 先本地、不足 limit 时回退远程；默认 `remote` 走服务端搜索。失败时记录日志并抛出异常。 */
   async searchMessages(query: string, options?: SearchMessagesOptions): Promise<SearchResult[]> {
     const source = options?.source || 'remote'
 
@@ -242,10 +240,7 @@ class MatrixSearchService {
     return results
   }
 
-  /**
-   * 在指定房间内搜索历史消息，返回结果、总数与高亮关键词。
-   * 用于房间内 F2 搜索面板：结果供跳转到对应消息位置。
-   */
+  /** 在指定房间内搜索历史消息，返回结果、总数与高亮关键词。用于房间内 F2 搜索面板：结果供跳转到对应消息位置。 */
   async searchRoomMessages(
     roomId: string,
     query: string
@@ -285,6 +280,7 @@ class MatrixSearchService {
     }
   }
 
+  /** 搜索用户：优先调用 `search_recipients`（按可见性过滤并附带在线态），端点缺失或无结果时回退用户目录搜索；遇到 401/403 认证类错误返回空数组。 */
   async searchUsers(query: string, limit: number = 10): Promise<UserSearchResult[]> {
     if (!matrixClientService.getClient()) {
       throw new Error(useI18nGlobal().t('matrix_error.common.client_not_initialized'))
@@ -335,6 +331,7 @@ class MatrixSearchService {
     }
   }
 
+  /** 搜索房间：空查询或客户端未初始化时返回空数组；优先调用服务端 `roomManager.searchRooms`，失败时回退到本地房间名/房间 ID 过滤。 */
   async searchRooms(query: string): Promise<RoomSearchResult[]> {
     const client = matrixClientService.getClient()
     if (!client) return []
@@ -409,10 +406,7 @@ class MatrixSearchService {
     }
   }
 
-  /**
-   * 分页搜索公开房间目录。SearchManager 无等价方法，保留 client.publicRooms。
-   * 空查询时不传 filter，用于浏览公共目录首页。
-   */
+  /** 分页搜索公开房间目录。SearchManager 无等价方法，保留 client.publicRooms。空查询时不传 filter，用于浏览公共目录首页。 */
   async searchPublicRoomsPage(query: string, options?: SearchPublicRoomsOptions): Promise<PublicRoomsPage> {
     const client = matrixClientService.getClient()
     if (!client) {
@@ -429,9 +423,7 @@ class MatrixSearchService {
     }
   }
 
-  /**
-   * 搜索公开房间目录（单页结果，兼容既有调用方）。
-   */
+  /** 搜索公开房间目录（单页结果，兼容既有调用方）。 */
   async searchPublicRooms(query: string, server?: string): Promise<RoomSearchResult[]> {
     const page = await this.searchPublicRoomsPage(query, server !== undefined ? { server } : undefined)
     return page.rooms

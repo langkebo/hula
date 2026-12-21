@@ -1,6 +1,6 @@
-import type { MatrixEvent, RoomMember, User } from 'matrix-js-sdk'
 import { DIRECTORY_SEARCH_LIMIT } from '@/common/constants'
 import { ERROR_CLIENT_NOT_INITIALIZED_EN } from '@/common/matrixConstants'
+import type { MatrixEvent, RoomMember, User } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { normalizeMatrixUserId, toLocalpart } from '@/utils/userIdentity'
 import { synapseFriendExtensionService } from '../extensions/SynapseFriendExtensionService'

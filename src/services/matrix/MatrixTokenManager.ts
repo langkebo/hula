@@ -1,5 +1,5 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import { logoutExpiredSession } from '@/services/matrix/matrixClientPlatform'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { computeBackoffDelay } from '@/utils/backoff'
 import { createLogger } from '@/utils/Logger'
 import { refreshAccessToken } from './MatrixTokenRefreshCoordinator'

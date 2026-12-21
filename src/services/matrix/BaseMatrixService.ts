@@ -1,5 +1,5 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import { useI18nGlobal } from '@/services/i18n'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import type { MatrixClientProvider } from './MatrixClientProvider'
 import { matrixClientService } from './MatrixClientService'
 

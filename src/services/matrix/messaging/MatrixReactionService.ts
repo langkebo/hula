@@ -1,5 +1,5 @@
-import type { MatrixEvent, Room } from 'matrix-js-sdk'
 import { MatrixContentField } from '@/common/matrixConstants'
+import type { MatrixEvent, Room } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'

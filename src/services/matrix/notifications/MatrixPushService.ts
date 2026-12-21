@@ -1,17 +1,15 @@
 import type {
   ICreatePushRuleRequest,
+  IPushAckResponse,
+  IPushDevice,
   IPusher,
   IPusherRequest,
   IPushRule,
   IPushRules,
+  IRegisterPushDeviceRequest,
+  ISendPushNotificationRequest,
   MatrixClient,
   PushRuleAction
-} from 'matrix-js-sdk'
-import type {
-  IPushAckResponse,
-  IPushDevice,
-  IRegisterPushDeviceRequest,
-  ISendPushNotificationRequest
 } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
@@ -349,5 +347,5 @@ class MatrixPushService extends BaseMatrixService {
   }
 }
 
-export type { IPusher, IPushRule, IPushRules } from 'matrix-js-sdk'
+export type { IPusher, IPushRule, IPushRules } from '@/services/matrix/sdk'
 export const matrixPushService = new MatrixPushService()

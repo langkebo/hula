@@ -1,4 +1,4 @@
-import type { Room, RoomMember } from 'matrix-js-sdk'
+import type { Room, RoomMember } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 
@@ -60,8 +60,11 @@ class MatrixRoomQueryService extends BaseMatrixService {
 
   /** 按房间 ID 获取房间，按参数决定缺失时是否抛错 */
   async getRoom(roomId: string): Promise<Room>
+  /** 按房间 ID 获取房间；`throwOnError` 为 true 且房间不存在时抛出异常。 */
   async getRoom(roomId: string, throwOnError: true): Promise<Room>
+  /** 按房间 ID 获取房间；`throwOnError` 为 false 且房间不存在时返回 null。 */
   async getRoom(roomId: string, throwOnError: false): Promise<Room | null>
+  /** 按房间 ID 获取房间；`throwOnError` 为 false 时房间不存在返回 null。 */
   async getRoom(roomId: string, throwOnError = true): Promise<Room | null> {
     try {
       const room = this.getClient().getRoom(roomId) ?? null

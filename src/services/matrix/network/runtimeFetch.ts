@@ -296,6 +296,14 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
   }) as typeof globalThis.fetch
 }
 
+/**
+ * 获取运行时感知的 fetch 实现。
+ *
+ * Tauri 环境下使用原生 HTTP 通道（失败回退浏览器 fetch），浏览器环境直接使用
+ * 全局 fetch；两者均会省略凭据、上报会话失效，并包裹限流拦截器。
+ *
+ * @returns 可直接交给 matrix-js-sdk 使用的 fetch 函数
+ */
 export function getRuntimeAwareFetch(): typeof globalThis.fetch {
   let baseFetch: typeof globalThis.fetch
 
@@ -316,6 +324,14 @@ export function getRuntimeAwareFetch(): typeof globalThis.fetch {
   return createRateLimitedFetch(baseFetch)
 }
 
+/**
+ * 返回运行时感知 fetch 的便捷入口。
+ *
+ * 无论是否处于 Tauri 运行时均返回带限流的 fetch（非 Tauri 环境也避免使用 SDK
+ * 默认实现可能带来的超时/中止问题）。
+ *
+ * @returns 运行时感知的 fetch 函数
+ */
 export function getRuntimeAwareFetchFn(): typeof globalThis.fetch | undefined {
   if (!hasTauriRuntime()) {
     // 非 Tauri 环境也返回带限流的 browser fetch，避免 SDK 使用可能超时/中止的默认实现

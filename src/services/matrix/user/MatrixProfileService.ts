@@ -3,9 +3,9 @@ import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('MatrixProfile')
 
-import type { MatrixClient } from 'matrix-js-sdk'
 import type { Ref } from 'vue'
 import { ref } from 'vue'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { BaseMatrixService } from '../BaseMatrixService'
 
 interface MatrixProfile {

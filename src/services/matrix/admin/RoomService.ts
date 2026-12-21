@@ -20,7 +20,7 @@ import { RoomSpaceMethods } from './RoomSpaceMethods'
 
 const logger = createLogger('RoomService')
 
-type RoomDomainSdkGetter = () => Promise<import('matrix-js-sdk/admin').AdminManager>
+type RoomDomainSdkGetter = () => Promise<import('@/services/matrix/sdk').AdminManager>
 type RoomDomainClientGetter = () => MatrixClient
 
 export class AdminRoomService extends RoomSpaceMethods {
@@ -279,7 +279,7 @@ export class AdminRoomService extends RoomSpaceMethods {
   ): Promise<{ success: boolean; deletedEvents: number; dryRun: boolean }> {
     try {
       const admin = await this.sdkAdmin()
-      const payload: import('matrix-js-sdk/admin').PurgeHistoryPayload = {
+      const payload: import('@/services/matrix/sdk').PurgeHistoryPayload = {
         ...(options?.purgeUpToTs !== undefined ? { purge_up_to_ts: options.purgeUpToTs } : {}),
         ...(options?.dryRun !== undefined ? { dry_run: options.dryRun } : {})
       }
@@ -511,4 +511,4 @@ export class AdminRoomService extends RoomSpaceMethods {
 }
 
 /** 后端房间端点返回的 wire 结构（SDK 已按后端 ledger 定型） */
-type RoomInfoSdk = import('matrix-js-sdk/admin').RoomInfo
+type RoomInfoSdk = import('@/services/matrix/sdk').RoomInfo

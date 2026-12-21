@@ -1,4 +1,4 @@
-import type { MatrixClient, TypingManager } from 'matrix-js-sdk'
+import type { MatrixClient, TypingManager } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'

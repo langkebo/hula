@@ -1,5 +1,5 @@
-import type { MatrixClient, MatrixEvent, Room, RoomMember, RoomState } from 'matrix-js-sdk'
 import { RoomTypeEnum } from '@/enums'
+import type { MatrixClient, MatrixEvent, Room, RoomMember, RoomState } from '@/services/matrix/sdk'
 import type { RoomInfo } from '@/services/types'
 import { createLogger } from '@/utils/Logger'
 import { matrixClientService } from '../MatrixClientService'

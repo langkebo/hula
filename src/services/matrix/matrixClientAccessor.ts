@@ -1,5 +1,4 @@
-import type { MatrixClient } from 'matrix-js-sdk'
-import type { TelemetryManager } from 'matrix-js-sdk/telemetry'
+import type { MatrixClient, TelemetryManager } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
 interface MatrixClientAccessor {

@@ -15,7 +15,7 @@ import type {
 
 const logger = createLogger('ServerService')
 
-type ServerDomainSdkGetter = () => Promise<import('matrix-js-sdk/admin').AdminManager>
+type ServerDomainSdkGetter = () => Promise<import('@/services/matrix/sdk').AdminManager>
 
 export class AdminServerService {
   constructor(private readonly sdkAdmin: ServerDomainSdkGetter) {}

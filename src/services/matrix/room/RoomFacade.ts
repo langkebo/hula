@@ -3,7 +3,7 @@
 // 房间公共 API 边界：将房间领域的读写/成员/查询/操作能力聚合为单一门面模块，
 // 对外保持稳定的导出名，屏蔽下层 sub-service 的重构与拆分。
 
-import type { IContent, ICreateRoomOpts, Room, RoomMember } from 'matrix-js-sdk'
+import type { IContent, ICreateRoomOpts, Room, RoomMember } from '@/services/matrix/sdk'
 import type { RoomEphemeralEvent } from '../extensions/SynapseRoomSummaryService'
 import { synapseRoomSummaryService } from '../extensions/SynapseRoomSummaryService'
 import type { StickyEventsRequestBody } from '../sdk'
@@ -17,7 +17,7 @@ import type {
   RoomVaultDataOutcome
 } from './AccountDataService'
 import { matrixRoomAccountDataService } from './AccountDataService'
-import type { CreateGroupRoomOptions } from './CreationService'
+import type { CreateGroupRoomOptions, RoomCreationResult } from './CreationService'
 import { matrixRoomCreationService } from './CreationService'
 import type { RoomEventEncryptionOutcome } from './eventEncryptionInfo'
 import type { MembershipEventsOutcome, RecentMemberChangesOutcome } from './MembershipService'
@@ -56,8 +56,8 @@ export type { RoomCapabilitiesOutcome } from './MetadataService'
 
 export interface MatrixRoomActionFacade {
   // --- Delegated to CreationService (deep) ---
-  createRoom(options: ICreateRoomOpts): Promise<Room>
-  createGroupRoom(options: CreateGroupRoomOptions): Promise<Room>
+  createRoom(options: ICreateRoomOpts): Promise<RoomCreationResult>
+  createGroupRoom(options: CreateGroupRoomOptions): Promise<RoomCreationResult>
 
   // --- Delegated to RoomOperations (absorbed) ---
   createDirectRoom(userId: string): Promise<string>

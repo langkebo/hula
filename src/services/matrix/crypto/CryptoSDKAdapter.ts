@@ -66,20 +66,19 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
 
   // ==================== Accessors ====================
 
-  /** 获取扩展加密客户端实例
-   */
+  /** 获取扩展加密客户端实例 */
   getExtendedClient(): MatrixClientExtended {
     return matrixClientService.getClient() as MatrixClient & MatrixClientExtended
   }
 
-  /** 获取 Matrix 客户端实例
-   */
+  /** 获取 Matrix 客户端实例 */
   getClient(): MatrixClient {
     const client = matrixClientService.getClient()
     if (!client) throw new Error('Matrix client not initialized')
     return client
   }
 
+  /** 获取 CryptoApi 实例（带模块级缓存），客户端未启用加密时返回 null。 */
   getCrypto(): CryptoApi | null {
     if (this.cryptoCache) return this.cryptoCache
     const client = this.getExtendedClient()
@@ -87,34 +86,32 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.cryptoCache
   }
 
+  /** 清除缓存的 CryptoApi 实例，下次获取时重新从客户端读取。 */
   invalidateCryptoCache(): void {
     this.cryptoCache = null
   }
 
-  /** 获取安全备份管理器
-   */
+  /** 获取安全备份管理器 */
   getSecureBackupManager(): SecureBackupManager | null {
     return this.getExtendedClient().getSecureBackupManager?.() ?? null
   }
 
-  /** 获取密钥备份管理器
-   */
+  /** 获取密钥备份管理器 */
   getKeyBackupManager(): KeyBackupManager | null {
     return this.getExtendedClient().getKeyBackupManager?.() ?? null
   }
 
-  /** 获取 SDK 设备密钥管理器
-   */
+  /** 获取 SDK 设备密钥管理器 */
   getSDKDeviceKeysManager(): DeviceKeysManager | null {
     return this.getExtendedClient().getDeviceKeysManager?.() ?? null
   }
 
-  /** 获取 SDK 密钥备份管理器
-   */
+  /** 获取 SDK 密钥备份管理器 */
   getSDKKeyBackupManager(): SDKKeyBackupManager | null {
     return this.getExtendedClient().getSDKKeyBackupManager?.() ?? null
   }
 
+  /** 返回安全备份、密钥备份、设备密钥、SDK 密钥备份四个管理器的惰性访问器。 */
   getManagerAccessors() {
     return {
       secureBackup: () => this.getSecureBackupManager(),
@@ -126,18 +123,12 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
 
   // ==================== Device Trust (delegated) ====================
 
+  /** 获取指定用户的全部设备列表（委托 CryptoDeviceAdapter）。 */
   getDevices(userId: string): Promise<DeviceInfo[]> {
     return this.deviceAdapter.getDevices(userId)
   }
 
-  /**
-   * 强制 SDK 重新拉取所有已知用户的设备密钥（修复持久化 profile 中的过期设备密钥缓存）。
-   *
-   * 只调用 SDK 标准能力 `CryptoApi.markAllTrackedUsersAsDirty()`，由 rust-crypto
-   * 自行重新查询 `/keys/query` 并更新解密用的设备密钥缓存，不在前端重复实现协议逻辑。
-   *
-   * @returns `true` 已触发刷新；`false` 加密未启用或 SDK 不提供该能力
-   */
+  /** 调用 `CryptoApi.markAllTrackedUsersAsDirty()` 强制 SDK 重新拉取设备密钥；加密未启用或 SDK 不支持时返回 false。 */
   async refreshTrackedDeviceKeys(): Promise<boolean> {
     const crypto = this.getCrypto()
     if (!crypto) {
@@ -152,48 +143,49 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return true
   }
 
-  /** 获取指定设备信息
-   */
+  /** 获取指定设备信息 */
   getDevice(userId: string, deviceId: string): Promise<DeviceInfo | null> {
     return this.deviceAdapter.getDevice(userId, deviceId)
   }
 
+  /** 将指定设备标记为已验证（委托 CryptoDeviceAdapter）。 */
   verifyDevice(userId: string, deviceId: string): Promise<void> {
     return this.deviceAdapter.verifyDevice(userId, deviceId)
   }
 
+  /** 取消指定设备的已验证标记（委托 CryptoDeviceAdapter）。 */
   unverifyDevice(userId: string, deviceId: string): Promise<void> {
     return this.deviceAdapter.unverifyDevice(userId, deviceId)
   }
 
+  /** 查询指定设备的验证状态结果（委托 CryptoDeviceAdapter）。 */
   getDeviceVerificationStatus(userId: string, deviceId: string): Promise<DeviceVerificationResult> {
     return this.deviceAdapter.getDeviceVerificationStatus(userId, deviceId)
   }
 
-  /**
-   * 列出某房间内尚未验证的设备（加密房间警示用）。
-   *
-   * 唯一事实源见 {@link CryptoDeviceAdapter.getUnverifiedDevicesInRoom}：
-   * 空数组只表示"确实都已验证"，无法判定时抛出而不是返回空。
-   */
+  /** 列出某房间内尚未验证的设备（委托 CryptoDeviceAdapter，无法判定时抛出而不是返回空）。 */
   getUnverifiedDevicesInRoom(roomId: string): Promise<DeviceInfo[]> {
     return this.deviceAdapter.getUnverifiedDevicesInRoom(roomId)
   }
 
+  /** 向指定设备发起验证请求，返回验证请求对象（委托 CryptoDeviceAdapter）。 */
   requestDeviceVerification(userId: string, deviceId: string): Promise<VerificationRequest | null> {
     return this.deviceAdapter.requestDeviceVerification(userId, deviceId)
   }
 
+  /** 拉黑指定设备，拒绝其解密消息（委托 CryptoDeviceAdapter）。 */
   blockDevice(userId: string, deviceId: string): Promise<void> {
     return this.deviceAdapter.blockDevice(userId, deviceId)
   }
 
+  /** 取消拉黑指定设备（委托 CryptoDeviceAdapter）。 */
   unblockDevice(userId: string, deviceId: string): Promise<void> {
     return this.deviceAdapter.unblockDevice(userId, deviceId)
   }
 
   // ==================== Security Summary & Cross-Signing (delegated) ====================
 
+  /** 获取交叉签名状态摘要（委托 CryptoSecurityAdapter）。 */
   getCrossSigningStatus(): Promise<CrossSigningStatusResult> {
     return this.securityAdapter.getCrossSigningStatus()
   }
@@ -203,6 +195,7 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.readCrossSigningStatusForAutoSetup()
   }
 
+  /** 判断交叉签名是否已就绪（委托 CryptoSecurityAdapter）。 */
   isCrossSigningReady(): Promise<boolean> {
     return this.securityAdapter.isCrossSigningReady()
   }
@@ -212,22 +205,12 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.securityAdapter.isCrossSigningReadyLocally()
   }
 
-  /**
-   * 4S（服务端密钥存储）是否已就绪。
-   *
-   * 这是「能否安全补存交叉签名私钥」的前置判据：4S 不存在时调用 `bootstrapSecretStorage`
-   * 会让 SDK 顺手新建一个 4S 密钥，而那把密钥用户从未见过。
-   */
+  /** 4S（服务端密钥存储）是否已就绪；不存在时不得调用 `bootstrapSecretStorage` 以免新建用户未见过的密钥。 */
   isSecretStorageReady(): Promise<boolean> {
     return this.securityAdapter.isSecretStorageReady()
   }
 
-  /**
-   * 把已知的交叉签名私钥补存进**既有** 4S（幂等）。
-   *
-   * @returns `'stored'` 本次写入 / `'already-stored'` 早已在 4S / `'needs-setup'`
-   * 4S 尚未配置（调用方应改走「安全密钥」设置流程，**不得**在此新建 4S）/ `'failed'` 真实错误
-   */
+  /** 把已知的交叉签名私钥补存进既有 4S（幂等）；返回 stored / already-stored / needs-setup / failed，不在此新建 4S。 */
   storeCrossSigningKeysInSecretStorage(): Promise<StoreCrossSigningKeysResult> {
     return this.securityAdapter.storeCrossSigningKeysInSecretStorage()
   }
@@ -252,10 +235,12 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
 
   // ==================== Key Backup (delegated) ====================
 
+  /** 将当前设备的会话密钥备份到服务端（委托 CryptoKeyBackupAdapter）。 */
   backupKeys(): Promise<void> {
     return this.keyBackupAdapter.backupKeys()
   }
 
+  /** 使用恢复口令初始化密钥备份（委托 CryptoKeyBackupAdapter）。 */
   setupKeyBackup(passphrase: string): Promise<KeyBackupSetupResult> {
     return this.keyBackupAdapter.setupKeyBackup(passphrase)
   }
@@ -273,53 +258,49 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return this.keyBackupAdapter.setupKeyBackupWithOptions(input)
   }
 
+  /** 使用指定备份密钥恢复密钥（委托 CryptoKeyBackupAdapter）。 */
   restoreKeys(backupKey: string): Promise<KeyBackupRestoreResult> {
     return this.keyBackupAdapter.restoreKeys(backupKey)
   }
 
+  /** 使用恢复密钥从备份恢复密钥（委托 CryptoKeyBackupAdapter）。 */
   restoreFromBackup(recoveryKey: string): Promise<KeyBackupRestoreResult> {
     return this.keyBackupAdapter.restoreFromBackup(recoveryKey)
   }
 
+  /** 使用恢复口令从备份恢复密钥（委托 CryptoKeyBackupAdapter）。 */
   restoreFromBackupWithPassphrase(passphrase: string): Promise<KeyBackupRestoreResult> {
     return this.keyBackupAdapter.restoreFromBackupWithPassphrase(passphrase)
   }
 
+  /** 导出加密密钥，可选传入口令加密（委托 CryptoKeyBackupAdapter）。 */
   exportKeys(passphrase?: string): Promise<KeyExportResult> {
     return this.keyBackupAdapter.exportKeys(passphrase)
   }
 
+  /** 导入导出的加密密钥数据（委托 CryptoKeyBackupAdapter）。 */
   importKeys(data: string): Promise<KeyImportResult> {
     return this.keyBackupAdapter.importKeys(data)
   }
 
+  /** 由口令生成恢复密钥（委托 CryptoKeyBackupAdapter）。 */
   createRecoveryKeyFromPassphrase(password?: string): Promise<GeneratedSecretStorageKey | null> {
     return this.keyBackupAdapter.createRecoveryKeyFromPassphrase(password)
   }
 
   // ==================== Room Encryption ====================
 
-  /**
-   * 查询房间加密状态（三态：encrypted / plaintext / unknown），判定细节见 roomEncryptionState.ts。
-   *
-   * @param roomId 房间 ID
-   * @returns `encrypted` 已加密；`plaintext` 确认未加密；`unknown` 无法判定
-   */
+  /** 查询房间加密状态（encrypted / plaintext / unknown），判定细节见 roomEncryptionState.ts。 */
   async getRoomEncryptionState(roomId: string): Promise<RoomEncryptionState> {
     return resolveRoomEncryptionState(this.getClient(), roomId)
   }
 
-  /**
-   * 布尔包装的三态查询：只有确认 `encrypted` 才返回 true。
-   *
-   * `unknown`（房间尚未同步 / 状态读取失败）会被折叠成 false，属于刻意保留的
-   * fail-open 便利接口，仅可用于「是否展示加密徽标」这类非安全决策。
-   * 涉及上传/发送路径的判断必须改用 {@link getRoomEncryptionState} 显式处理 unknown。
-   */
+  /** 布尔包装的三态查询，仅确认 encrypted 返回 true；unknown 折叠为 false，仅可用于非安全决策，安全路径改用 getRoomEncryptionState。 */
   async isRoomEncrypted(roomId: string): Promise<boolean> {
     return (await this.getRoomEncryptionState(roomId)) === 'encrypted'
   }
 
+  /** 启用房间加密：发送 m.room.encryption 状态事件。 */
   async enableEncryption(roomId: string, algorithm: string = 'm.megolm.v1.aes-sha2'): Promise<void> {
     const client = this.getClient()
     await client.sendStateEvent(roomId, 'm.room.encryption', { algorithm })
@@ -327,6 +308,7 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
 
   // ==================== Crypto Status ====================
 
+  /** 汇总加密状态（交叉签名是否就绪、是否已启用密钥备份）；加密未启用时返回 null。 */
   async getCryptoStatus(): Promise<{ crossSigningReady: boolean; keyBackupEnabled: boolean } | null> {
     const crypto = this.getCrypto()
     if (!crypto) return null
@@ -353,35 +335,28 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
     return { crossSigningReady, keyBackupEnabled }
   }
 
+  /** 判断端到端加密模块是否可用。 */
   async isEncryptionAvailable(): Promise<boolean> {
     return !!this.getCrypto()
   }
 
   // ==================== SDK Manager Requirements ====================
 
+  /** 获取 SDK 设备密钥管理器，不可用时抛出错误。 */
   requireSDKDeviceKeysManager(): DeviceKeysManager {
     const manager = this.getSDKDeviceKeysManager()
     if (!manager) throw new Error('DeviceKeysManager not available')
     return manager
   }
 
+  /** 获取 SDK 密钥备份管理器，不可用时抛出错误。 */
   requireSDKKeyBackupManager(): SDKKeyBackupManager {
     const manager = this.getSDKKeyBackupManager()
     if (!manager) throw new Error('SDKKeyBackupManager not available')
     return manager
   }
 
-  /**
-   * 要求必须能判定房间加密状态，供安全敏感路径（媒体上传）使用。
-   *
-   * 与 {@link getRoomEncryptionState} 的区别：状态为 `unknown` 时**抛错**，
-   * 调用方不得继续走明文分支。历史缺陷是 `if (isEncrypted) 加密上传 else 明文上传`，
-   * 任何查询失败都静默降级为明文上传。
-   *
-   * @param roomId 房间 ID
-   * @returns `true` 已加密；`false` 确认未加密
-   * @throws 无法判定房间加密状态
-   */
+  /** 安全敏感路径（媒体上传）专用：状态为 unknown 时抛错，避免查询失败静默降级为明文上传。 */
   async requireRoomEncryptionState(roomId: string): Promise<boolean> {
     const state = await this.getRoomEncryptionState(roomId)
     if (state === 'unknown') {

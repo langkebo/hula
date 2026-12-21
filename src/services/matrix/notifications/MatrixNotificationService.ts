@@ -1,5 +1,5 @@
-import type { IPusherRequest, IPushRule, MatrixClient, PushRuleAction, PushRuleKind } from 'matrix-js-sdk'
 import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
+import type { IPusherRequest, IPushRule, MatrixClient, PushRuleAction, PushRuleKind } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'

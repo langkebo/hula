@@ -1,4 +1,4 @@
-import type { Room } from 'matrix-js-sdk'
+import type { Room } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import {

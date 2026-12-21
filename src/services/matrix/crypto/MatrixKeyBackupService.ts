@@ -1,5 +1,10 @@
-import type { MatrixClient } from 'matrix-js-sdk'
-import type { RecoverRoomKeysResult, RecoverSessionKeyResult, RoomSessions, SessionData } from '@/services/matrix/sdk'
+import type {
+  MatrixClient,
+  RecoverRoomKeysResult,
+  RecoverSessionKeyResult,
+  RoomSessions,
+  SessionData
+} from '@/services/matrix/sdk'
 import type { BackupInfo, KeyBackupManager, MatrixAuthData, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
@@ -31,6 +36,7 @@ export type {
 const logger = createLogger('MatrixKeyBackupService')
 
 class MatrixKeyBackupService extends BaseMatrixService {
+  /** 初始化密钥备份服务，设置兜底客户端并记录日志。 */
   initialize(client: MatrixClient): void {
     this.setFallbackClient(client)
     logger.info('[KeyBackup] 服务已初始化')
@@ -41,6 +47,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     return client.getKeyBackupManager?.() ?? null
   }
 
+  /** 获取服务端最新备份版本信息；尚无备份（404）时返回 null，其他错误抛出。 */
   async checkKeyBackup(): Promise<BackupInfo | null> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -63,12 +70,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
-  /**
-   * 获取当前会话实际生效的密钥备份版本。
-   *
-   * 服务端存在备份版本不代表本设备已接入备份：未导入备份密钥或未信任备份时
-   * SDK 返回 null，UI 不应展示“已备份”。
-   */
+  /** 获取当前会话实际生效的密钥备份版本；未导入备份密钥或未信任备份时返回 null，UI 不应展示“已备份”。 */
   async getActiveSessionBackupVersion(): Promise<string | null> {
     try {
       const client: MatrixClientExtended = this.getClient() as MatrixClient & MatrixClientExtended
@@ -86,6 +88,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     return fetchKeyBackupTrustStatus(() => this.getClient())
   }
 
+  /** 创建新的密钥备份版本并返回版本号。 */
   async createKeyBackupVersion(infoRequest: CreateKeyBackupVersionRequest): Promise<{ version: string }> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -97,12 +100,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
-  /**
-   * 删除指定备份版本。
-   *
-   * 服务端要求删除备份版本走 UIA 时，调用方需通过 `auth` 传入认证数据；
-   * 首次无 auth 调用会收到 401 + flows，调用方收集密码后再带 auth 重试。
-   */
+  /** 删除指定备份版本；服务端要求 UIA 时调用方需通过 `auth` 传入认证数据后重试。 */
   async deleteKeyBackupVersion(version: string, auth?: MatrixAuthData): Promise<void> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -118,6 +116,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 从指定备份版本恢复密钥（可限定房间），返回密钥总数与已恢复数。 */
   async restoreKeyBackup(version: string, rooms?: string[]): Promise<RestoreBackupResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -133,11 +132,13 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 获取备份版本列表（仅包含当前最新备份版本；无备份时返回空数组）。 */
   async getBackupVersions(): Promise<BackupVersionInfo[]> {
     const backupInfo = await this.checkKeyBackup()
     return backupInfo ? [backupInfo] : []
   }
 
+  /** 创建备份版本并组装完整的版本信息返回。 */
   async createBackupVersion(algorithm: string, authData: BackupVersionInfo['auth_data']): Promise<BackupVersion> {
     const response = await this.createKeyBackupVersion({
       algorithm,
@@ -151,6 +152,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 获取指定备份版本的详细信息。 */
   async getBackupVersion(version: string): Promise<BackupVersion> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -191,6 +193,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     logger.info(`[KeyBackup] 删除备份版本成功: ${version}`)
   }
 
+  /** 获取指定备份版本下的全部房间密钥备份。 */
   async getAllBackupKeys(version: string): Promise<RoomKeyBackup> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -204,6 +207,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 将全部房间密钥上传到指定备份版本。 */
   async uploadKeys(version: string, keys: RoomKeyBackup): Promise<void> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -216,11 +220,13 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 从指定备份版本恢复密钥并记录日志。 */
   async recoverKeys(version: string): Promise<void> {
     await this.restoreKeyBackup(version)
     logger.info(`[KeyBackup] 恢复密钥成功: ${version}`)
   }
 
+  /** 查询指定备份版本的密钥恢复进度。 */
   async getRecoveryProgress(version: string): Promise<RecoveryProgress> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -234,6 +240,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 验证指定备份版本的完整性并返回校验结果。 */
   async verifyBackup(version: string): Promise<VerifyResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -247,6 +254,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 导出密钥备份，可选指定版本。 */
   async exportKeys(version?: string): Promise<ExportResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -260,6 +268,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 导入导出的密钥数据（完整导出结果或其 room_keys 部分），可选指定目标版本。 */
   async importKeys(keys: ExportResult | ExportResult['room_keys'], version?: string): Promise<ImportResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -273,30 +282,17 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 获取指定备份版本的全部房间密钥（代理 getAllBackupKeys）。 */
   async getBackupKeysByVersion(version: string): Promise<RoomKeyBackup> {
-    try {
-      const keyBackupManager = this.getKeyBackupManager()
-      if (!keyBackupManager) throw new Error('[KeyBackup] KeyBackupManager 不可用')
-      const result = await keyBackupManager.getAllRoomKeys(version)
-      return result
-    } catch (err) {
-      logger.error(`[KeyBackup] 获取指定版本密钥失败: ${version}, ${err}`)
-      throw err
-    }
+    return this.getAllBackupKeys(version)
   }
 
+  /** 将全部房间密钥上传到指定备份版本（代理 uploadKeys）。 */
   async uploadKeysToVersion(version: string, keys: RoomKeyBackup): Promise<void> {
-    try {
-      const keyBackupManager = this.getKeyBackupManager()
-      if (!keyBackupManager) throw new Error('[KeyBackup] KeyBackupManager 不可用')
-      await keyBackupManager.putAllRoomKeys(version, keys)
-      logger.info(`[KeyBackup] 上传密钥到指定版本成功: ${version}`)
-    } catch (err) {
-      logger.error(`[KeyBackup] 上传密钥到指定版本失败: ${version}, ${err}`)
-      throw err
-    }
+    await this.uploadKeys(version, keys)
   }
 
+  /** 获取指定房间在备份版本中的会话密钥集合。 */
   async getRoomBackupKeys(version: string, roomId: string): Promise<RoomSessions> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -309,6 +305,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 获取指定会话的备份密钥数据。 */
   async getSessionBackupKey(version: string, roomId: string, sessionId: string): Promise<SessionData['session_data']> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -321,6 +318,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 按版本批量恢复密钥，可限定房间列表与数量上限。 */
   async batchRecover(version: string, options?: { rooms?: string[]; limit?: number }): Promise<BatchRecoverResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -334,6 +332,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 按房间粒度恢复指定备份版本中的密钥。 */
   async recoverRoomKeys(version: string, roomId: string): Promise<RecoverRoomKeysResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -347,6 +346,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 按会话粒度恢复指定备份版本中的密钥。 */
   async recoverSessionKey(version: string, roomId: string, sessionId: string): Promise<RecoverSessionKeyResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -360,6 +360,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 按指定版本导出密钥备份。 */
   async exportKeysByVersion(version: string): Promise<ExportResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
@@ -372,6 +373,7 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
+  /** 将密钥导入到指定备份版本。 */
   async importKeysToVersion(version: string, keys: ExportResult | ExportResult['room_keys']): Promise<ImportResult> {
     try {
       const keyBackupManager = this.getKeyBackupManager()

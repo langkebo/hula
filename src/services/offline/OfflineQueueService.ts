@@ -35,23 +35,11 @@ interface QueuedOperation {
   retryCount: number
   maxRetries: number
   status: 'pending' | 'processing' | 'failed'
-  /**
-   * payload 已因持久化脱敏而丢失内容，进程重启后无法再 replay。
-   * 这类 failed 操作保留在队列里只为让 UI 提示「需要重新输入」，`retryFailed()` 会跳过它们。
-   */
+  /** payload 已因持久化脱敏而丢失内容，进程重启后无法再 replay。这类 failed 操作保留在队列里只为让 UI 提示「需要重新输入」，`retryFailed()` 会跳过它们。 */
   payloadRedacted?: boolean
 }
 
-/**
- * F-13 修复：哪些 payload 字段在 persistence 时需要脱敏（不能明文落盘 localStorage）
- * key 为 OperationType，value 为需要从 payload 中剥离的字段名列表。
- * 被脱敏的字段在 restoreQueue() 时会标记为已失效（无法 replay），
- * 因此离线消息在 App 重启后不会丢失队列结构，但内容必须用户重新输入。
- *
- * 注意：真实调用方的消息内容**嵌套**在 payload 内层，例如
- * `{ roomId, eventType, content: { body } }` 与 `{ tempMsgId, payload: { body } }`，
- * 因此脱敏必须按字段名递归进行，只匹配顶层字段会完全失效。
- */
+/** F-13：持久化时需脱敏的 payload 字段名（按 OperationType 配置）；脱敏需递归进行，恢复后这些操作标记为不可 replay。 */
 const SENSITIVE_PAYLOAD_FIELDS: Readonly<Partial<Record<OperationType, string[]>>> = {
   message: ['text', 'body']
 }
@@ -72,12 +60,7 @@ function containsBurnFlag(value: unknown, depth = 0): boolean {
   return Object.values(record).some((child) => containsBurnFlag(child, depth + 1))
 }
 
-/**
- * 递归按字段名脱敏。
- *
- * @param value 任意 payload 片段
- * @param sensitiveFields 当前 operation 需要脱敏的字段名
- */
+/** 递归按字段名脱敏 payload 片段（sensitiveFields 为当前 operation 需脱敏的字段名）。 */
 function redactDeep(value: unknown, sensitiveFields: readonly string[]): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => redactDeep(item, sensitiveFields))
@@ -115,10 +98,7 @@ const STORAGE_KEY = OFFLINE_QUEUE_STORAGE_KEY
 const MAX_RETRIES = 3
 const BASE_DELAY = 1000
 const MAX_DELAY = 30000
-/**
- * 队列容量上限（H-8）：长离线或对端长期不可用时队列会无界增长，
- * 既撑爆 localStorage 又让重放循环越拖越久。超出后按「最旧优先」淘汰。
- */
+/** 队列容量上限（H-8）：长离线或对端长期不可用时队列会无界增长，既撑爆 localStorage 又让重放循环越拖越久。超出后按「最旧优先」淘汰。 */
 const MAX_QUEUE_SIZE = 200
 
 /**
@@ -152,6 +132,11 @@ export class OfflineQueueService {
     this.replayFn = fn
   }
 
+  /**
+   * 将离线操作入队并持久化，超出容量上限时按最旧优先淘汰。
+   *
+   * @returns 新生成的操作 ID
+   */
   enqueue(type: OperationType, roomId: string, payload: Record<string, unknown>): string {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const op: QueuedOperation = {
@@ -171,10 +156,12 @@ export class OfflineQueueService {
     return id
   }
 
+  /** 获取当前队列中的全部操作（只读视图，含 pending/processing/failed） */
   getQueue(): readonly QueuedOperation[] {
     return this.queue
   }
 
+  /** 获取待重放（status 为 pending）的操作数量 */
   getPendingCount(): number {
     return this.queue.filter((op) => op.status === 'pending').length
   }
@@ -207,10 +194,7 @@ export class OfflineQueueService {
     return reset
   }
 
-  /**
-   * 容量控制（H-8）：超出上限时淘汰最旧的 pending，其次淘汰最旧的 failed。
-   * processing 中的操作正在投递，不参与淘汰。
-   */
+  /** 容量控制（H-8）：超出上限时淘汰最旧的 pending，其次淘汰最旧的 failed。 processing 中的操作正在投递，不参与淘汰。 */
   private enforceCapacity(): void {
     if (this.queue.length <= MAX_QUEUE_SIZE) return
 
@@ -229,6 +213,13 @@ export class OfflineQueueService {
     logger.warn(`离线队列超过上限 ${MAX_QUEUE_SIZE}，淘汰 ${victims.size} 个最旧操作`)
   }
 
+  /**
+   * 按顺序重放所有 pending 操作，单条操作失败时按指数退避重试，达到最大次数后标记为 failed。
+   *
+   * 已有重放进行中或未设置 replayFn 时直接返回 0 计数。
+   *
+   * @returns 本次重放的成功与失败操作数
+   */
   async replayAll(): Promise<{ succeeded: number; failed: number }> {
     if (this.processing || !this.replayFn) {
       return { succeeded: 0, failed: 0 }
@@ -276,21 +267,25 @@ export class OfflineQueueService {
     return { succeeded, failed }
   }
 
+  /** 从队列移除指定 ID 的操作并持久化 */
   removeOperation(id: string): void {
     this.queue = this.queue.filter((op) => op.id !== id)
     this.persistQueue()
   }
 
+  /** 清空所有 failed 状态的操作并持久化 */
   clearFailed(): void {
     this.queue = this.queue.filter((op) => op.status !== 'failed')
     this.persistQueue()
   }
 
+  /** 清空整个离线队列并持久化 */
   clearAll(): void {
     this.queue = []
     this.persistQueue()
   }
 
+  /** 监听 window 的 online 事件，网络恢复时自动重放队列（重复调用无副作用） */
   startNetworkListener(): void {
     if (this.onlineHandler) return
 
@@ -301,6 +296,7 @@ export class OfflineQueueService {
     window.addEventListener('online', this.onlineHandler)
   }
 
+  /** 移除 online 事件监听，停止网络恢复触发的自动重放 */
   stopNetworkListener(): void {
     if (this.onlineHandler) {
       window.removeEventListener('online', this.onlineHandler)
@@ -409,6 +405,7 @@ export class OfflineQueueService {
     }
   }
 
+  /** 销毁服务：停止网络与连接监听并清空重放函数 */
   destroy(): void {
     this.stopNetworkListener()
     this.stopConnectionListener()

@@ -1,5 +1,5 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import { TauriCommand } from '@/enums'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { hasTauriRuntime } from '@/utils/AppHarness'
 import { createLogger } from '@/utils/Logger'
 import { invokeWithResult } from '@/utils/TauriInvokeHandler'
@@ -62,7 +62,7 @@ class AdminFacadeService extends AdminFacadeUserRoomMethods {
   )
   readonly applications = new AdminApplicationService(
     async () =>
-      (await this.sdkAdmin()) as import('matrix-js-sdk/admin').AdminManager &
+      (await this.sdkAdmin()) as import('@/services/matrix/sdk').AdminManager &
         import('./ApplicationService').ApplicationServiceAdmin
   )
   readonly reports = new AdminReportService(
@@ -93,7 +93,7 @@ class AdminFacadeService extends AdminFacadeUserRoomMethods {
       // 客户端尚未初始化时（启动早期竞态），跳过权限验证，
       // 避免 "客户端未初始化" 错误产生误导性 ERROR 日志。
       // 由 AdminStore.checkAdminStatus() 在 isLoggedIn 变为 true 后重新触发。
-      let client: import('matrix-js-sdk').MatrixClient | null = null
+      let client: import('@/services/matrix/sdk').MatrixClient | null = null
       try {
         client = this.getClient()
       } catch {
@@ -164,14 +164,14 @@ class AdminFacadeService extends AdminFacadeUserRoomMethods {
     }
   }
 
-  private async sdkAdmin(): Promise<import('matrix-js-sdk/admin').AdminManager> {
+  private async sdkAdmin(): Promise<import('@/services/matrix/sdk').AdminManager> {
     const hasPermission = await this.verifyServerSidePermission()
     if (!hasPermission) {
       logger.debug('[Admin] 非管理员用户跳过 SDK AdminManager 访问（正常业务流，非异常）')
       throw new Error('ADMIN_PERMISSION_DENIED')
     }
     const client = this.getClient() as MatrixClient & {
-      getAdminManager?: () => import('matrix-js-sdk/admin').AdminManager
+      getAdminManager?: () => import('@/services/matrix/sdk').AdminManager
     }
     const manager = client.getAdminManager?.()
     if (!manager) {

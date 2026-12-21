@@ -35,12 +35,7 @@ export type TjgCapability =
   | 'qr-rendezvous'
   | 'mutual-rooms'
 
-/**
- * 能力三态判定结果。
- * - `supported`：服务端显式声明支持
- * - `unsupported`：能力快照已加载，但服务端未声明该能力
- * - `unknown`：能力快照尚未加载（登录前 / 探测失败），调用方按 unsupported 处理
- */
+/** 能力三态判定结果。 - `supported`：服务端显式声明支持 - `unsupported`：能力快照已加载，但服务端未声明该能力 - `unknown`：能力快照尚未加载（登录前 / 探测失败），调用方按 unsupported 处理 */
 export type CapabilityStatus = 'supported' | 'unsupported' | 'unknown'
 
 /**
@@ -129,10 +124,7 @@ export const HULA_CAPABILITY_ALIASES: Record<TjgCapability, { unstable: string[]
   }
 }
 
-/**
- * MSC4388 rendezvous 探测结果。
- * 只有 `available && createAvailable` 时才应展示「用 QR 登录另一台设备」入口。
- */
+/** MSC4388 rendezvous 探测结果。只有 `available && createAvailable` 时才应展示「用 QR 登录另一台设备」入口。 */
 export interface Msc4388ProbeResult {
   available: boolean
   createAvailable: boolean
@@ -149,18 +141,12 @@ export class CapabilityUnavailableError extends Error {
   }
 }
 
-/**
- * Lazy store resolver — set at application boot by registerCapabilityStore().
- * This breaks the static import cycle between service and store layers.
- */
+/** Lazy store resolver — set at application boot by registerCapabilityStore(). This breaks the static import cycle between service and store layers. */
 let _capabilityStore: ReturnType<typeof import('@/stores/domains/chat/capability').useCapabilityStore> | null = null
 let _storeResolver: (() => ReturnType<typeof import('@/stores/domains/chat/capability').useCapabilityStore>) | null =
   null
 
-/**
- * Register the capability store resolver. Called once at app initialization
- * (before any capability queries) to break the circular dependency.
- */
+/** Register the capability store resolver. Called once at app initialization (before any capability queries) to break the circular dependency. */
 export function registerCapabilityStoreResolver(
   resolver: () => ReturnType<typeof import('@/stores/domains/chat/capability').useCapabilityStore>
 ): void {
@@ -190,10 +176,7 @@ function tryGetStore() {
 /** admin-api 可用性判定（由桌面端 admin 桥接层在路由注册期注入）。 */
 let _adminApiAvailabilityResolver: (() => boolean) | null = null
 
-/**
- * 注册 admin-api 可用性判定器。桌面端 admin 桥接层在路由注册期调用；
- * 移动端不注册，能力位恒为不可用，避免 admin 代码进入移动端产物。
- */
+/** 注册 admin-api 可用性判定器。桌面端 admin 桥接层在路由注册期调用；移动端不注册，能力位恒为不可用，避免 admin 代码进入移动端产物。 */
 export function registerAdminApiAvailabilityResolver(resolver: (() => boolean) | null): void {
   _adminApiAvailabilityResolver = resolver
 }
@@ -205,10 +188,7 @@ class MatrixCapabilityService {
   // 与 startClient store 方法中 fire-and-forget refreshCapabilities() 并发触发。
   private capabilityFlight = new SingleFlight<MatrixCapabilities | null>()
 
-  /**
-   * 能力三态判定（唯一判定实现）。
-   * 能力快照未加载时返回 `unknown`；调用方按 `unsupported` 处理，不渲染入口。
-   */
+  /** 能力三态判定（唯一判定实现）。能力快照未加载时返回 `unknown`；调用方按 `unsupported` 处理，不渲染入口。 */
   getCapabilityStatus(capability: TjgCapability): CapabilityStatus {
     // 这两个能力位不由服务端宣告，改由客户端状态判定，不能走别名表。
     if (capability === 'e2ee') return this.canUseE2EE() ? 'supported' : 'unsupported'
@@ -222,6 +202,7 @@ class MatrixCapabilityService {
     return supported ? 'supported' : 'unsupported'
   }
 
+  /** 判断能力位是否可用（仅当三态判定结果为 `supported` 时返回 true，未知按不可用处理）。 */
   hasCapability(capability: TjgCapability): boolean {
     return this.getCapabilityStatus(capability) === 'supported'
   }
@@ -237,10 +218,12 @@ class MatrixCapabilityService {
     return _adminApiAvailabilityResolver?.() ?? false
   }
 
+  /** 服务端是否支持好友列表能力（`friend-list`）。 */
   canUseFriendList(): boolean {
     return this.hasCapability('friend-list')
   }
 
+  /** 服务端是否支持 Sliding Sync（`sliding-sync`）能力。 */
   canUseSlidingSync(): boolean {
     return this.hasCapability('sliding-sync')
   }
@@ -250,16 +233,17 @@ class MatrixCapabilityService {
     return matrixEncryptionContextService.getCurrentSessionContext().isCryptoEnabled
   }
 
+  /** 服务端是否支持语音/视频通话（`voip`）能力。 */
   canUseVoip(): boolean {
     return this.hasCapability('voip')
   }
 
-  /** 检测是否支持阅后即焚能力
-   */
+  /** 检测是否支持阅后即焚能力 */
   canUseBurnAfterRead(): boolean {
     return this.hasCapability('burn-after-read')
   }
 
+  /** 是否支持线程（threads）：直接检查线程相关 unstable features 或稳定能力 `m.thread`，不经过能力别名表；能力 store 不可用时返回 false。 */
   canUseThreads(): boolean {
     const store = tryGetStore()
     if (!store) return false
@@ -268,6 +252,7 @@ class MatrixCapabilityService {
     )
   }
 
+  /** 断言能力可用，不可用时抛出 `CapabilityUnavailableError`。 */
   requireCapability(capability: TjgCapability): void {
     if (!this.hasCapability(capability)) {
       throw new CapabilityUnavailableError(capability)
@@ -363,17 +348,11 @@ class MatrixCapabilityService {
 
 export const matrixCapabilityService = new MatrixCapabilityService()
 
-/**
- * Composable: unified server capability checks.
- * This is the bridge layer that connects service + store at consumption time.
- */
+/** Composable: unified server capability checks. This is the bridge layer that connects service + store at consumption time. */
 export function useServerCapability() {
   const service = matrixCapabilityService
 
-  /**
-   * 能力 id → 判定函数（唯一实现）。
-   * 桌面设置页与移动设置页共用，避免两端各维护一份映射后判定口径分叉。
-   */
+  /** 能力 id → 判定函数（唯一实现）。桌面设置页与移动设置页共用，避免两端各维护一份映射后判定口径分叉。 */
   const capabilityCheckers: Record<TjgCapability, () => boolean> = {
     'sliding-sync': () => service.canUseSlidingSync(),
     e2ee: () => service.canUseE2EE(),

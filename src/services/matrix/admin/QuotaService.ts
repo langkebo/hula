@@ -1,6 +1,5 @@
-import type { MatrixClient } from 'matrix-js-sdk'
 import { matrixMediaService } from '@/services/matrix/media/MatrixMediaService'
-import type { AdminManager } from '@/services/matrix/sdk'
+import type { AdminManager, MatrixClient } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import type { QuotaAlert, QuotaStats, QuotaStatus, ServerQuota } from './AdminTypes'
 

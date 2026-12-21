@@ -5,10 +5,9 @@
  * 参考 API 契约: presence.md
  */
 
-import type { MatrixClient } from 'matrix-js-sdk'
 import { formatMatrixError } from '@/common/matrixErrorTranslator'
 import { isShowOnlineStatusEnabled } from '@/services/matrix/privacyPreferences'
-import type { IPresenceEvent, MatrixEvent, User } from '@/services/matrix/sdk'
+import type { IPresenceEvent, MatrixClient, MatrixEvent, User } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
 import { recordSentPresence, resolveOutgoingPresence } from '@/utils/userStatus'

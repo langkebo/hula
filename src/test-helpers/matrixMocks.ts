@@ -9,8 +9,8 @@
  * helper's return type. Override fields with `overrides` to specialize.
  */
 
-import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk'
 import { vi } from 'vitest'
+import type { MatrixClient, MatrixEvent, Room } from '@/services/matrix/sdk'
 
 type AnyFn = (...args: unknown[]) => unknown
 

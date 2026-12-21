@@ -1,11 +1,11 @@
-import type { MatrixClient } from 'matrix-js-sdk'
+import { DEFAULT_PAGE_LIMIT, LARGE_PAGE_LIMIT } from '@/common/constants'
 import type {
   AdminAccountDetails,
   BatchCreateUsersRequest,
   BatchDeactivateUsersRequest,
-  DeviceInfo
-} from 'matrix-js-sdk/admin'
-import { DEFAULT_PAGE_LIMIT, LARGE_PAGE_LIMIT } from '@/common/constants'
+  DeviceInfo,
+  MatrixClient
+} from '@/services/matrix/sdk'
 import { isNonEmptyString, isValidMatrixUserId } from '@/utils/inputValidation'
 import { createLogger } from '@/utils/Logger'
 import type {
@@ -27,7 +27,7 @@ import { UserRateLimitMethods } from './UserRateLimitMethods'
 const logger = createLogger('UserService')
 
 type UserDomainClientGetter = () => MatrixClient
-type UserDomainSdkGetter = () => Promise<import('matrix-js-sdk/admin').AdminManager>
+type UserDomainSdkGetter = () => Promise<import('@/services/matrix/sdk').AdminManager>
 
 /** synapse-rust 扩展：getUserRooms 返回的房间对象（SDK 类型为 string[]） */
 interface SynapseUserRoom {

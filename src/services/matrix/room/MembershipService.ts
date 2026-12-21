@@ -1,4 +1,4 @@
-import type { Room, RoomMember } from 'matrix-js-sdk'
+import type { Room, RoomMember } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'

@@ -12,7 +12,7 @@
  *   POST /telemetry/alerts/{alert_id}/ack           确认告警
  *   GET  /telemetry/health                          健康检查（含数据库与告警快照）
  */
-import type { MatrixClient } from 'matrix-js-sdk'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('AdminTelemetry')

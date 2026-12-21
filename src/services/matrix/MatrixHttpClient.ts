@@ -1,4 +1,4 @@
-import type { MatrixClient } from 'matrix-js-sdk'
+import type { MatrixClient } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import { AI_EXTENSION_ENABLED, AIExtensionDisabledError, isAiExtensionEndpoint } from './MatrixHttpClientAiGate'
 import { buildAbsoluteEndpointUrl } from './MatrixRawUploadChannel'

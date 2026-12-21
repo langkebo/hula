@@ -1,7 +1,6 @@
-import type { MatrixEvent } from 'matrix-js-sdk'
 import { MessageStatusEnum, MsgEnum } from '@/enums'
 import type { EncryptedAttachmentFile } from '@/services/matrix/crypto/MatrixAttachmentEncryptionService'
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, MatrixEvent } from '@/services/matrix/sdk'
 import type {
   BeaconBody,
   FileBody,
