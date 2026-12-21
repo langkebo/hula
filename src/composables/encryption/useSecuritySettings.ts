@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 import { useKeyExport } from './useKeyExport'
+import { type KeyImportOutcome, useKeyImport } from './useKeyImport'
 
 /** 备份摘要：version 为空表示服务端未返回版本号 */
 interface SecurityBackupInfo {
@@ -22,6 +23,7 @@ type RecoveryKeyExportResult = { ok: true } | { ok: false; reason: 'encryption-d
 export function useSecuritySettings() {
   const encryptionStore = useEncryptionStore()
   const { isExporting, exportKeys } = useKeyExport()
+  const { isImporting, importKeysFromFile } = useKeyImport()
 
   /** 设备密钥刷新是否进行中（用于按钮 loading 与防重入） */
   const deviceKeysRefreshing = ref(false)
@@ -65,6 +67,17 @@ export function useSecuritySettings() {
   }
 
   /**
+   * 从导出文件导入房间密钥（与导出共用同一套格式，形成导出-导入闭环）。
+   *
+   * 未开启加密时直接返回 `disabled`；文件读取、解析与导入异常均
+   * 转为失败原因返回，由调用方翻译成本端提示。
+   */
+  async function importRecoveryKeys(file: File): Promise<KeyImportOutcome> {
+    if (!encryptionEnabled.value) return { ok: false, reason: 'disabled' }
+    return importKeysFromFile(file)
+  }
+
+  /**
    * 触发 SDK 重新拉取所有已知用户的设备密钥（修复过期设备密钥缓存）。
    *
    * 返回 `false` 表示加密未启用、SDK 不支持或上一次刷新仍在进行中。
@@ -87,11 +100,13 @@ export function useSecuritySettings() {
     backupInfo,
     backupLoading,
     exportLoading: isExporting,
+    importLoading: isImporting,
     deviceKeysRefreshing,
     refreshEncryptionStatus,
     refreshBackupStatus,
     markSecurityKeyConfigured,
     exportRecoveryKeys,
+    importRecoveryKeys,
     refreshTrackedDeviceKeys
   }
 }

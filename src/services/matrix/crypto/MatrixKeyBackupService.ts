@@ -1,6 +1,6 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import type { RecoverRoomKeysResult, RecoverSessionKeyResult, RoomSessions, SessionData } from '@/services/matrix/sdk'
-import type { BackupInfo, KeyBackupManager, MatrixClientExtended } from '@/types/matrix-extensions'
+import type { BackupInfo, KeyBackupManager, MatrixAuthData, MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import type {
@@ -84,11 +84,21 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
-  async deleteKeyBackupVersion(version: string): Promise<void> {
+  /**
+   * 删除指定备份版本。
+   *
+   * 服务端要求删除备份版本走 UIA 时，调用方需通过 `auth` 传入认证数据；
+   * 首次无 auth 调用会收到 401 + flows，调用方收集密码后再带 auth 重试。
+   */
+  async deleteKeyBackupVersion(version: string, auth?: MatrixAuthData): Promise<void> {
     try {
       const keyBackupManager = this.getKeyBackupManager()
       if (!keyBackupManager) throw new Error('[KeyBackup] KeyBackupManager 不可用')
-      await keyBackupManager.deleteBackupVersion(version)
+      if (auth) {
+        await keyBackupManager.deleteBackupVersion(version, auth)
+      } else {
+        await keyBackupManager.deleteBackupVersion(version)
+      }
     } catch (err) {
       logger.error(`[KeyBackup] 删除密钥备份版本失败: ${version}, ${err}`)
       throw err
@@ -162,8 +172,9 @@ class MatrixKeyBackupService extends BaseMatrixService {
     }
   }
 
-  async deleteBackupVersion(version: string): Promise<void> {
-    await this.deleteKeyBackupVersion(version)
+  /** 删除备份版本（`auth` 存在时透传 UIA 认证数据） */
+  async deleteBackupVersion(version: string, auth?: MatrixAuthData): Promise<void> {
+    await this.deleteKeyBackupVersion(version, auth)
     logger.info(`[KeyBackup] 删除备份版本成功: ${version}`)
   }
 

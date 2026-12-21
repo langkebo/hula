@@ -5,6 +5,7 @@
  * flow (multi-branch with SSSS non-blocking upload and timeout protection).
  */
 
+import { AccountDataEchoTimeoutError } from '@/services/matrix/sdk'
 import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { setSecretStorageKeyFromRecoveryKey } from '../secretStorageKeyVault'
@@ -21,8 +22,10 @@ import type { KeyBackupSetupInput } from './keyBackupSetupHelpers'
 import {
   bootstrapSecretStorageVerified,
   ensureSyncRunning,
-  uploadSsssKeyDirectly,
-  withTimeout
+  KEY_BACKUP_RESET_ACCOUNT_DATA_OPTIONS,
+  KEY_BACKUP_RESET_ECHO_TIMEOUT_MS,
+  resetKeyBackupWithEchoGuard,
+  uploadSsssKeyDirectly
 } from './keyBackupSetupHelpers'
 import { parseRoomKeysExport } from './ssssKeyDescription'
 
@@ -56,7 +59,17 @@ export class CryptoKeyBackupAdapter {
     if (crypto) {
       const backupInfo = await crypto.getKeyBackupInfo()
       if (!backupInfo) {
-        await crypto.resetKeyBackup(this.buildUiaAuthData())
+        try {
+          await crypto.resetKeyBackup(this.buildUiaAuthData(), KEY_BACKUP_RESET_ACCOUNT_DATA_OPTIONS)
+        } catch (err) {
+          if (!(err instanceof AccountDataEchoTimeoutError)) throw err
+          const afterInfo = await crypto.getKeyBackupInfo()
+          if (!afterInfo) {
+            throw new Error(`创建密钥备份失败：未收到同步回显（超时 ${KEY_BACKUP_RESET_ECHO_TIMEOUT_MS}ms），请重试`)
+          }
+          logger.warn('创建密钥备份回显超时但服务端已存在备份版本，视为成功')
+          return
+        }
         logger.info('创建新的密钥备份')
       }
     }
@@ -196,20 +209,7 @@ export class CryptoKeyBackupAdapter {
       // 阶段 B 完成后再静默等待 61s（45s 超时 + 回查），期间界面只剩 loading，
       // 用户侧表现为「应用无响应」。现在改为：20s 上限 + 超时后回查服务端，
       // 只有确认出现新的备份版本才算成功，否则立刻抛带原因的错误。
-      const versionBefore = await this.readBackupVersion(crypto, log)
-      log(`阶段 C: resetKeyBackup 开始 — 重置前备份版本=${versionBefore ?? '无'}`)
-      try {
-        await withTimeout(crypto.resetKeyBackup(authData), 20_000, 'resetKeyBackup 超时 (20s)')
-      } catch (err) {
-        const versionAfter = await this.readBackupVersion(crypto, log)
-        if (versionAfter && versionAfter !== versionBefore) {
-          log(`阶段 C 超时但服务端已出现备份版本 ${versionAfter}，视为成功`)
-        } else {
-          throw new Error(
-            `密钥备份版本创建失败：${err instanceof Error ? err.message : String(err)}（当前备份版本=${versionAfter ?? '无'}）`
-          )
-        }
-      }
+      await resetKeyBackupWithEchoGuard(crypto, authData, log, '阶段 C')
       log(`分支 3C 完成: 备份版本已建立 (${Date.now() - t3}ms)`)
 
       if (!generatedKey.encodedPrivateKey) {
@@ -220,38 +220,10 @@ export class CryptoKeyBackupAdapter {
       log('分支 4: 调用 resetKeyBackup (bootstrapSecretStorage 不可用)')
       // 同阶段 C：sliding sync 下 resetKeyBackup 可能等不到 sync 回声而永不 settle，
       // 用短超时 + 服务端回查兜底，避免 UI 无限 loading。
-      const versionBefore = await this.readBackupVersion(crypto, log)
-      try {
-        await withTimeout(crypto.resetKeyBackup(authData), 20_000, 'resetKeyBackup 超时 (20s)')
-      } catch (err) {
-        const versionAfter = await this.readBackupVersion(crypto, log)
-        if (!versionAfter || versionAfter === versionBefore) {
-          throw new Error(
-            `密钥备份版本创建失败：${err instanceof Error ? err.message : String(err)}（当前备份版本=${versionAfter ?? '无'}）`
-          )
-        }
-        log(`分支 4 超时但服务端已出现备份版本 ${versionAfter}，视为成功`)
-      }
+      await resetKeyBackupWithEchoGuard(crypto, authData, log, '分支 4')
       const key = generatedKey?.encodedPrivateKey || ''
       log('分支 4 完成: resetKeyBackup 成功')
       return key
-    }
-  }
-
-  /**
-   * 读取服务端当前 key backup 版本号。
-   *
-   * 用于阶段 C 的前置记录与超时回查：`resetKeyBackup` 在 sliding sync 下可能
-   * 因为等不到 sync 回声而永不 settle，此时只能靠服务端真实状态判断成败。
-   * 读取失败一律返回 null，不打断主流程。
-   */
-  private async readBackupVersion(crypto: CryptoApi, log: (msg: string) => void): Promise<string | null> {
-    try {
-      const info = await withTimeout(crypto.getKeyBackupInfo(), 5_000, 'getKeyBackupInfo 超时 (5s)')
-      return info?.version ?? null
-    } catch (err) {
-      log(`阶段 C: 读取备份版本失败 — ${err instanceof Error ? err.message : String(err)}`)
-      return null
     }
   }
 

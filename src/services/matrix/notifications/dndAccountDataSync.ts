@@ -1,4 +1,4 @@
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, SetAccountDataOptions } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import type { DndWindow } from './dndWindow'
 
@@ -9,7 +9,7 @@ export const DND_ACCOUNT_DATA_TYPE = 'io.hula.dnd_settings'
 
 /** 账号数据同步只需要 `setAccountData`，不依赖完整客户端（content 沿用 SDK `IContent` 契约）。 */
 interface DndAccountDataWriter {
-  setAccountData(type: string, content: IContent): Promise<unknown>
+  setAccountData(type: string, content: IContent, options?: SetAccountDataOptions): Promise<unknown>
 }
 
 /**
@@ -24,7 +24,8 @@ interface DndAccountDataWriter {
  */
 export async function pushDndToAccountData(client: DndAccountDataWriter, settings: DndWindow): Promise<void> {
   try {
-    await client.setAccountData(DND_ACCOUNT_DATA_TYPE, { ...settings })
+    // 本地镜像已更新，服务端同步无需等待 /sync 回显
+    await client.setAccountData(DND_ACCOUNT_DATA_TYPE, { ...settings }, { waitForEcho: false })
     logger.info('[MatrixNotification] DND 设置已同步到服务端')
   } catch (err) {
     logger.error(`[MatrixNotification] 同步 DND 设置到服务端失败: ${err}`)

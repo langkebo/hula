@@ -156,7 +156,11 @@ export function useDeviceVerifyFlow(options: UseDeviceVerifyFlowOptions = {}) {
 
     let txnId: string | null = null
     try {
-      txnId = await matrixVerificationService.startSasVerification(uid, did)
+      // 本账号其它设备走专用入口，避免把当前会话 deviceId 误当目标
+      const isOwnUser = matrixVerificationService.getCurrentUserId?.() === uid
+      txnId = isOwnUser
+        ? await matrixVerificationService.startSasVerificationWithCurrentUser(did)
+        : await matrixVerificationService.startSasVerification(uid, did)
       currentTransactionId.value = txnId
       bindTransactionTerminal(txnId)
       targetUserId.value = uid

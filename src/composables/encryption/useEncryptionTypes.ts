@@ -67,6 +67,8 @@ export interface UseEncryptionResult {
   requestUserVerification: (userId: string, methods?: string[]) => Promise<string>
 
   startSasVerification: (userId: string, deviceId: string) => Promise<string>
+  /** 验证本账号的其它设备（发起对当前会话的 SAS 验证） */
+  startSasVerificationWithCurrentUser: (deviceId: string) => Promise<string>
   acceptVerification: (transactionId: string) => Promise<void>
   confirmSas: (transactionId: string) => Promise<void>
   cancelVerification: (transactionId: string, reason: string) => Promise<void>

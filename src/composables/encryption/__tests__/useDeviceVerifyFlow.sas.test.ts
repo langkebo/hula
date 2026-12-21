@@ -16,6 +16,8 @@ const svc = vi.hoisted(() => ({
   cancelVerification: vi.fn(),
   getPendingVerifications: vi.fn(),
   startSasVerification: vi.fn(),
+  startSasVerificationWithCurrentUser: vi.fn(),
+  getCurrentUserId: vi.fn(),
   subscribeTransactionTerminal: vi.fn()
 }))
 
@@ -213,5 +215,21 @@ describe('useDeviceVerifyFlow SAS 生命周期', () => {
     await flow.cancelVerification('user_cancelled')
     expect(svc.cancelVerification).toHaveBeenCalledTimes(1)
     expect(flow.step.value).toBe('cancelled')
+  })
+
+  it('本账号其它设备经 startSasVerificationWithCurrentUser 发起，跨用户仍走 startSasVerification', async () => {
+    svc.getCurrentUserId.mockReturnValue('@alice:example.com')
+    svc.startSasVerificationWithCurrentUser.mockResolvedValue('txn-self')
+    svc.startSasVerification.mockResolvedValue('txn-other')
+    svc.waitForSasView.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
+    const flow = useDeviceVerifyFlow()
+
+    expect(await flow.startSas('@alice:example.com', 'SELF_LAPTOP')).toBe(true)
+    expect(svc.startSasVerificationWithCurrentUser).toHaveBeenCalledWith('SELF_LAPTOP')
+    expect(svc.startSasVerification).not.toHaveBeenCalled()
+    expect(flow.currentTransactionId.value).toBe('txn-self')
+
+    expect(await flow.startSas('@bob:example.com', 'BOB_PHONE')).toBe(true)
+    expect(svc.startSasVerification).toHaveBeenCalledWith('@bob:example.com', 'BOB_PHONE')
   })
 })

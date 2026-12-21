@@ -81,6 +81,23 @@
         {{ t('setting.security.export') }}
       </n-button>
     </div>
+    <div class="setting-item" data-test="import-keys-item">
+      <div class="setting-info">
+        <span class="setting-label">{{ t('setting.security.import_keys') }}</span>
+        <span class="setting-desc">{{ t('setting.security.import_keys_desc') }}</span>
+      </div>
+      <div>
+        <input
+          ref="importInputRef"
+          class="import-file-input"
+          type="file"
+          accept=".json,application/json"
+          @change="handleImportFileChange" />
+        <n-button size="small" :loading="importLoading" @click="triggerImport">
+          {{ t('setting.security.import') }}
+        </n-button>
+      </div>
+    </div>
     <div class="setting-item">
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.security.secure_backup_label') }}</span>
@@ -105,7 +122,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { NButton, NDivider } from 'naive-ui'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resetSecureStorageBackendCache } from '@/services/secure/secureStorage'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
@@ -126,16 +143,33 @@ const props = defineProps<{
   backupInfo: BackupInfo | null
   backupLoading: boolean
   exportLoading: boolean
+  importLoading: boolean
   deviceKeysRefreshing: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'setup-backup'): void
   (e: 'export-key'): void
+  (e: 'import-key', file: File): void
   (e: 'manage-security-key'): void
   (e: 'manage-secure-backup'): void
   (e: 'refresh-device-keys'): void
 }>()
+
+const importInputRef = ref<HTMLInputElement | null>(null)
+
+/** 打开隐藏的文件选择器，选择密钥导出文件后交给父组件导入 */
+function triggerImport() {
+  importInputRef.value?.click()
+}
+
+function handleImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // 重置 value 允许用户连续选择同一个文件重试
+  input.value = ''
+  if (file) emit('import-key', file)
+}
 
 const { t } = useI18n()
 
@@ -252,6 +286,10 @@ const backupStatusText = computed(() => {
   font-size: var(--tjg-font-size-sm);
   color: var(--tjg-text-quaternary);
   margin-top: var(--tjg-space-1);
+}
+
+.import-file-input {
+  display: none;
 }
 
 .setting-item {

@@ -122,6 +122,21 @@
               </template>
             </van-cell>
 
+            <van-cell
+              data-testid="security-import-keys"
+              :title="t('mobile_security.import_keys')"
+              is-link
+              @click="triggerImportKeys">
+              <template #icon>
+                <div
+                  class="w-40px h-40px rounded-full bg-[var(--tjg-color-info-100)] mr-12px flex items-center justify-center">
+                  <svg class="w-20px h-20px color-[--tjg-color-info-500]" aria-hidden="true">
+                    <use href="#Importing" />
+                  </svg>
+                </div>
+              </template>
+            </van-cell>
+
             <van-cell :title="$t('verification.title')" is-link @click="showDeviceVerify = true">
               <template #icon>
                 <div
@@ -141,6 +156,13 @@
             @verified="onDeviceVerified" />
 
           <MobileSecureBackupDialog v-model="showSecureBackup" @complete="onSecureBackupComplete" />
+          <input
+            ref="importInputRef"
+            data-testid="security-import-input"
+            class="hidden"
+            type="file"
+            accept=".json,application/json"
+            @change="handleImportKeysChange" />
 
           <div class="text-14px text-[var(--tjg-text-secondary)] mt-16px mb-8px">
             {{ t('mobile_security.privacy_section') }}
@@ -248,8 +270,15 @@ const {
   securityKeyConfigured: crossSigningEnabled,
   hasBackup: keyBackupEnabled,
   refreshEncryptionStatus,
-  exportRecoveryKeys
+  exportRecoveryKeys,
+  importRecoveryKeys
 } = useSecuritySettings()
+
+const importInputRef = ref<HTMLInputElement | null>(null)
+
+function triggerImportKeys() {
+  importInputRef.value?.click()
+}
 
 const matrixStore = useMatrixStore()
 const showDeviceVerify = ref(false)
@@ -330,6 +359,26 @@ async function handleExportKeys() {
         message: t('mobile_security.export_keys_failed')
       })
     }
+  }
+}
+
+async function handleImportKeysChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const result = await importRecoveryKeys(file)
+  if (result.ok) {
+    showToast({
+      type: 'success',
+      message: t('mobile_security.keys_imported', { count: String(result.imported) })
+    })
+  } else if (result.reason === 'disabled') {
+    showToast({ type: 'fail', message: t('setting.security.enable_encryption_first') })
+  } else if (result.reason === 'empty') {
+    showToast({ type: 'fail', message: t('mobile_security.import_keys_empty') })
+  } else {
+    showToast({ type: 'fail', message: t('mobile_security.import_keys_failed') })
   }
 }
 

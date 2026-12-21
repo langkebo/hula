@@ -9,7 +9,8 @@ import DeviceVerifyDialog from '../DeviceVerifyDialog.vue'
  * - `userId` prop 决定 targetUserId；跨用户时去拉取对方设备列表
  * - 跨用户时**不得**把本机 deviceId 兜底成目标设备（否则发出 (对方, 我的设备) 无效事务）
  * - 未选设备时 startVerification 必须被阻断，不得发起空 deviceId 请求
- * - 自验证（不传 userId）行为与历史一致：不拉设备列表、回退会话 deviceId
+ * - 本账号其它设备：拉取设备列表并排除当前设备，经 startSasVerificationWithCurrentUser 发起
+ * - 无其他设备时给出空态且阻断发起
  * - 入站请求的 userId/deviceId 优先于 userId prop
  *
  * 不覆盖：对话框渲染细节（DeviceVerifyDialog.test.ts）、SAS 状态机分支
@@ -28,6 +29,7 @@ const {
   getCurrentSessionContextMock,
   waitForSasViewMock,
   startSasVerificationMock,
+  startSasVerificationWithCurrentUserMock,
   acceptVerificationMock,
   getPendingVerificationsMock,
   getUserDevicesMock,
@@ -36,6 +38,7 @@ const {
   getCurrentSessionContextMock: vi.fn(),
   waitForSasViewMock: vi.fn(),
   startSasVerificationMock: vi.fn(),
+  startSasVerificationWithCurrentUserMock: vi.fn(),
   acceptVerificationMock: vi.fn(),
   getPendingVerificationsMock: vi.fn(),
   getUserDevicesMock: vi.fn(),
@@ -139,6 +142,7 @@ vi.mock('@/composables/encryption', () => ({
     getCurrentSessionContext: getCurrentSessionContextMock,
     waitForSasView: waitForSasViewMock,
     startSasVerification: startSasVerificationMock,
+    startSasVerificationWithCurrentUser: startSasVerificationWithCurrentUserMock,
     acceptVerification: acceptVerificationMock,
     getPendingVerifications: getPendingVerificationsMock
   })
@@ -189,6 +193,7 @@ describe('DeviceVerifyDialog 跨用户验证', () => {
     })
     waitForSasViewMock.mockResolvedValue({ emoji: [['🐶', 'Dog']], decimal: null })
     startSasVerificationMock.mockResolvedValue('txn-123')
+    startSasVerificationWithCurrentUserMock.mockResolvedValue('txn-self-other')
     acceptVerificationMock.mockResolvedValue(undefined)
     getPendingVerificationsMock.mockResolvedValue([])
     getUserDevicesMock.mockResolvedValue([
@@ -270,15 +275,75 @@ describe('DeviceVerifyDialog 跨用户验证', () => {
     expect(wrapper.text()).toContain('该用户暂无可验证的设备')
   })
 
-  it('不传 userId 时行为与历史一致：不拉设备列表、回退会话 deviceId', async () => {
+  it('不传 userId 时拉取本账号其它设备并排除当前设备', async () => {
+    getUserDevicesMock.mockResolvedValue([
+      { device_id: SELF_DEVICE, display_name: 'This Device' },
+      { device_id: 'SELF_LAPTOP', display_name: 'My Laptop' }
+    ])
+
     const wrapper = mountDialog()
     await flushPromises()
 
     expect(vmOf(wrapper).isVerifyingOtherUser).toBe(false)
-    expect(getUserDevicesMock).not.toHaveBeenCalled()
+    expect(getUserDevicesMock).toHaveBeenCalledWith(SELF_USER)
     expect(vmOf(wrapper).targetUserId).toBe(SELF_USER)
-    expect(vmOf(wrapper).targetDeviceId).toBe(SELF_DEVICE)
+    expect(vmOf(wrapper).targetDeviceId).toBe('SELF_LAPTOP')
+    expect(vmOf(wrapper).targetDevices).toEqual([{ deviceId: 'SELF_LAPTOP', displayName: 'My Laptop' }])
+    expect(wrapper.find('[data-testid="device-verify-device-select"]').exists()).toBe(true)
+  })
+
+  it('本账号有多台其它设备时需选择，选中后经 startSasVerificationWithCurrentUser 发起', async () => {
+    getUserDevicesMock.mockResolvedValue([
+      { device_id: SELF_DEVICE, display_name: 'This Device' },
+      { device_id: 'SELF_LAPTOP', display_name: 'My Laptop' },
+      { device_id: 'SELF_TABLET', display_name: 'My Tablet' }
+    ])
+
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(vmOf(wrapper).targetDeviceId).toBe('')
+    await vmOf(wrapper).startVerification()
+    expect(startSasVerificationWithCurrentUserMock).not.toHaveBeenCalled()
+    expect(showFeedbackMock).toHaveBeenCalledWith('请先选择要验证的设备', 'warning')
+
+    const select = wrapper.find('[data-testid="device-verify-device-select"]')
+    await select.setValue('SELF_TABLET')
+    await vmOf(wrapper).startVerification()
+
+    expect(startSasVerificationWithCurrentUserMock).toHaveBeenCalledWith('SELF_TABLET')
+    expect(startSasVerificationMock).not.toHaveBeenCalled()
+    expect(waitForSasViewMock).toHaveBeenCalledWith('txn-self-other', expect.any(Object))
+    expect(vmOf(wrapper).step).toBe('showKey')
+  })
+
+  it('本账号只有当前设备时给出空态并阻断发起', async () => {
+    getUserDevicesMock.mockResolvedValue([{ device_id: SELF_DEVICE, display_name: 'This Device' }])
+
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(vmOf(wrapper).targetDevices).toEqual([])
+    expect(vmOf(wrapper).targetDeviceId).toBe('')
     expect(wrapper.find('[data-testid="device-verify-device-select"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('该用户暂无可验证的设备')
+
+    await vmOf(wrapper).startVerification()
+    expect(startSasVerificationMock).not.toHaveBeenCalled()
+    expect(startSasVerificationWithCurrentUserMock).not.toHaveBeenCalled()
+    expect(vmOf(wrapper).step).toBe('intro')
+  })
+
+  it('传入当前设备作为 deviceId 时不会回填为验证目标', async () => {
+    getUserDevicesMock.mockResolvedValue([
+      { device_id: SELF_DEVICE, display_name: 'This Device' },
+      { device_id: 'SELF_LAPTOP', display_name: 'My Laptop' }
+    ])
+
+    const wrapper = mountDialog({ userId: SELF_USER, deviceId: SELF_DEVICE })
+    await flushPromises()
+
+    expect(vmOf(wrapper).targetDeviceId).toBe('SELF_LAPTOP')
   })
 
   it('入站请求的 userId/deviceId 优先于 userId prop', async () => {

@@ -1,4 +1,4 @@
-import type { MatrixClient } from 'matrix-js-sdk'
+import { AccountDataEchoTimeoutError, type MatrixClient } from 'matrix-js-sdk'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupMswServer } from '@/../tests/msw'
@@ -492,16 +492,20 @@ describe('MatrixAccountService', () => {
       })
 
       expect(result).toBe(true)
-      expect(mockClientWithData.setAccountData).toHaveBeenCalledWith('im.hula.invite_policy', {
-        mode: 'allowlist',
-        blocklist: ['@a:b'],
-        allowlist: ['@c:d'],
-        allowStrangers: true,
-        allowFriendRequests: true,
-        autoAcceptFriends: false,
-        requireFriendRequestMessage: true,
-        contacts: []
-      })
+      expect(mockClientWithData.setAccountData).toHaveBeenCalledWith(
+        'im.hula.invite_policy',
+        {
+          mode: 'allowlist',
+          blocklist: ['@a:b'],
+          allowlist: ['@c:d'],
+          allowStrangers: true,
+          allowFriendRequests: true,
+          autoAcceptFriends: false,
+          requireFriendRequestMessage: true,
+          contacts: []
+        },
+        { echoTimeoutMs: 10_000 }
+      )
     })
 
     it('throws when writing the config fails', async () => {
@@ -549,6 +553,26 @@ describe('MatrixAccountService', () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue(mockClientWithData as unknown as MatrixClient)
 
       await expect(matrixAccountService.setAccountData('m.badges', {})).rejects.toThrow('Server error')
+    })
+
+    it('应该透传 waitForEcho false 并抛出回显超时错误供调用方重试', async () => {
+      const echoTimeoutError = new AccountDataEchoTimeoutError('m.badges', 30_000)
+      const mockClientWithData = {
+        ...mockClient,
+        setAccountData: vi.fn().mockRejectedValue(echoTimeoutError)
+      }
+      vi.mocked(matrixClientService.getClient).mockReturnValue(mockClientWithData as unknown as MatrixClient)
+
+      await expect(
+        matrixAccountService.setAccountData('m.badges', { wearingItemId: 'badge1' }, { waitForEcho: false })
+      ).rejects.toBe(echoTimeoutError)
+      expect(mockClientWithData.setAccountData).toHaveBeenCalledWith(
+        'm.badges',
+        { wearingItemId: 'badge1' },
+        {
+          waitForEcho: false
+        }
+      )
     })
   })
 })

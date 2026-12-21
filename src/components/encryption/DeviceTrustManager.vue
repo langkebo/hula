@@ -76,7 +76,7 @@
                   </n-popconfirm>
                   <!-- 本地信任只是本机标记，不能替代身份验证：即便已本地标记，仍要能发起 SAS 验证 -->
                   <n-button
-                    v-if="!device.isCrossSigningVerified"
+                    v-if="!device.isCrossSigningVerified && device.deviceId !== currentDeviceId"
                     size="small"
                     type="primary"
                     ghost
@@ -161,7 +161,13 @@
                 </div>
                 <div class="device-actions">
                   <n-tag type="error" size="small">{{ t('encryption.device_trust.unverified') }}</n-tag>
-                  <n-button size="small" type="primary" ghost class="ml-8px" @click="handleVerifyDevice(device)">
+                  <n-button
+                    v-if="device.deviceId !== currentDeviceId"
+                    size="small"
+                    type="primary"
+                    ghost
+                    class="ml-8px"
+                    @click="handleVerifyDevice(device)">
                     {{ t('encryption.device_trust.verify') }}
                   </n-button>
                 </div>
@@ -346,7 +352,6 @@ const {
   flex-direction: column;
   min-width: 0;
 }
-
 .device-name {
   font-size: 14px;
   font-weight: 500;
@@ -354,7 +359,6 @@ const {
   display: flex;
   align-items: center;
 }
-
 .device-id {
   font-size: 12px;
   font-family: monospace;
@@ -364,7 +368,6 @@ const {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .device-meta {
   font-size: 11px;
   color: var(--tjg-text-tertiary);

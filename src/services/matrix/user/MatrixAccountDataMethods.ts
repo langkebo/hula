@@ -1,6 +1,13 @@
 import { matrixWorkerHost } from '@/services/matrix/MatrixWorkerHost'
 import { getMatrixAccessToken } from '@/services/matrix/matrixClientAccessor'
-import type { Capabilities, IContent, IProtocol, MatrixClient } from '@/services/matrix/sdk'
+import {
+  AccountDataEchoTimeoutError,
+  type Capabilities,
+  type IContent,
+  type IProtocol,
+  type MatrixClient,
+  type SetAccountDataOptions
+} from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import {
   cacheInvitePolicy,
@@ -11,6 +18,9 @@ import {
 import { type AuthData, MatrixAccountProfileDeviceMethods } from './MatrixAccountProfileDeviceMethods'
 
 const logger = createLogger('MatrixAccountService')
+
+/** 必须确认写入的账号数据路径等待 `/sync` 回显的上限（毫秒），避免 sync 停止时无限挂起 */
+const ACCOUNT_DATA_ECHO_TIMEOUT_MS = 10_000
 
 /** 旧版本账号级策略 key；与后端房间级表名同名，仅用于一次性迁移读取。 */
 const LEGACY_INVITE_POLICY_ACCOUNT_DATA_TYPE = 'im.hula.invite_blocklist'
@@ -99,15 +109,28 @@ export abstract class MatrixAccountDataMethods extends MatrixAccountProfileDevic
     }
   }
 
-  /** 写入账号级 account data 并异步同步到服务器。 */
-  async setAccountData(eventType: string, content: unknown): Promise<void> {
+  /**
+   * 写入账号级 account data 并异步同步到服务器。
+   *
+   * `options.waitForEcho: false` 用于 fire-and-forget 同步路径；需要确认写入的路径
+   * 通过 `options.echoTimeoutMs` 设定上限，避免 `/sync` 停止等待回显时无限挂起。
+   */
+  async setAccountData(eventType: string, content: unknown, options?: SetAccountDataOptions): Promise<void> {
     const client = this.getClient()
 
     try {
-      await client.setAccountData(eventType, content)
+      if (options) {
+        await client.setAccountData(eventType, content, options)
+      } else {
+        await client.setAccountData(eventType, content)
+      }
       logger.info(`[MatrixAccount] 设置账户数据成功: ${eventType}`)
     } catch (err) {
-      logger.error(`[MatrixAccount] 设置账户数据失败: ${eventType}: ${err}`)
+      if (err instanceof AccountDataEchoTimeoutError) {
+        logger.warn(`[MatrixAccount] 设置账户数据回显超时（服务端已写入）: ${eventType}: ${err}`)
+      } else {
+        logger.error(`[MatrixAccount] 设置账户数据失败: ${eventType}: ${err}`)
+      }
       throw err
     }
   }
@@ -146,11 +169,19 @@ export abstract class MatrixAccountDataMethods extends MatrixAccountProfileDevic
 
     try {
       const ignoredUsers = userIds.map((userId) => ({ user_id: userId }))
-      await client.setAccountData('m.ignored_user_list', { ignored_users: ignoredUsers })
+      await client.setAccountData(
+        'm.ignored_user_list',
+        { ignored_users: ignoredUsers },
+        { echoTimeoutMs: ACCOUNT_DATA_ECHO_TIMEOUT_MS }
+      )
       logger.info(`[MatrixAccount] 设置忽略用户列表成功: ${userIds.length} 个`)
       return true
     } catch (err) {
-      logger.error(`[MatrixAccount] 设置忽略用户列表失败: ${err}`)
+      if (err instanceof AccountDataEchoTimeoutError) {
+        logger.warn(`[MatrixAccount] 设置忽略用户列表回显超时（服务端已写入）: ${err}`)
+      } else {
+        logger.error(`[MatrixAccount] 设置忽略用户列表失败: ${err}`)
+      }
       throw err
     }
   }
@@ -224,12 +255,20 @@ export abstract class MatrixAccountDataMethods extends MatrixAccountProfileDevic
     const normalized = normalizeInvitePolicy(policy)
 
     try {
-      await client.setAccountData(INVITE_POLICY_ACCOUNT_DATA_TYPE, { ...normalized })
+      await client.setAccountData(
+        INVITE_POLICY_ACCOUNT_DATA_TYPE,
+        { ...normalized },
+        { echoTimeoutMs: ACCOUNT_DATA_ECHO_TIMEOUT_MS }
+      )
       cacheInvitePolicy(normalized, client.getUserId())
       logger.info(`[MatrixAccount] 设置邀请策略成功: mode=${normalized.mode}`)
       return true
     } catch (err) {
-      logger.error(`[MatrixAccount] 设置邀请策略失败: ${err}`)
+      if (err instanceof AccountDataEchoTimeoutError) {
+        logger.warn(`[MatrixAccount] 设置邀请策略回显超时（服务端已写入）: ${err}`)
+      } else {
+        logger.error(`[MatrixAccount] 设置邀请策略失败: ${err}`)
+      }
       throw err
     }
   }

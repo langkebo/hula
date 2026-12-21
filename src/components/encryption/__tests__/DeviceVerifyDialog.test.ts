@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentSessionContext: vi.fn(),
   waitForSasView: vi.fn(),
   startSasVerification: vi.fn(),
+  startSasVerificationWithCurrentUser: vi.fn(),
   acceptVerification: vi.fn(),
   confirmSas: vi.fn(),
   waitForDeviceVerified: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock('@/composables/encryption', () => ({
     getCurrentSessionContext: mocks.getCurrentSessionContext,
     waitForSasView: mocks.waitForSasView,
     startSasVerification: mocks.startSasVerification,
+    startSasVerificationWithCurrentUser: mocks.startSasVerificationWithCurrentUser,
     acceptVerification: mocks.acceptVerification,
     confirmSas: mocks.confirmSas,
     waitForDeviceVerified: mocks.waitForDeviceVerified,
@@ -148,6 +150,7 @@ describe('DeviceVerifyDialog（SAS 比对）', () => {
     })
     mocks.waitForSasView.mockResolvedValue(SAS_VIEW)
     mocks.startSasVerification.mockResolvedValue('txn-123')
+    mocks.startSasVerificationWithCurrentUser.mockResolvedValue('txn-123')
     mocks.acceptVerification.mockResolvedValue(undefined)
     mocks.confirmSas.mockResolvedValue(undefined)
     mocks.waitForDeviceVerified.mockResolvedValue(true)
@@ -161,7 +164,7 @@ describe('DeviceVerifyDialog（SAS 比对）', () => {
 
     await vmOf(wrapper).startVerification()
 
-    expect(mocks.startSasVerification).toHaveBeenCalledWith('@alice:example.com', 'OTHER_DEVICE')
+    expect(mocks.startSasVerificationWithCurrentUser).toHaveBeenCalledWith('OTHER_DEVICE')
     expect(mocks.waitForSasView).toHaveBeenCalledWith('txn-123', expect.any(Object))
     expect(vmOf(wrapper).step).toBe('showKey')
     expect(vmOf(wrapper).sasReady).toBe(true)

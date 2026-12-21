@@ -1037,6 +1037,12 @@ export type Messages = {
     "export_recovery_key": "导出恢复密钥",
     "export_recovery_key_desc": "将恢复密钥导出到安全位置",
     "export": "导出",
+    "import_keys": "导入密钥",
+    "import_keys_desc": "从密钥导出文件恢复房间密钥",
+    "import": "导入",
+    "keys_imported": "已导入 {count} 个密钥",
+    "import_key_empty": "文件中没有可导入的密钥",
+    "import_key_failed": "导入密钥失败，请检查文件格式",
     "privacy_settings": "隐私设置",
     "show_online_status": "显示在线状态",
     "show_online_status_desc": "允许其他用户看到您的在线状态",
@@ -2145,6 +2151,12 @@ export type KeyPaths =
   | "setting.security.export_recovery_key"
   | "setting.security.export_recovery_key_desc"
   | "setting.security.export"
+  | "setting.security.import_keys"
+  | "setting.security.import_keys_desc"
+  | "setting.security.import"
+  | "setting.security.keys_imported"
+  | "setting.security.import_key_empty"
+  | "setting.security.import_key_failed"
   | "setting.security.privacy_settings"
   | "setting.security.show_online_status"
   | "setting.security.show_online_status_desc"

@@ -5,10 +5,10 @@ import { useEncryption } from '@/composables/encryption'
 import { useDeviceVerifyCancelActions } from '@/composables/encryption/useDeviceVerifyCancelActions'
 import { useDeviceVerifyFailureState } from '@/composables/encryption/useDeviceVerifyFailureState'
 import { useDeviceVerifySasState } from '@/composables/encryption/useDeviceVerifySasState'
+import { useVerificationTargetDevices } from '@/composables/encryption/useVerificationTargetDevices'
 import type { VerificationTransaction } from '@/services/matrix/crypto/MatrixVerificationService'
-import { matrixDeviceService } from '@/services/matrix/user/MatrixDeviceService'
 import { createLogger } from '@/utils/Logger'
-import type { DeviceOption, UseDeviceVerifyDialogOptions } from './deviceVerifyDialogTypes'
+import type { UseDeviceVerifyDialogOptions } from './deviceVerifyDialogTypes'
 
 export type { DeviceOption, DeviceVerifyDialogProps } from './deviceVerifyDialogTypes'
 
@@ -48,21 +48,12 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
   const cancelReason = ref('')
   const showCancelReason = ref(false)
   const pendingVerifications = ref<VerificationTransaction[]>([])
-  /** 目标用户的可选设备（仅跨用户验证时填充） */
-  const targetDevices = ref<DeviceOption[]>([])
-
-  /**
-   * 是否在验证「别人」的设备。
-   *
-   * 判定依据是目标用户与会话用户不同。该布尔量有两个必须生效的消费点：
-   * 1. `resetState` 不能把本机 deviceId 兜底给他人（否则会向对方发出
-   *    「用我的 deviceId 验证你」的无效事务）；
-   * 2. 跨用户时必须先拉设备列表并让用户选，不能拿空 deviceId 发起请求。
-   */
-  const isVerifyingOtherUser = computed(() => {
-    const selfUserId = encryption.getCurrentSessionContext().userId ?? ''
-    return !!targetUserId.value && !!selfUserId && targetUserId.value !== selfUserId
-  })
+  const { targetDevices, devicesLoading, isVerifyingOtherUser, isVerifyingOwnUser, loadTargetDevices } =
+    useVerificationTargetDevices({
+      targetUserId,
+      targetDeviceId,
+      getSessionContext: () => encryption.getCurrentSessionContext()
+    })
 
   const currentStepIndex = computed(() => {
     switch (step.value) {
@@ -89,6 +80,7 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     showCancelReason.value = false
     pendingVerifications.value = []
     targetDevices.value = []
+    devicesLoading.value = false
 
     if (initialInboundRequest) {
       transactionId.value = initialInboundRequest.transactionId
@@ -101,9 +93,13 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     const sessionContext = encryption.getCurrentSessionContext()
     // props.userId 优先：调用方可显式指定「验证谁」，缺省才回到「验证本账号其它设备」
     targetUserId.value = props.userId || sessionContext.userId || ''
-    // 跨用户时**不得**回退到本机 deviceId：那会拼出 (对方 userId, 我的 deviceId)
-    // 这种 SDK 侧并不存在的事务。此处置空，等设备列表选好再发起。
-    targetDeviceId.value = props.deviceId || (isVerifyingOtherUser.value ? '' : sessionContext.deviceId || '')
+    // 任何出站验证都不得把当前会话 deviceId 当作目标：跨用户会拼出
+    // (对方 userId, 我的 deviceId) 的无效事务，本账号自验证则会「自己验证自己」。
+    // 当前设备一律忽略，等设备列表选好其它设备再发起。
+    const providedDeviceId = props.deviceId || ''
+    const isCurrentDevice = !!providedDeviceId && providedDeviceId === (sessionContext.deviceId || '')
+    const isOwnTarget = !!sessionContext.userId && targetUserId.value === sessionContext.userId
+    targetDeviceId.value = isOwnTarget && isCurrentDevice ? '' : providedDeviceId
   }
 
   watch(
@@ -125,31 +121,6 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     },
     { immediate: true }
   )
-
-  /**
-   * 拉取目标用户的设备列表（仅跨用户需要）。必须走 `keys/query`：`GET /devices` 无 `{user_id}` 段，查他人恒空。
-   * 恰好一台自动选中，多台留空强制显式选择。
-   */
-  async function loadTargetDevices() {
-    targetDevices.value = []
-    if (!isVerifyingOtherUser.value) return
-
-    try {
-      const devices = await matrixDeviceService.getUserDevices(targetUserId.value)
-      targetDevices.value = devices.map((device) => ({
-        deviceId: device.device_id,
-        displayName: device.display_name || undefined
-      }))
-
-      if (!targetDeviceId.value && targetDevices.value.length === 1) {
-        targetDeviceId.value = targetDevices.value[0].deviceId
-      }
-    } catch (err) {
-      // getUserDevices 自身已经吞异常返回空数组，这里只兜底并保留诊断痕迹
-      logger.error('Failed to load target user devices:', err)
-      targetDevices.value = []
-    }
-  }
 
   async function loadPendingVerifications() {
     try {
@@ -227,9 +198,15 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
   }
 
   async function startVerification() {
-    // 出站验证必须指名设备：跨用户时 deviceId 来自设备列表选择，
-    // 未选就发起会得到 (对方 userId, 空 deviceId) 的无效事务。
-    if (!transactionId.value && !targetDeviceId.value && hasLocalDeviceContext()) {
+    // 出站验证必须指名「其它设备」：跨用户/本账号其它设备均由设备列表选择，
+    // 未选或误选当前会话设备都会产生无效事务。
+    const selectedCurrentDevice =
+      !!targetDeviceId.value && targetDeviceId.value === (encryption.getCurrentSessionContext().deviceId || '')
+    if (
+      !transactionId.value &&
+      (!targetDeviceId.value || (isVerifyingOwnUser.value && selectedCurrentDevice)) &&
+      hasLocalDeviceContext()
+    ) {
       showFeedback(t('setting.encryption.device_verify_dialog.select_device_required'), 'warning')
       return
     }
@@ -250,8 +227,11 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
         // 入站请求：接受后才有 SAS
         await encryption.acceptVerification(transactionId.value)
       } else {
-        // 出站请求：`startSasVerification` 只是发出请求，SAS 要等对端接受
-        transactionId.value = await encryption.startSasVerification(targetUserId.value, targetDeviceId.value)
+        // 出站请求：本账号其它设备走 startSasVerificationWithCurrentUser(deviceId)，
+        // 跨用户走 (userId, deviceId)；SAS 仍需等对端接受后才产生。
+        transactionId.value = isVerifyingOwnUser.value
+          ? await encryption.startSasVerificationWithCurrentUser(targetDeviceId.value)
+          : await encryption.startSasVerification(targetUserId.value, targetDeviceId.value)
       }
       step.value = 'showKey'
     } catch (error) {
@@ -372,11 +352,13 @@ export function useDeviceVerifyDialog({ props, emit, visible }: UseDeviceVerifyD
     showCancelReason,
     pendingVerifications,
     targetDevices,
+    devicesLoading,
     failureMessage,
     failedAction,
     // getters
     currentStepIndex,
     isVerifyingOtherUser,
+    isVerifyingOwnUser,
     canRetry,
     // actions
     resetState,

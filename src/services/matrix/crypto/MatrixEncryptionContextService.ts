@@ -1,9 +1,13 @@
+import { AccountDataEchoTimeoutError } from '@/services/matrix/sdk'
 import type { MatrixClientExtended } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { getMatrixClient } from '../matrixClientAccessor'
 import { buildSessionUiaAuthData } from './crossSigningLoginCredential'
 
 const logger = createLogger('MatrixEncryptionContextService')
+
+/** 创建密钥备份版本时等待 account data 回显的上限（毫秒） */
+const KEY_BACKUP_RESET_ECHO_TIMEOUT_MS = 10_000
 
 interface MatrixEncryptionSessionContext {
   userId: string | null
@@ -89,10 +93,20 @@ class MatrixEncryptionContextService {
     }
     // K-55：resetKeyBackup 内部需 UIA（删除旧备份版本），携带会话级密码构造的 authData。
     const authData = buildSessionUiaAuthData(this.getExtendedClient()?.getUserId?.())
-    if (authData) {
-      await crypto.resetKeyBackup(authData)
-    } else {
-      await crypto.resetKeyBackup()
+    // P1-5：显式设定回显等待上限，sync 停止时不无限挂起；超时后提示可重试
+    const options = { echoTimeoutMs: KEY_BACKUP_RESET_ECHO_TIMEOUT_MS }
+    try {
+      if (authData) {
+        await crypto.resetKeyBackup(authData, options)
+      } else {
+        await crypto.resetKeyBackup(undefined, options)
+      }
+    } catch (err) {
+      if (err instanceof AccountDataEchoTimeoutError) {
+        logger.warn(`[EncryptionContext] 创建密钥备份版本未收到同步回显: ${err}`)
+        throw new Error('创建密钥备份版本未收到同步回显，请稍后重试')
+      }
+      throw err
     }
     return true
   }

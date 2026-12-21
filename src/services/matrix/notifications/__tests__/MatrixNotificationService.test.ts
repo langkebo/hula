@@ -591,12 +591,16 @@ describe('MatrixNotificationService', () => {
       })
 
       expect(matrixClientService.waitForClientReady).toHaveBeenCalled()
-      expect(setAccountData).toHaveBeenCalledWith('io.hula.dnd_settings', {
-        enabled: false,
-        startTime: null,
-        endTime: null,
-        updatedAt: 123
-      })
+      expect(setAccountData).toHaveBeenCalledWith(
+        'io.hula.dnd_settings',
+        {
+          enabled: false,
+          startTime: null,
+          endTime: null,
+          updatedAt: 123
+        },
+        { waitForEcho: false }
+      )
     })
 
     it('does not leak an unhandled rejection when the DND account-data write fails', async () => {

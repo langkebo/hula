@@ -13,7 +13,7 @@
 
       <div class="device-actions">
         <van-button
-          v-if="!device?.isVerified && device?.hasDeviceKeys !== false"
+          v-if="!device?.isVerified && device?.hasDeviceKeys !== false && device?.deviceId !== currentDeviceId"
           type="primary"
           block
           @click="emit('verify')">

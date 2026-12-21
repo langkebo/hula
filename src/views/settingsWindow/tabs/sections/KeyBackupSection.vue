@@ -33,6 +33,12 @@
 
     <KeyBackupSetupDialog v-model:show="showBackupDialog" @success="handleBackupCreated" />
     <KeyBackupRestoreDialog v-model:show="showRestoreDialog" @success="handleRestoreSuccess" />
+    <SessionSettingsUiaDialog
+      v-model:show="uiaDialogVisible"
+      v-model:password="uiaPassword"
+      :submitting="uiaSubmitting"
+      @submit="handleUiaSubmit"
+      @cancel="cancelUia" />
   </div>
 </template>
 
@@ -50,9 +56,10 @@ import { useI18n } from 'vue-i18n'
 import KeyBackupRestoreDialog from '@/components/encryption/KeyBackupRestoreDialog.vue'
 import KeyBackupSetupDialog from '@/components/encryption/KeyBackupSetupDialog.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
+import { useBackupDeleteWithUia } from '@/composables/encryption/useBackupDeleteWithUia'
 import { useEncryptionSettings } from '@/composables/encryption/useEncryptionSettings'
-import { matrixKeyBackupService } from '@/services/matrix/crypto/MatrixKeyBackupService'
 import { createLogger } from '@/utils/Logger'
+import SessionSettingsUiaDialog from '../SessionSettingsUiaDialog.vue'
 
 const logger = createLogger('KeyBackupSection')
 const { t } = useI18n()
@@ -64,6 +71,14 @@ const { encryptionEnabled, backupEnabled, backupVersion, serverBackupExists, ser
 const showBackupDialog = ref(false)
 const showRestoreDialog = ref(false)
 const createBackupLoading = ref(false)
+
+// 删除备份版本可能触发 UIA：统一由 composable 处理会话凭据与密码弹窗重试
+const { uiaDialogVisible, uiaPassword, uiaSubmitting, requestDelete, confirmUia, cancelUia } = useBackupDeleteWithUia({
+  onDeleted: async () => {
+    await refreshBackup()
+    showFeedback(t('setting.encryption.backup_disabled_feedback'), 'success')
+  }
+})
 
 // 开关反映服务器是否存在密钥备份：当前会话已接入或服务器已有历史备份都算已启用，
 // 新设备登录后可据此直接恢复密钥，而不是被误显示为未开启。
@@ -95,16 +110,23 @@ function handleBackupToggle(value: boolean) {
     positiveText: t('common.confirm'),
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
-      try {
-        await matrixKeyBackupService.deleteKeyBackupVersion(version)
-        await refreshBackup()
-        showFeedback(t('setting.encryption.backup_disabled_feedback'), 'success')
-      } catch (error) {
-        logger.error('Failed to delete key backup version:', error)
-        showFeedback(t('setting.encryption.backup_disable_failed'), 'error')
-      }
+      const result = await requestDelete(version)
+      if (result.deleted || result.needsUia) return
+      logger.error('Failed to delete key backup version:', result.error)
+      showFeedback(t('setting.encryption.backup_disable_failed'), 'error')
     }
   })
+}
+
+async function handleUiaSubmit() {
+  if (!uiaPassword.value) {
+    showFeedback(t('setting.sessions.password_empty'), 'warning')
+    return
+  }
+  const deleted = await confirmUia()
+  if (!deleted) {
+    showFeedback(t('setting.sessions.password_incorrect'), 'error')
+  }
 }
 
 async function handleBackupCreated() {

@@ -6,12 +6,67 @@
  */
 
 import type { MatrixClient } from '@/services/matrix/sdk'
+import { AccountDataEchoTimeoutError, type SetAccountDataOptions } from '@/services/matrix/sdk'
 import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { safeRandomUUID } from '@/utils/webCompat'
 import { buildSsssKeyDescription } from './ssssKeyDescription'
 
 const logger = createLogger('CryptoKeyBackupAdapter')
+
+/** 备份关键路径等待 account data 回显的上限（毫秒），超时后回查服务端状态判定成败 */
+export const KEY_BACKUP_RESET_ECHO_TIMEOUT_MS = 10_000
+export const KEY_BACKUP_RESET_ACCOUNT_DATA_OPTIONS: SetAccountDataOptions = {
+  echoTimeoutMs: KEY_BACKUP_RESET_ECHO_TIMEOUT_MS
+}
+
+/** 读取服务端当前 key backup 版本号；失败返回 null，不打断主流程 */
+export async function readBackupVersion(crypto: CryptoApi, log: (msg: string) => void): Promise<string | null> {
+  try {
+    const info = await withTimeout(crypto.getKeyBackupInfo(), 5_000, 'getKeyBackupInfo 超时 (5s)')
+    return info?.version ?? null
+  } catch (err) {
+    log(`阶段 C: 读取备份版本失败 — ${err instanceof Error ? err.message : String(err)}`)
+    return null
+  }
+}
+
+/**
+ * 调用 resetKeyBackup 并用短超时 + 服务端回查兜底，避免等待 sync 回显时无限挂起。
+ *
+ * @param crypto CryptoApi 实例
+ * @param authData UIA 认证数据
+ * @param log 日志输出函数
+ * @param stage 日志阶段标识（如「阶段 C」「分支 4」）
+ */
+export async function resetKeyBackupWithEchoGuard(
+  crypto: CryptoApi,
+  authData: MatrixAuthData | undefined,
+  log: (msg: string) => void,
+  stage: string
+): Promise<void> {
+  const versionBefore = await readBackupVersion(crypto, log)
+  try {
+    await withTimeout(
+      crypto.resetKeyBackup(authData, KEY_BACKUP_RESET_ACCOUNT_DATA_OPTIONS),
+      20_000,
+      'resetKeyBackup 超时 (20s)'
+    )
+  } catch (err) {
+    const versionAfter = await readBackupVersion(crypto, log)
+    if (versionAfter && versionAfter !== versionBefore) {
+      log(`${stage} 超时或回显丢失但服务端已出现备份版本 ${versionAfter}，视为成功`)
+      return
+    }
+    const reason =
+      err instanceof AccountDataEchoTimeoutError
+        ? `未收到同步回显（超时 ${KEY_BACKUP_RESET_ECHO_TIMEOUT_MS}ms），请重试`
+        : err instanceof Error
+          ? err.message
+          : String(err)
+    throw new Error(`密钥备份版本创建失败：${reason}（当前备份版本=${versionAfter ?? '无'}）`)
+  }
+}
 
 /** 密钥备份设置入参：字符串等价于 recoveryKey；对象形式带 password / authData / generatedKey。 */
 export type KeyBackupSetupInput =
@@ -61,7 +116,12 @@ export async function uploadSsssKeyDirectly(
   const clientWithRaw = client as MatrixClient & {
     setAccountDataRaw?: (eventType: string, content: unknown) => Promise<unknown>
   }
-  const uploadFn = clientWithRaw.setAccountDataRaw?.bind(client) ?? client.setAccountData?.bind(client)
+  const setAccountData = client.setAccountData?.bind(client)
+  const uploadFn =
+    clientWithRaw.setAccountDataRaw?.bind(client) ??
+    (setAccountData
+      ? (eventType: string, content: unknown) => setAccountData(eventType, content, { waitForEcho: false })
+      : undefined)
   if (!uploadFn) {
     throw new Error('无法上传 SSSS 密钥：客户端不支持写入 account_data')
   }
@@ -141,7 +201,9 @@ export async function bootstrapSecretStorageVerified(
           return generatedKey
         },
         setupNewSecretStorage: true,
-        setupNewKeyBackup: false
+        setupNewKeyBackup: false,
+        // SSSS 创建不等待 /sync 回显，避免 sync 停止时挂起；是否落盘由下方服务端回查确认
+        waitForAccountDataEcho: false
       }),
       45_000,
       'bootstrapSecretStorage(SSSS) 超时 (45s)'

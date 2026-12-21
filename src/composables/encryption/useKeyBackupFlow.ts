@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
+import { useBackupDeleteWithUia } from '@/composables/encryption/useBackupDeleteWithUia'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import matrixCryptoService from '@/services/matrix/crypto/MatrixCryptoService'
 import type { BackupVersionInfo, ImportResult, VerifyResult } from '@/services/matrix/crypto/MatrixKeyBackupService'
@@ -176,16 +177,24 @@ export function useKeyBackupFlow(options: UseKeyBackupFlowOptions = {}) {
     }
   }
 
+  // 删除备份版本可能触发 UIA：成功后刷新状态并提示，需要认证时由 UI 渲染密码弹窗
+  const { uiaDialogVisible, uiaPassword, uiaSubmitting, requestDelete, confirmUia, cancelUia } = useBackupDeleteWithUia(
+    {
+      onDeleted: async () => {
+        showFeedback(t('encryption.backup.versions.delete_success'), 'success')
+        await refreshStatus()
+      }
+    }
+  )
+
   const deleteBackupVersion = async (version: string): Promise<boolean> => {
     if (loading.value) return false
     loading.value = true
     try {
-      await matrixKeyBackupService.deleteKeyBackupVersion(version)
-      showFeedback(t('encryption.backup.versions.delete_success'), 'success')
-      await refreshStatus()
-      return true
-    } catch (err) {
-      logger.error('deleteBackupVersion failed', err)
+      const result = await requestDelete(version)
+      if (result.deleted) return true
+      if (result.needsUia) return false
+      logger.error('deleteBackupVersion failed', result.error)
       showFeedback(t('encryption.backup.versions.delete_failed'), 'error')
       return false
     } finally {
@@ -226,6 +235,11 @@ export function useKeyBackupFlow(options: UseKeyBackupFlowOptions = {}) {
     restoreFromBackup,
     importFromRecoveryKey,
     deleteBackupVersion,
+    uiaDialogVisible,
+    uiaPassword,
+    uiaSubmitting,
+    confirmUia,
+    cancelUia,
     reset
   }
 }

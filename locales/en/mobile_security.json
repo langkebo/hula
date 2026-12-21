@@ -18,6 +18,10 @@
     "confirm": "Export",
     "cancel": "Cancel"
   },
+  "import_keys": "Import Keys",
+  "import_keys_empty": "No importable keys in the file",
+  "import_keys_failed": "Failed to import keys. Check the file format",
+  "keys_imported": "Imported {count} keys",
   "export_keys_empty": "No keys available to export",
   "export_keys_failed": "Failed to export keys",
   "export_keys_success": "Keys exported successfully",

@@ -8,9 +8,11 @@
       :backup-info="backupInfo"
       :backup-loading="backupLoading"
       :export-loading="exportLoading"
+      :import-loading="importLoading"
       :device-keys-refreshing="deviceKeysRefreshing"
       @setup-backup="handleSetupBackup"
       @export-key="handleExportKey"
+      @import-key="handleImportKey"
       @manage-security-key="showSecurityKeyDialog = true"
       @manage-secure-backup="showSecureBackupDialog = true"
       @refresh-device-keys="handleRefreshDeviceKeys" />
@@ -83,11 +85,13 @@ const {
   backupInfo,
   backupLoading,
   exportLoading,
+  importLoading,
   deviceKeysRefreshing,
   refreshEncryptionStatus,
   refreshBackupStatus,
   markSecurityKeyConfigured,
   exportRecoveryKeys,
+  importRecoveryKeys,
   refreshTrackedDeviceKeys
 } = useSecuritySettings()
 
@@ -138,6 +142,24 @@ async function handleExportKey() {
     logger.error('Failed to export recovery key', error)
     showFeedback(t('setting.security.export_key_failed'), 'error')
   }
+}
+
+// 导入恢复密钥：复用导出文件格式，失败原因由共享 composable 归一化
+async function handleImportKey(file: File) {
+  const result = await importRecoveryKeys(file)
+  if (result.ok) {
+    showFeedback(t('setting.security.keys_imported', { count: String(result.imported) }), 'success')
+    return
+  }
+  if (result.reason === 'disabled') {
+    showFeedback(t('setting.security.enable_encryption_first'), 'warning')
+    return
+  }
+  if (result.reason === 'empty') {
+    showFeedback(t('setting.security.import_key_empty'), 'warning')
+    return
+  }
+  showFeedback(t('setting.security.import_key_failed'), 'error')
 }
 
 // 刷新设备密钥：确认后调用 SDK 标准能力重新拉取设备密钥（K-29）

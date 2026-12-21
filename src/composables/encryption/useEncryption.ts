@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { cryptoHealthMonitor } from '@/services/matrix/crypto/CryptoHealthMonitor'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
+import { buildSessionUiaAuthData, getSessionUiaPassword } from '@/services/matrix/crypto/crossSigningLoginCredential'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
 import { matrixEncryptionContextService } from '@/services/matrix/crypto/MatrixEncryptionContextService'
 import {
@@ -16,6 +17,7 @@ import {
   matrixVerificationService,
   type VerificationTransaction
 } from '@/services/matrix/crypto/MatrixVerificationService'
+import { getMatrixClient } from '@/services/matrix/matrixClientAccessor'
 import type { MatrixAuthData } from '@/types/matrix-extensions'
 import { unknownToObject } from '@/utils/typeGuard'
 import type { UseEncryptionResult } from './useEncryptionTypes'
@@ -103,7 +105,12 @@ export function useEncryption(): UseEncryptionResult {
 
   async function deleteKeyBackup() {
     const backup = await matrixKeyBackupService.checkKeyBackup()
-    if (backup) {
+    if (!backup) return
+    const userId = getMatrixClient()?.getUserId?.() ?? null
+    const auth = getSessionUiaPassword() ? buildSessionUiaAuthData(userId) : undefined
+    if (auth) {
+      await matrixKeyBackupService.deleteKeyBackupVersion(backup.version, auth)
+    } else {
       await matrixKeyBackupService.deleteKeyBackupVersion(backup.version)
     }
   }
@@ -279,6 +286,8 @@ export function useEncryption(): UseEncryptionResult {
     requestUserVerification,
     startSasVerification: (userId: string, deviceId: string) =>
       matrixVerificationService.startSasVerification(userId, deviceId),
+    startSasVerificationWithCurrentUser: (deviceId: string) =>
+      matrixVerificationService.startSasVerificationWithCurrentUser(deviceId),
     acceptVerification: (transactionId: string) => matrixVerificationService.acceptVerification(transactionId),
     confirmSas: (transactionId: string) => matrixVerificationService.confirmSas(transactionId),
     cancelVerification: (transactionId: string, reason: string) =>

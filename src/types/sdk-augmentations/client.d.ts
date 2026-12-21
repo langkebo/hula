@@ -6,7 +6,7 @@
  */
 /// <reference types="vite/client" />
 
-import type { Room } from 'matrix-js-sdk'
+import type { Room, SetAccountDataOptions } from 'matrix-js-sdk'
 
 declare module 'matrix-js-sdk' {
   interface MatrixClient {
@@ -86,7 +86,7 @@ declare module 'matrix-js-sdk' {
       logoutDevices?: boolean
     ): Promise<Record<string, unknown>>
     isUsernameAvailable(username: string): Promise<{ available?: boolean }>
-    setAccountData(eventType: string, content: unknown): Promise<void>
+    setAccountData(eventType: string, content: unknown, options?: SetAccountDataOptions): Promise<EmptyObject>
     sendMessage(roomId: string, threadId: string | null, content: IContent, txnId?: string): Promise<ISendEventResponse>
     sendTextMessage(roomId: string, text: string, threadId?: string): Promise<ISendEventResponse>
     sendHtmlMessage(roomId: string, txnId: string, body: string, html: string): Promise<ISendEventResponse>

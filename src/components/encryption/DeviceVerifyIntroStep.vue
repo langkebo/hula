@@ -60,7 +60,7 @@
         </span>
       </div>
 
-      <!-- 跨用户验证：目标设备必须显式选择（本账号设备由调用方直接给出 deviceId） -->
+      <!-- 跨用户验证 / 本账号其它设备验证：目标设备必须显式选择 -->
       <div v-if="deviceOptions.length > 0" class="mb-12px">
         <div class="text-[length:var(--text-xs)] color-[var(--tjg-text-tertiary)] mb-8px">
           {{ t('setting.encryption.device_verify_dialog.select_device_label') }}
@@ -74,7 +74,7 @@
           @update:value="handleDeviceSelect" />
       </div>
       <div
-        v-else-if="isOtherUser && !selectedDeviceId"
+        v-else-if="(isOtherUser || isSelfUser) && !selectedDeviceId && !devicesLoading"
         class="mb-12px text-[length:var(--text-xs)] color-[var(--tjg-color-warning-500)]">
         {{ t('setting.encryption.device_verify_dialog.no_device_available') }}
       </div>
@@ -170,14 +170,20 @@ const props = withDefaults(
     targetUserId?: string
     /** 是否在验证他人设备；决定展示设备选择器/无设备提示 */
     isOtherUser?: boolean
-    /** 目标用户的可选设备；为空表示走「本账号设备」直连路径 */
+    /** 是否在验证本账号其它设备；与 isOtherUser 同样需要设备选择器/无设备提示 */
+    isSelfUser?: boolean
+    /** 目标用户的可选设备；为空表示无可用设备 */
     deviceOptions?: DeviceOption[]
+    /** 设备列表是否加载中（避免空态提示闪烁） */
+    devicesLoading?: boolean
     /** 当前选中的目标设备 */
     selectedDeviceId?: string
   }>(),
   {
     inboundRequest: null,
     isOtherUser: false,
+    isSelfUser: false,
+    devicesLoading: false,
     deviceOptions: () => []
   }
 )

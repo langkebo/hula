@@ -160,6 +160,13 @@
         :user-id="verifyTargetUserId"
         :device-id="verifyTargetDeviceId"
         @verified="handleDeviceVerified" />
+
+      <!-- 删除备份版本触发 UIA 时的密码输入弹窗 -->
+      <MobileUiaPasswordDialog
+        v-model:show="uiaDialogVisible"
+        v-model:password="uiaPassword"
+        @submit="handleUiaSubmit"
+        @cancel="cancelUia" />
     </template>
   </AutoFixHeightPage>
 </template>
@@ -181,6 +188,7 @@ import MobileDehydratedDeviceDialog from '@/mobile/components/encryption/MobileD
 import MobileDeviceTrustManager from '@/mobile/components/encryption/MobileDeviceTrustManager.vue'
 import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import MobileKeyBackupDialog from '@/mobile/components/encryption/MobileKeyBackupDialog.vue'
+import MobileUiaPasswordDialog from '@/mobile/components/encryption/MobileUiaPasswordDialog.vue'
 import EncryptionDeviceDetailSheet from './EncryptionDeviceDetailSheet.vue'
 import EncryptionDeviceSection from './EncryptionDeviceSection.vue'
 import EncryptionKeyBackupSection from './EncryptionKeyBackupSection.vue'
@@ -217,13 +225,10 @@ const selectedDevice = ref<DeviceSessionInfo | null>(null)
 const showVerifyDialog = ref(false)
 const verifyTargetUserId = ref('')
 const verifyTargetDeviceId = ref('')
-// MobileKeyBackupDialog state
 const showKeyBackupSetup = ref(false)
 const showKeyBackupRestore = ref(false)
 const showDehydratedDevice = ref(false)
-// Device trust manager
 const showDeviceTrustManager = ref(false)
-// 交叉签名（安全检查）流程
 const showCrossSigningSetup = ref(false)
 
 /**
@@ -236,12 +241,7 @@ function handleSetupCrossSigning() {
   showCrossSigningSetup.value = true
 }
 
-/**
- * 交叉签名建立后必须重算结论。
- *
- * 建立之前「所有设备都未验证」是必然结果（`crossSigningVerified` 恒 false）；
- * 建立之后同一条判断可能改变，不刷新就会把过期的「全红」列表留在界面上。
- */
+// 交叉签名建立后重算结论，避免把过期的「全红」设备列表留在界面上
 async function handleCrossSigningCompleted() {
   await refreshEncryptionSettings()
   await loadDeviceSessions()
@@ -254,15 +254,10 @@ function handleNeedsSecurityKey() {
 }
 // 已启用备份时的管理操作面板
 const showBackupSheet = ref(false)
-const { deleteBackupVersion } = useKeyBackupFlow()
-
+const { deleteBackupVersion, uiaDialogVisible, uiaPassword, confirmUia, cancelUia } = useKeyBackupFlow()
 const backupActions = computed(() => [
   { name: t('setting.encryption.restore_backup'), value: 'restore' },
-  {
-    name: t('encryption.secure_backup.delete_action'),
-    value: 'delete',
-    color: 'var(--tjg-color-danger-500)'
-  }
+  { name: t('encryption.secure_backup.delete_action'), value: 'delete', color: 'var(--tjg-color-danger-500)' }
 ])
 function onKeyBackupComplete() {
   refreshBackup()
@@ -319,12 +314,7 @@ const handleDeviceClick = (device: DeviceSessionInfo) => {
   showDeviceSheet.value = true
 }
 
-/**
- * 打开 SAS 验证弹窗。
- *
- * 此前这里只调用 startSasVerification 后弹一条 toast 就结束，用户根本看不到 emoji 对比界面，
- * 对端也永远等不到本端确认。现在只负责把目标设备交给验证弹窗，由弹窗驱动完整 SAS 流程。
- */
+// 只负责把目标设备交给验证弹窗，由弹窗驱动完整 SAS 流程
 const handleVerifyDevice = () => {
   if (!selectedDevice.value) return
   // K-58：无 device_keys 的历史设备无法参与 SAS 验证，直接给出原因而不是等到 SDK 报错。
@@ -410,6 +400,11 @@ const handleDeleteBackup = async () => {
   if (deleted) {
     await refreshBackup()
   }
+}
+
+const handleUiaSubmit = async () => {
+  if (!uiaPassword.value) return void showToast(t('setting.sessions.password_empty'))
+  if (!(await confirmUia())) showToast(t('setting.sessions.password_incorrect'))
 }
 
 const handleRestoreBackup = () => {

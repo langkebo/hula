@@ -1,4 +1,4 @@
-import type { IContent } from '@/services/matrix/sdk'
+import type { IContent, SetAccountDataOptions } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import {
   NOTIFICATION_CONFIG_ACCOUNT_DATA_TYPE,
@@ -14,7 +14,7 @@ const logger = createLogger('NotificationConfigSync')
  * content 沿用 SDK `IContent` 契约（账号数据内容即事件内容）。
  */
 export interface NotificationAccountDataClient {
-  setAccountData(type: string, content: IContent): Promise<unknown>
+  setAccountData(type: string, content: IContent, options?: SetAccountDataOptions): Promise<unknown>
   getAccountData(type: string): { getContent(): unknown } | undefined
 }
 
@@ -33,7 +33,8 @@ export async function pushConfigToAccountData(
   config: NotificationConfig
 ): Promise<void> {
   try {
-    await client.setAccountData(NOTIFICATION_CONFIG_ACCOUNT_DATA_TYPE, { ...config })
+    // 只写不读的服务端备份：不等待 /sync 回显，避免 sync 停止时挂起
+    await client.setAccountData(NOTIFICATION_CONFIG_ACCOUNT_DATA_TYPE, { ...config }, { waitForEcho: false })
     logger.info('[MatrixNotification] 通知配置已同步到服务端')
   } catch (err) {
     logger.error(`[MatrixNotification] 同步通知配置到服务端失败: ${err}`)

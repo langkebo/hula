@@ -19,7 +19,8 @@ import type {
   RecoverRoomKeysResult,
   RecoverSessionKeyResult,
   RoomSessions,
-  SessionData
+  SessionData,
+  SetAccountDataOptions
 } from '../services/matrix/sdk'
 
 // ============================================
@@ -109,6 +110,10 @@ export interface CryptoApi {
     setupNewSecretStorage?: boolean
     setupNewKeyBackup?: boolean
     setupNewKeyBackupAuth?: MatrixAuthData
+    /** 设为 false 时不等待 account data 的 `/sync` 回显（避免 sync 停止时挂起） */
+    waitForAccountDataEcho?: boolean
+    /** 等待回显的超时时间（毫秒），超时抛 AccountDataEchoTimeoutError */
+    accountDataEchoTimeoutMs?: number
   }): Promise<void>
   bootstrapCrossSigning(opts: {
     authUploadDeviceSigningKeys: (makeRequest: (authData: unknown) => Promise<unknown>) => Promise<unknown>
@@ -151,9 +156,15 @@ export interface CryptoApi {
   loadSessionBackupPrivateKeyFromSecretStorage?(): Promise<void>
   restoreKeyBackup(opts?: KeyBackupRestoreOpts): Promise<KeyBackupRestoreResult>
   restoreKeyBackupWithPassphrase(passphrase: string, opts?: KeyBackupRestoreOpts): Promise<KeyBackupRestoreResult>
-  resetKeyBackup(auth?: MatrixAuthData): Promise<void>
+  resetKeyBackup(auth?: MatrixAuthData, accountDataOptions?: SetAccountDataOptions): Promise<void>
   getKeyBackupInfo(): Promise<KeyBackupInfo | null>
-  deleteKeyBackupVersion(version: string): Promise<void>
+  /** 恢复进行中的收件箱验证请求（SDK 真身成员：CryptoApi.getVerificationRequestsToDeviceInProgress） */
+  getVerificationRequestsToDeviceInProgress(userId: string): VerificationRequest[]
+  /** 请求验证当前用户自己的另一台设备，返回用于发起 SAS 的 VerificationRequest */
+  requestOwnUserVerification(): Promise<VerificationRequest>
+  /** 等待当前用户其他设备接受验证，并对指定设备发起 SAS */
+  startSasVerificationWithCurrentUser(deviceId?: string): Promise<VerificationRequest>
+  deleteKeyBackupVersion(version: string, auth?: AuthDict | MatrixAuthData): Promise<void>
   exportRoomKeys(opts?: Record<string, unknown>): Promise<Array<Record<string, unknown>>>
   importRoomKeys(keys: Array<Record<string, unknown>>, opts?: Record<string, unknown>): Promise<void>
   /** SDK 真身签名：接收 userId 数组，返回 DeviceMap（不是单个 userId + timeout） */
@@ -284,7 +295,7 @@ export interface KeyBackupManager {
   /** SDK 真身签名：只有两个参数，auth_data 为 AuthData | Aes256AuthData 联合 */
   createBackupVersion(algorithm?: string, authData?: BackupInfo['auth_data']): Promise<{ version: string }>
   updateBackupVersion(version: string, authData: BackupInfo['auth_data']): Promise<{ version: string }>
-  deleteBackupVersion(version: string): Promise<{ deleted: boolean; version: string }>
+  deleteBackupVersion(version: string, auth?: AuthDict | MatrixAuthData): Promise<{ deleted: boolean; version: string }>
   getAllRoomKeys(version: string): Promise<RoomKeyBackup>
   putAllRoomKeys(version: string, body: KeyBackupPutRoomKeysBody): Promise<{ count: number; etag: string }>
   getRoomKeys(version: string, roomId: string): Promise<RoomSessions>

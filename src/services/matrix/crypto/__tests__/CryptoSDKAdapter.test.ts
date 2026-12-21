@@ -499,7 +499,8 @@ describe('CryptoSDKAdapter', () => {
       expect(mockCrypto.bootstrapSecretStorage).toHaveBeenCalledWith({
         createSecretStorageKey: expect.any(Function),
         setupNewSecretStorage: true,
-        setupNewKeyBackup: false
+        setupNewKeyBackup: false,
+        waitForAccountDataEcho: false
       })
 
       // 验证：后台 resetKeyBackup 被调用（fire-and-forget，需等待微任务完成）

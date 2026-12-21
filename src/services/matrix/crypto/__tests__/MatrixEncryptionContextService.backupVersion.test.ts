@@ -63,4 +63,12 @@ describe('MatrixEncryptionContextService 备份版本创建', () => {
 
     await expect(matrixEncryptionContextService.ensureKeyBackupVersion()).rejects.toThrow('server rejected')
   })
+
+  it('传入有限回显超时，回显超时时转为可重试错误而非无限挂起', async () => {
+    const { AccountDataEchoTimeoutError } = await import('matrix-js-sdk')
+    mockCrypto.resetKeyBackup.mockRejectedValueOnce(new AccountDataEchoTimeoutError('m.room_keys', 10_000))
+
+    await expect(matrixEncryptionContextService.ensureKeyBackupVersion()).rejects.toThrow('请稍后重试')
+    expect(mockCrypto.resetKeyBackup).toHaveBeenCalledWith(undefined, { echoTimeoutMs: 10_000 })
+  })
 })

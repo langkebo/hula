@@ -23,6 +23,10 @@ export type Messages = {
     "confirm": "导出",
     "cancel": "取消"
   },
+  "import_keys": "导入密钥",
+  "import_keys_empty": "文件中没有可导入的密钥",
+  "import_keys_failed": "导入密钥失败，请检查文件格式",
+  "keys_imported": "已导入 {count} 个密钥",
   "export_keys_empty": "没有可导出的密钥",
   "export_keys_failed": "密钥导出失败",
   "export_keys_success": "密钥导出成功",
@@ -108,6 +112,10 @@ export type KeyPaths =
   | "mobile_security.export_keys_confirm.message"
   | "mobile_security.export_keys_confirm.confirm"
   | "mobile_security.export_keys_confirm.cancel"
+  | "mobile_security.import_keys"
+  | "mobile_security.import_keys_empty"
+  | "mobile_security.import_keys_failed"
+  | "mobile_security.keys_imported"
   | "mobile_security.export_keys_empty"
   | "mobile_security.export_keys_failed"
   | "mobile_security.export_keys_success"

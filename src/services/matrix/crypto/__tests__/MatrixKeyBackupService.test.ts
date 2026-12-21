@@ -144,6 +144,26 @@ describe('MatrixKeyBackupService', () => {
 
       expect(mockKeyBackupManager.deleteBackupVersion).toHaveBeenCalledWith('v1')
     })
+
+    it('应该将 UIA auth 透传给 SDK deleteBackupVersion', async () => {
+      mockKeyBackupManager.deleteBackupVersion = vi.fn().mockResolvedValue({ deleted: true, version: 'v1' })
+      const auth = { type: 'm.login.password', session: 'sess-1', password: 'secret' }
+
+      await matrixKeyBackupService.deleteKeyBackupVersion('v1', auth)
+
+      expect(mockKeyBackupManager.deleteBackupVersion).toHaveBeenCalledWith('v1', auth)
+    })
+  })
+
+  describe('deleteBackupVersion', () => {
+    it('应该将 UIA auth 透传到 deleteKeyBackupVersion', async () => {
+      mockKeyBackupManager.deleteBackupVersion = vi.fn().mockResolvedValue({ deleted: true, version: 'v2' })
+      const auth = { type: 'm.login.password', session: 'sess-2', password: 'secret' }
+
+      await matrixKeyBackupService.deleteBackupVersion('v2', auth)
+
+      expect(mockKeyBackupManager.deleteBackupVersion).toHaveBeenCalledWith('v2', auth)
+    })
   })
 
   describe('restoreKeyBackup', () => {

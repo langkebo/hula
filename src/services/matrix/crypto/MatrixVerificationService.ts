@@ -17,7 +17,7 @@ import type {
   VerificationTerminalState,
   VerificationTransaction
 } from './verificationTransactionRegistry'
-import { isTerminalPhase, VerificationTransactionRegistry } from './verificationTransactionRegistry'
+import { isTerminalPhase, reconcileRequests, VerificationTransactionRegistry } from './verificationTransactionRegistry'
 import {
   awaitVerifySettle,
   isVerificationRequestGoneError,
@@ -170,6 +170,7 @@ export class VerificationService extends BaseMatrixService {
 
   initialize(): void {
     this.setupEventListeners()
+    reconcileRequests(() => this.getVerificationClient(), this.registry)
     logger.info('[Verification] 服务已初始化')
   }
 
@@ -441,11 +442,10 @@ export class VerificationService extends BaseMatrixService {
   /**
    * 列出当前待处理的验证事务。
    *
-   * 仅包含本会话内通过事件登记的事务——SDK 没有可靠的跨会话反查 API，
-   * 因此这里不做"猜测式"补全。已进入终态的事务在返回前顺手注销，
-   * 避免调用方「取第一条」时选中已经结束的旧事务（D11）。
+   * 先与 SDK 进行中请求对账（P1-3），冷启动/重连后可恢复未结束请求；终态事务顺手注销（D11）。
    */
   async getPendingVerifications(): Promise<VerificationTransaction[]> {
+    reconcileRequests(() => this.getVerificationClient(), this.registry)
     const pending: VerificationTransaction[] = []
 
     for (const [transactionId, entry] of this.registry.transactions) {

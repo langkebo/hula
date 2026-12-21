@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DeviceKeysManager, MatrixClient, SDKKeyBackupManager } from '@/services/matrix/sdk'
-import { encodeRecoveryKey as encodeRecoveryKeyReal } from '@/services/matrix/sdk'
+import { AccountDataEchoTimeoutError, encodeRecoveryKey as encodeRecoveryKeyReal } from '@/services/matrix/sdk'
 import type {
   CryptoApi,
   GeneratedSecretStorageKey,
@@ -315,6 +315,52 @@ describe('CryptoKeyBackupAdapter', () => {
 
       expect(crypto.resetKeyBackup).toHaveBeenCalled()
       expect(result).toBe(fakeGeneratedKey.encodedPrivateKey)
+    })
+
+    it('branch 4: 传入有限回显超时，回显超时且服务端已建新版本时视为成功', async () => {
+      const resetKeyBackup = vi.fn().mockRejectedValue(new AccountDataEchoTimeoutError('m.room_keys', 10_000))
+      const crypto = {
+        resetKeyBackup,
+        getKeyBackupInfo: vi
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(makeSdkKeyBackupInfo({ version: '3' }))
+      } as unknown as CryptoApi
+      const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.setupKeyBackupWithOptions({ generatedKey: fakeGeneratedKey })).resolves.toBe(
+        fakeGeneratedKey.encodedPrivateKey
+      )
+      expect(resetKeyBackup).toHaveBeenCalledWith(undefined, { echoTimeoutMs: 10_000 })
+    })
+
+    it('branch 4: 回显超时且服务端无新版本时提示可重试错误', async () => {
+      const crypto = {
+        resetKeyBackup: vi.fn().mockRejectedValue(new AccountDataEchoTimeoutError('m.room_keys', 10_000)),
+        getKeyBackupInfo: vi.fn().mockResolvedValue({ version: '1' })
+      } as unknown as CryptoApi
+      const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.setupKeyBackupWithOptions({ generatedKey: fakeGeneratedKey })).rejects.toThrow(
+        /未收到同步回显.*请重试/
+      )
+    })
+
+    it('导出文件可直接被 importKeys 导入（导出-导入闭环）', async () => {
+      const keys = [{ room_id: '!room:test', session_id: 'sess-1', session_key: 'key-1' }]
+      const importRoomKeys = vi.fn().mockResolvedValue(undefined)
+      const crypto = {
+        exportRoomKeys: vi.fn().mockResolvedValue(keys),
+        importRoomKeys
+      } as unknown as CryptoApi
+      const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
+
+      const exported = await adapter.exportKeys()
+      const result = await adapter.importKeys(exported.data)
+
+      expect(exported.count).toBe(1)
+      expect(result).toEqual({ imported: 1, total: 1 })
+      expect(importRoomKeys).toHaveBeenCalledWith(keys)
     })
 
     it('branch 4: returns empty string when generatedKey has no encodedPrivateKey', async () => {

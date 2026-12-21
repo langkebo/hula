@@ -1,4 +1,4 @@
-import type { VerificationRequest as SDKVerificationRequest } from '@/services/matrix/sdk'
+import type { MatrixClient, VerificationRequest as SDKVerificationRequest } from '@/services/matrix/sdk'
 import { VerificationPhase, VerificationRequestEvent } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 
@@ -56,6 +56,44 @@ export interface VerificationRegistryHost {
 /** 阶段是否为终态（Done / Cancelled） */
 export function isTerminalPhase(phase: SDKVerificationRequest['phase']): boolean {
   return phase === VerificationPhase.Done || phase === VerificationPhase.Cancelled
+}
+
+/**
+ * 将 SDK crypto store 中仍在进行中的收件验证请求合并进注册表。
+ *
+ * 冷启动或重连后 SDK 不会重放 `VerificationRequestReceived`，需主动取回并按
+ * transactionId 去重登记；已登记事务直接跳过，避免重复弹窗与重复绑定监听。
+ *
+ * @param getClient 获取当前 MatrixClient（不可用时抛错）
+ * @param registry 本地事务注册表
+ * @returns 本次新登记的请求数量
+ */
+export function reconcileRequests(getClient: () => MatrixClient, registry: VerificationTransactionRegistry): number {
+  let client: MatrixClient
+  try {
+    client = getClient()
+  } catch {
+    return 0
+  }
+  const crypto = client.getCrypto?.()
+  const userId = client.getUserId?.()
+  if (!crypto || !userId || typeof crypto.getVerificationRequestsToDeviceInProgress !== 'function') {
+    return 0
+  }
+
+  let added = 0
+  try {
+    for (const request of crypto.getVerificationRequestsToDeviceInProgress(userId) ?? []) {
+      const transactionId = request?.transactionId
+      if (!transactionId || isTerminalPhase(request.phase)) continue
+      if (registry.get(transactionId)) continue
+      registry.register(request)
+      added += 1
+    }
+  } catch (err) {
+    logger.warn(`[Verification] 对账进行中验证请求失败: ${err}`)
+  }
+  return added
 }
 
 /**

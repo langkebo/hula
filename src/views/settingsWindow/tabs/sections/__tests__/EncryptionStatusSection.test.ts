@@ -48,6 +48,7 @@ const baseProps = () => ({
   hasBackup: true,
   backupInfo: { version: '1', count: 12 } as { version: string | null; count: number } | null,
   backupLoading: false,
+  importLoading: false,
   exportLoading: false,
   deviceKeysRefreshing: false
 })
@@ -83,6 +84,7 @@ describe('EncryptionStatusSection', () => {
       t('setting.security.manage'),
       t('setting.security.manage_backup'),
       t('setting.security.export'),
+      t('setting.security.import'),
       t('setting.security.manage'),
       t('setting.security.refresh_device_keys_action')
     ])
@@ -90,8 +92,8 @@ describe('EncryptionStatusSection', () => {
     await buttons[0]?.trigger('click')
     await buttons[1]?.trigger('click')
     await buttons[2]?.trigger('click')
-    await buttons[3]?.trigger('click')
     await buttons[4]?.trigger('click')
+    await buttons[5]?.trigger('click')
 
     expect(wrapper.emitted('manage-security-key')).toHaveLength(1)
     expect(wrapper.emitted('setup-backup')).toHaveLength(1)
@@ -123,6 +125,7 @@ describe('EncryptionStatusSection', () => {
     expect(buttons.map((node) => node.text())).toEqual([
       t('setting.security.setup_action'),
       t('setting.security.setup_backup'),
+      t('setting.security.import'),
       t('setting.security.manage'),
       t('setting.security.refresh_device_keys_action')
     ])
@@ -135,7 +138,7 @@ describe('EncryptionStatusSection', () => {
 
     expect(wrapper.text()).toContain(t('setting.security.backup_not_configured'))
     expect(wrapper.text()).not.toContain(t('setting.security.export_recovery_key'))
-    expect(wrapper.findAll('button')).toHaveLength(4)
+    expect(wrapper.findAll('button')).toHaveLength(5)
   })
 
   it('有备份但备份信息缺失时回退为未配置备份文案，仍保留导出入口', () => {
@@ -145,18 +148,25 @@ describe('EncryptionStatusSection', () => {
 
     expect(wrapper.text()).toContain(t('setting.security.backup_not_configured'))
     expect(wrapper.text()).toContain(t('setting.security.export_recovery_key'))
-    expect(wrapper.findAll('button')).toHaveLength(5)
+    expect(wrapper.findAll('button')).toHaveLength(6)
   })
 
   it('loading 状态透传到对应按钮', () => {
     const wrapper = mount(EncryptionStatusSection, {
-      props: { ...baseProps(), backupLoading: true, exportLoading: true, deviceKeysRefreshing: true }
+      props: {
+        ...baseProps(),
+        backupLoading: true,
+        exportLoading: true,
+        importLoading: true,
+        deviceKeysRefreshing: true
+      }
     })
 
     const buttons = wrapper.findAll('button')
     expect(buttons[1]?.attributes('data-loading')).toBe('true')
     expect(buttons[2]?.attributes('data-loading')).toBe('true')
-    expect(buttons[4]?.attributes('data-loading')).toBe('true')
+    expect(buttons[3]?.attributes('data-loading')).toBe('true')
+    expect(buttons[5]?.attributes('data-loading')).toBe('true')
     expect(buttons[0]?.attributes('data-loading')).toBe('false')
   })
 

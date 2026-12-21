@@ -19,10 +19,12 @@
           v-if="step === 'intro'"
           :inbound-request="props.inboundRequest ?? null"
           :device-id="targetDeviceId"
-          :device-name="props.deviceName"
+          :device-name="resolvedDeviceName"
           :pending-verifications="pendingVerifications"
           :target-user-id="targetUserId"
           :is-other-user="isVerifyingOtherUser"
+          :is-self-user="isVerifyingOwnUser"
+          :devices-loading="devicesLoading"
           :device-options="targetDevices"
           v-model:selected-device-id="selectedDeviceId"
           @cancel="handleCancel"
@@ -147,10 +149,12 @@ const {
   targetUserId,
   targetDeviceId,
   targetDevices,
+  devicesLoading,
   failureMessage,
   // getters
   currentStepIndex,
   isVerifyingOtherUser,
+  isVerifyingOwnUser,
   canRetry,
   // actions
   loadPendingVerifications,
@@ -176,6 +180,12 @@ const {
  * 解构结果在编译期无法被判定为 ref，依赖运行期 `_isRef` 探测才能正确写入。
  * 显式 writable computed 把赋值收敛到一处，行为更确定。
  */
+const resolvedDeviceName = computed(() => {
+  if (props.deviceName) return props.deviceName
+  const matched = targetDevices.value.find((device) => device.deviceId === targetDeviceId.value)
+  return matched?.displayName ?? ''
+})
+
 const selectedDeviceId = computed({
   get: () => targetDeviceId.value,
   set: (value: string) => {

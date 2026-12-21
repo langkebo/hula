@@ -32,13 +32,16 @@ export type {
   PushRuleAction,
   Room,
   RoomMember,
+  SetAccountDataOptions,
   User
 } from 'matrix-js-sdk'
 export {
+  AccountDataEchoTimeoutError,
   CallEvent,
   ConditionKind,
   ContentHelpers,
   createClient,
+  DEFAULT_ACCOUNT_DATA_ECHO_TIMEOUT_MS,
   Direction,
   EventType,
   IndexedDBStore,
