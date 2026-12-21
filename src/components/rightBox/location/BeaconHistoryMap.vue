@@ -55,7 +55,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BeaconHistoryPoint } from '@/composables/chat/useBeaconHistory'
-import { computeTrackViewport, projectTrackPoint } from '@/utils/location/beaconTrack'
+import {
+  computeTrackViewport,
+  projectTrackPoint,
+  simplifyTrackPath,
+  type TrackPixel
+} from '@/utils/location/beaconTrack'
 import StaticProxyMap from './StaticProxyMap.vue'
 
 const { t } = useI18n()
@@ -93,36 +98,35 @@ const mapLocation = computed(() => ({
   longitude: viewport.value?.centerLongitude ?? 0
 }))
 
-const toPixel = (point: BeaconHistoryPoint) =>
-  projectTrackPoint(point, viewport.value as NonNullable<typeof viewport.value>, width.value, height.value)
+const projectedPoints = computed<TrackPixel[]>(() => {
+  const vp = viewport.value
+  if (!vp) return []
+  return props.points.map((point) => projectTrackPoint(point, vp, width.value, height.value))
+})
 
-const toPolylinePoints = (list: BeaconHistoryPoint[]) =>
-  list
-    .map((point) => {
-      const pixel = toPixel(point)
-      return `${pixel.x},${pixel.y}`
-    })
+const toPolylinePoints = (pixels: TrackPixel[]) =>
+  simplifyTrackPath(pixels)
+    .map((pixel) => `${pixel.x},${pixel.y}`)
     .join(' ')
 
 const trackPath = computed(() => {
-  if (!viewport.value || props.points.length < 2) return ''
-  return toPolylinePoints(props.points)
+  if (projectedPoints.value.length < 2) return ''
+  return toPolylinePoints(projectedPoints.value)
 })
 
 const traveledPath = computed(() => {
-  if (!viewport.value || props.currentIndex < 1) return ''
-  return toPolylinePoints(props.points.slice(0, Math.min(props.currentIndex + 1, props.points.length)))
+  if (props.currentIndex < 1) return ''
+  return toPolylinePoints(
+    projectedPoints.value.slice(0, Math.min(props.currentIndex + 1, projectedPoints.value.length))
+  )
 })
 
-const startMarker = computed(() => {
-  if (!viewport.value || !props.points.length) return null
-  return toPixel(props.points[0])
-})
+const startMarker = computed<TrackPixel | null>(() => projectedPoints.value[0] ?? null)
 
-const currentMarker = computed(() => {
-  if (!viewport.value) return null
-  const point = props.points[props.currentIndex] ?? props.points[0]
-  return point ? toPixel(point) : null
+const currentMarker = computed<TrackPixel | null>(() => {
+  if (!projectedPoints.value.length) return null
+  const index = Math.min(Math.max(props.currentIndex, 0), projectedPoints.value.length - 1)
+  return projectedPoints.value[index] ?? projectedPoints.value[0] ?? null
 })
 
 const handleMapError = () => {

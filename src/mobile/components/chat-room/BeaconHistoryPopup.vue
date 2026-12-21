@@ -8,6 +8,13 @@
         <span>{{ t('chat.beacon.history_loading') }}</span>
       </div>
 
+      <div v-else-if="error" class="beacon-history-popup__state">
+        <span>{{ t('chat.beacon.history_load_failed') }}</span>
+        <van-button size="small" type="primary" plain round @click="retry">
+          {{ t('chat.location.retry') }}
+        </van-button>
+      </div>
+
       <div v-else-if="isEmpty" class="beacon-history-popup__state">
         <span>{{ t('chat.beacon.history_empty') }}</span>
       </div>
@@ -35,6 +42,12 @@
           <span class="beacon-history-popup__progress">
             {{ t('chat.beacon.history_progress', { current: progress, total }) }}
           </span>
+        </div>
+
+        <div v-if="hasMore" class="beacon-history-popup__more">
+          <van-button size="small" type="primary" plain round :loading="loadingMore" @click="loadMore">
+            {{ t('chat.beacon.history_load_more') }}
+          </van-button>
         </div>
       </template>
     </div>
@@ -66,12 +79,17 @@ const emit = defineEmits<{
 const {
   points,
   loading,
+  loadingMore,
+  error,
+  hasMore,
   currentIndex,
   currentPoint,
   total,
   progress,
   playing,
   load,
+  loadMore,
+  retry,
   seek,
   togglePlayback,
   stopPlayback
@@ -174,6 +192,11 @@ watch(
     font-size: var(--tjg-font-size-sm);
     color: var(--tjg-text-tertiary);
     font-variant-numeric: tabular-nums;
+  }
+
+  &__more {
+    display: flex;
+    justify-content: center;
   }
 }
 </style>

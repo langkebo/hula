@@ -8,7 +8,7 @@ import { createLogger } from '@/utils/Logger'
 import { buildGeoUri, parseGeoUri } from '@/utils/location'
 import { matrixClientService } from '../MatrixClientService'
 import type { MBeaconEventContent } from '../sdk'
-import { ContentHelpers, M_BEACON } from '../sdk'
+import { ContentHelpers, Direction, M_BEACON } from '../sdk'
 
 const logger = createLogger('MatrixBeaconService')
 
@@ -22,7 +22,12 @@ interface BeaconInfo {
   last_updated: number
 }
 
-interface BeaconLocation {
+export interface BeaconLocationHistoryPage {
+  locations: BeaconLocation[]
+  nextBatch?: string
+}
+
+export interface BeaconLocation {
   event_id: string
   beacon_info_id: string
   timestamp: number
@@ -223,40 +228,35 @@ class MatrixBeaconService {
   }
 
   /**
-   * 获取信标位置历史
+   * 获取信标位置历史分页
    *
-   * 注意：SDK Beacon 模型只跟踪「当前/最新」位置（latestLocationState），不保留
-   * 历史位置列表，BeaconManager 无等价能力，因此保留 client.search 裸调实现
-   * （不发 /search 无法获取历史轨迹，勿做有损迁移）。待 SDK 提供历史 API 后替换。
+   * SDK Beacon 模型只跟踪最新位置，历史位置事件通过 EventManager 的
+   * `/messages` 请求按类型筛选拉取；`end` 作为下一页游标继续向更早翻页。
+   * 失败时向上抛出，由调用方区分“空轨迹”与“加载失败”。
    */
-  async getBeaconLocationHistory(
+  async getBeaconLocationHistoryPage(
     roomId: string,
     beaconInfoEventId: string,
-    limit: number = 50
-  ): Promise<BeaconLocation[]> {
+    options: { from?: string; limit?: number } = {}
+  ): Promise<BeaconLocationHistoryPage> {
+    const client = this.getClient()
+    if (!client) throw new Error('Matrix client not initialized')
+
     try {
-      const client = this.getClient()
-      if (!client) return []
-      const result = await client.search({
-        room_ids: [roomId],
-        filter: {
+      const result = await client
+        .getEventManager()
+        .createMessagesRequest(roomId, options.from ?? null, options.limit ?? 50, Direction.Backward, {
           types: M_BEACON.names
-        },
-        limit
-      })
+        })
 
       const locations: BeaconLocation[] = []
-
-      const results = result?.search_categories?.room_events?.results || []
-      for (const item of results) {
-        const event = item.result
-        const content = event.content as MBeaconEventContent & {
-          'm.relates_to'?: { event_id?: string }
-        }
-        const relatesTo = content['m.relates_to']?.event_id
+      const chunk = result?.chunk ?? []
+      for (const event of chunk) {
+        const content = event.content
+        const relatesTo = (content['m.relates_to'] as { event_id?: string } | undefined)?.event_id
         if (relatesTo && relatesTo !== beaconInfoEventId) continue
 
-        const parsed = ContentHelpers.parseBeaconContent(content)
+        const parsed = ContentHelpers.parseBeaconContent(content as MBeaconEventContent)
         const geo = parseGeoUri(parsed.uri)
         if (!geo) continue
 
@@ -271,11 +271,27 @@ class MatrixBeaconService {
         })
       }
 
-      return locations.sort((a, b) => a.timestamp - b.timestamp)
+      const sorted = locations.sort((a, b) => a.timestamp - b.timestamp)
+      return {
+        locations: sorted,
+        ...(result?.end ? { nextBatch: result.end } : {})
+      }
     } catch (err) {
-      logger.warn('getBeaconLocationHistory failed:', err)
-      return []
+      logger.warn('getBeaconLocationHistoryPage failed:', err)
+      throw err
     }
+  }
+
+  /**
+   * 获取信标位置历史（单页）
+   */
+  async getBeaconLocationHistory(
+    roomId: string,
+    beaconInfoEventId: string,
+    limit: number = 50
+  ): Promise<BeaconLocation[]> {
+    const page = await this.getBeaconLocationHistoryPage(roomId, beaconInfoEventId, { limit })
+    return page.locations
   }
 
   /**

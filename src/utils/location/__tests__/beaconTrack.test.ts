@@ -4,6 +4,7 @@ import {
   lonLatToMapPixel,
   mapPixelToLonLat,
   projectTrackPoint,
+  simplifyTrackPath,
   TRACK_MAX_ZOOM,
   TRACK_MIN_ZOOM
 } from '@/utils/location/beaconTrack'
@@ -85,5 +86,56 @@ describe('projectTrackPoint', () => {
     expect(east.y).toBeCloseTo(110, 6)
     expect(north.x).toBeCloseTo(160, 6)
     expect(north.y).toBeLessThan(110)
+  })
+})
+
+describe('simplifyTrackPath', () => {
+  it('点数不超过 2 或容差非正时原样返回副本', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 }
+    ]
+    const result = simplifyTrackPath(points)
+    expect(result).toEqual(points)
+    expect(result).not.toBe(points)
+    expect(simplifyTrackPath(points, 0)).toEqual(points)
+  })
+
+  it('移除共线中间点并保留首尾点', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 5, y: 0 },
+      { x: 10, y: 0 },
+      { x: 15, y: 0 }
+    ]
+    expect(simplifyTrackPath(points, 0.75)).toEqual([
+      { x: 0, y: 0 },
+      { x: 15, y: 0 }
+    ])
+  })
+
+  it('保留超出容差的关键拐点并丢弃容差内噪点', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 5, y: 5.1 },
+      { x: 10, y: 10 },
+      { x: 15, y: 5.1 },
+      { x: 20, y: 0 }
+    ]
+    expect(simplifyTrackPath(points, 0.75)).toEqual([
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 20, y: 0 }
+    ])
+  })
+
+  it('容差变化会影响保留点数量', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 5, y: 2 },
+      { x: 10, y: 0 }
+    ]
+    expect(simplifyTrackPath(points, 1)).toHaveLength(3)
+    expect(simplifyTrackPath(points, 3)).toHaveLength(2)
   })
 })

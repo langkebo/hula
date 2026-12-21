@@ -103,7 +103,9 @@ export type Messages = {
     "history_pause": "暂停",
     "history_progress": "{current} / {total}",
     "history_accuracy": "精度约 {value} 米",
-    "history_altitude": "海拔 {value} 米"
+    "history_altitude": "海拔 {value} 米",
+    "history_load_failed": "轨迹加载失败",
+    "history_load_more": "加载更早记录"
   },
   "text": {
     "copy_url": "复制网址"
@@ -246,6 +248,8 @@ export type KeyPaths =
   | "chat.beacon.history_progress"
   | "chat.beacon.history_accuracy"
   | "chat.beacon.history_altitude"
+  | "chat.beacon.history_load_failed"
+  | "chat.beacon.history_load_more"
   | "chat.text.copy_url"
   | "chat.privacy.screenshot_protected"
   | "chat.multi_msg.view_forwarded"

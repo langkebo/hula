@@ -111,3 +111,50 @@ export function projectTrackPoint(
     y: height / 2 + (pixel.y - center.y)
   }
 }
+
+const distanceToSegmentSq = (point: TrackPixel, start: TrackPixel, end: TrackPixel): number => {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  if (dx === 0 && dy === 0) {
+    return (point.x - start.x) ** 2 + (point.y - start.y) ** 2
+  }
+  const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy)))
+  const projX = start.x + t * dx
+  const projY = start.y + t * dy
+  return (point.x - projX) ** 2 + (point.y - projY) ** 2
+}
+
+/**
+ * 使用 Ramer-Douglas-Peucker 算法对已投影的像素轨迹抽稀，
+ * 保留首尾点与超出容差的拐点，减少轨迹点较多时 SVG 的绘制量。
+ */
+export function simplifyTrackPath(points: TrackPixel[], tolerancePx: number = 0.75): TrackPixel[] {
+  if (points.length <= 2 || !Number.isFinite(tolerancePx) || tolerancePx <= 0) return points.slice()
+
+  const toleranceSq = tolerancePx * tolerancePx
+  const keep = new Array<boolean>(points.length).fill(false)
+  keep[0] = true
+  keep[points.length - 1] = true
+  const stack: Array<[number, number]> = [[0, points.length - 1]]
+
+  while (stack.length) {
+    const [startIndex, endIndex] = stack.pop() as [number, number]
+    const start = points[startIndex]
+    const end = points[endIndex]
+    let maxDistanceSq = 0
+    let maxIndex = -1
+    for (let i = startIndex + 1; i < endIndex; i += 1) {
+      const distanceSq = distanceToSegmentSq(points[i], start, end)
+      if (distanceSq > maxDistanceSq) {
+        maxDistanceSq = distanceSq
+        maxIndex = i
+      }
+    }
+    if (maxIndex !== -1 && maxDistanceSq > toleranceSq) {
+      keep[maxIndex] = true
+      stack.push([startIndex, maxIndex], [maxIndex, endIndex])
+    }
+  }
+
+  return points.filter((_, index) => keep[index])
+}

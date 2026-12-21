@@ -98,7 +98,9 @@
     "history_pause": "Pause",
     "history_progress": "{current} / {total}",
     "history_accuracy": "Accuracy ±{value} m",
-    "history_altitude": "Altitude {value} m"
+    "history_altitude": "Altitude {value} m",
+    "history_load_failed": "Failed to load track",
+    "history_load_more": "Load older records"
   },
   "text": {
     "copy_url": "Copy URL"

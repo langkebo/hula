@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService'
+import { Direction } from '@/services/matrix/sdk'
 
 // 局部结构类型（mock 断言用）：不直接 import matrix-js-sdk，避免 sdk-boundary 门禁违规
 type MockBeacon = {
@@ -20,6 +21,7 @@ type MockClient = {
     stopBeaconSharing(roomId: string, timeout?: number, description?: string): Promise<unknown>
   }
   getUserId(): string
+  getEventManager(): { createMessagesRequest: (...args: unknown[]) => Promise<unknown> }
   search: (...args: unknown[]) => Promise<unknown>
   sendEvent: (...args: unknown[]) => Promise<{ event_id: string }>
   getRoomEvent: (roomId: string, eventId: string) => Promise<{ getContent(): unknown }>
@@ -339,50 +341,37 @@ describe('MatrixBeaconService', () => {
   })
 
   describe('getBeaconLocationHistory', () => {
-    it('should return empty array when client is not initialized', async () => {
+    it('should reject when client is not initialized', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue(null)
 
-      const result = await matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')
-
-      expect(result).toEqual([])
+      await expect(matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')).rejects.toThrow(
+        'Matrix client not initialized'
+      )
     })
 
-    it('should keep using client.search because BeaconManager has no location history', async () => {
-      const search = vi.fn().mockResolvedValue({
-        search_categories: {
-          room_events: {
-            results: [
-              {
-                result: {
-                  event_id: '$beacon_loc_1',
-                  origin_server_ts: 1700000002000,
-                  content: {
-                    'org.matrix.msc3488.location': {
-                      uri: 'geo:39.9042,116.4074'
-                    },
-                    'org.matrix.msc3488.ts': 1700000001500,
-                    'm.relates_to': {
-                      rel_type: 'm.reference',
-                      event_id: '$event:id'
-                    }
-                  }
-                }
-              }
-            ]
+    it('should load history via EventManager createMessagesRequest with beacon types', async () => {
+      const createMessagesRequest = vi.fn().mockResolvedValue({
+        chunk: [
+          {
+            event_id: '$beacon_loc_1',
+            origin_server_ts: 1700000002000,
+            content: {
+              'org.matrix.msc3488.location': { uri: 'geo:39.9042,116.4074' },
+              'org.matrix.msc3488.ts': 1700000001500,
+              'm.relates_to': { rel_type: 'm.reference', event_id: '$event:id' }
+            }
           }
-        }
+        ],
+        end: 'next_batch_token'
       })
-      const mockClient = { search } as unknown as MockClient
+      const mockClient = { getEventManager: () => ({ createMessagesRequest }) } as unknown as MockClient
       mockGetClient(mockClient)
 
       const result = await matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')
 
-      expect(search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          room_ids: ['!room:id'],
-          filter: expect.objectContaining({ types: ['org.matrix.msc3672.beacon', 'm.beacon'] })
-        })
-      )
+      expect(createMessagesRequest).toHaveBeenCalledWith('!room:id', null, 50, Direction.Backward, {
+        types: ['org.matrix.msc3672.beacon', 'm.beacon']
+      })
       expect(result).toEqual([
         {
           event_id: '$beacon_loc_1',
@@ -395,38 +384,28 @@ describe('MatrixBeaconService', () => {
     })
 
     it('should parse uncertainty/altitude from geo URI and skip other beacons', async () => {
-      const search = vi.fn().mockResolvedValue({
-        search_categories: {
-          room_events: {
-            results: [
-              {
-                result: {
-                  event_id: '$beacon_loc_1',
-                  origin_server_ts: 1700000002000,
-                  content: {
-                    'org.matrix.msc3488.location': {
-                      uri: 'geo:39.9042,116.4074;u=10;alt=52.5'
-                    },
-                    'org.matrix.msc3488.ts': 1700000001500,
-                    'm.relates_to': { rel_type: 'm.reference', event_id: '$event:id' }
-                  }
-                }
-              },
-              {
-                result: {
-                  event_id: '$beacon_loc_other',
-                  origin_server_ts: 1700000002500,
-                  content: {
-                    'org.matrix.msc3488.location': { uri: 'geo:31,121' },
-                    'm.relates_to': { rel_type: 'm.reference', event_id: '$other_beacon' }
-                  }
-                }
-              }
-            ]
+      const createMessagesRequest = vi.fn().mockResolvedValue({
+        chunk: [
+          {
+            event_id: '$beacon_loc_1',
+            origin_server_ts: 1700000002000,
+            content: {
+              'org.matrix.msc3488.location': { uri: 'geo:39.9042,116.4074;u=10;alt=52.5' },
+              'org.matrix.msc3488.ts': 1700000001500,
+              'm.relates_to': { rel_type: 'm.reference', event_id: '$event:id' }
+            }
+          },
+          {
+            event_id: '$beacon_loc_other',
+            origin_server_ts: 1700000002500,
+            content: {
+              'org.matrix.msc3488.location': { uri: 'geo:31,121' },
+              'm.relates_to': { rel_type: 'm.reference', event_id: '$other_beacon' }
+            }
           }
-        }
+        ]
       })
-      mockGetClient({ search } as unknown as MockClient)
+      mockGetClient({ getEventManager: () => ({ createMessagesRequest }) } as unknown as MockClient)
 
       const result = await matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')
 
@@ -443,14 +422,31 @@ describe('MatrixBeaconService', () => {
       ])
     })
 
-    it('should return empty array when search fails', async () => {
-      const search = vi.fn().mockRejectedValue(new Error('search failed'))
-      const mockClient = { search } as unknown as MockClient
-      mockGetClient(mockClient)
+    it('should expose nextBatch and pass from cursor when loading a page', async () => {
+      const createMessagesRequest = vi.fn().mockResolvedValue({
+        chunk: [],
+        end: 'older_cursor'
+      })
+      mockGetClient({ getEventManager: () => ({ createMessagesRequest }) } as unknown as MockClient)
 
-      const result = await matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')
+      const page = await matrixBeaconService.getBeaconLocationHistoryPage('!room:id', '$event:id', {
+        from: 'cursor_1',
+        limit: 20
+      })
 
-      expect(result).toEqual([])
+      expect(createMessagesRequest).toHaveBeenCalledWith('!room:id', 'cursor_1', 20, Direction.Backward, {
+        types: ['org.matrix.msc3672.beacon', 'm.beacon']
+      })
+      expect(page).toEqual({ locations: [], nextBatch: 'older_cursor' })
+    })
+
+    it('should reject when messages request fails', async () => {
+      const createMessagesRequest = vi.fn().mockRejectedValue(new Error('network failed'))
+      mockGetClient({ getEventManager: () => ({ createMessagesRequest }) } as unknown as MockClient)
+
+      await expect(matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')).rejects.toThrow(
+        'network failed'
+      )
     })
   })
 
