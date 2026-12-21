@@ -72,7 +72,6 @@ export type Messages = {
     "unknownUser": "未知用户",
     "unknown": "未知",
     "loading": "加载中",
-    "loadFailed": "文件列表加载失败",
     "retry": "重试"
   },
   "storage": {
@@ -170,7 +169,6 @@ export type KeyPaths =
   | "fileManager.common.unknownUser"
   | "fileManager.common.unknown"
   | "fileManager.common.loading"
-  | "fileManager.common.loadFailed"
   | "fileManager.common.retry"
   | "fileManager.storage.label"
   | "fileManager.storage.count"

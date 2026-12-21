@@ -186,7 +186,6 @@ const MsgInputStub = defineComponent({
       focus: vi.fn(),
       getLastEditRange: vi.fn(() => null),
       updateSelectionRange: vi.fn(),
-      handleLocationSelected: vi.fn(),
       sendVoiceDirect: vi.fn(),
       sendFilesDirect: sendFilesDirectMock,
       sendLinkPreviewDirect: sendLinkPreviewDirectMock,
@@ -206,7 +205,6 @@ const mountComponent = () =>
       stubs: {
         MsgInput: MsgInputStub,
         ChatMsgMultiChoose: true,
-        LocationModal: true,
         LinkPreviewPane: true,
         FooterOverlays: true,
         FooterToolbar: true,

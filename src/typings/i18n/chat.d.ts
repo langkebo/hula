@@ -11,7 +11,6 @@ export type Messages = {
     "send_image": "发送图片",
     "voice_message": "语音消息",
     "link_preview": "链接预览",
-    "location": "位置",
     "burn_after_read": "阅后即焚",
     "chat_history": "聊天记录"
   },
@@ -66,8 +65,7 @@ export type Messages = {
   "location": {
     "title": "位置",
     "cannot_display": "无法展示",
-    "map_load_failed": "地图加载失败",
-    "retry": "重试",
+    "open_in_map": "在外部地图中打开",
     "error_short": "位置出错"
   },
   "link_preview": {
@@ -169,7 +167,6 @@ export type KeyPaths =
   | "chat.footer.send_image"
   | "chat.footer.voice_message"
   | "chat.footer.link_preview"
-  | "chat.footer.location"
   | "chat.footer.burn_after_read"
   | "chat.footer.chat_history"
   | "chat.header.video_call"
@@ -214,8 +211,7 @@ export type KeyPaths =
   | "chat.burn.eligibility.blocked"
   | "chat.location.title"
   | "chat.location.cannot_display"
-  | "chat.location.map_load_failed"
-  | "chat.location.retry"
+  | "chat.location.open_in_map"
   | "chat.location.error_short"
   | "chat.link_preview.unknown_link"
   | "chat.link_preview.unknown_source"

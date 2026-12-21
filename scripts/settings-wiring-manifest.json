@@ -206,6 +206,16 @@
       "kind": "preference",
       "note": "TrendRadar 配置（仅 apiUrl 等非敏感字段，apiKey 不落盘）；AI 配置 composable 读写"
     },
+    "tjg-chat-openclaw-config": {
+      "owner": "src/services/openclaw/openClawConfigStore.ts:OPENCLAW_CONFIG_STORAGE_KEY",
+      "consumers": [
+        "src/services/openclaw/openClawConfigStore.ts",
+        "src/services/openclaw/OpenClawService.ts",
+        "src/plugins/robot/components/OpenClawConfigPanel.vue"
+      ],
+      "kind": "preference",
+      "note": "OpenClaw 连接器非敏感配置（gatewayUrl/sessionKey）；令牌不落 localStorage，走 secureStorage"
+    },
     "proxySettings": {
       "owner": "src/composables/useBootstrap.ts:localStorage.setItem(proxySettings)",
       "consumers": ["src/composables/useBootstrap.ts", "src/views/loginWindow/Network.vue"],
@@ -562,6 +572,22 @@
       "consumers": ["src/utils/storageKeys.ts", "src/utils/burnLedger.ts"],
       "kind": "state",
       "note": "按用户隔离的阅后即焚到期账本（动态键族 tjg:burn-ledger:<userId>），旧黑名单首次加载迁移为 purged"
+    },
+    "tjg:msg-input-draft*": {
+      "owner": "src/composables/chat/useMsgInputDraft.ts:DRAFT_STORAGE_PREFIX",
+      "consumers": ["src/composables/chat/useMsgInputDraft.ts", "src/components/rightBox/MsgInput.vue"],
+      "kind": "state",
+      "note": "按账号与房间隔离的消息输入草稿（动态键族 tjg:msg-input-draft:<accountId>:<roomId>），输入框挂载/切换会话时读写"
+    },
+    "tjg:privateRooms:*": {
+      "owner": "src/services/matrix/privateChat/privateRoomRegistry.ts:STORAGE_PREFIX",
+      "consumers": [
+        "src/services/matrix/privateChat/privateRoomRegistry.ts",
+        "src/composables/secretChat/useRoomPrivacy.ts",
+        "src/router/index.ts"
+      ],
+      "kind": "state",
+      "note": "按用户隔离的私密房间本地投影缓存（动态键族 tjg:privateRooms:<userId>），路由守卫与列表过滤同步判定，冷启动兜底"
     },
     "tjg:burn-pending-reads": {
       "owner": "src/utils/storageKeys.ts:PENDING_BURN_READS_STORAGE_KEY",

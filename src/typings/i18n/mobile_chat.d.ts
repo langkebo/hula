@@ -31,7 +31,6 @@ export type Messages = {
     "voice": "语音",
     "video": "视频",
     "link_preview": "链接预览",
-    "location": "位置",
     "only_image": "只能选择图片哦~"
   },
   "preview": {
@@ -116,7 +115,6 @@ export type KeyPaths =
   | "mobile_chat.input_panel.voice"
   | "mobile_chat.input_panel.video"
   | "mobile_chat.input_panel.link_preview"
-  | "mobile_chat.input_panel.location"
   | "mobile_chat.input_panel.only_image"
   | "mobile_chat.preview.forward_no_id"
   | "mobile_chat.preview.forward_not_found"

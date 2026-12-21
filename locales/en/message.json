@@ -70,14 +70,6 @@
     "camera_enable": "Turn camera on",
     "hangup": "Hang up"
   },
-  "group_verify": {
-    "title": "Join group request",
-    "account": "Group ID: {account}",
-    "placeholder": "Enter your verification message",
-    "send_btn": "Apply to join",
-    "toast_success": "Group request sent",
-    "default_msg": "I'm {name}"
-  },
   "message_list": {
     "sync_loading": "Syncing messages",
     "sync_complete": "Message sync complete",
@@ -205,34 +197,6 @@
     "exit": "Exit"
   },
   "location": {
-    "share": "Share location",
-    "send_failed": "Failed to send location",
-    "modal": {
-      "title": {
-        "map_error": "Map error",
-        "location_error": "Location failed",
-        "default": "Pick a location"
-      },
-      "result": {
-        "map_error_title": "Map failed to load",
-        "location_error_title": "Failed to get location"
-      },
-      "buttons": {
-        "cancel": "Cancel",
-        "retry": "Retry",
-        "send": "Send location"
-      },
-      "loading": {
-        "locating": "Fetching location...",
-        "map": "Loading map..."
-      },
-      "info": {
-        "current": "Current location",
-        "fetching_address": "Getting address...",
-        "coordinate": "Coord: {lat}, {lng}",
-        "unknown_address": "Unknown address"
-      }
-    },
     "hook": {
       "unsupported": "Geolocation is not supported in this browser",
       "error_generic": "Failed to obtain location",

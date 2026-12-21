@@ -231,7 +231,6 @@ export const useMsgInput = (
     sendVoiceDirect,
     sendBeaconDirect,
     sendLinkPreviewDirect,
-    sendLocationDirect,
     sendEmojiDirect
   } = useMsgInputSend({
     messageInputDom,
@@ -301,7 +300,6 @@ export const useMsgInput = (
     scheduleDelayedMessage,
     delayedMessages,
     stripHtml,
-    sendLocationDirect,
     sendFilesDirect,
     sendVoiceDirect,
     sendBeaconDirect,

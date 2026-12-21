@@ -171,7 +171,10 @@ class MatrixDehydratedDeviceService {
   }
 
   /**
-   * 删除脱水设备
+   * 显式删除单个脱水设备（仅由用户在管理弹窗确认后调用）。
+   *
+   * 禁止在此路径用 `resetEncryption` / `resetKey` 兜底删除 —— 那会连带
+   * 清空密钥备份、4S 与交叉签名身份，代价远超删除一个脱水设备。
    */
   async deleteDevice(deviceId: string): Promise<boolean> {
     const client = this.getClient()

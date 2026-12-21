@@ -5,7 +5,7 @@
   "warn_limit": 500,
   "red_line": 800,
   "critical_limit": 1000,
-  "total_oversized_files": 99,
+  "total_oversized_files": 98,
   "files": [
     {
       "file": "src/plugins/robot/layout/Left.vue",
@@ -153,10 +153,6 @@
     },
     {
       "file": "src/services/matrix/crypto/MatrixVerificationService.ts",
-      "lines": 515
-    },
-    {
-      "file": "src/views/trendradar/TrendRadarView.vue",
       "lines": 515
     },
     {

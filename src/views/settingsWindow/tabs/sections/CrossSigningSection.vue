@@ -35,6 +35,17 @@
     <p v-if="keysLocalOnly" class="cross-signing-hint">
       {{ t('setting.encryption.cross_signing_local_only_hint') }}
     </p>
+
+    <div class="setting-item">
+      <div class="setting-info">
+        <span class="setting-label">{{ t('setting.encryption.trust_cross_signed_devices_label') }}</span>
+        <span class="setting-desc">{{ t('setting.encryption.trust_cross_signed_devices_desc') }}</span>
+      </div>
+      <n-switch
+        data-testid="trust-cross-signed-switch"
+        :value="trustCrossSignedDevices"
+        @update:value="setTrustCrossSignedDevices" />
+    </div>
   </div>
 </template>
 
@@ -47,9 +58,11 @@
  * 按本仓既有约定（`tabs/sections/*.vue`）把整段抽出，并把异步动作一并搬进来，
  * 使父组件只剩一行 tag。
  */
+import { NSwitch } from 'naive-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
+import { useCryptoUserPreferences } from '@/composables/encryption/useCryptoUserPreferences'
 import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 
 const emit = defineEmits<{
@@ -62,6 +75,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
 const encryptionStore = useEncryptionStore()
+const { trustCrossSignedDevices, setTrustCrossSignedDevices } = useCryptoUserPreferences()
 
 const established = computed(() => encryptionStore.crossSigningSetup)
 const keysInSecretStorage = computed(() => encryptionStore.crossSigningKeysInSecretStorage)

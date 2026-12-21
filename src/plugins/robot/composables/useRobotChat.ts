@@ -267,7 +267,7 @@ export const useRobotChat = (options: UseRobotChatOptions) => {
       ensureLocalAiAudio
     })
 
-  const { isAIStreaming, sendAIMessage, handleStopAIStream } = useAiStreaming({
+  const { isAIStreaming, sendAIMessage, sendOpenClawAIMessage, handleStopAIStream } = useAiStreaming({
     currentChat,
     messageList,
     conversationTokens,
@@ -311,28 +311,17 @@ export const useRobotChat = (options: UseRobotChatOptions) => {
       return
     }
 
+    if (aiProvider.value === 'openclaw') return void sendOpenClawAIMessage(data.content)
     if (!selectedModel.value) {
       showFeedback(t('ai_assistant.robot.select_model_first'), 'warning')
       return
     }
 
-    if (selectedModel.value.type === 1) {
-      void sendAIMessage(data.content, selectedModel.value)
-      return
-    }
-    if (selectedModel.value.type === 2) {
-      void generateImage(data.content, selectedModel.value)
-      return
-    }
-    if (selectedModel.value.type === 3) {
-      void generateAudio(data.content, selectedModel.value)
-      return
-    }
-    if ([4, 7, 8].includes(selectedModel.value.type)) {
-      void generateVideo(data.content, selectedModel.value)
-      return
-    }
-
+    const model = selectedModel.value
+    if (model.type === 1) return void sendAIMessage(data.content, model)
+    if (model.type === 2) return void generateImage(data.content, model)
+    if (model.type === 3) return void generateAudio(data.content, model)
+    if ([4, 7, 8].includes(model.type)) return void generateVideo(data.content, model)
     showFeedback(t('ai_assistant.robot.unsupported_model_type'), 'warning')
   }
 

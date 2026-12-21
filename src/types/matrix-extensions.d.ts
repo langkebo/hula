@@ -153,12 +153,8 @@ export interface CryptoApi {
   isCrossSigningReadyLocally(): Promise<boolean>
   /** 读取交叉签名密钥 ID；null 表示该密钥尚未初始化（SDK 真身成员） */
   getCrossSigningKeyId(type?: 'master' | 'self_signing' | 'user_signing'): Promise<string | null>
-  /**
-   * SSSS 状态详情（SDK 真身成员：CryptoApi.getSecretStorageStatus）。
-   *
-   * 注意：本接口是**手写的 SDK 契约**，必须与 vendored matrix-js-sdk 保持一致；
-   * 缺失成员会被 `as unknown as` 掩盖，导致运行时 `undefined is not a function`。
-   */
+  /** SSSS 状态详情（SDK 真身成员：CryptoApi.getSecretStorageStatus）。
+   * 手写 SDK 契约须与 vendored matrix-js-sdk 保持一致，缺失成员会被 `as unknown as` 掩盖为运行时 undefined。 */
   getSecretStorageStatus?(): Promise<{ ready: boolean; defaultKeyId: string | null }>
   /** 从 SSSS 取出备份解密密钥并存入 crypto store（SDK 真身成员） */
   loadSessionBackupPrivateKeyFromSecretStorage?(): Promise<void>
@@ -189,6 +185,11 @@ export interface CryptoApi {
   getVersion(): string
   /** 读取事件加密信息；未加密或尚未成功解密时返回 null（SDK 真身成员：CryptoApi.getEncryptionInfoForEvent） */
   getEncryptionInfoForEvent(event: MatrixEvent): Promise<EventEncryptionInfo | null>
+  // SDK 真身成员：交叉签名信任策略与脱水设备生命周期
+  setTrustCrossSignedDevices(val: boolean): void
+  getTrustCrossSignedDevices(): boolean
+  isDehydrationSupported(): Promise<boolean>
+  startDehydration(opts?: { createNewKey?: boolean; onlyIfKeyCached?: boolean; rehydrate?: boolean }): Promise<void>
 }
 
 export interface KeyBackupRestoreOpts {

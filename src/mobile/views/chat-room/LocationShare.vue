@@ -36,25 +36,6 @@
         </van-cell>
       </van-cell-group>
 
-      <!-- 地图预览（腾讯静态图，需 GCJ-02 坐标） -->
-      <div v-if="mapLocation" class="map-preview">
-        <StaticProxyMap
-          v-if="!mapFailed"
-          :key="mapRenderKey"
-          :location="mapLocation"
-          :zoom="16"
-          :height="160"
-          :draggable="false"
-          :controls="false"
-          @map-error="handleMapError" />
-        <div v-else class="map-fallback">
-          <span>{{ t('chat.location.map_load_failed') }}</span>
-          <van-button size="small" type="primary" plain round data-test="retry-map" @click="handleRetryMap">
-            {{ t('chat.location.retry') }}
-          </van-button>
-        </div>
-      </div>
-
       <!-- 共享时长选择(未共享时显示) -->
       <div v-if="!roomSharing" class="duration-row">
         <div class="duration-label">{{ t('location_share.live_duration') }}</div>
@@ -102,12 +83,10 @@
 import { storeToRefs } from 'pinia'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import StaticProxyMap from '@/components/rightBox/location/StaticProxyMap.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useGeolocation } from '@/composables/common/useGeolocation'
 import { type LocationData, matrixLocationService } from '@/services/matrix/media/MatrixLocationService'
 import { useLocationStore } from '@/stores/domains/chat/location'
-import { wgs84ToGcj02 } from '@/utils/CoordinateTransform'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('LocationShare')
@@ -132,22 +111,7 @@ const { ownLiveBeaconIds, currentLocation: storeLocation } = storeToRefs(locatio
 
 // 本地 UI 状态
 const currentLocation = ref<LocationData | null>(null)
-/** 地图预览用的 GCJ-02 坐标（发送仍用 WGS-84 的 currentLocation） */
-const mapLocation = ref<{ latitude: number; longitude: number } | null>(null)
 const error = ref<string | null>(null)
-/** 静态地图代理不可用时降级为文案占位，不阻塞位置发送与共享 */
-const mapFailed = ref(false)
-/** 重试时通过 key 重新挂载地图组件，触发重新加载静态图 */
-const mapRenderKey = ref(0)
-
-const handleMapError = () => {
-  mapFailed.value = true
-}
-
-const handleRetryMap = () => {
-  mapRenderKey.value += 1
-  mapFailed.value = false
-}
 
 // 当前房间内属于本地的 live 信标（恢复后同样可停止，不依赖组件内临时 ID）
 const activeBeaconId = computed<string | null>(() => {
@@ -209,8 +173,6 @@ const refreshPosition = async (): Promise<LocationData | null> => {
   try {
     const transformed = await getLocationWithTransform()
     currentLocation.value = toLocationData(transformed.position)
-    mapFailed.value = false
-    mapLocation.value = { latitude: transformed.transformed.lat, longitude: transformed.transformed.lng }
     error.value = null
     return currentLocation.value
   } catch (err) {
@@ -267,9 +229,6 @@ const handleSendOnce = async () => {
 watch(storeLocation, (loc) => {
   if (!loc) return
   currentLocation.value = loc
-  const gcj = wgs84ToGcj02(loc.latitude, loc.longitude)
-  mapFailed.value = false
-  mapLocation.value = { latitude: gcj.lat, longitude: gcj.lng }
 })
 
 const handleStartBeacon = async () => {
@@ -357,26 +316,6 @@ onUnmounted(() => {
   background-color: var(--tjg-color-success-bg);
   color: var(--tjg-color-success-500);
   font-size: 12px;
-}
-
-.map-preview {
-  margin: 12px 16px;
-  overflow: hidden;
-  border-radius: var(--tjg-radius-sm);
-  border: 1px solid var(--tjg-border-default);
-}
-
-.map-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 160px;
-  padding: 12px;
-  font-size: 12px;
-  text-align: center;
-  color: var(--tjg-text-tertiary);
 }
 
 .duration-row {

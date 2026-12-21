@@ -1,20 +1,6 @@
 <template>
   <!-- 桌面端工具栏 -->
   <div class="flex-shrink-0 px-2 py-1 flex items-center gap-2 border-t border-[--tjg-border-layout-divider]">
-    <!-- 位置共享 -->
-    <n-tooltip trigger="hover">
-      <template #trigger>
-        <n-button quaternary size="small" :aria-label="t('message.location.share')" @click="$emit('showLocationModal')">
-          <template #icon>
-            <svg class="w-18px h-18px" aria-hidden="true">
-              <use href="#location"></use>
-            </svg>
-          </template>
-        </n-button>
-      </template>
-      {{ t('message.location.share') }}
-    </n-tooltip>
-
     <!-- Beacon 信标（共享中显示为停止态） -->
     <n-tooltip trigger="hover">
       <template #trigger>
@@ -151,7 +137,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'update:arrow', value: boolean): void
   (event: 'update:chatKey', value: string): void
-  (event: 'showLocationModal'): void
   (event: 'handleBeaconClick'): void
   (event: 'handleFileUploadClick'): void
   (event: 'handleDesktopSend'): void

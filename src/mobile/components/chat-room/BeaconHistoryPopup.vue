@@ -11,7 +11,7 @@
       <div v-else-if="error" class="beacon-history-popup__state">
         <span>{{ t('chat.beacon.history_load_failed') }}</span>
         <van-button size="small" type="primary" plain round @click="retry">
-          {{ t('chat.location.retry') }}
+          {{ t('common.retry') }}
         </van-button>
       </div>
 

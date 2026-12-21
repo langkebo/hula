@@ -8,6 +8,7 @@
 
 import { recordStaleCryptoReuseIfAny } from '@/services/matrix/crypto/cryptoBindingRelease'
 import { normalizeCryptoError } from '@/services/matrix/crypto/cryptoErrorNormalize'
+import { replayPersistedCryptoUserPreferences } from '@/services/matrix/crypto/cryptoUserPreferencesReplay'
 import { replayPersistedStrictness } from '@/services/matrix/crypto/strictDevicePolicyReplay'
 import { readKeySource } from '@/services/secure/cryptoKeySource'
 import {
@@ -224,6 +225,7 @@ export abstract class MatrixCryptoStateTrackerInit extends MatrixCryptoStateTrac
    */
   private async applyPersistedStrictness(): Promise<void> {
     await replayPersistedStrictness()
+    await replayPersistedCryptoUserPreferences()
   }
 
   /**

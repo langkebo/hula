@@ -22,7 +22,22 @@ vi.mock('naive-ui', () => ({
     name: 'NButton',
     emits: ['click'],
     template: '<button class="n-button" @click="$emit(\'click\')"><slot /></button>'
+  },
+  NSwitch: {
+    name: 'NSwitch',
+    props: ['value', 'loading'],
+    emits: ['update:value'],
+    template: '<div class="n-switch" :data-value="String(value)" @click="$emit(\'update:value\', !value)" />'
   }
+}))
+
+const cryptoPreferences = vi.hoisted(() => ({
+  dehydratedDeviceAutoMaintenance: false,
+  setDehydratedDeviceAutoMaintenance: vi.fn()
+}))
+
+vi.mock('@/composables/encryption/useCryptoUserPreferences', () => ({
+  useCryptoUserPreferences: () => cryptoPreferences
 }))
 
 vi.mock('@/components/encryption/DehydratedDeviceManager.vue', () => ({
@@ -47,6 +62,19 @@ describe('DehydratedDeviceSection', () => {
     vi.clearAllMocks()
     mocks.getCapabilityStatus.mockReturnValue('supported')
     mocks.isSupported.mockReturnValue(true)
+    cryptoPreferences.dehydratedDeviceAutoMaintenance = false
+    cryptoPreferences.setDehydratedDeviceAutoMaintenance.mockReset()
+  })
+
+  it('渲染自动维护开关，默认关闭并可显式开启', async () => {
+    const wrapper = mount(DehydratedDeviceSection)
+
+    const toggle = wrapper.find('[data-testid="dehydrated-auto-maintenance-switch"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('data-value')).toBe('false')
+
+    await toggle.trigger('click')
+    expect(cryptoPreferences.setDehydratedDeviceAutoMaintenance).toHaveBeenCalledWith(true)
   })
 
   it('能力受支持且加密后端提供接口时渲染区块', () => {

@@ -7,15 +7,6 @@ const { openExternalUrlMock, getOpenStreetMapUrlMock, getBeaconLatestUriMock } =
   getBeaconLatestUriMock: vi.fn()
 }))
 
-// 地图组件用桩替代，避免引入腾讯静态图代理与 HTTP 客户端
-vi.mock('@/components/rightBox/location/StaticProxyMap.vue', () => ({
-  default: {
-    name: 'StaticProxyMap',
-    template: '<div class="static-map-stub" />',
-    props: ['location', 'zoom', 'height', 'draggable', 'controls']
-  }
-}))
-
 vi.mock('@/composables/common/useLinkSegments', () => ({
   openExternalUrl: openExternalUrlMock
 }))
@@ -31,9 +22,6 @@ vi.mock('@/services/matrix/media/MatrixBeaconService', () => ({
     getBeaconLatestUri: getBeaconLatestUriMock
   }
 }))
-
-import StaticProxyMap from '@/components/rightBox/location/StaticProxyMap.vue'
-import { wgs84ToGcj02 } from '@/utils/CoordinateTransform'
 
 const VanButtonStub = {
   name: 'VanButton',
@@ -62,7 +50,7 @@ const VanCellGroupStub = {
 }
 
 describe('LocationMessage（移动端位置消息渲染）', () => {
-  it('渲染标题/地址，并将 WGS-84 转 GCJ-02 后传给地图', async () => {
+  it('渲染标题、地址与原始坐标，点击后以 WGS-84 打开外部 OSM 地图', async () => {
     const LocationMessage = (await import('../LocationMessage.vue')).default
     const wrapper = mount(LocationMessage, {
       props: {
@@ -79,14 +67,16 @@ describe('LocationMessage（移动端位置消息渲染）', () => {
 
     expect(wrapper.text()).toContain('chat.location.title')
     expect(wrapper.text()).toContain('北京')
+    expect(wrapper.text()).toContain('39.90420, 116.40740')
+    expect(wrapper.text()).toContain('chat.location.open_in_map')
 
-    const map = wrapper.findComponent(StaticProxyMap)
-    expect(map.exists()).toBe(true)
-
-    const expected = wgs84ToGcj02(39.9042, 116.4074)
-    const locationProp = map.props('location') as { latitude: number; longitude: number }
-    expect(locationProp.latitude).toBeCloseTo(expected.lat, 5)
-    expect(locationProp.longitude).toBeCloseTo(expected.lng, 5)
+    await wrapper.trigger('click')
+    expect(getOpenStreetMapUrlMock).toHaveBeenCalledWith({
+      latitude: 39.9042,
+      longitude: 116.4074,
+      timestamp: 1700000000000
+    })
+    expect(openExternalUrlMock).toHaveBeenCalledWith('https://osm.example')
   })
 
   it('无 body 时显示无法展示占位', async () => {

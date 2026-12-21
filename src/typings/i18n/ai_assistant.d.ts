@@ -291,6 +291,15 @@ export type Messages = {
     "confirm_delete_btn": "确定删除",
     "share": "分享",
     "tjg_backend": "Tjg 后端",
+    "openclaw_config_title": "OpenClaw 网关配置",
+    "openclaw_gateway_url": "网关地址",
+    "openclaw_session_key": "会话标识",
+    "openclaw_gateway_token": "网关令牌",
+    "openclaw_gateway_token_placeholder": "可选，保存在系统安全存储",
+    "openclaw_save_config": "保存",
+    "openclaw_config_saved": "已保存",
+    "openclaw_config_invalid_url": "网关地址需以 ws:// 或 wss:// 开头",
+    "openclaw_token_session_only": "已保存配置，但安全存储不可用，令牌仅当前会话有效",
     "search_model": "搜索模型...",
     "no_model_data": "暂无模型数据",
     "official_models": "官方模型",
@@ -618,6 +627,15 @@ export type KeyPaths =
   | "ai_assistant.robot.confirm_delete_btn"
   | "ai_assistant.robot.share"
   | "ai_assistant.robot.tjg_backend"
+  | "ai_assistant.robot.openclaw_config_title"
+  | "ai_assistant.robot.openclaw_gateway_url"
+  | "ai_assistant.robot.openclaw_session_key"
+  | "ai_assistant.robot.openclaw_gateway_token"
+  | "ai_assistant.robot.openclaw_gateway_token_placeholder"
+  | "ai_assistant.robot.openclaw_save_config"
+  | "ai_assistant.robot.openclaw_config_saved"
+  | "ai_assistant.robot.openclaw_config_invalid_url"
+  | "ai_assistant.robot.openclaw_token_session_only"
   | "ai_assistant.robot.search_model"
   | "ai_assistant.robot.no_model_data"
   | "ai_assistant.robot.official_models"

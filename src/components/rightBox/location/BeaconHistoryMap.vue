@@ -1,52 +1,39 @@
 <template>
   <div ref="container" class="beacon-history-map" :style="{ height: `${height}px` }">
-    <template v-if="viewport && !mapFailed">
-      <StaticProxyMap
-        :key="`${viewport.zoom}-${mapRenderKey}`"
-        :location="mapLocation"
-        :zoom="viewport.zoom"
-        :height="height"
-        :draggable="false"
-        :controls="false"
-        @map-error="handleMapError" />
+    <svg
+      v-if="viewport"
+      class="beacon-history-map__overlay"
+      :viewBox="`0 0 ${width} ${height}`"
+      :width="width"
+      :height="height"
+      aria-hidden="true">
+      <polyline
+        v-if="trackPath"
+        class="beacon-history-map__path"
+        :points="trackPath"
+        fill="none"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+      <polyline
+        v-if="traveledPath"
+        class="beacon-history-map__path is-traveled"
+        :points="traveledPath"
+        fill="none"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+      <circle v-if="startMarker" class="beacon-history-map__start" :cx="startMarker.x" :cy="startMarker.y" r="4" />
+      <circle
+        v-if="currentMarker"
+        class="beacon-history-map__current"
+        :cx="currentMarker.x"
+        :cy="currentMarker.y"
+        r="6" />
+    </svg>
 
-      <svg
-        class="beacon-history-map__overlay"
-        :viewBox="`0 0 ${width} ${height}`"
-        :width="width"
-        :height="height"
-        aria-hidden="true">
-        <polyline
-          v-if="trackPath"
-          class="beacon-history-map__path"
-          :points="trackPath"
-          fill="none"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round" />
-        <polyline
-          v-if="traveledPath"
-          class="beacon-history-map__path is-traveled"
-          :points="traveledPath"
-          fill="none"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round" />
-        <circle v-if="startMarker" class="beacon-history-map__start" :cx="startMarker.x" :cy="startMarker.y" r="4" />
-        <circle
-          v-if="currentMarker"
-          class="beacon-history-map__current"
-          :cx="currentMarker.x"
-          :cy="currentMarker.y"
-          r="6" />
-      </svg>
-    </template>
-
-    <div v-else-if="mapFailed" class="beacon-history-map__fallback">
-      <span>{{ t('chat.location.map_load_failed') }}</span>
-      <button type="button" class="beacon-history-map__retry" @click="handleRetry">
-        {{ t('chat.location.retry') }}
-      </button>
+    <div v-else class="beacon-history-map__fallback">
+      <span>{{ t('chat.location.cannot_display') }}</span>
     </div>
   </div>
 </template>
@@ -61,7 +48,6 @@ import {
   simplifyTrackPath,
   type TrackPixel
 } from '@/utils/location/beaconTrack'
-import StaticProxyMap from './StaticProxyMap.vue'
 
 const { t } = useI18n()
 
@@ -78,8 +64,6 @@ const FALLBACK_WIDTH = 320
 
 const container = ref<HTMLElement | null>(null)
 const measuredWidth = ref(0)
-const mapFailed = ref(false)
-const mapRenderKey = ref(0)
 let resizeObserver: ResizeObserver | undefined
 
 const width = computed(() => measuredWidth.value || FALLBACK_WIDTH)
@@ -91,12 +75,6 @@ const updateWidth = () => {
 }
 
 const viewport = computed(() => computeTrackViewport(props.points, width.value, height.value))
-
-// 地图始终以整条轨迹的包围盒为中心，回放时无需重复请求静态图
-const mapLocation = computed(() => ({
-  latitude: viewport.value?.centerLatitude ?? 0,
-  longitude: viewport.value?.centerLongitude ?? 0
-}))
 
 const projectedPoints = computed<TrackPixel[]>(() => {
   const vp = viewport.value
@@ -129,15 +107,6 @@ const currentMarker = computed<TrackPixel | null>(() => {
   return projectedPoints.value[index] ?? projectedPoints.value[0] ?? null
 })
 
-const handleMapError = () => {
-  mapFailed.value = true
-}
-
-const handleRetry = () => {
-  mapFailed.value = false
-  mapRenderKey.value += 1
-}
-
 onMounted(() => {
   updateWidth()
   if (typeof ResizeObserver !== 'undefined' && container.value) {
@@ -158,6 +127,11 @@ onUnmounted(() => {
   width: 100%;
   overflow: hidden;
   border-radius: var(--tjg-radius-md);
+  background-color: var(--tjg-surface-muted);
+  background-image:
+    linear-gradient(var(--tjg-border-default) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tjg-border-default) 1px, transparent 1px);
+  background-size: 24px 24px;
 
   &__overlay {
     position: absolute;
@@ -189,25 +163,11 @@ onUnmounted(() => {
 
   &__fallback {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
     height: 100%;
-    border-radius: var(--tjg-radius-md);
-    background-color: var(--tjg-surface-muted);
     color: var(--tjg-text-secondary);
     font-size: var(--tjg-font-size-sm);
-  }
-
-  &__retry {
-    padding: 4px 12px;
-    border: 1px solid var(--tjg-color-primary-500);
-    border-radius: 999px;
-    background-color: transparent;
-    color: var(--tjg-color-primary-500);
-    font-size: var(--tjg-font-size-sm);
-    cursor: pointer;
   }
 }
 </style>

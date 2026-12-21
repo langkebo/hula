@@ -198,7 +198,7 @@ describe('BeaconHistoryModal', () => {
 
     expect(wrapper.text()).toContain(resolveMessage('chat.beacon.history_load_failed') ?? '')
     expect(wrapper.find('.beacon-map-stub').exists()).toBe(false)
-    const retryButton = findButtonByText(wrapper, resolveMessage('chat.location.retry') ?? '')
+    const retryButton = findButtonByText(wrapper, resolveMessage('common.retry') ?? '')
     expect(retryButton).toBeDefined()
 
     await retryButton?.trigger('click')

@@ -164,7 +164,6 @@ export type Messages = {
   "avatar_alt": "{name}的头像",
   "account_with_value": "账号：{account}",
   "link": "链接",
-  "map": "地图",
   "celebration": "庆祝",
   "thread": {
     "load_failed": "加载讨论串失败",
@@ -336,7 +335,6 @@ export type KeyPaths =
   | "common.avatar_alt"
   | "common.account_with_value"
   | "common.link"
-  | "common.map"
   | "common.celebration"
   | "common.thread.load_failed"
   | "common.thread.send"

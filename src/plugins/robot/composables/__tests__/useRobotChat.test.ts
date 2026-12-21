@@ -20,7 +20,8 @@ const {
   useAiGenerationParamsMock,
   useAiProviderConfigMock,
   useAiMediaCacheMock,
-  useAiHistoryViewMock
+  useAiHistoryViewMock,
+  openClawSendMock
 } = vi.hoisted(() => {
   const clearInputMock = vi.fn()
   const generateImageMock = vi.fn()
@@ -55,6 +56,7 @@ const {
     stopAllPollingMock,
     stopConversationPollingMock,
     clearInputMock,
+    openClawSendMock: vi.fn().mockResolvedValue({ runId: 'run-1', abort: vi.fn() }),
     loadSavedConfigMock: vi.fn(),
     fetchModelListPageMock,
     chatRolePageMock,
@@ -127,6 +129,9 @@ vi.mock('@/services/matrix', () => ({
 
 vi.mock('@/services/matrix/ai/AIService', () => ({
   aiService: aiServiceMock
+}))
+vi.mock('@/services/openclaw', () => ({
+  openClawService: { sendChatMessage: openClawSendMock }
 }))
 vi.mock('@/router', () => ({ default: { push: routerPushMock } }))
 vi.mock('@/utils/Logger', () => ({
@@ -254,6 +259,17 @@ describe('useRobotChat', () => {
     await flushPromises()
 
     expect(generateAudioMock).toHaveBeenCalledWith('read this aloud', composable.selectedModel.value)
+    unmount()
+  })
+
+  it('routes openclaw provider messages without requiring a selected model', async () => {
+    const { composable, unmount } = await mountWith()
+    composable.aiProvider.value = 'openclaw'
+
+    composable.handleSendAI({ content: 'hello openclaw' })
+    await flushPromises()
+
+    expect(openClawSendMock).toHaveBeenCalledWith(expect.objectContaining({ content: 'hello openclaw' }))
     unmount()
   })
 

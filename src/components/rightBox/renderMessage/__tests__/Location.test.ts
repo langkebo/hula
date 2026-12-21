@@ -2,10 +2,9 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LocationMessage from '../Location.vue'
 
-const { wgs84ToGcj02Mock, staticMapLocationMock, isWindowsMock } = vi.hoisted(() => ({
-  wgs84ToGcj02Mock: vi.fn(),
-  staticMapLocationMock: vi.fn(),
-  isWindowsMock: vi.fn(() => false)
+const { openExternalUrlMock, getOpenStreetMapUrlMock } = vi.hoisted(() => ({
+  openExternalUrlMock: vi.fn(),
+  getOpenStreetMapUrlMock: vi.fn(() => 'https://osm.example')
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -14,42 +13,15 @@ vi.mock('vue-i18n', () => ({
   })
 }))
 
-vi.mock('@/utils/CoordinateTransform', () => ({
-  wgs84ToGcj02: wgs84ToGcj02Mock
+vi.mock('@/composables/common/useLinkSegments', () => ({
+  openExternalUrl: openExternalUrlMock
 }))
 
-vi.mock('@/utils/PlatformConstants', () => ({
-  isWindows: isWindowsMock
+vi.mock('@/services/matrix/media/MatrixLocationService', () => ({
+  matrixLocationService: {
+    getOpenStreetMapUrl: getOpenStreetMapUrlMock
+  }
 }))
-
-vi.mock('@/components/rightBox/location/StaticProxyMap.vue', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      name: 'StaticProxyMap',
-      props: ['location', 'zoom', 'height', 'draggable', 'controls'],
-      emits: ['map-error'],
-      setup(props) {
-        staticMapLocationMock(props.location)
-        return () => h('div', { 'data-test': 'static-map' })
-      }
-    })
-  }
-})
-
-vi.mock('@/components/rightBox/location/LocationModal.vue', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      name: 'LocationModal',
-      props: ['show'],
-      emits: ['update:show', 'location-selected', 'cancel'],
-      setup() {
-        return () => h('div', { 'data-test': 'location-modal' })
-      }
-    })
-  }
-})
 
 vi.mock('naive-ui', async () => {
   const { defineComponent, h } = await import('vue')
@@ -63,66 +35,49 @@ vi.mock('naive-ui', async () => {
   }
 })
 
+const BODY = {
+  latitude: '39.9042',
+  longitude: '116.4074',
+  address: 'Beijing',
+  precision: '高精度',
+  timestamp: '1700000000000'
+}
+
 describe('renderMessage/Location', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('converts received WGS-84 to GCJ-02 before rendering the static map', () => {
-    wgs84ToGcj02Mock.mockImplementation((lat: number, lng: number) => ({ lat: lat + 0.01, lng: lng + 0.01 }))
+  it('展示地址与原始 WGS-84 坐标，不内置地图', () => {
+    const wrapper = mount(LocationMessage, { props: { body: BODY } })
 
-    mount(LocationMessage, {
-      props: {
-        body: {
-          latitude: '39.9042',
-          longitude: '116.4074',
-          address: 'Beijing',
-          precision: '高精度',
-          timestamp: '1700000000000'
-        }
-      }
-    })
-
-    // 收到的坐标是 WGS-84
-    expect(wgs84ToGcj02Mock).toHaveBeenCalledWith(39.9042, 116.4074)
-    // 地图显示收到 GCJ-02 转换后的坐标
-    expect(staticMapLocationMock).toHaveBeenCalledWith({
-      latitude: 39.9142,
-      longitude: 116.4174,
-      address: 'Beijing',
-      timestamp: 1700000000000
-    })
+    expect(wrapper.text()).toContain('Beijing')
+    expect(wrapper.text()).toContain('39.90420, 116.40740')
+    expect(wrapper.text()).toContain('chat.location.open_in_map')
+    expect(wrapper.find('[data-test="static-map"]').exists()).toBe(false)
   })
 
-  it('地图代理加载失败时展示降级提示并支持重试', async () => {
-    wgs84ToGcj02Mock.mockImplementation((lat: number, lng: number) => ({ lat, lng }))
+  it('点击卡片使用原始坐标打开外部 OSM 地图', async () => {
+    const wrapper = mount(LocationMessage, { props: { body: BODY } })
 
+    await wrapper.trigger('click')
+
+    expect(getOpenStreetMapUrlMock).toHaveBeenCalledWith({
+      latitude: 39.9042,
+      longitude: 116.4074,
+      timestamp: 1700000000000
+    })
+    expect(openExternalUrlMock).toHaveBeenCalledWith('https://osm.example')
+  })
+
+  it('坐标非法时展示无法显示且点击不打开地图', async () => {
     const wrapper = mount(LocationMessage, {
-      props: {
-        body: {
-          latitude: '39.9042',
-          longitude: '116.4074',
-          address: 'Beijing',
-          precision: '高精度',
-          timestamp: '1700000000000'
-        }
-      },
-      global: {
-        stubs: {
-          LocationModal: true
-        }
-      }
+      props: { body: { ...BODY, latitude: 'invalid' } }
     })
 
-    const map = wrapper.findComponent({ name: 'StaticProxyMap' })
-    expect(map.exists()).toBe(true)
-    map.vm.$emit('map-error', 'proxy unavailable')
-    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('chat.location.cannot_display')
 
-    expect(wrapper.text()).toContain('chat.location.map_load_failed')
-    expect(wrapper.find('[data-test="retry-map"]').exists()).toBe(true)
-
-    await wrapper.find('[data-test="retry-map"]').trigger('click')
-    expect(wrapper.findComponent({ name: 'StaticProxyMap' }).exists()).toBe(true)
+    await wrapper.trigger('click')
+    expect(getOpenStreetMapUrlMock).not.toHaveBeenCalled()
   })
 })

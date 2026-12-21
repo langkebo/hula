@@ -638,6 +638,11 @@ export type Messages = {
     "dehydrated_device_section": "脱水设备",
     "dehydrated_device_label": "脱水设备",
     "dehydrated_device_desc": "管理用于离线密钥存储的脱水设备",
+    "dehydrated_device_auto_maintenance_label": "脱水设备自动维护",
+    "dehydrated_device_auto_maintenance_desc": "默认关闭。开启后周期性刷新脱水设备；关闭仅停止维护，不删除既有脱水设备。",
+    "dehydrated_device_auto_maintenance_failed": "无法开启脱水设备自动维护（需要先完成交叉签名与安全备份）",
+    "trust_cross_signed_devices_label": "信任交叉签名设备",
+    "trust_cross_signed_devices_desc": "默认关闭。开启后，经已验证身份交叉签名的设备按已验证设备处理。",
     "device_section": "设备验证",
     "verify_status_label": "验证状态",
     "this_device_verified": "此设备已验证",
@@ -1789,6 +1794,11 @@ export type KeyPaths =
   | "setting.encryption.dehydrated_device_section"
   | "setting.encryption.dehydrated_device_label"
   | "setting.encryption.dehydrated_device_desc"
+  | "setting.encryption.dehydrated_device_auto_maintenance_label"
+  | "setting.encryption.dehydrated_device_auto_maintenance_desc"
+  | "setting.encryption.dehydrated_device_auto_maintenance_failed"
+  | "setting.encryption.trust_cross_signed_devices_label"
+  | "setting.encryption.trust_cross_signed_devices_desc"
   | "setting.encryption.device_section"
   | "setting.encryption.verify_status_label"
   | "setting.encryption.this_device_verified"

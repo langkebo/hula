@@ -33,6 +33,8 @@
           class="w-[120px]"
           @update:value="handleProviderSelect" />
 
+        <OpenClawConfigPanel v-if="aiProvider === 'openclaw'" />
+
         <div v-if="aiProvider === 'tjg'" class="flex items-center gap-6px">
           <span class="text-(11px [--tjg-text-tertiary])">{{ t('ai_assistant.robot.current_model') }}</span>
           <n-tag
@@ -169,6 +171,7 @@ import { useI18n } from 'vue-i18n'
 import type { AIProvider } from '@/plugins/robot/composables/useAiProviderConfig'
 import type { ConversationMeta } from '@/plugins/robot/composables/useRobotChat'
 import type { AIModel } from '@/services/matrix/ai/ModelService'
+import OpenClawConfigPanel from './OpenClawConfigPanel.vue'
 
 const { t } = useI18n()
 
@@ -201,7 +204,8 @@ const emit = defineEmits<{
 const providerOptions: Array<{ label: string; value: AIProvider }> = [
   { label: t('ai_assistant.robot.tjg_backend'), value: 'tjg' },
   { label: 'SiliconFlow', value: 'siliconflow' },
-  { label: 'TrendRadar', value: 'trendradar' }
+  { label: 'TrendRadar', value: 'trendradar' },
+  { label: 'OpenClaw', value: 'openclaw' }
 ]
 
 const titleInputRef = ref<InputInst | null>(null)

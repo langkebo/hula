@@ -7,7 +7,6 @@ import MsgInput from '../MsgInput.vue'
 const {
   showFeedbackMock,
   processFilesMock,
-  sendLocationDirectMock,
   startLiveShareMock,
   stopLiveShareMock,
   loggerErrorMock,
@@ -20,7 +19,6 @@ const {
 } = vi.hoisted(() => ({
   showFeedbackMock: vi.fn(),
   processFilesMock: vi.fn(),
-  sendLocationDirectMock: vi.fn(),
   startLiveShareMock: vi.fn(),
   stopLiveShareMock: vi.fn(),
   loggerErrorMock: vi.fn(),
@@ -146,7 +144,6 @@ vi.mock('@/composables/chat/useMsgInput', () => ({
     msgInput: ref(''),
     reply: ref({ avatar: '', imgCount: 0, accountName: '', content: '', key: 0 }),
     send: vi.fn(),
-    sendLocationDirect: sendLocationDirectMock,
     sendFilesDirect: vi.fn(),
     sendVoiceDirect: vi.fn(),
     sendEmojiDirect: vi.fn(),
@@ -179,13 +176,6 @@ vi.mock('../DelayedMessagesModal.vue', () => ({
   default: {
     name: 'DelayedMessagesModal',
     template: '<div data-test="DelayedMessagesModal" />'
-  }
-}))
-
-vi.mock('../location/LocationModal.vue', () => ({
-  default: {
-    name: 'LocationModal',
-    template: '<div />'
   }
 }))
 
@@ -245,7 +235,6 @@ const mountComponent = () =>
         ContextMenu: {
           template: '<div><slot /></div>'
         },
-        LocationModal: true,
         VoiceRecorder: true,
         FileUploadModal: true,
         'n-scrollbar': {
@@ -288,7 +277,6 @@ describe('MsgInput', () => {
     })
 
     startLiveShareMock.mockResolvedValue('$beacon')
-    sendLocationDirectMock.mockResolvedValue(undefined)
     processFilesMock.mockResolvedValue(undefined)
     mockLocationStore = reactive({
       sharing: false,
@@ -347,21 +335,8 @@ describe('MsgInput', () => {
     expect(showFeedbackMock).toHaveBeenCalledWith('停止共享失败', 'error')
   })
 
-  it('uses action feedback for location send failure and empty AI content warning', async () => {
-    sendLocationDirectMock.mockRejectedValueOnce(new Error('send failed'))
+  it('uses action feedback for empty AI content warning', async () => {
     const wrapper = mountComponent()
-
-    await (
-      wrapper.vm as unknown as {
-        handleLocationSelected: (locationData: unknown) => Promise<void>
-      }
-    ).handleLocationSelected({
-      latitude: 1,
-      longitude: 2
-    })
-    await flushPromises()
-
-    expect(showFeedbackMock).toHaveBeenCalledWith('发送位置失败', 'error')
 
     const input = wrapper.find('#message-input')
     ;(input.element as HTMLDivElement).textContent = ''

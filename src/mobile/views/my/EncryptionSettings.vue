@@ -121,6 +121,7 @@
                 @update:model-value="setStrictEnabled" />
             </template>
           </van-cell>
+          <MobileCryptoPreferenceCells />
         </van-cell-group>
       </div>
 
@@ -189,6 +190,7 @@ import MobileDeviceTrustManager from '@/mobile/components/encryption/MobileDevic
 import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import MobileKeyBackupDialog from '@/mobile/components/encryption/MobileKeyBackupDialog.vue'
 import MobileUiaPasswordDialog from '@/mobile/components/encryption/MobileUiaPasswordDialog.vue'
+import MobileCryptoPreferenceCells from './components/MobileCryptoPreferenceCells.vue'
 import EncryptionDeviceDetailSheet from './EncryptionDeviceDetailSheet.vue'
 import EncryptionDeviceSection from './EncryptionDeviceSection.vue'
 import EncryptionKeyBackupSection from './EncryptionKeyBackupSection.vue'

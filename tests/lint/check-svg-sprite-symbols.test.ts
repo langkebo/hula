@@ -64,8 +64,7 @@ const DYNAMIC_ICON_SOURCES = [
   'src/composables/chat/useMsgInput.ts',
   'src/components/rightBox/renderMessage/MessageActionBar.vue',
   'src/components/rightBox/renderMessage/MessageActionMenu.vue',
-  'src/mobile/layout/tabBar/navItems.ts',
-  'src/views/trendradar/TrendRadarView.vue'
+  'src/mobile/layout/tabBar/navItems.ts'
 ]
 
 for (const relativePath of DYNAMIC_ICON_SOURCES) {

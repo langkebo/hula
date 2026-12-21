@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 
 // 可控 mock：useGeolocation 的单次定位 + store 使用的位置监听
 const { mockGetLocationWithTransform, mockStartWatchingPosition } = vi.hoisted(() => {
@@ -35,16 +34,6 @@ vi.mock('@/services/matrix/MatrixClientService', () => ({
   }
 }))
 
-// 地图组件用桩替代，避免引入腾讯静态图代理与 HTTP 客户端
-vi.mock('@/components/rightBox/location/StaticProxyMap.vue', () => ({
-  default: {
-    name: 'StaticProxyMap',
-    template: '<div class="static-map-stub" />',
-    props: ['location', 'zoom', 'height', 'draggable', 'controls'],
-    emits: ['map-error']
-  }
-}))
-
 vi.mock('@/composables/common/useActionFeedback', () => ({
   useActionFeedback: () => ({ showFeedback: vi.fn() })
 }))
@@ -66,7 +55,6 @@ vi.mock('@/services/matrix/media/MatrixLocationService', () => ({
   }
 }))
 
-import StaticProxyMap from '@/components/rightBox/location/StaticProxyMap.vue'
 import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService'
 import { matrixLocationService } from '@/services/matrix/media/MatrixLocationService'
 import { useLocationStore } from '@/stores/domains/chat/location'
@@ -256,50 +244,14 @@ describe('LocationShare - store 共享闭环', () => {
     wrapper.unmount()
   })
 
-  it('地图预览使用 getLocationWithTransform 的 GCJ-02 转换坐标', async () => {
+  it('定位后页面不渲染地图预览，仍可直接发送当前位置', async () => {
     const wrapper = await mountShare()
     await openAndLocate(wrapper)
 
-    const map = wrapper.findComponent(StaticProxyMap)
-    expect(map.exists()).toBe(true)
-
-    const loc = map.props('location') as { latitude: number; longitude: number }
-    expect(loc.latitude).toBeCloseTo(39.9085, 5)
-    expect(loc.longitude).toBeCloseTo(116.4127, 5)
-    wrapper.unmount()
-  })
-
-  it('地图加载失败后显示降级文案且不阻塞发送位置', async () => {
-    const wrapper = await mountShare()
-    await openAndLocate(wrapper)
-
-    const map = wrapper.findComponent(StaticProxyMap)
-    expect(map.exists()).toBe(true)
-    map.vm.$emit('map-error', 'network error')
-    await nextTick()
-
-    expect(wrapper.find('.static-map-stub').exists()).toBe(false)
-    expect(wrapper.text()).toContain('chat.location.map_load_failed')
-
+    expect(wrapper.find('.map-preview').exists()).toBe(false)
     await findButtonByText(wrapper, 'location_share.share_once')?.trigger('click')
     await flushPromises()
     expect(matrixLocationService.sendLocation).toHaveBeenCalledWith('!room:test', LOCATION)
-    wrapper.unmount()
-  })
-
-  it('地图加载失败后可点击重试按钮重新挂载地图', async () => {
-    const wrapper = await mountShare()
-    await openAndLocate(wrapper)
-
-    wrapper.findComponent(StaticProxyMap).vm.$emit('map-error', 'network error')
-    await nextTick()
-    expect(wrapper.find('[data-test="retry-map"]').exists()).toBe(true)
-
-    await wrapper.find('[data-test="retry-map"]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.findComponent(StaticProxyMap).exists()).toBe(true)
-    expect(wrapper.find('.map-fallback').exists()).toBe(false)
     wrapper.unmount()
   })
 })

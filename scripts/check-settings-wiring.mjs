@@ -8,7 +8,7 @@
  * **互相独立**的判据：
  *
  * A. 清单契约（阻塞）
- *    从 `src/{stores,services,utils,composables,components}/**` 发现持久化 key：
+ *    从 `src/{stores,services,utils,composables,components,plugins}/**` 发现持久化 key：
  *      - `*_STORAGE_KEY` / `*STORAGE_KEYS.*` 常量（含 `private static readonly`、
  *        `X: string = 'literal'` 类型标注与 `X = StoresEnum.Y` 的枚举写法）
  *      - `*STORAGE_KEYS` / `STORAGE_KEYS` 对象映射的每个字面量值，**声明语法不限**：
@@ -16,7 +16,7 @@
  *      - `defineStore(...)` 且该 store 有 `persist` 配置 → store id 即默认持久化键
  *      - `localStorage` **与 `sessionStorage`** 的 `setItem(...)` 字面量 / 同文件常量 /
  *        对象成员 / 静态成员参数
- *      - `*PREFIX` 常量（形如 `` `${PREFIX}${id}` `` 的动态键族，登记为 `<prefix>*`）
+ *      - `*STORAGE_PREFIX` / `*KEY_PREFIX` 常量（形如 `` `${PREFIX}${id}` `` 的动态键族，登记为 `<prefix>*`）
  *    凡发现但未登记在 `scripts/settings-wiring-manifest.json` 的 key → FAIL。
  *    清单里每个条目的 `owner` / `consumers` 路径必须存在（删文件/改名即 FAIL）；
  *    且每个 key 至少要有一个 consumer 能在文件里查到引用证据（只有路径不算，
@@ -36,8 +36,8 @@
  * 已知局限（刻意保守，宁可漏报不误报）：
  *  - 只做静态语法发现。参数化写入（`setItem(storageKey)`）与非字面量模板键
  *    （`` `${PREFIX}${id}` ``）无法求值时会记录到"无法静态判定"清单并计数，不伪造 key。
- *  - 发现范围是 `src/{stores,services,utils,composables,components}` 五个目录；其它目录
- *    （views/layout/stores 之外的 mobile 私有实现等）里新写的持久化 key 不在此守门。
+ *  - 发现范围是 `src/{stores,services,utils,composables,components,plugins}` 六个目录；其它目录
+ *    （views/layout 之外的 mobile 私有实现等）里新写的持久化 key 不在此守门。
  *  - 消费方判据分档（见 "消费方引用证据"）：`verified`（文件里能查到 key 字面量 /
  *    `*_STORAGE_KEY` 常量 / 映射成员出现在非写入位置，或**精确**引用 owner 模块本体/
  *    其所在目录的 barrel 且真的用到了导入绑定；注释一律不算证据）、
@@ -60,13 +60,15 @@ const SW = 'src/views/settingsWindow'
 const MANIFEST = 'scripts/settings-wiring-manifest.json'
 const BASELINE = 'scripts/settings-wiring-baseline.json'
 /**
- * 持久层发现范围：这五个目录算"配置真正落盘的地方"。
+ * 持久层发现范围：这六个目录算"配置真正落盘的地方"。
  *
  * `src/components` 是 2026-09-22 最终评审补进来的（I4）：组件里直接 `useRecentSearchHistory`
  * 写 localStorage 的 key（`tjg-add-friend-search-history` 等）此前既不在发现范围、也不在清单里，
  * 守门却打印"无未登记 key"，覆盖被高估。
+ * `src/plugins` 补入桌面端 AI 配置（useAiProviderConfig 的 localStorage 键），避免清单条目
+ * 因不在发现范围被误报为陈旧。
  */
-const DISCOVERY_ROOTS = ['src/stores', 'src/services', 'src/utils', 'src/composables', 'src/components']
+const DISCOVERY_ROOTS = ['src/stores', 'src/services', 'src/utils', 'src/composables', 'src/components', 'src/plugins']
 
 /** Windows 反斜杠 → POSIX：路径比较、baseline 键名、manifest 键都必须用 `/`。 */
 const toPosix = (p) => p.split('\\').join('/')
@@ -334,6 +336,11 @@ function discoverPersistedKeys() {
     const symbols = collectSymbols(text)
 
     for (const [name, value] of symbols.keyByName) add(value, path, name)
+    for (const [name, value] of symbols.consts) {
+      if (name.endsWith('STORAGE_PREFIX') || name.endsWith('KEY_PREFIX')) {
+        add(`${value}*`, path, name)
+      }
+    }
     for (const [name, fields] of symbols.objects) {
       for (const [field, value] of fields) add(value, path, `${name}.${field}`)
     }

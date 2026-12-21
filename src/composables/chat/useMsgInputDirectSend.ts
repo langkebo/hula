@@ -3,8 +3,8 @@
  *
  * Handles:
  *  - sendVoiceDirect: voice message sending with Matrix upload
- *  - sendStructuredDirect: generic structured message (beacon/link/location/emoji)
- *  - sendBeaconDirect, sendLinkPreviewDirect, sendLocationDirect, sendEmojiDirect
+ *  - sendStructuredDirect: generic structured message (beacon/link/emoji)
+ *  - sendBeaconDirect, sendLinkPreviewDirect, sendEmojiDirect
  */
 
 import type { ComputedRef, Ref } from 'vue'
@@ -229,22 +229,6 @@ export function useMsgInputDirectSend(ctx: DirectSendContext) {
     await sendStructuredDirect(MsgEnum.LINK_PREVIEW, JSON.stringify(linkData), '链接预览消息发送失败:')
   }
 
-  const sendLocationDirect = async (locationData: {
-    latitude: number
-    longitude: number
-    accuracy?: number
-    description?: string
-    timestamp: number
-  }) => {
-    await sendStructuredDirect(
-      MsgEnum.LOCATION,
-      JSON.stringify(locationData),
-      '位置消息发送失败:',
-      false,
-      t('message.location.send_failed')
-    )
-  }
-
   const sendEmojiDirect = async (emojiUrl: string) => {
     await sendStructuredDirect(MsgEnum.EMOJI, emojiUrl, '表情包消息发送失败:', true)
   }
@@ -254,7 +238,6 @@ export function useMsgInputDirectSend(ctx: DirectSendContext) {
     sendStructuredDirect,
     sendBeaconDirect,
     sendLinkPreviewDirect,
-    sendLocationDirect,
     sendEmojiDirect
   }
 }

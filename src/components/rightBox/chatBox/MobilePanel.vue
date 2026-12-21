@@ -9,10 +9,7 @@
           <VoicePanel @cancel="emit('mobileVoiceCancel')" @send="emit('mobileVoiceSend', $event)" />
         </div>
         <div v-else-if="mobilePanelState === MobilePanelStateEnum.MORE" key="more" class="panel-content">
-          <More
-            @sendFiles="emit('moreSendFiles', $event)"
-            @location="emit('moreLocation')"
-            @linkPreview="emit('moreLinkPreview')" />
+          <More @sendFiles="emit('moreSendFiles', $event)" @linkPreview="emit('moreLinkPreview')" />
         </div>
       </Transition>
     </div>
@@ -39,7 +36,6 @@ const emit = defineEmits<{
   (event: 'mobileVoiceCancel'): void
   (event: 'mobileVoiceSend', voiceData: VoiceRecordPayload): void
   (event: 'moreSendFiles', files: File[]): void
-  (event: 'moreLocation'): void
   (event: 'moreLinkPreview'): void
 }>()
 

@@ -1,8 +1,5 @@
 <template>
   <div class="msg-input-container">
-    <!-- 位置选择弹窗 -->
-    <LocationModal v-model:show="showLocationModal" @location-selected="handleLocationSelected" />
-
     <!-- 录音模式 -->
     <VoiceRecorder v-show="isVoiceMode" @cancel="handleVoiceCancel" @send="sendVoiceDirect" />
 
@@ -78,7 +75,6 @@
           :is-sharing="sharing"
           :delayed-supported="scheduledEntrySupported"
           :send-options="sendOptions"
-          @show-location-modal="showLocationModal = true"
           @handle-beacon-click="handleBeaconClick"
           @handle-file-upload-click="handleFileUploadClick"
           @handle-desktop-send="handleDesktopSend"
@@ -157,7 +153,6 @@ import MsgInputAICommandPanel from './msg-input/MsgInputAICommandPanel.vue'
 import MsgInputMentionPanel from './msg-input/MsgInputMentionPanel.vue'
 
 // 异步加载重型组件
-const LocationModal = defineAsyncComponent(() => import('./location/LocationModal.vue'))
 const VoiceRecorder = defineAsyncComponent(() => import('./VoiceRecorder.vue'))
 const FileUploadModal = defineAsyncComponent(() => import('./FileUploadModal.vue'))
 
@@ -210,7 +205,6 @@ const {
   handleInput,
   msgInput,
   send,
-  sendLocationDirect,
   sendFilesDirect,
   sendVoiceDirect,
   sendEmojiDirect,
@@ -322,10 +316,7 @@ const {
   handleFileCancel
 } = useMsgInputUploadEntry({ messageInputDom, sendFilesDirect })
 
-const { sharing, showLocationModal, handleBeaconClick, handleLocationSelected } = useMsgInputLocationShare({
-  currentSessionRoomId,
-  sendLocationDirect
-})
+const { sharing, handleBeaconClick } = useMsgInputLocationShare({ currentSessionRoomId })
 
 const { handleFormSubmit, handleInternalInput, handleAISend, handleMobileSend, handleDesktopSend, handleEnterKey } =
   useMsgInputSendEntry({
@@ -414,7 +405,6 @@ defineExpose({
   sendFilesDirect,
   sendEmojiDirect,
   sendLinkPreviewDirect,
-  handleLocationSelected,
   handleGlobalFilesDrop,
   handleAISend
 })

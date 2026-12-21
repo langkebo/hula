@@ -67,7 +67,6 @@
     "unknownUser": "未知用户",
     "unknown": "未知",
     "loading": "加载中",
-    "loadFailed": "文件列表加载失败",
     "retry": "重试"
   },
   "storage": {

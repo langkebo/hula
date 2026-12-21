@@ -106,6 +106,20 @@ declare namespace STO {
        * 就地登记；桌面与移动端统一读这里，禁止各自维护 localStorage 副本。
        */
       burnRooms: { roomId: string; duration: number }[]
+      /**
+       * 是否自动信任交叉签名的设备。
+       *
+       * 默认 `false`（不自动信任）——与 SDK 默认一致；用户显式开启后，
+       * 经由交叉签名认证的设备在加密决策中按已验证对待。
+       */
+      trustCrossSignedDevices: boolean
+      /**
+       * 是否启用脱水设备自动维护。
+       *
+       * 默认 `false`（关闭）——由用户显式开启后，crypto 初始化时调用 SDK
+       * 启动脱水设备周期维护；关闭仅停止维护，不删除既有脱水设备。
+       */
+      dehydratedDeviceAutoMaintenance: boolean
     }
     /** 聊天设置 */
     chat: {

@@ -135,20 +135,6 @@
         </template>
         <span>{{ t('editor.link_preview') }}</span>
       </n-popover>
-      <n-popover trigger="hover" :show-arrow="false" placement="bottom">
-        <template #trigger>
-          <svg
-            @click="$emit('showLocationModal')"
-            v-clickable
-            class="mr-18px"
-            role="button"
-            :aria-label="t('chat.footer.location')">
-            <use href="#local"></use>
-          </svg>
-        </template>
-        <span>{{ t('editor.location') }}</span>
-      </n-popover>
-
       <n-popover v-if="burnEligible" trigger="hover" :show-arrow="false" placement="bottom">
         <template #trigger>
           <div
@@ -218,7 +204,6 @@ const emit = defineEmits<{
   (event: 'handleFileOpen'): void
   (event: 'handleImageOpen'): void
   (event: 'handleVoiceRecord'): void
-  (event: 'showLocationModal'): void
   (event: 'showLinkPreviewModal'): void
   (event: 'toggleBurnAfterRead'): void
   (event: 'openChatHistory'): void

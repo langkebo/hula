@@ -7,7 +7,6 @@ export const useMsgInput = () => ({
   handleInput: () => undefined,
   msgInput: ref(''),
   send: async () => undefined,
-  sendLocationDirect: async () => undefined,
   sendFilesDirect: async () => undefined,
   sendVoiceDirect: async () => undefined,
   sendEmojiDirect: async () => undefined,

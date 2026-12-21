@@ -68,5 +68,10 @@ export const createSettingGetters = () => ({
   /** R-1：逐房间严格模式列表 */
   strictUnverifiedRooms: (state: STO.Setting) => state.preferences?.strictUnverifiedRooms ?? [],
   /** 已开启阅后即焚的房间列表（桌面 / 移动共用数据源） */
-  burnRooms: (state: STO.Setting) => state.preferences?.burnRooms ?? []
+  burnRooms: (state: STO.Setting) => state.preferences?.burnRooms ?? [],
+  /** 是否自动信任交叉签名设备（默认 false） */
+  trustCrossSignedDevicesEnabled: (state: STO.Setting) => state.preferences?.trustCrossSignedDevices ?? false,
+  /** 是否启用脱水设备自动维护（默认 false） */
+  dehydratedDeviceAutoMaintenanceEnabled: (state: STO.Setting) =>
+    state.preferences?.dehydratedDeviceAutoMaintenance ?? false
 })

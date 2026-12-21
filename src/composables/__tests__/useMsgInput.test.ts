@@ -33,7 +33,6 @@ vi.mock('../chat/useMsgInputSend', () => ({
       sendVoiceDirect: vi.fn(),
       sendBeaconDirect: vi.fn(),
       sendLinkPreviewDirect: vi.fn(),
-      sendLocationDirect: vi.fn(),
       sendEmojiDirect: vi.fn()
     }
   }
@@ -182,7 +181,6 @@ describe('useMsgInput orchestration', () => {
       'handleInput',
       'send',
       'stripHtml',
-      'sendLocationDirect',
       'sendFilesDirect',
       'sendVoiceDirect',
       'sendBeaconDirect',

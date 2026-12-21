@@ -241,6 +241,16 @@ export const useSettingStore = defineStore(StoresEnum.SETTING, {
       this.ensurePreferenceSettings()
       this.preferences.blockUnverifiedDevices = enabled
     },
+    /** 设置是否自动信任交叉签名设备（只写偏好；施加到 SDK 由调用方负责） */
+    setTrustCrossSignedDevices(enabled: boolean) {
+      this.ensurePreferenceSettings()
+      this.preferences.trustCrossSignedDevices = enabled
+    },
+    /** 设置是否启用脱水设备自动维护（只写偏好；不触发删除） */
+    setDehydratedDeviceAutoMaintenance(enabled: boolean) {
+      this.ensurePreferenceSettings()
+      this.preferences.dehydratedDeviceAutoMaintenance = enabled
+    },
     /** R-1：登记/取消某房间的严格模式覆盖（持久化用；施加到 SDK 由调用方负责） */
     setRoomStrictUnverified(roomId: string, strict: boolean) {
       this.ensurePreferenceSettings()

@@ -330,6 +330,24 @@ describe('SettingStore', () => {
       expect(store.uploadCompressQuality).toBe(0.8)
     })
 
+    it('setTrustCrossSignedDevices updates cross-signing trust preference', () => {
+      const store = useSettingStore()
+      expect(store.trustCrossSignedDevicesEnabled).toBe(false)
+      store.setTrustCrossSignedDevices(true)
+      expect(store.trustCrossSignedDevicesEnabled).toBe(true)
+      store.setTrustCrossSignedDevices(false)
+      expect(store.trustCrossSignedDevicesEnabled).toBe(false)
+    })
+
+    it('setDehydratedDeviceAutoMaintenance updates auto-maintenance preference', () => {
+      const store = useSettingStore()
+      expect(store.dehydratedDeviceAutoMaintenanceEnabled).toBe(false)
+      store.setDehydratedDeviceAutoMaintenance(true)
+      expect(store.dehydratedDeviceAutoMaintenanceEnabled).toBe(true)
+      store.setDehydratedDeviceAutoMaintenance(false)
+      expect(store.dehydratedDeviceAutoMaintenanceEnabled).toBe(false)
+    })
+
     it('ensurePreferenceSettings repairs missing preference fields with defaults', () => {
       const store = useSettingStore()
       store.preferences = {
@@ -355,7 +373,9 @@ describe('SettingStore', () => {
         uploadChunkEnabled: undefined as never,
         blockUnverifiedDevices: undefined as never,
         strictUnverifiedRooms: undefined as never,
-        burnRooms: undefined as never
+        burnRooms: undefined as never,
+        trustCrossSignedDevices: undefined as never,
+        dehydratedDeviceAutoMaintenance: undefined as never
       }
       store.ensurePreferenceSettings()
       expect(store.messageConfirmEnabled).toBe(false)
@@ -381,6 +401,9 @@ describe('SettingStore', () => {
       // R-1：严格模式默认关闭（互操作默认），房间覆盖列表默认空
       expect(store.blockUnverifiedDevicesEnabled).toBe(false)
       expect(store.strictUnverifiedRooms).toEqual([])
+      // 默认不自动信任交叉签名设备；脱水设备自动维护默认关闭
+      expect(store.trustCrossSignedDevicesEnabled).toBe(false)
+      expect(store.dehydratedDeviceAutoMaintenanceEnabled).toBe(false)
     })
 
     it('migrateLegacyPreferenceSettings migrates legacy localStorage keys once', () => {

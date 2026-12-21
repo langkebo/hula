@@ -67,7 +67,6 @@
     "unknownUser": "Unknown user",
     "unknown": "Unknown",
     "loading": "Loading",
-    "loadFailed": "Failed to load file list",
     "retry": "Retry"
   },
   "storage": {

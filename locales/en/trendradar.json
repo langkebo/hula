@@ -1,28 +1,6 @@
 {
-  "title": "TrendRadar News Assistant",
-  "connected": "Connected",
-  "disconnected": "Disconnected",
-  "hot_news": "Hot News",
-  "refresh": "Refresh",
-  "fetching": "Fetching news...",
-  "connection_error": "Unable to connect to TrendRadar service",
-  "retry": "Retry",
-  "no_hot_news": "No hot news available",
   "trending_topics": "Trending Topics",
   "loading": "Loading...",
-  "rss_subscriptions": "RSS Subscriptions",
-  "no_subscriptions": "No subscriptions available",
-  "topic_analysis": "Topic Analysis",
-  "analyze_placeholder": "Enter a topic to analyze...",
-  "analyze": "Analyze",
-  "analyzing": "Analyzing topic...",
-  "search_placeholder": "Search keywords...",
-  "send": "Send",
-  "nav_hot": "Hot",
-  "nav_search": "Search",
-  "nav_trending": "Trending",
-  "nav_rss": "RSS",
-  "nav_analyze": "Analyze",
   "search": "Search",
   "search_news_placeholder": "Search news...",
   "searching": "Searching...",
@@ -39,13 +17,5 @@
     "tech": "Tech",
     "finance": "Finance",
     "entertainment": "Entertainment"
-  },
-  "errors": {
-    "search": "Search failed: {error}",
-    "analyze": "Analysis failed: {error}",
-    "fetch_news": "Failed to fetch news: {error}",
-    "fetch_trending": "Failed to fetch trending: {error}",
-    "fetch_subscriptions": "Failed to fetch subscriptions: {error}",
-    "init": "Initialization failed: {error}"
   }
 }

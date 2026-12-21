@@ -75,14 +75,6 @@ export type Messages = {
     "camera_enable": "开启摄像头",
     "hangup": "挂断"
   },
-  "group_verify": {
-    "title": "申请加群",
-    "account": "群号: {account}",
-    "placeholder": "输入验证消息",
-    "send_btn": "申请加入",
-    "toast_success": "已发送群聊申请",
-    "default_msg": "我是{name}"
-  },
   "message_list": {
     "sync_loading": "正在同步消息",
     "sync_complete": "消息同步完成",
@@ -210,34 +202,6 @@ export type Messages = {
     "exit": "退出"
   },
   "location": {
-    "share": "位置共享",
-    "send_failed": "发送位置失败",
-    "modal": {
-      "title": {
-        "map_error": "地图错误",
-        "location_error": "位置获取失败",
-        "default": "选择位置"
-      },
-      "result": {
-        "map_error_title": "地图加载失败",
-        "location_error_title": "位置获取失败"
-      },
-      "buttons": {
-        "cancel": "取消",
-        "retry": "重试",
-        "send": "发送位置"
-      },
-      "loading": {
-        "locating": "正在获取位置...",
-        "map": "地图加载中..."
-      },
-      "info": {
-        "current": "当前位置",
-        "fetching_address": "获取地址中...",
-        "coordinate": "坐标: {lat}, {lng}",
-        "unknown_address": "未知地址"
-      }
-    },
     "hook": {
       "unsupported": "浏览器不支持地理位置功能",
       "error_generic": "获取位置失败",
@@ -453,12 +417,6 @@ export type KeyPaths =
   | "message.call_window.camera_disable"
   | "message.call_window.camera_enable"
   | "message.call_window.hangup"
-  | "message.group_verify.title"
-  | "message.group_verify.account"
-  | "message.group_verify.placeholder"
-  | "message.group_verify.send_btn"
-  | "message.group_verify.toast_success"
-  | "message.group_verify.default_msg"
   | "message.message_list.sync_loading"
   | "message.message_list.sync_complete"
   | "message.message_list.mention_tag"
@@ -567,22 +525,6 @@ export type KeyPaths =
   | "message.tray.toggle_mute"
   | "message.tray.open_main_panel"
   | "message.tray.exit"
-  | "message.location.share"
-  | "message.location.send_failed"
-  | "message.location.modal.title.map_error"
-  | "message.location.modal.title.location_error"
-  | "message.location.modal.title.default"
-  | "message.location.modal.result.map_error_title"
-  | "message.location.modal.result.location_error_title"
-  | "message.location.modal.buttons.cancel"
-  | "message.location.modal.buttons.retry"
-  | "message.location.modal.buttons.send"
-  | "message.location.modal.loading.locating"
-  | "message.location.modal.loading.map"
-  | "message.location.modal.info.current"
-  | "message.location.modal.info.fetching_address"
-  | "message.location.modal.info.coordinate"
-  | "message.location.modal.info.unknown_address"
   | "message.location.hook.unsupported"
   | "message.location.hook.error_generic"
   | "message.location.hook.permission_denied"

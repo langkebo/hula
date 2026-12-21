@@ -1,28 +1,6 @@
 {
-  "title": "TrendRadar 资讯助手",
-  "connected": "已连接",
-  "disconnected": "未连接",
-  "hot_news": "热点新闻",
-  "refresh": "刷新",
-  "fetching": "正在获取资讯...",
-  "connection_error": "无法连接到 TrendRadar 服务",
-  "retry": "重试",
-  "no_hot_news": "暂无热点新闻",
   "trending_topics": "趋势话题",
   "loading": "加载中...",
-  "rss_subscriptions": "RSS 订阅",
-  "no_subscriptions": "暂无订阅内容",
-  "topic_analysis": "话题分析",
-  "analyze_placeholder": "输入想要分析的话题...",
-  "analyze": "分析",
-  "analyzing": "正在分析话题...",
-  "search_placeholder": "搜索关键词...",
-  "send": "发送",
-  "nav_hot": "热点",
-  "nav_search": "搜索",
-  "nav_trending": "趋势",
-  "nav_rss": "订阅",
-  "nav_analyze": "分析",
   "search": "搜索",
   "search_news_placeholder": "搜索新闻...",
   "searching": "搜索中...",
@@ -39,13 +17,5 @@
     "tech": "科技",
     "finance": "财经",
     "entertainment": "娱乐"
-  },
-  "errors": {
-    "search": "搜索失败：{error}",
-    "analyze": "分析失败：{error}",
-    "fetch_news": "获取新闻失败：{error}",
-    "fetch_trending": "获取趋势失败：{error}",
-    "fetch_subscriptions": "获取订阅失败：{error}",
-    "init": "初始化失败：{error}"
   }
 }

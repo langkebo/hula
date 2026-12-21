@@ -18,6 +18,7 @@ import { registerSessionEventStrategy } from '@/platform/sessionEventStrategy'
 import { registerStorageLayout } from '@/platform/storageLayout'
 import router from '@/router'
 import { setupI18n } from '@/services/i18n'
+import { registerCryptoUserPreferences } from '@/services/matrix/crypto/cryptoUserPreferencesReplay'
 import { registerStrictDevicePolicyPreferences } from '@/services/matrix/crypto/strictDevicePolicyReplay'
 import { registerExtensionHealthReporter } from '@/services/matrix/extensionHealthSink'
 import { matrixCapabilityService, registerCapabilityStoreResolver } from '@/services/matrix/MatrixCapabilityService'
@@ -136,6 +137,14 @@ registerStrictDevicePolicyPreferences({
   ensureLoaded: () => useSettingStore(pinia).ensurePreferenceSettings(),
   isBlockUnverifiedDevicesEnabled: () => useSettingStore(pinia).blockUnverifiedDevicesEnabled,
   listRoomOverrides: () => useSettingStore(pinia).strictUnverifiedRooms
+})
+
+// 注入加密用户偏好读取器（交叉签名信任策略、脱水设备自动维护），
+// 打破 service → setting store 的循环依赖
+registerCryptoUserPreferences({
+  ensureLoaded: () => useSettingStore(pinia).ensurePreferenceSettings(),
+  isTrustCrossSignedDevicesEnabled: () => useSettingStore(pinia).trustCrossSignedDevicesEnabled,
+  isDehydratedDeviceAutoMaintenanceEnabled: () => useSettingStore(pinia).dehydratedDeviceAutoMaintenanceEnabled
 })
 
 // 注入扩展健康状态接收器，打破 service → capability store 的循环依赖

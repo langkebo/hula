@@ -5,7 +5,7 @@ import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('AiProviderConfig')
 
-export type AIProvider = 'tjg' | 'siliconflow' | 'trendradar'
+export type AIProvider = 'tjg' | 'siliconflow' | 'trendradar' | 'openclaw'
 
 const STORAGE_KEYS = {
   AI_PROVIDER: 'tjg-chat-ai-provider',
@@ -50,7 +50,7 @@ export const useAiProviderConfig = (options: UseAiProviderConfigOptions) => {
   const loadSavedConfig = () => {
     try {
       const savedProvider = localStorage.getItem(STORAGE_KEYS.AI_PROVIDER)
-      if (savedProvider && ['tjg', 'siliconflow', 'trendradar'].includes(savedProvider)) {
+      if (savedProvider && ['tjg', 'siliconflow', 'trendradar', 'openclaw'].includes(savedProvider)) {
         aiProvider.value = savedProvider as AIProvider
       }
 
@@ -82,6 +82,8 @@ export const useAiProviderConfig = (options: UseAiProviderConfigOptions) => {
 
     if (provider === 'trendradar') {
       logger.debug('TrendRadar 模式，apiUrl:', trendRadarConfig.value.apiUrl)
+    } else if (provider === 'openclaw') {
+      logger.debug('OpenClaw 模式，使用 OpenClaw 网关协议')
     } else {
       if (modelList.value.length === 0) {
         await fetchModelList()

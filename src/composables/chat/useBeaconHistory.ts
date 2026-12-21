@@ -1,12 +1,11 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService'
-import { wgs84ToGcj02 } from '@/utils/CoordinateTransform'
 import { createLogger } from '@/utils/Logger'
 import { useTimerManager } from '@/utils/TimerManager'
 
 const logger = createLogger('useBeaconHistory')
 
-/** 轨迹点：坐标为 GCJ-02，可直接交给 `StaticProxyMap` 显示 */
+/** 轨迹点：坐标为事件原始 WGS-84 */
 export interface BeaconHistoryPoint {
   eventId: string
   timestamp: number
@@ -34,24 +33,21 @@ const toHistoryPoints = (
   locations: Awaited<ReturnType<typeof matrixBeaconService.getBeaconLocationHistoryPage>>['locations']
 ): BeaconHistoryPoint[] =>
   locations
-    .map((item) => {
-      const gcj = wgs84ToGcj02(item.latitude, item.longitude)
-      return {
-        eventId: item.event_id,
-        timestamp: item.timestamp,
-        latitude: gcj.lat,
-        longitude: gcj.lng,
-        uncertainty: item.uncertainty,
-        altitude: item.altitude
-      }
-    })
+    .map((item) => ({
+      eventId: item.event_id,
+      timestamp: item.timestamp,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      uncertainty: item.uncertainty,
+      altitude: item.altitude
+    }))
     .sort((a, b) => a.timestamp - b.timestamp)
 
 /**
  * Beacon 历史轨迹加载与回放控制。
  *
  * - `load` 从 `MatrixBeaconService.getBeaconLocationHistoryPage` 拉取位置事件，
- *   按时间升序并转换为地图显示所需的 GCJ-02 坐标；失败时置 `error` 以区分空态。
+ *   按时间升序整理原始坐标；失败时置 `error` 以区分空态。
  * - `loadMore` 使用上一页游标继续加载更早轨迹，按 eventId 去重后合并。
  * - `togglePlayback` 按相邻点真实时间差推进当前轨迹点，到达末尾自动停止。
  */

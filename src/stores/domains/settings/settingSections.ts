@@ -55,6 +55,9 @@ export function ensurePreferenceSettings(
   preferences.blockUnverifiedDevices = preferences.blockUnverifiedDevices ?? defaults.blockUnverifiedDevices
   preferences.strictUnverifiedRooms = normalizeStrictUnverifiedRooms(preferences.strictUnverifiedRooms)
   preferences.burnRooms = preferences.burnRooms ?? defaults.burnRooms
+  preferences.trustCrossSignedDevices = preferences.trustCrossSignedDevices ?? defaults.trustCrossSignedDevices
+  preferences.dehydratedDeviceAutoMaintenance =
+    preferences.dehydratedDeviceAutoMaintenance ?? defaults.dehydratedDeviceAutoMaintenance
   return preferences
 }
 

@@ -24,7 +24,7 @@
             </svg>
           </van-uploader>
 
-          <!-- 位置：触发位置选择 -->
+          <!-- 其他入口：普通图标 -->
           <svg v-else class="h-24px w-24px iconpark-icon" aria-hidden="true">
             <use :href="`#${item.icon}`"></use>
           </svg>
@@ -72,7 +72,7 @@ const canUseVoip = useServerCapability().canUseVoip
 
 const pickRtcCall = ref(false)
 
-// 对齐原型《移动端聊天输入栏》九宫格：图片 / 文件 / 语音 / 视频 / 位置
+// 对齐原型《移动端聊天输入栏》九宫格：图片 / 文件 / 语音 / 视频 / 链接预览
 // 图片 / 文件的点击由上方 van-uploader 的 after-read 接管，这里 onClick 仅占位保持配置结构一致
 const options = ref([
   { type: 'image', labelKey: 'mobile_chat.input_panel.image', icon: 'photo', onClick: () => {}, isShow: () => true },
@@ -103,15 +103,6 @@ const options = ref([
       emit('linkPreview')
     },
     isShow: () => settingStore.linkPreviewEnabled
-  },
-  {
-    type: 'location',
-    labelKey: 'mobile_chat.input_panel.location',
-    icon: 'location',
-    onClick: () => {
-      emit('location')
-    },
-    isShow: () => true
   }
 ])
 
@@ -147,7 +138,6 @@ const startAudioCall = () => {
 
 const emit = defineEmits<{
   (e: 'sendFiles', files: File[]): void
-  (e: 'location'): void
   (e: 'linkPreview'): void
 }>()
 

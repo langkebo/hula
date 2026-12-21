@@ -70,14 +70,6 @@
     "camera_enable": "开启摄像头",
     "hangup": "挂断"
   },
-  "group_verify": {
-    "title": "申请加群",
-    "account": "群号: {account}",
-    "placeholder": "输入验证消息",
-    "send_btn": "申请加入",
-    "toast_success": "已发送群聊申请",
-    "default_msg": "我是{name}"
-  },
   "message_list": {
     "sync_loading": "正在同步消息",
     "sync_complete": "消息同步完成",
@@ -205,34 +197,6 @@
     "exit": "退出"
   },
   "location": {
-    "share": "位置共享",
-    "send_failed": "发送位置失败",
-    "modal": {
-      "title": {
-        "map_error": "地图错误",
-        "location_error": "位置获取失败",
-        "default": "选择位置"
-      },
-      "result": {
-        "map_error_title": "地图加载失败",
-        "location_error_title": "位置获取失败"
-      },
-      "buttons": {
-        "cancel": "取消",
-        "retry": "重试",
-        "send": "发送位置"
-      },
-      "loading": {
-        "locating": "正在获取位置...",
-        "map": "地图加载中..."
-      },
-      "info": {
-        "current": "当前位置",
-        "fetching_address": "获取地址中...",
-        "coordinate": "坐标: {lat}, {lng}",
-        "unknown_address": "未知地址"
-      }
-    },
     "hook": {
       "unsupported": "浏览器不支持地理位置功能",
       "error_generic": "获取位置失败",

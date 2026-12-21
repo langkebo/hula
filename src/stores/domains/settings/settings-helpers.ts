@@ -43,7 +43,10 @@ export const getDefaultPreferenceSettings = (): STO.Setting['preferences'] => ({
   // 用户可通过加密房间内提示或加密设置页显式开启。
   blockUnverifiedDevices: false,
   strictUnverifiedRooms: [],
-  burnRooms: []
+  burnRooms: [],
+  // 默认不自动信任交叉签名设备；脱水设备自动维护默认关闭（用户显式开启）
+  trustCrossSignedDevices: false,
+  dehydratedDeviceAutoMaintenance: false
 })
 
 /**

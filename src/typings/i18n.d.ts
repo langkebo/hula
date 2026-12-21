@@ -19,7 +19,6 @@ import type { Messages as connectionMessages, KeyPaths as connectionKeyPaths } f
 import type { Messages as delayed_eventsMessages, KeyPaths as delayed_eventsKeyPaths } from './i18n/delayed_events'
 import type { Messages as diagnosticsMessages, KeyPaths as diagnosticsKeyPaths } from './i18n/diagnostics'
 import type { Messages as dmMessages, KeyPaths as dmKeyPaths } from './i18n/dm'
-import type { Messages as dynamicMessages, KeyPaths as dynamicKeyPaths } from './i18n/dynamic'
 import type { Messages as e2eeMessages, KeyPaths as e2eeKeyPaths } from './i18n/e2ee'
 import type { Messages as editorMessages, KeyPaths as editorKeyPaths } from './i18n/editor'
 import type { Messages as emoticonMessages, KeyPaths as emoticonKeyPaths } from './i18n/emoticon'
@@ -125,7 +124,6 @@ export type I18nKeys = {
   "delayed_events": delayed_eventsMessages
   "diagnostics": diagnosticsMessages
   "dm": dmMessages
-  "dynamic": dynamicMessages
   "e2ee": e2eeMessages
   "editor": editorMessages
   "emoticon": emoticonMessages
@@ -241,7 +239,6 @@ export type I18nKeyPaths =
   | delayed_eventsKeyPaths
   | diagnosticsKeyPaths
   | dmKeyPaths
-  | dynamicKeyPaths
   | e2eeKeyPaths
   | editorKeyPaths
   | emoticonKeyPaths

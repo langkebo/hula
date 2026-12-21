@@ -327,7 +327,7 @@ Theme tokens live in `src/styles/scss/global/variable.scss`, but prefer inline U
 
 The AI chat UI lives in `src/plugins/robot/` (route `/robot`, entry `index.vue`). AI providers are selected via `src/plugins/robot/composables/useAiProviderConfig.ts` (`AIProvider = 'tjg' | 'siliconflow' | 'trendradar'`):
 - **SiliconFlow** (`src/services/siliconflow/`): SiliconFlow AI provider
-- **TrendRadar** (`src/services/trendradar/`): Trending news/content aggregation; view at `src/views/trendradar/TrendRadarView.vue`
+- **TrendRadar** (`src/services/trendradar/`): Trending news/content aggregation（接入 `src/plugins/robot/` 提供趋势资讯能力）
 - **Matrix AI** (`src/services/matrix/ai/`): AI features via Matrix protocol (conversations, models, roles, API keys)
 
 OpenClaw is deployed separately (see `scripts/deploy_openclaw.sh`) and consumed as an external service channel type (`src/services/matrix/admin/ExternalServiceService.ts`).

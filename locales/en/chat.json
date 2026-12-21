@@ -6,7 +6,6 @@
     "send_image": "Send Image",
     "voice_message": "Voice Message",
     "link_preview": "Link Preview",
-    "location": "Location",
     "burn_after_read": "Burn After Read",
     "chat_history": "Chat History"
   },
@@ -61,8 +60,7 @@
   "location": {
     "title": "Location",
     "cannot_display": "Cannot display",
-    "map_load_failed": "Failed to load map",
-    "retry": "Retry",
+    "open_in_map": "Open in external map",
     "error_short": "Location error"
   },
   "link_preview": {

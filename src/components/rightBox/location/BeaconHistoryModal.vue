@@ -35,7 +35,7 @@
 
       <div v-else-if="error" class="beacon-history-modal__state">
         <span>{{ t('chat.beacon.history_load_failed') }}</span>
-        <n-button size="small" @click="retry">{{ t('chat.location.retry') }}</n-button>
+        <n-button size="small" @click="retry">{{ t('common.retry') }}</n-button>
       </div>
 
       <div v-else-if="isEmpty" class="beacon-history-modal__state">

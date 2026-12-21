@@ -213,7 +213,7 @@ const handleBeaconClick = () => {
     return
   }
 
-  // OSM 为 WGS-84，不转换；仅腾讯 StaticProxyMap 显示才需要 GCJ-02
+  // 外部地图统一使用事件原始 WGS-84 坐标
   const mapsUrl = matrixLocationService.getOpenStreetMapUrl(location)
   void openExternalUrl(mapsUrl)
 }

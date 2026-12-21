@@ -4,6 +4,7 @@ import { AiMsgContentTypeEnum } from '@/enums'
 import { useI18nGlobal } from '@/services/i18n'
 import { aiService } from '@/services/matrix/ai/AIService'
 import type { AIModel } from '@/services/matrix/ai/ModelService'
+import { type OpenClawSendHandle, openClawService } from '@/services/openclaw'
 import { createLogger } from '@/utils/Logger'
 import type { ConversationMeta, Message } from './useRobotChat'
 
@@ -48,6 +49,81 @@ export const useAiStreaming = ({
   const currentAiRequestId = ref<string | null>(null)
   const currentAiAccumulatedContent = ref('')
   const lastAiPrompt = ref('')
+  const streamingProvider = ref<'backend' | 'openclaw'>('backend')
+  let openClawHandle: OpenClawSendHandle | null = null
+
+  const sendOpenClawAIMessage = async (content: string) => {
+    if (isAIStreaming.value) return
+    lastAiPrompt.value = content
+    currentAiAccumulatedContent.value = ''
+
+    showProgressFeedback(t('ai_assistant.robot.ai_thinking'), 'loading', 'polite', { duration: 0 })
+    messageList.value.push({
+      type: 'user',
+      msgType: AiMsgContentTypeEnum.TEXT,
+      content,
+      createTime: Date.now()
+    })
+    const aiMessageIndex = messageList.value.length
+    messageList.value.push({
+      type: 'assistant',
+      msgType: AiMsgContentTypeEnum.TEXT,
+      content: t('ai_assistant.robot.thinking'),
+      createTime: Date.now()
+    })
+    bumpMessageRenderVersion()
+
+    currentChat.value.messageCount = (currentChat.value.messageCount || 0) + 2
+    notifyConversationMetaChange({
+      messageCount: currentChat.value.messageCount,
+      createTime: Date.now()
+    })
+
+    isAIStreaming.value = true
+    streamingProvider.value = 'openclaw'
+
+    const finalize = (finalText?: string) => {
+      if (finalText !== undefined) {
+        messageList.value[aiMessageIndex].content = finalText
+        currentAiAccumulatedContent.value = finalText
+      } else if (messageList.value[aiMessageIndex].content === t('ai_assistant.robot.thinking')) {
+        messageList.value[aiMessageIndex].content = ''
+      }
+      isAIStreaming.value = false
+      streamingProvider.value = 'backend'
+      openClawHandle = null
+      clearFeedback()
+      const latestEntry = messageList.value[messageList.value.length - 1]
+      const latestTimestamp = latestEntry?.createTime ?? currentChat.value.createTime ?? Date.now()
+      notifyConversationMetaChange({ createTime: latestTimestamp })
+    }
+
+    try {
+      const handle = await openClawService.sendChatMessage({
+        content,
+        onDelta: (accumulatedText) => {
+          messageList.value[aiMessageIndex].content = accumulatedText
+          currentAiAccumulatedContent.value = accumulatedText
+        },
+        onFinal: (finalText) => finalize(finalText),
+        onAborted: (abortedText) => finalize(abortedText),
+        onError: (message) => {
+          logger.error('OpenClaw对话错误:', message)
+          messageList.value[aiMessageIndex].content = `抱歉，发生了错误：${message}`
+          finalize()
+        }
+      })
+      if (isAIStreaming.value && streamingProvider.value === 'openclaw') {
+        openClawHandle = handle
+      }
+      msgInputRef.value?.clearInput?.()
+    } catch (error) {
+      logger.error('OpenClaw消息发送失败:', error)
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      messageList.value[aiMessageIndex].content = `抱歉，发生了错误：${errorMessage}`
+      finalize()
+    }
+  }
 
   const sendAIMessage = async (content: string, model: AIModel) => {
     try {
@@ -203,6 +279,26 @@ export const useAiStreaming = ({
   }
 
   const handleStopAIStream = async () => {
+    if (streamingProvider.value === 'openclaw') {
+      const handle = openClawHandle
+      openClawHandle = null
+      const lastMessage = messageList.value[messageList.value.length - 1]
+      if (lastMessage && lastMessage.type === 'assistant' && lastMessage.content === t('ai_assistant.robot.thinking')) {
+        lastMessage.content = ''
+      }
+      isAIStreaming.value = false
+      streamingProvider.value = 'backend'
+      clearFeedback()
+      if (handle) {
+        try {
+          await handle.abort()
+        } catch (error) {
+          logger.warn('停止 OpenClaw 生成失败:', error)
+        }
+      }
+      showFeedback(t('ai_assistant.robot.generation_stopped'), 'success')
+      return
+    }
     if (!isAIStreaming.value || !currentAiRequestId.value) return
     try {
       clearFeedback()
@@ -242,6 +338,7 @@ export const useAiStreaming = ({
     currentAiAccumulatedContent,
     lastAiPrompt,
     sendAIMessage,
+    sendOpenClawAIMessage,
     handleStopAIStream
   }
 }

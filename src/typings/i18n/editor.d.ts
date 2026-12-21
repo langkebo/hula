@@ -19,7 +19,6 @@ export type Messages = {
   "upload_file": "上传文件",
   "voice": "语音",
   "link_preview": "链接预览",
-  "location": "位置",
   "chat_history": "聊天记录",
   "screenshot": "截图",
   "screenshot_hide_curr_window": "截图时隐藏当前窗口",
@@ -59,7 +58,6 @@ export type KeyPaths =
   | "editor.upload_file"
   | "editor.voice"
   | "editor.link_preview"
-  | "editor.location"
   | "editor.chat_history"
   | "editor.screenshot"
   | "editor.screenshot_hide_curr_window"

@@ -356,18 +356,17 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
     send
   )
 
-  const { sendVoiceDirect, sendBeaconDirect, sendLinkPreviewDirect, sendLocationDirect, sendEmojiDirect } =
-    useMsgInputDirectSend({
-      reply,
-      userUid,
-      globalStore,
-      groupStore,
-      chatStore,
-      sendWithTracking,
-      uploadVoiceToMatrix,
-      isBurnAfterRead,
-      burnDuration
-    })
+  const { sendVoiceDirect, sendBeaconDirect, sendLinkPreviewDirect, sendEmojiDirect } = useMsgInputDirectSend({
+    reply,
+    userUid,
+    globalStore,
+    groupStore,
+    chatStore,
+    sendWithTracking,
+    uploadVoiceToMatrix,
+    isBurnAfterRead,
+    burnDuration
+  })
 
   return {
     send,
@@ -376,7 +375,6 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
     sendVoiceDirect,
     sendBeaconDirect,
     sendLinkPreviewDirect,
-    sendLocationDirect,
     sendEmojiDirect
   }
 }

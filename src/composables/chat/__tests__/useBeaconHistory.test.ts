@@ -2,19 +2,14 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 
-const { getBeaconLocationHistoryPageMock, wgs84ToGcj02Mock } = vi.hoisted(() => ({
-  getBeaconLocationHistoryPageMock: vi.fn(),
-  wgs84ToGcj02Mock: vi.fn((lat: number, lng: number) => ({ lat: lat + 0.01, lng: lng + 0.01 }))
+const { getBeaconLocationHistoryPageMock } = vi.hoisted(() => ({
+  getBeaconLocationHistoryPageMock: vi.fn()
 }))
 
 vi.mock('@/services/matrix/media/MatrixBeaconService', () => ({
   matrixBeaconService: {
     getBeaconLocationHistoryPage: getBeaconLocationHistoryPageMock
   }
-}))
-
-vi.mock('@/utils/CoordinateTransform', () => ({
-  wgs84ToGcj02: wgs84ToGcj02Mock
 }))
 
 vi.mock('@/utils/Logger', () => ({
@@ -84,7 +79,7 @@ describe('useBeaconHistory', () => {
     vi.useRealTimers()
   })
 
-  it('加载历史并按时间升序转换为 GCJ-02 坐标', async () => {
+  it('加载历史并按时间升序整理原始坐标', async () => {
     const { api, wrapper } = mountComposable()
     await api.load('!room:id', '$beacon_info')
 
@@ -98,8 +93,8 @@ describe('useBeaconHistory', () => {
     expect(api.points.value[0]).toEqual({
       eventId: 'a',
       timestamp: 1000,
-      latitude: 39.91,
-      longitude: 116.31,
+      latitude: 39.9,
+      longitude: 116.3,
       uncertainty: 8,
       altitude: 50
     })

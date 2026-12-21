@@ -13,7 +13,22 @@ vi.mock('naive-ui', () => ({
     emits: ['click'],
     template:
       '<button class="n-button" :data-loading="loading ? \'true\' : \'false\'" @click="$emit(\'click\')"><slot /></button>'
+  },
+  NSwitch: {
+    name: 'NSwitch',
+    props: ['value'],
+    emits: ['update:value'],
+    template: '<div class="n-switch" :data-value="String(value)" @click="$emit(\'update:value\', !value)" />'
   }
+}))
+
+const cryptoPreferences = vi.hoisted(() => ({
+  trustCrossSignedDevices: false,
+  setTrustCrossSignedDevices: vi.fn()
+}))
+
+vi.mock('@/composables/encryption/useCryptoUserPreferences', () => ({
+  useCryptoUserPreferences: () => cryptoPreferences
 }))
 
 const showFeedback = vi.hoisted(() => vi.fn())
@@ -47,6 +62,19 @@ describe('CrossSigningSection', () => {
     setStore({})
     showFeedback.mockClear()
     storeState.storeCrossSigningKeysInSecretStorage.mockReset()
+    cryptoPreferences.trustCrossSignedDevices = false
+    cryptoPreferences.setTrustCrossSignedDevices.mockReset()
+  })
+
+  it('渲染交叉签名信任开关，默认关闭并可切换', async () => {
+    const wrapper = mount(CrossSigningSection)
+
+    const toggle = wrapper.find('[data-testid="trust-cross-signed-switch"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('data-value')).toBe('false')
+
+    await toggle.trigger('click')
+    expect(cryptoPreferences.setTrustCrossSignedDevices).toHaveBeenCalledWith(true)
   })
 
   it('未建立交叉签名且无本地私钥时仅展示设置入口', () => {
@@ -56,7 +84,8 @@ describe('CrossSigningSection', () => {
     const descs = wrapper.findAll('.setting-desc').map((node) => node.text())
     expect(descs).toEqual([
       t('setting.encryption.setup_incomplete'),
-      t('setting.encryption.cross_signing_storage_missing')
+      t('setting.encryption.cross_signing_storage_missing'),
+      t('setting.encryption.trust_cross_signed_devices_desc')
     ])
 
     const buttons = wrapper.findAll('button')
@@ -70,7 +99,11 @@ describe('CrossSigningSection', () => {
     const wrapper = mount(CrossSigningSection)
 
     const descs = wrapper.findAll('.setting-desc').map((node) => node.text())
-    expect(descs).toEqual([t('setting.encryption.setup_complete'), t('setting.encryption.cross_signing_storage_ok')])
+    expect(descs).toEqual([
+      t('setting.encryption.setup_complete'),
+      t('setting.encryption.cross_signing_storage_ok'),
+      t('setting.encryption.trust_cross_signed_devices_desc')
+    ])
 
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(1)

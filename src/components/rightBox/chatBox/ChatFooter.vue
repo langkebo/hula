@@ -37,7 +37,6 @@
         @handle-file-open="handleFileOpen"
         @handle-image-open="handleImageOpen"
         @handle-voice-record="handleVoiceRecord"
-        @show-location-modal="showLocationModal = true"
         @show-link-preview-modal="showLinkPreviewPane = true"
         @toggle-burn-after-read="toggleBurnAfterRead"
         @open-chat-history="openChatHistory" />
@@ -55,12 +54,6 @@
       </div>
     </div>
 
-    <!-- 位置选择弹窗 -->
-    <LocationModal
-      v-model:show="showLocationModal"
-      @location-selected="handleLocationSelected"
-      @cancel="showLocationModal = false" />
-
     <!-- 链接预览撰写抽屉 -->
     <LinkPreviewPane v-model:show="showLinkPreviewPane" @submit="handleLinkPreviewSubmit" />
 
@@ -73,7 +66,6 @@
       @mobile-voice-cancel="handleMobileVoiceCancel"
       @mobile-voice-send="handleMobileVoiceSend"
       @more-send-files="handleMoreSendFiles"
-      @more-location="showLocationModal = true"
       @more-link-preview="showLinkPreviewPane = true" />
   </main>
 </template>
@@ -84,7 +76,6 @@ import { readFile } from '@tauri-apps/plugin-fs'
 import { useI18n } from 'vue-i18n'
 import { FOOTER_HEIGHT, MAX_FOOTER_HEIGHT, MIN_FOOTER_HEIGHT } from '@/common/constants'
 import LinkPreviewPane from '@/components/rightBox/linkPreview/LinkPreviewPane.vue'
-import LocationModal from '@/components/rightBox/location/LocationModal.vue'
 import type { VoiceRecordPayload } from '@/components/rightBox/VoiceRecorder.vue'
 import { useChatLayoutGlobal } from '@/composables/chat/useChatLayout'
 import { useFooterEmoji } from '@/composables/chat/useFooterEmoji'
@@ -103,7 +94,6 @@ import type { SessionItem } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useGlobalStore } from '@/stores/domains/widget/global'
-import type { LocationData } from '@/types/common'
 import FileUtil from '@/utils/FileUtil'
 import { extractFileName, getMimeTypeFromExtension } from '@/utils/Formatting'
 import { createLogger } from '@/utils/Logger'
@@ -142,7 +132,6 @@ type MsgInputInstance = {
   focus: () => void
   getLastEditRange: () => SelectionRange | null
   updateSelectionRange: () => void
-  handleLocationSelected: (locationData: LocationData) => Promise<void>
   sendVoiceDirect: (voiceData: VoiceRecordPayload) => Promise<void>
   sendFilesDirect: (files: File[]) => Promise<void>
   sendLinkPreviewDirect: (payload: MediaUrlPreview) => Promise<void>
@@ -153,7 +142,6 @@ const MsgInputRef = ref<MsgInputInstance | null>(null)
 const msgInputDom = ref<HTMLElement | null>(null)
 const emojiShow = ref(false)
 const recentlyTip = ref(false)
-const showLocationModal = ref(false)
 const showLinkPreviewPane = ref(false)
 const burnAfterRead = useBurnAfterRead()
 const burnAfterReadEnabled = computed(() => burnAfterRead.isRoomBurnEnabled())
@@ -276,18 +264,9 @@ const handleImageOpen = async () => {
   }
 }
 
-// ===== 语音/位置/阅后即焚/聊天记录 =====
+// ===== 语音/阅后即焚/聊天记录 =====
 const handleVoiceRecord = () => {
   useMitt.emit(MittEnum.VOICE_RECORD_TOGGLE)
-}
-
-const handleLocationSelected = async (locationData: LocationData) => {
-  try {
-    await MsgInputRef.value?.handleLocationSelected(locationData)
-    showLocationModal.value = false
-  } catch (error) {
-    logger.error('Failed to send location message:', error)
-  }
 }
 
 const handleLinkPreviewSubmit = async (payload: MediaUrlPreview) => {
