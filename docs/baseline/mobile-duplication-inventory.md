@@ -95,7 +95,7 @@
 | 移动端 | 桌面端 | 行数（移动/桌面） | 判定 |
 | :--- | :--- | :---: | :--- |
 | `src/mobile/components/thread/ThreadIndicator.vue` | `src/components/thread/ThreadIndicator.vue` | 69 / 95 | ② 平台差异 |
-| `src/mobile/views/dynamic/detail.vue` | `src/plugins/dynamic/detail.vue` | 53 / 90 | ② 平台差异 |
+| `src/mobile/views/dynamic/detail.vue` | 桌面端 dynamic/detail 视图（2026-12-21 随无入口路由下线） | 53 / — | ② 平台差异 |
 | `src/mobile/views/my/BurnAfterReadSettings.vue` | `src/views/settingsWindow/tabs/BurnAfterReadSettings.vue` | — | ② 平台差异 |
 | `src/mobile/views/my/EncryptionSettings.vue` | `src/views/settingsWindow/tabs/EncryptionSettings.vue` | — | ② 平台差异 |
 | `src/mobile/views/my/MjolnirSettings.vue` | `src/views/settingsWindow/tabs/MjolnirSettings.vue` | — | ② 平台差异 |
@@ -184,7 +184,7 @@
 | `src/mobile/views/chat-room/notice/NoticeDetail.vue` | ② | 移动端专属 UI（Vant） |
 | `src/mobile/views/chat-room/notice/NoticeEdit.vue` | ② | 移动端专属 UI（Vant） |
 | `src/mobile/views/chat-room/notice/NoticeList.vue` | ② | 移动端专属 UI（Vant） |
-| `src/mobile/views/dynamic/detail.vue` | ② | 移动端实现（Vant），与 `src/plugins/dynamic/detail.vue` 同名不同实现 |
+| `src/mobile/views/dynamic/detail.vue` | ② | 移动端实现（Vant）；桌面端 dynamic/detail 视图已于 2026-12-21 随无入口路由下线 |
 | `src/mobile/views/dynamic/index.vue` | ② | 移动端专属 UI（Vant） |
 | `src/mobile/views/friends/AddFriends.vue` | ② | 移动端专属 UI（Vant） |
 | `src/mobile/views/friends/ConfirmAddFriend.vue` | ② | 移动端专属 UI（Vant） |
