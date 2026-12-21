@@ -67,7 +67,7 @@ mod webview_helper;
 
 use crate::command::app_state_command::is_app_state_ready;
 use crate::command::config_command::get_config;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use crate::command::geolocation_command::get_geolocation_position;
 use crate::command::room_member_command::cursor_page_room_members;
 use crate::command::room_member_command::update_my_room_info;
@@ -754,7 +754,7 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         set_window_level_above_menubar,
         #[cfg(target_os = "macos")]
         set_window_movable,
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         get_geolocation_position,
         #[cfg(desktop)]
         push_window_payload,

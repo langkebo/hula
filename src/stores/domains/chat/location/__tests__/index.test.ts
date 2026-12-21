@@ -109,7 +109,7 @@ describe('useLocationStore', () => {
         timeout: 3600000,
         timestamp: expect.any(Number),
         isLive: true,
-        latestUri: 'geo:39.9042,116.4074'
+        latestUri: 'geo:39.9042,116.4074;u=12'
       })
       expect(store.currentLocation).toEqual(LOCATION)
     })
@@ -167,7 +167,7 @@ describe('useLocationStore', () => {
         longitude: 117.0,
         uncertainty: 8
       })
-      expect(store.activeBeacons.get('$beacon1')?.latestUri).toBe('geo:40,117')
+      expect(store.activeBeacons.get('$beacon1')?.latestUri).toBe('geo:40,117;u=8')
 
       // 设备静止时仍每 15s 重发最新位置
       vi.mocked(matrixBeaconService.updateBeaconLocation).mockClear()
@@ -223,7 +223,7 @@ describe('useLocationStore', () => {
         longitude: 117.0,
         uncertainty: 5
       })
-      expect(store.activeBeacons.get('$beacon1')?.latestUri).toBe('geo:40,117')
+      expect(store.activeBeacons.get('$beacon1')?.latestUri).toBe('geo:40,117;u=5')
       expect(store.currentLocation).toEqual({
         latitude: 40.0,
         longitude: 117.0,

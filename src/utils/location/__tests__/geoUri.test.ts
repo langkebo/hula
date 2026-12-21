@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { locationEventGeoUri, parseGeoUri, toGcj02LocationData } from '@/utils/location'
+import { buildGeoUri, locationEventGeoUri, parseGeoUri, toGcj02LocationData } from '@/utils/location'
 
 describe('parseGeoUri', () => {
   it('parses latitude and longitude from a geo uri', () => {
@@ -18,6 +18,30 @@ describe('parseGeoUri', () => {
     })
   })
 
+  it('parses altitude and combined parameters in any order', () => {
+    expect(parseGeoUri('geo:39.9,116.4;u=10;alt=52.5')).toEqual({
+      latitude: 39.9,
+      longitude: 116.4,
+      uncertainty: 10,
+      altitude: 52.5
+    })
+    expect(parseGeoUri('geo:39.9,116.4;alt=-12.5;u=8')).toEqual({
+      latitude: 39.9,
+      longitude: 116.4,
+      uncertainty: 8,
+      altitude: -12.5
+    })
+  })
+
+  it('ignores unknown or malformed parameters', () => {
+    expect(parseGeoUri('geo:39.9,116.4;u=bad;alt=abc')).toEqual({
+      latitude: 39.9,
+      longitude: 116.4,
+      uncertainty: undefined,
+      altitude: undefined
+    })
+  })
+
   it('parses negative coordinates', () => {
     expect(parseGeoUri('geo:-33.87,151.21')).toEqual({
       latitude: -33.87,
@@ -31,6 +55,25 @@ describe('parseGeoUri', () => {
     expect(parseGeoUri(undefined)).toBeNull()
     expect(parseGeoUri(null)).toBeNull()
     expect(parseGeoUri('not-a-geo-uri')).toBeNull()
+  })
+})
+
+describe('buildGeoUri', () => {
+  it('builds latitude/longitude only by default', () => {
+    expect(buildGeoUri({ latitude: 39.9042, longitude: 116.4074 })).toBe('geo:39.9042,116.4074')
+  })
+
+  it('appends uncertainty and altitude when provided', () => {
+    expect(buildGeoUri({ latitude: 39.9, longitude: 116.4, uncertainty: 10, altitude: 52.5 })).toBe(
+      'geo:39.9,116.4;u=10;alt=52.5'
+    )
+  })
+
+  it('skips invalid numeric parameters', () => {
+    expect(
+      buildGeoUri({ latitude: 1, longitude: 2, uncertainty: Number.NaN, altitude: Number.POSITIVE_INFINITY })
+    ).toBe('geo:1,2')
+    expect(buildGeoUri({ latitude: 1, longitude: 2, uncertainty: -1 })).toBe('geo:1,2')
   })
 })
 

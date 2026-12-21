@@ -29,14 +29,19 @@
 
     <!-- 状态面板 -->
     <div
-      class="relative rounded-[var(--tjg-radius-md)] overflow-hidden bg-[--tjg-surface-app] h-80px flex-col-center gap-8px">
+      class="relative rounded-[var(--tjg-radius-md)] overflow-hidden bg-[--tjg-surface-app] min-h-80px py-8px flex-col-center gap-8px">
       <template v-if="isActive">
         <p class="text-[length:var(--tjg-font-size-sm)] color-[--tjg-text-secondary]">
           {{ t('chat.beacon.remaining_time') }} {{ remainingTimeText }}
         </p>
-        <n-button size="small" type="primary" secondary @click.stop="handleJoinClick">
-          {{ t('chat.beacon.view_location') }}
-        </n-button>
+        <n-flex :size="8" justify="center">
+          <n-button size="small" type="primary" secondary @click.stop="handleJoinClick">
+            {{ t('chat.beacon.view_location') }}
+          </n-button>
+          <n-button v-if="canViewHistory" size="small" secondary @click.stop="openHistory">
+            {{ t('chat.beacon.history_view') }}
+          </n-button>
+        </n-flex>
       </template>
       <template v-else>
         <svg class="size-24px color-[--tjg-text-quaternary]" aria-hidden="true">
@@ -45,13 +50,24 @@
         <span class="text-[length:var(--tjg-font-size-sm)] color-[--tjg-text-quaternary]">
           {{ t('chat.beacon.ended') }}
         </span>
+        <n-button v-if="canViewHistory" size="small" secondary @click.stop="openHistory">
+          {{ t('chat.beacon.history_view') }}
+        </n-button>
       </template>
+    </div>
+
+    <div v-if="historyVisible" @dblclick.stop>
+      <BeaconHistoryModal
+        :show="historyVisible"
+        :room-id="props.message?.roomId"
+        :beacon-info-event-id="props.message?.id"
+        @update:show="historyVisible = $event" />
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { openExternalUrl } from '@/composables/common/useLinkSegments'
@@ -109,10 +125,20 @@ const props = withDefaults(
 /**
  * 当前时间引用，用于实时更新倒计时
  */
+const BeaconHistoryModal = defineAsyncComponent(() => import('@/components/rightBox/location/BeaconHistoryModal.vue'))
+
 const now = ref(Date.now())
 const timerManager = useTimerManager()
 let timer: number | undefined
 const { showFeedback } = useActionFeedback()
+
+const historyVisible = ref(false)
+const canViewHistory = computed(() => !!props.message?.roomId && !!props.message?.id)
+
+const openHistory = () => {
+  if (!canViewHistory.value) return
+  historyVisible.value = true
+}
 
 const isActive = computed(() => {
   if (!props.body?.isLive) return false

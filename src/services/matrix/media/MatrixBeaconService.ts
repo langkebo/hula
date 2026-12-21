@@ -5,6 +5,7 @@
 
 import { BEACON_DEFAULT_TIMEOUT_MS } from '@/common/constants'
 import { createLogger } from '@/utils/Logger'
+import { buildGeoUri, parseGeoUri } from '@/utils/location'
 import { matrixClientService } from '../MatrixClientService'
 import type { MBeaconEventContent } from '../sdk'
 import { ContentHelpers, M_BEACON } from '../sdk'
@@ -199,9 +200,11 @@ class MatrixBeaconService {
     const client = this.getClient()
     if (!client) throw new Error('Matrix client not initialized')
 
-    const response = await client
-      .getBeaconManager()
-      .sendBeaconLocation(roomId, beaconInfoEventId, `geo:${latitude},${longitude}`, Date.now())
+    // SDK sendBeaconLocation 只接受 geo URI + 时间戳；按 RFC 5870 把精度/海拔编码进 URI
+    // （MSC3489 的 geo URI 可携带 `;u=` / `;alt=`）。速度/方向不在 geo URI 参数内，保持原样。
+    const geoUri = buildGeoUri({ latitude, longitude, uncertainty, altitude })
+    const timestamp = Date.now()
+    const response = await client.getBeaconManager().sendBeaconLocation(roomId, beaconInfoEventId, geoUri, timestamp)
     if (!response) {
       throw new Error('Failed to send beacon location event')
     }
@@ -209,7 +212,7 @@ class MatrixBeaconService {
     return {
       event_id: response.event_id,
       beacon_info_id: beaconInfoEventId,
-      timestamp: Date.now(),
+      timestamp,
       latitude,
       longitude,
       uncertainty,
@@ -247,18 +250,25 @@ class MatrixBeaconService {
       const results = result?.search_categories?.room_events?.results || []
       for (const item of results) {
         const event = item.result
-        const parsed = ContentHelpers.parseBeaconContent(event.content as MBeaconEventContent)
-        const geoMatch = parsed.uri?.match(/geo:([-\d.]+),([-\d.]+)/)
-
-        if (geoMatch) {
-          locations.push({
-            event_id: event.event_id,
-            beacon_info_id: beaconInfoEventId,
-            timestamp: parsed.timestamp || event.origin_server_ts || Date.now(),
-            latitude: parseFloat(geoMatch[1]),
-            longitude: parseFloat(geoMatch[2])
-          })
+        const content = event.content as MBeaconEventContent & {
+          'm.relates_to'?: { event_id?: string }
         }
+        const relatesTo = content['m.relates_to']?.event_id
+        if (relatesTo && relatesTo !== beaconInfoEventId) continue
+
+        const parsed = ContentHelpers.parseBeaconContent(content)
+        const geo = parseGeoUri(parsed.uri)
+        if (!geo) continue
+
+        locations.push({
+          event_id: event.event_id,
+          beacon_info_id: beaconInfoEventId,
+          timestamp: parsed.timestamp || event.origin_server_ts || Date.now(),
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+          uncertainty: geo.uncertainty,
+          altitude: geo.altitude
+        })
       }
 
       return locations.sort((a, b) => a.timestamp - b.timestamp)

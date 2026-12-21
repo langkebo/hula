@@ -6,6 +6,7 @@ import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService
 import { type LocationData, matrixLocationService } from '@/services/matrix/media/MatrixLocationService'
 import { startWatchingPosition } from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
+import { buildGeoUri } from '@/utils/location'
 
 const logger = createLogger('LocationStore')
 
@@ -103,6 +104,9 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracy: position.coords.accuracy,
+          ...(typeof position.coords.altitude === 'number' && Number.isFinite(position.coords.altitude)
+            ? { altitude: position.coords.altitude }
+            : {}),
           timestamp: position.timestamp
         }
         session.latest = location
@@ -239,10 +243,16 @@ export const useLocationStore = defineStore(StoresEnum.LOCATION, () => {
       beaconInfoEventId,
       latitude: loc.latitude,
       longitude: loc.longitude,
-      ...(loc.accuracy !== undefined ? { uncertainty: loc.accuracy } : {})
+      ...(loc.accuracy !== undefined ? { uncertainty: loc.accuracy } : {}),
+      ...(loc.altitude !== undefined ? { altitude: loc.altitude } : {})
     })
 
-    const latestUri = `geo:${loc.latitude},${loc.longitude}`
+    const latestUri = buildGeoUri({
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+      uncertainty: loc.accuracy,
+      altitude: loc.altitude
+    })
     activeBeacons.value.set(beaconInfoEventId, { ...beacon, latestUri })
     currentLocation.value = { ...loc }
   }

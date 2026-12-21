@@ -13,8 +13,8 @@ vi.mock('@/utils/Logger', () => ({
 
 import {
   createGeolocationError,
+  isAppleNativeGeolocation,
   isGeolocationSupported,
-  isMacDesktopNativeGeolocation,
   requestCurrentPosition,
   startWatchingPosition
 } from '@/utils/geolocationAdapter'
@@ -33,6 +33,11 @@ const nativePayload = {
 function enableMacNative(): void {
   hasTauriRuntimeMock.mockReturnValue(true)
   vi.stubEnv('TAURI_ENV_PLATFORM', 'darwin')
+}
+
+function enableIosNative(): void {
+  hasTauriRuntimeMock.mockReturnValue(true)
+  vi.stubEnv('TAURI_ENV_PLATFORM', 'ios')
 }
 
 describe('geolocationAdapter', () => {
@@ -74,7 +79,7 @@ describe('geolocationAdapter', () => {
       configurable: true
     })
 
-    expect(isMacDesktopNativeGeolocation()).toBe(false)
+    expect(isAppleNativeGeolocation()).toBe(false)
     expect(isGeolocationSupported()).toBe(true)
 
     const position = await requestCurrentPosition({ timeout: 3000 })
@@ -162,6 +167,21 @@ describe('geolocationAdapter', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(invokeMock).toHaveBeenCalledTimes(2)
     stop()
+  })
+
+  it('iOS 原生端也走 CoreLocation 命令并返回定位结果', async () => {
+    enableIosNative()
+    invokeMock.mockResolvedValue(nativePayload)
+
+    expect(isAppleNativeGeolocation()).toBe(true)
+    expect(isGeolocationSupported()).toBe(true)
+
+    const position = await requestCurrentPosition({ timeout: 6000 })
+    expect(invokeMock).toHaveBeenCalledWith('get_geolocation_position', {
+      timeoutMs: 6000,
+      authTimeoutMs: 60000
+    })
+    expect(position.coords.latitude).toBe(31.2304)
   })
 
   it('createGeolocationError 暴露定位错误常量', () => {

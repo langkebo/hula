@@ -138,6 +138,7 @@ tauri-plugin-barcode-scanner = "2.4.2"
 keyring = { version = "3.6", features = ["apple-native"] }
 objc2 = "0.6.3"
 objc2-core-foundation = "0.3.2"
+objc2-core-location = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-ui-kit = "0.3.2"
 block2 = "0.6.2"

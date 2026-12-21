@@ -89,7 +89,16 @@
     "description_default": "started location sharing",
     "ended_cannot_view": "Location sharing has ended and cannot be viewed",
     "no_location": "Unable to get location information",
-    "invalid_format": "Invalid location information format"
+    "invalid_format": "Invalid location information format",
+    "history_view": "View Track",
+    "history_title": "Location Track Playback",
+    "history_loading": "Loading track...",
+    "history_empty": "No location history yet",
+    "history_play": "Play",
+    "history_pause": "Pause",
+    "history_progress": "{current} / {total}",
+    "history_accuracy": "Accuracy ±{value} m",
+    "history_altitude": "Altitude {value} m"
   },
   "text": {
     "copy_url": "Copy URL"

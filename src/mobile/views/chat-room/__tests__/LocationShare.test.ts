@@ -286,4 +286,20 @@ describe('LocationShare - store 共享闭环', () => {
     expect(matrixLocationService.sendLocation).toHaveBeenCalledWith('!room:test', LOCATION)
     wrapper.unmount()
   })
+
+  it('地图加载失败后可点击重试按钮重新挂载地图', async () => {
+    const wrapper = await mountShare()
+    await openAndLocate(wrapper)
+
+    wrapper.findComponent(StaticProxyMap).vm.$emit('map-error', 'network error')
+    await nextTick()
+    expect(wrapper.find('[data-test="retry-map"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="retry-map"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.findComponent(StaticProxyMap).exists()).toBe(true)
+    expect(wrapper.find('.map-fallback').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

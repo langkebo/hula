@@ -229,4 +229,15 @@ describe('Beacon render message', () => {
 
     expect(setIntervalMock).toHaveBeenCalledTimes(1)
   })
+
+  it('缺少消息元数据时不显示查看轨迹入口，具备元数据时显示', () => {
+    const withoutMeta = mountBeacon({ description: 'beacon', isLive: false, timeout: 0 })
+    expect(withoutMeta.findAll('button').map((button) => button.text())).not.toContain('查看轨迹')
+
+    const withMeta = mountBeacon(
+      { description: 'beacon', isLive: true, lastUpdateTs: Date.now(), timeout: 60_000 },
+      { id: '$beacon_info_1', roomId: '!room:id' }
+    )
+    expect(withMeta.findAll('button').map((button) => button.text())).toContain('查看轨迹')
+  })
 })

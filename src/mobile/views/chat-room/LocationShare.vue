@@ -40,6 +40,7 @@
       <div v-if="mapLocation" class="map-preview">
         <StaticProxyMap
           v-if="!mapFailed"
+          :key="mapRenderKey"
           :location="mapLocation"
           :zoom="16"
           :height="160"
@@ -47,7 +48,10 @@
           :controls="false"
           @map-error="handleMapError" />
         <div v-else class="map-fallback">
-          {{ t('chat.location.map_load_failed') }}
+          <span>{{ t('chat.location.map_load_failed') }}</span>
+          <van-button size="small" type="primary" plain round data-test="retry-map" @click="handleRetryMap">
+            {{ t('chat.location.retry') }}
+          </van-button>
         </div>
       </div>
 
@@ -133,9 +137,16 @@ const mapLocation = ref<{ latitude: number; longitude: number } | null>(null)
 const error = ref<string | null>(null)
 /** 静态地图代理不可用时降级为文案占位，不阻塞位置发送与共享 */
 const mapFailed = ref(false)
+/** 重试时通过 key 重新挂载地图组件，触发重新加载静态图 */
+const mapRenderKey = ref(0)
 
 const handleMapError = () => {
   mapFailed.value = true
+}
+
+const handleRetryMap = () => {
+  mapRenderKey.value += 1
+  mapFailed.value = false
 }
 
 // 当前房间内属于本地的 live 信标（恢复后同样可停止，不依赖组件内临时 ID）
@@ -357,8 +368,10 @@ onUnmounted(() => {
 
 .map-fallback {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   min-height: 160px;
   padding: 12px;
   font-size: 12px;

@@ -24,10 +24,10 @@ fn resolve_timeout_ms(value: Option<u64>, default: u64, min: u64, max: u64) -> u
     value.unwrap_or(default).clamp(min, max)
 }
 
-/// macOS 桌面端定位：WKWebView 未实现 geolocation 委托，网页 `navigator.geolocation`
-/// 恒返回 PERMISSION_DENIED，改由 CoreLocation 在主线程完成授权与定位。
+/// Apple 平台（macOS / iOS）定位：WKWebView 未实现 geolocation 委托，网页
+/// `navigator.geolocation` 可能恒返回 PERMISSION_DENIED，改由 CoreLocation 在主线程完成授权与定位。
 /// 授权等待与定位获取分开计时，避免系统授权弹窗占用定位超时时间。
-/// 移动端/其他桌面平台不使用该命令（前端回退 navigator.geolocation）。
+/// 其他桌面平台/Android 不使用该命令（前端回退 navigator.geolocation）。
 #[tauri::command]
 pub async fn get_geolocation_position(
     app: tauri::AppHandle,
@@ -46,24 +46,24 @@ pub async fn get_geolocation_position(
         MIN_AUTH_TIMEOUT_MS,
         MAX_AUTH_TIMEOUT_MS,
     );
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
-        macos::get_position(
+        apple::get_position(
             app,
             std::time::Duration::from_millis(timeout),
             std::time::Duration::from_millis(auth_timeout),
         )
         .await
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         let _ = (app, timeout, auth_timeout);
         Err("unsupported".to_string())
     }
 }
 
-#[cfg(target_os = "macos")]
-mod macos {
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple {
     use super::GeolocationPositionPayload;
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};

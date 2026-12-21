@@ -41,3 +41,19 @@ export function formatBeaconRemainingTime(body: BeaconBody | undefined, now: num
   }
   return `${padZero(m)}:${padZero(s)}`
 }
+
+/**
+ * 将轨迹点时间戳格式化为本地时间 `MM-DD HH:mm:ss`。
+ * @param timestamp 毫秒时间戳
+ */
+export function formatBeaconPointTime(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return '--'
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return '--'
+  const month = padZero(date.getMonth() + 1)
+  const day = padZero(date.getDate())
+  const hours = padZero(date.getHours())
+  const minutes = padZero(date.getMinutes())
+  const seconds = padZero(date.getSeconds())
+  return `${month}-${day} ${hours}:${minutes}:${seconds}`
+}

@@ -1,7 +1,7 @@
 import { GEOLOCATION_MAX_AGE_MS, GEOLOCATION_TIMEOUT_MS } from '@/common/constants'
 import { isGeolocationSupported, requestCurrentPosition } from '@/utils/geolocationAdapter'
 import { createLogger } from '@/utils/Logger'
-import { locationEventGeoUri, parseGeoUri } from '@/utils/location'
+import { buildGeoUri, locationEventGeoUri, parseGeoUri } from '@/utils/location'
 import { matrixClientService } from '../MatrixClientService'
 import type { EventType, IContent, MatrixEvent } from '../sdk'
 import { ContentHelpers, LocationAssetType } from '../sdk'
@@ -12,6 +12,7 @@ export interface LocationData {
   latitude: number
   longitude: number
   accuracy?: number | undefined
+  altitude?: number | undefined
   description?: string | undefined
   timestamp: number
 }
@@ -59,6 +60,9 @@ class MatrixLocationService {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
         accuracy: position.coords.accuracy,
+        ...(typeof position.coords.altitude === 'number' && Number.isFinite(position.coords.altitude)
+          ? { altitude: position.coords.altitude }
+          : {}),
         timestamp: position.timestamp
       }
     } catch (err) {
@@ -78,7 +82,12 @@ class MatrixLocationService {
     }
 
     try {
-      const geoUri = `geo:${location.latitude},${location.longitude}${location.accuracy ? `;u=${location.accuracy}` : ''}`
+      const geoUri = buildGeoUri({
+        latitude: location.latitude,
+        longitude: location.longitude,
+        uncertainty: location.accuracy,
+        altitude: location.altitude
+      })
 
       const content = ContentHelpers.makeLocationContent(
         undefined,
@@ -120,6 +129,7 @@ class MatrixLocationService {
         latitude: geo.latitude,
         longitude: geo.longitude,
         accuracy: geo.uncertainty,
+        altitude: geo.altitude,
         description,
         timestamp: Number.isFinite(rawTimestamp) && rawTimestamp > 0 ? rawTimestamp : event.getTs()
       }

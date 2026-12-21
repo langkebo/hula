@@ -94,7 +94,16 @@ export type Messages = {
     "description_default": "发起了位置共享",
     "ended_cannot_view": "位置共享已结束，无法查看",
     "no_location": "无法获取位置信息",
-    "invalid_format": "位置信息格式无效"
+    "invalid_format": "位置信息格式无效",
+    "history_view": "查看轨迹",
+    "history_title": "位置轨迹回放",
+    "history_loading": "正在加载轨迹...",
+    "history_empty": "暂无历史轨迹",
+    "history_play": "播放",
+    "history_pause": "暂停",
+    "history_progress": "{current} / {total}",
+    "history_accuracy": "精度约 {value} 米",
+    "history_altitude": "海拔 {value} 米"
   },
   "text": {
     "copy_url": "复制网址"
@@ -228,6 +237,15 @@ export type KeyPaths =
   | "chat.beacon.ended_cannot_view"
   | "chat.beacon.no_location"
   | "chat.beacon.invalid_format"
+  | "chat.beacon.history_view"
+  | "chat.beacon.history_title"
+  | "chat.beacon.history_loading"
+  | "chat.beacon.history_empty"
+  | "chat.beacon.history_play"
+  | "chat.beacon.history_pause"
+  | "chat.beacon.history_progress"
+  | "chat.beacon.history_accuracy"
+  | "chat.beacon.history_altitude"
   | "chat.text.copy_url"
   | "chat.privacy.screenshot_protected"
   | "chat.multi_msg.view_forwarded"

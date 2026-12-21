@@ -15,14 +15,40 @@ interface GeoUriResult {
   longitude: number
   /** 定位精度（米），来自 geo URI 的 `;u=` 参数 */
   uncertainty?: number | undefined
+  /** 海拔（米），来自 geo URI 的 `;alt=` 参数 */
+  altitude?: number | undefined
 }
 
-const GEO_URI_PATTERN = /^geo:([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?)(?:;u=(\d+(?:\.\d+)?))?/i
+interface BuildGeoUriParams {
+  latitude: number
+  longitude: number
+  uncertainty?: number | undefined
+  altitude?: number | undefined
+}
+
+const GEO_URI_PATTERN = /^geo:([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?)(.*)$/i
+
+/** 解析 RFC 5870 参数段（如 `;u=10;alt=20`），仅保留可识别的 `u` / `alt`。 */
+function parseGeoUriParams(params: string): Pick<GeoUriResult, 'uncertainty' | 'altitude'> {
+  let uncertainty: number | undefined
+  let altitude: number | undefined
+  for (const part of params.split(';')) {
+    const [rawKey, rawValue] = part.split('=')
+    if (!rawKey || rawValue === undefined) continue
+    const key = rawKey.toLowerCase()
+    if (key !== 'u' && key !== 'alt') continue
+    const value = Number.parseFloat(rawValue)
+    if (!Number.isFinite(value)) continue
+    if (key === 'u' && value >= 0) uncertainty = value
+    if (key === 'alt') altitude = value
+  }
+  return { uncertainty, altitude }
+}
 
 /**
- * 解析 geo URI（如 `geo:39.9042,116.4074;u=10`）
+ * 解析 geo URI（如 `geo:39.9042,116.4074;u=10;alt=20`）
  * @param uri geo URI 字符串
- * @returns 经纬度与可选精度；无法解析时返回 null
+ * @returns 经纬度与可选精度/海拔；无法解析时返回 null
  */
 export function parseGeoUri(uri: string | null | undefined): GeoUriResult | null {
   if (!uri) return null
@@ -31,8 +57,24 @@ export function parseGeoUri(uri: string | null | undefined): GeoUriResult | null
   return {
     latitude: Number.parseFloat(match[1]),
     longitude: Number.parseFloat(match[2]),
-    uncertainty: match[3] !== undefined ? Number.parseFloat(match[3]) : undefined
+    ...parseGeoUriParams(match[3] ?? '')
   }
+}
+
+/**
+ * 构建 RFC 5870 geo URI（MSC3488/MSC3489 使用）。
+ * 仅编码协议可表达的 `u`（精度）与 `alt`（海拔）；速度/方向不在 geo URI 参数内。
+ */
+export function buildGeoUri(params: BuildGeoUriParams): string {
+  const { latitude, longitude, uncertainty, altitude } = params
+  let uri = `geo:${latitude},${longitude}`
+  if (uncertainty !== undefined && Number.isFinite(uncertainty) && uncertainty >= 0) {
+    uri += `;u=${uncertainty}`
+  }
+  if (altitude !== undefined && Number.isFinite(altitude)) {
+    uri += `;alt=${altitude}`
+  }
+  return uri
 }
 
 /**

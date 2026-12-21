@@ -61,15 +61,16 @@ export function createGeolocationError(code: number, message = 'geolocation erro
 }
 
 /**
- * macOS Tauri 桌面端：WKWebView 未实现 geolocation 委托，网页 API 恒 PERMISSION_DENIED，
- * 必须走自研 CoreLocation 命令 `get_geolocation_position`。
+ * Apple 平台（macOS / iOS）：WKWebView 未实现 geolocation 委托，网页 API 可能恒返回
+ * PERMISSION_DENIED，统一走自研 CoreLocation 命令 `get_geolocation_position` 兜底。
  */
-export function isMacDesktopNativeGeolocation(): boolean {
-  return hasTauriRuntime() && import.meta.env.TAURI_ENV_PLATFORM === 'darwin'
+export function isAppleNativeGeolocation(): boolean {
+  const platform = import.meta.env.TAURI_ENV_PLATFORM
+  return hasTauriRuntime() && (platform === 'darwin' || platform === 'ios')
 }
 
 export function isGeolocationSupported(): boolean {
-  if (isMacDesktopNativeGeolocation()) return true
+  if (isAppleNativeGeolocation()) return true
   return typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
 }
 
@@ -132,7 +133,7 @@ export async function requestCurrentPosition(options: AdapterPositionOptions = {
     timeout: options.timeout ?? DEFAULT_TIMEOUT_MS,
     maximumAge: options.maximumAge ?? DEFAULT_MAXIMUM_AGE_MS
   }
-  if (isMacDesktopNativeGeolocation()) {
+  if (isAppleNativeGeolocation()) {
     try {
       const payload = await invoke<NativePositionPayload>('get_geolocation_position', {
         timeoutMs: resolved.timeout,
@@ -163,7 +164,7 @@ export function startWatchingPosition(
     timeout: options.timeout ?? DEFAULT_TIMEOUT_MS,
     maximumAge: options.maximumAge ?? DEFAULT_MAXIMUM_AGE_MS
   }
-  if (isMacDesktopNativeGeolocation()) {
+  if (isAppleNativeGeolocation()) {
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const tick = async (): Promise<void> => {

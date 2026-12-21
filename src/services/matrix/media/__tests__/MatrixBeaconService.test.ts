@@ -304,11 +304,37 @@ describe('MatrixBeaconService', () => {
       expect(sendBeaconLocation).toHaveBeenCalledWith(
         '!room:id',
         '$beacon_info_1',
-        'geo:39.9042,116.4074',
+        'geo:39.9042,116.4074;u=10',
         expect.any(Number)
       )
       expect(result.event_id).toBe('$beacon_loc_1')
       expect(result.beacon_info_id).toBe('$beacon_info_1')
+    })
+
+    it('should encode altitude in the geo URI and report timestamp sent to SDK', async () => {
+      const sendBeaconLocation = vi.fn().mockResolvedValue({ event_id: '$beacon_loc_2' })
+      const getBeaconManager = vi.fn(() => ({ sendBeaconLocation }))
+      const mockClient = { getBeaconManager } as unknown as MockClient
+      mockGetClient(mockClient)
+
+      const result = await matrixBeaconService.updateBeaconLocation({
+        roomId: '!room:id',
+        beaconInfoEventId: '$beacon_info_1',
+        latitude: 39.9042,
+        longitude: 116.4074,
+        uncertainty: 8,
+        altitude: 52.5
+      })
+
+      const sentTimestamp = sendBeaconLocation.mock.calls[0][3]
+      expect(sendBeaconLocation).toHaveBeenCalledWith(
+        '!room:id',
+        '$beacon_info_1',
+        'geo:39.9042,116.4074;u=8;alt=52.5',
+        sentTimestamp
+      )
+      expect(result.timestamp).toBe(sentTimestamp)
+      expect(result.altitude).toBe(52.5)
     })
   })
 
@@ -364,6 +390,55 @@ describe('MatrixBeaconService', () => {
           timestamp: 1700000001500,
           latitude: 39.9042,
           longitude: 116.4074
+        }
+      ])
+    })
+
+    it('should parse uncertainty/altitude from geo URI and skip other beacons', async () => {
+      const search = vi.fn().mockResolvedValue({
+        search_categories: {
+          room_events: {
+            results: [
+              {
+                result: {
+                  event_id: '$beacon_loc_1',
+                  origin_server_ts: 1700000002000,
+                  content: {
+                    'org.matrix.msc3488.location': {
+                      uri: 'geo:39.9042,116.4074;u=10;alt=52.5'
+                    },
+                    'org.matrix.msc3488.ts': 1700000001500,
+                    'm.relates_to': { rel_type: 'm.reference', event_id: '$event:id' }
+                  }
+                }
+              },
+              {
+                result: {
+                  event_id: '$beacon_loc_other',
+                  origin_server_ts: 1700000002500,
+                  content: {
+                    'org.matrix.msc3488.location': { uri: 'geo:31,121' },
+                    'm.relates_to': { rel_type: 'm.reference', event_id: '$other_beacon' }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      })
+      mockGetClient({ search } as unknown as MockClient)
+
+      const result = await matrixBeaconService.getBeaconLocationHistory('!room:id', '$event:id')
+
+      expect(result).toEqual([
+        {
+          event_id: '$beacon_loc_1',
+          beacon_info_id: '$event:id',
+          timestamp: 1700000001500,
+          latitude: 39.9042,
+          longitude: 116.4074,
+          uncertainty: 10,
+          altitude: 52.5
         }
       ])
     })

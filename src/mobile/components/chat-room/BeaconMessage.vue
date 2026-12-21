@@ -41,9 +41,14 @@
         <van-cell-group inset class="beacon-message__cell-group">
           <van-cell :title="t('chat.beacon.remaining_time')" :value="remainingTimeText" />
         </van-cell-group>
-        <van-button size="small" round type="primary" plain @click.stop="handleOpenLocation">
-          {{ t('chat.beacon.view_location') }}
-        </van-button>
+        <div class="beacon-message__actions">
+          <van-button size="small" round type="primary" plain @click.stop="handleOpenLocation">
+            {{ t('chat.beacon.view_location') }}
+          </van-button>
+          <van-button v-if="canViewHistory" size="small" round plain @click.stop="openHistory">
+            {{ t('chat.beacon.history_view') }}
+          </van-button>
+        </div>
       </template>
       <template v-else>
         <svg
@@ -59,13 +64,24 @@
           <path d="M12 7v5l3 3" />
         </svg>
         <span class="beacon-message__ended-text">{{ t('chat.beacon.ended') }}</span>
+        <van-button v-if="canViewHistory" size="small" round plain @click.stop="openHistory">
+          {{ t('chat.beacon.history_view') }}
+        </van-button>
       </template>
+    </div>
+
+    <div v-if="historyVisible" @click.stop>
+      <BeaconHistoryPopup
+        :show="historyVisible"
+        :room-id="props.message?.roomId"
+        :beacon-info-event-id="props.message?.id"
+        @update:show="historyVisible = $event" />
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openExternalUrl } from '@/composables/common/useLinkSegments'
 import { matrixBeaconService } from '@/services/matrix/media/MatrixBeaconService'
@@ -89,12 +105,22 @@ const props = defineProps<{
   }
 }>()
 
+const BeaconHistoryPopup = defineAsyncComponent(() => import('./BeaconHistoryPopup.vue'))
+
 const now = ref(Date.now())
 let timer: number | undefined
 
 const isActive = computed(() => isBeaconActive(props.body, now.value))
 
 const remainingTimeText = computed(() => formatBeaconRemainingTime(props.body, now.value))
+
+const historyVisible = ref(false)
+const canViewHistory = computed(() => !!props.message?.roomId && !!props.message?.id)
+
+const openHistory = () => {
+  if (!canViewHistory.value) return
+  historyVisible.value = true
+}
 
 const handleOpenLocation = () => {
   if (!isActive.value) return
@@ -216,6 +242,13 @@ onUnmounted(() => {
     padding: 8px 0;
     border-radius: var(--tjg-radius-sm);
     background-color: var(--tjg-surface-app);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
   }
 
   &__cell-group {

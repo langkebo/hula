@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BeaconBody } from '@/services/types'
-import { formatBeaconRemainingTime, isBeaconActive } from '@/utils/beacon'
+import { formatBeaconPointTime, formatBeaconRemainingTime, isBeaconActive } from '@/utils/beacon'
 
 const liveBody: BeaconBody = {
   description: '一起走',
@@ -44,5 +44,17 @@ describe('formatBeaconRemainingTime', () => {
 
   it('无 body 返回 00:00', () => {
     expect(formatBeaconRemainingTime(undefined, Date.now())).toBe('00:00')
+  })
+})
+
+describe('formatBeaconPointTime', () => {
+  it('格式化为本地 MM-DD HH:mm:ss', () => {
+    const timestamp = new Date(2026, 0, 5, 8, 3, 9).getTime()
+    expect(formatBeaconPointTime(timestamp)).toBe('01-05 08:03:09')
+  })
+
+  it('非法时间戳返回占位符', () => {
+    expect(formatBeaconPointTime(Number.NaN)).toBe('--')
+    expect(formatBeaconPointTime(Number.POSITIVE_INFINITY)).toBe('--')
   })
 })
