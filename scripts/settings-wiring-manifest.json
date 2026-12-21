@@ -568,6 +568,36 @@
       "consumers": ["src/utils/storageKeys.ts", "src/utils/pendingBurnReads.ts"],
       "kind": "state",
       "note": "发送端已读回执时间登记（上限 500），消息首次渲染时按回执时间补算倒计时"
+    },
+    "admin_mfa_totp_secret": {
+      "owner": "src/services/matrix/auth/AdminMfaSecretService.ts:ADMIN_MFA_SECRET_STORAGE_KEY",
+      "consumers": [
+        "src/services/matrix/auth/AdminMfaSecretService.ts",
+        "src/services/matrix/MatrixConnectionManager.ts",
+        "src/views/admin/AdminSecurityMfa.vue"
+      ],
+      "kind": "credential",
+      "note": "管理员后台 MFA 的 TOTP 密钥，仅存系统安全存储（不落 localStorage）；服务读写，MatrixConnectionManager 注册取码器，AdminSecurityMfa 管理"
+    },
+    "tjg:notification-room-registry": {
+      "owner": "src/utils/notificationTapRegistry.ts:REGISTRY_STORAGE_KEY",
+      "consumers": [
+        "src/utils/notificationTapRegistry.ts",
+        "src/stores/domains/chat/chat/messageNotificationDispatch.ts",
+        "src/mobile/platform/notificationAction.ts"
+      ],
+      "kind": "state",
+      "note": "通知 ID 到会话 ID 的映射（上限 200），用于 Android 通知点击冷启动反查房间；发送通知时登记，点击通知时解析"
+    },
+    "tjg.encryption.hadVerifiedDevice.*": {
+      "owner": "src/composables/encryption/useEncryptionSettings.ts:HAD_VERIFIED_DEVICE_STORAGE_PREFIX",
+      "consumers": [
+        "src/composables/encryption/useEncryptionSettings.ts",
+        "src/views/settingsWindow/tabs/EncryptionSettings.vue",
+        "src/mobile/views/my/EncryptionSettings.vue"
+      ],
+      "kind": "state",
+      "note": "按 userId 记录是否曾完成过设备验证（动态键族 tjg.encryption.hadVerifiedDevice.<userId>），用于加密设置页提示文案；composable 读写，桌面与移动端加密设置页消费"
     }
   }
 }
