@@ -10,11 +10,17 @@ const logger = createLogger('NotificationConfig')
  */
 export type NotificationEventKind = 'thread_mention'
 
+/** Matrix push rule 条件：固定 `kind` 之外由规范/服务端决定附加字段。 */
+export interface NotificationRuleCondition {
+  kind: string
+  [key: string]: unknown
+}
+
 export interface NotificationRule {
   ruleId: string
   kind: 'override' | 'content' | 'room' | 'sender' | 'underride'
   roomId?: string
-  conditions?: Array<Record<string, unknown>>
+  conditions?: NotificationRuleCondition[]
   actions: unknown[]
   enabled?: boolean
 }

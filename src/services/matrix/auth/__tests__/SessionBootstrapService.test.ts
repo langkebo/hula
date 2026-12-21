@@ -5,7 +5,7 @@ import { useSettingStore } from '@/stores/domains/settings/setting'
 import { SessionBootstrapService } from '../SessionBootstrapService'
 import type { MatrixPostLoginBootstrapOptions, SessionRuntimeHost } from '../sessionRuntimeInternal'
 import { SessionRuntimeState } from '../sessionRuntimeInternal'
-import { makeWhoamiIdentity } from './fixtures/session'
+import { makeStoredTokens, makeWhoamiIdentity } from './fixtures/session'
 
 vi.mock('@/utils/Logger', () => ({
   createLogger: () => ({
@@ -289,8 +289,8 @@ describe('SessionBootstrapService', () => {
     it('后端 token 归属与当前 uid 不一致时切换用户库重读（冷启动跨账号污染）', async () => {
       const { host, mocks } = createMockHost()
       mocks.getStoredTokens
-        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
-        .mockResolvedValueOnce({ uid: '@alice:matrix.test', token: 'alice-token', refreshToken: 'alice-rt' })
+        .mockResolvedValueOnce(makeStoredTokens('@bob:matrix.test', 'bob-token'))
+        .mockResolvedValueOnce(makeStoredTokens('@alice:matrix.test', 'alice-token', 'alice-rt'))
       const { switchUserDatabase } = await import('@/services/backend/tauriCommand')
 
       const service = new SessionBootstrapService(host, state)
@@ -305,8 +305,8 @@ describe('SessionBootstrapService', () => {
     it('切换用户库后仍无匹配 token 时抛错，不拿他人 token 恢复', async () => {
       const { host, mocks } = createMockHost()
       mocks.getStoredTokens
-        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
-        .mockResolvedValueOnce({ uid: '@bob:matrix.test', token: 'bob-token', refreshToken: null })
+        .mockResolvedValueOnce(makeStoredTokens('@bob:matrix.test', 'bob-token'))
+        .mockResolvedValueOnce(makeStoredTokens('@bob:matrix.test', 'bob-token'))
 
       const service = new SessionBootstrapService(host, state)
       await expect(service.ensureClientReady()).rejects.toThrow('matrix_error.auth.session_restore_failed')

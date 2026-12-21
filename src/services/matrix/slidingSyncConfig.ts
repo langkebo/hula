@@ -25,9 +25,12 @@ export const SLIDING_SYNC_PRESETS: Record<NetworkType, SlidingSyncPreset> = {
   'slow-2g': { roomRangeEnd: 9, timelineLimit: 1, pollTimeout: 15000 }
 }
 
-type UnknownRecord = Record<string, unknown>
+/** Sliding Sync 回执扩展是服务端/多版本混用的动态对象，键名不固定。 */
+interface DynamicRecord {
+  [key: string]: unknown
+}
 
-function isPlainRecord(value: unknown): value is UnknownRecord {
+function isPlainRecord(value: unknown): value is DynamicRecord {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
@@ -59,7 +62,7 @@ export function normalizeSlidingSyncReceiptsExtension(resp: unknown): void {
   }
 }
 
-function normalizeReceiptRoomEntry(entry: unknown): UnknownRecord | null {
+function normalizeReceiptRoomEntry(entry: unknown): DynamicRecord | null {
   if (!isPlainRecord(entry)) return null
   if (typeof entry.type === 'string') return null
 
@@ -68,13 +71,13 @@ function normalizeReceiptRoomEntry(entry: unknown): UnknownRecord | null {
 
   // 服务端形状：{ <receiptType>: { <eventId>: { <userId>: { ts, data } } } }
   if (keys.every((key) => !key.startsWith('$'))) {
-    const content: UnknownRecord = {}
+    const content: DynamicRecord = {}
     for (const [receiptType, events] of Object.entries(entry)) {
       if (!isPlainRecord(events)) continue
       for (const [eventId, users] of Object.entries(events)) {
         if (!isPlainRecord(users)) continue
-        const eventContent = (content[eventId] ??= {}) as UnknownRecord
-        const typeContent = (eventContent[receiptType] ??= {}) as UnknownRecord
+        const eventContent = (content[eventId] ??= {}) as DynamicRecord
+        const typeContent = (eventContent[receiptType] ??= {}) as DynamicRecord
         for (const [userId, meta] of Object.entries(users)) {
           if (!isPlainRecord(meta)) continue
           const { data, ...rest } = meta

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, reactive } from 'vue'
 import JoinRoomPane from '../JoinRoomPane.vue'
+import { makePublicRoomsPage } from './fixtures/publicRooms'
 
 // === Mocks ===
 const {
@@ -367,11 +368,12 @@ describe('JoinRoomPane', () => {
 
   it('reloads public rooms from the first page when the search query changes', async () => {
     searchPublicRoomsPageMock
-      .mockResolvedValueOnce({ rooms: [publicRoomResult()], nextBatch: 'cursor-1' })
-      .mockResolvedValueOnce({
-        rooms: [publicRoomResult({ roomId: '!found:example.com', roomName: 'Found Room', memberCount: 5 })],
-        nextBatch: null
-      })
+      .mockResolvedValueOnce(makePublicRoomsPage([publicRoomResult()], 'cursor-1'))
+      .mockResolvedValueOnce(
+        makePublicRoomsPage([
+          publicRoomResult({ roomId: '!found:example.com', roomName: 'Found Room', memberCount: 5 })
+        ])
+      )
     const wrapper = mountPane()
     await switchToDiscovery(wrapper)
 
@@ -386,14 +388,16 @@ describe('JoinRoomPane', () => {
 
   it('appends the next page when the discovery list emits loadMore with a cursor', async () => {
     searchPublicRoomsPageMock
-      .mockResolvedValueOnce({ rooms: [publicRoomResult()], nextBatch: 'cursor-1' })
-      .mockResolvedValueOnce({
-        rooms: [
-          publicRoomResult(),
-          publicRoomResult({ roomId: '!second:example.com', roomName: 'Second Room', memberCount: 4 })
-        ],
-        nextBatch: 'cursor-2'
-      })
+      .mockResolvedValueOnce(makePublicRoomsPage([publicRoomResult()], 'cursor-1'))
+      .mockResolvedValueOnce(
+        makePublicRoomsPage(
+          [
+            publicRoomResult(),
+            publicRoomResult({ roomId: '!second:example.com', roomName: 'Second Room', memberCount: 4 })
+          ],
+          'cursor-2'
+        )
+      )
     const wrapper = mountPane()
     await switchToDiscovery(wrapper)
 

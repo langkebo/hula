@@ -95,7 +95,7 @@ class MatrixDeviceService extends BaseMatrixService {
       const ids = new Set<string>()
       for (const [deviceId, content] of Object.entries(deviceMap)) {
         if (!content) continue
-        const contentDeviceId = (content as Record<string, unknown>).device_id
+        const contentDeviceId = content.device_id
         ids.add(typeof contentDeviceId === 'string' && contentDeviceId ? contentDeviceId : deviceId)
       }
       return ids

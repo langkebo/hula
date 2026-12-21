@@ -28,6 +28,7 @@ import {
   resolveBeaconPlaybackDelay,
   useBeaconHistory
 } from '@/composables/chat/useBeaconHistory'
+import { makeBeaconHistoryPage } from './fixtures/beaconHistory'
 
 type BeaconHistoryApi = ReturnType<typeof useBeaconHistory>
 
@@ -124,7 +125,7 @@ describe('useBeaconHistory', () => {
   })
 
   it('空轨迹加载成功时不标记 error 且 hasMore 反映游标状态', async () => {
-    getBeaconLocationHistoryPageMock.mockResolvedValueOnce({ locations: [], nextBatch: 'older' })
+    getBeaconLocationHistoryPageMock.mockResolvedValueOnce(makeBeaconHistoryPage([], 'older'))
     const { api, wrapper } = mountComposable()
     await api.load('!room:id', '$beacon_info')
 
@@ -241,13 +242,18 @@ describe('useBeaconHistory', () => {
 
   it('loadMore 使用游标加载更早轨迹并按 eventId 去重合并', async () => {
     getBeaconLocationHistoryPageMock
-      .mockResolvedValueOnce({
-        locations: [makeLocation({ event_id: 'b', timestamp: 2000 }), makeLocation({ event_id: 'a', timestamp: 1000 })],
-        nextBatch: 'cursor_1'
-      })
-      .mockResolvedValueOnce({
-        locations: [makeLocation({ event_id: 'a', timestamp: 1000 }), makeLocation({ event_id: 'c', timestamp: 500 })]
-      })
+      .mockResolvedValueOnce(
+        makeBeaconHistoryPage(
+          [makeLocation({ event_id: 'b', timestamp: 2000 }), makeLocation({ event_id: 'a', timestamp: 1000 })],
+          'cursor_1'
+        )
+      )
+      .mockResolvedValueOnce(
+        makeBeaconHistoryPage([
+          makeLocation({ event_id: 'a', timestamp: 1000 }),
+          makeLocation({ event_id: 'c', timestamp: 500 })
+        ])
+      )
     const { api, wrapper } = mountComposable()
     await api.load('!room:id', '$beacon_info')
     expect(api.hasMore.value).toBe(true)
@@ -269,10 +275,7 @@ describe('useBeaconHistory', () => {
 
   it('loadMore 失败时保留已加载轨迹并重置 loadingMore', async () => {
     getBeaconLocationHistoryPageMock
-      .mockResolvedValueOnce({
-        locations: [makeLocation({ event_id: 'a', timestamp: 1000 })],
-        nextBatch: 'cursor_1'
-      })
+      .mockResolvedValueOnce(makeBeaconHistoryPage([makeLocation({ event_id: 'a', timestamp: 1000 })], 'cursor_1'))
       .mockRejectedValueOnce(new Error('network'))
     const { api, wrapper } = mountComposable()
     await api.load('!room:id', '$beacon_info')
@@ -303,9 +306,9 @@ describe('useBeaconHistory', () => {
   it('并发加载时只采纳最后一次请求结果', async () => {
     let resolveFirst: ((value: { locations: ReturnType<typeof makeLocation>[] }) => void) | undefined
     getBeaconLocationHistoryPageMock.mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
-    getBeaconLocationHistoryPageMock.mockResolvedValueOnce({
-      locations: [makeLocation({ event_id: 'latest', timestamp: 5000 })]
-    })
+    getBeaconLocationHistoryPageMock.mockResolvedValueOnce(
+      makeBeaconHistoryPage([makeLocation({ event_id: 'latest', timestamp: 5000 })])
+    )
 
     const { api, wrapper } = mountComposable()
     const firstLoad = api.load('!room:id', '$first')

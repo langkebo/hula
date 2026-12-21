@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { makeBeaconHistoryPage } from '@/composables/chat/__tests__/fixtures/beaconHistory'
 import { createI18nMock, resolveMessage } from '~/tests/i18n-messages'
 
 const { getBeaconLocationHistoryPageMock } = vi.hoisted(() => ({
@@ -190,9 +191,9 @@ describe('BeaconHistoryModal', () => {
   })
 
   it('加载失败时展示失败文案与重试按钮，重试成功后恢复轨迹', async () => {
-    getBeaconLocationHistoryPageMock.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({
-      locations: THREE_POINTS.slice(0, 2)
-    })
+    getBeaconLocationHistoryPageMock
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(makeBeaconHistoryPage(THREE_POINTS.slice(0, 2)))
     const wrapper = mountModal()
     await flushPromises()
 
@@ -212,7 +213,7 @@ describe('BeaconHistoryModal', () => {
   })
 
   it('轨迹为空时展示空态而不是失败态', async () => {
-    getBeaconLocationHistoryPageMock.mockResolvedValueOnce({ locations: [] })
+    getBeaconLocationHistoryPageMock.mockResolvedValueOnce(makeBeaconHistoryPage())
     const wrapper = mountModal()
     await flushPromises()
 
@@ -247,7 +248,7 @@ describe('BeaconHistoryModal', () => {
   })
 
   it('单点轨迹禁用播放与进度条', async () => {
-    getBeaconLocationHistoryPageMock.mockResolvedValueOnce({ locations: [makeLocation('a', 1000)] })
+    getBeaconLocationHistoryPageMock.mockResolvedValueOnce(makeBeaconHistoryPage([makeLocation('a', 1000)]))
     const wrapper = mountModal()
     await flushPromises()
 
@@ -259,13 +260,8 @@ describe('BeaconHistoryModal', () => {
 
   it('存在上一页游标时展示加载更早记录并合并轨迹', async () => {
     getBeaconLocationHistoryPageMock
-      .mockResolvedValueOnce({
-        locations: THREE_POINTS.slice(1),
-        nextBatch: 'cursor_1'
-      })
-      .mockResolvedValueOnce({
-        locations: [makeLocation('older', 500)]
-      })
+      .mockResolvedValueOnce(makeBeaconHistoryPage(THREE_POINTS.slice(1), 'cursor_1'))
+      .mockResolvedValueOnce(makeBeaconHistoryPage([makeLocation('older', 500)]))
     const wrapper = mountModal()
     await flushPromises()
 

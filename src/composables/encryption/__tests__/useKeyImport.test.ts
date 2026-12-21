@@ -25,7 +25,7 @@ describe('useKeyImport', () => {
 
   it('合法导出文件导入成功并返回导入数量', async () => {
     const payload = JSON.stringify([{ room_id: '!r:test', session_id: 's1', session_key: 'k1' }])
-    importKeysMock.mockResolvedValueOnce({ imported: 1, total: 1 })
+    importKeysMock.mockResolvedValueOnce({ imported: 1, total: 1 }) // fixture-literal-ok: 内部 CryptoSDKAdapter 导入计数桩
     const { importKeysFromFile, isImporting } = useKeyImport()
 
     const result = await importKeysFromFile(createFile(payload))
@@ -54,7 +54,7 @@ describe('useKeyImport', () => {
   })
 
   it('文件中没有密钥时返回 empty 原因', async () => {
-    importKeysMock.mockResolvedValueOnce({ imported: 0, total: 0 })
+    importKeysMock.mockResolvedValueOnce({ imported: 0, total: 0 }) // fixture-literal-ok: 内部 CryptoSDKAdapter 导入计数桩
     const { importKeysFromFile } = useKeyImport()
 
     const result = await importKeysFromFile(createFile('[]'))

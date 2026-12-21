@@ -122,7 +122,7 @@ describe('startMobileNotificationAction（K-41 / K-46）', () => {
   it('载荷 notification 为 null 时按原生捕获的通知 ID 反查房间并跳转（K-46）', async () => {
     const roomId = '!room:example.com'
     const notificationId = registerNotificationRoom(roomId)
-    hoisted.invokeSilently.mockResolvedValueOnce(null).mockResolvedValueOnce({ notificationId, actionId: 'open' })
+    hoisted.invokeSilently.mockResolvedValueOnce(null).mockResolvedValueOnce({ notificationId, actionId: 'open' }) // fixture-literal-ok: 原生通知桥 IPC 桩，非 Matrix 后端响应
     hoisted.onAction.mockResolvedValue({ unregister: vi.fn() })
 
     const dispose = startMobileNotificationAction()

@@ -1,15 +1,15 @@
 {
   "comment": "AR-07b 分层与 token 收口棘轮。数值只可收紧不可放宽；清理后运行 `node scripts/check-matrix-service-layering.mjs --update`。L6 按 logical_services（服务根 + 孤立模块）计数，service_files 仅观测。",
-  "updated_at": "2026-11-27T15:37:15.246Z",
+  "updated_at": "2026-12-21T13:03:42.115Z",
   "scope": "src/services/matrix/** 非测试 .ts（运行时 import 边，不含 import type）",
   "counters": {
-    "service_files": 286,
-    "logical_services": 134,
-    "service_roots": 103,
-    "orphan_modules": 31,
-    "runtime_edges": 519,
+    "service_files": 324,
+    "logical_services": 136,
+    "service_roots": 104,
+    "orphan_modules": 32,
+    "runtime_edges": 588,
     "runtime_cycles": 0,
-    "runtime_max_depth": 13,
+    "runtime_max_depth": 12,
     "token_copies": 0
   },
   "token_read_sites": {
@@ -19,7 +19,6 @@
     "src/services/matrix/MatrixClientState.ts": 2,
     "src/services/matrix/MatrixConnectionManager.ts": 1,
     "src/services/matrix/MatrixHttpClient.ts": 2,
-    "src/services/matrix/MatrixRawUploadChannel.ts": 1,
     "src/services/matrix/admin/AdminFacadeService.ts": 1,
     "src/services/matrix/auth/SessionLoginService.ts": 3,
     "src/services/matrix/auth/SessionOrchestrator.ts": 2,

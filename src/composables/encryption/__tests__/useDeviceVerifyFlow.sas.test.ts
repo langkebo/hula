@@ -88,7 +88,7 @@ describe('useDeviceVerifyFlow SAS 生命周期', () => {
     expect(flow.step.value).toBe('failed')
     expect(flow.errorMessage.value).toBe('verification.errors.sas_failed')
 
-    svc.waitForSasView.mockResolvedValueOnce({ emoji: [['🐶', 'Dog']], decimal: null })
+    svc.waitForSasView.mockResolvedValueOnce({ emoji: [['🐶', 'Dog']], decimal: null }) // fixture-literal-ok: 内部验证服务视图桩，非后端响应
     const retried = await flow.retry()
 
     expect(retried).toBe(true)

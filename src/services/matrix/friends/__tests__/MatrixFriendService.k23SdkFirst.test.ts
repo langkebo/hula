@@ -1,5 +1,6 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFriendListPage } from './fixtures/friendListPage'
 
 vi.mock('@tauri-apps/plugin-log', () => ({
   info: vi.fn(),
@@ -332,15 +333,10 @@ describe('MatrixFriendService（K-23 SDK 优先）', () => {
     it('优先调用 SDK getFriendsPage 并透传游标与 limit=200', async () => {
       const getFriendsPage = vi
         .fn()
-        .mockResolvedValueOnce({
-          friends: [{ user_id: '@alice:example.com', displayname: 'Alice', since: 100 }],
-          total: 2,
-          nextBatch: 'cursor-1'
-        })
-        .mockResolvedValueOnce({
-          friends: [{ user_id: '@bob:example.com', displayname: 'Bob', since: 200 }],
-          total: 2
-        })
+        .mockResolvedValueOnce(
+          makeFriendListPage([{ user_id: '@alice:example.com', displayname: 'Alice', since: 100 }], 2, 'cursor-1')
+        )
+        .mockResolvedValueOnce(makeFriendListPage([{ user_id: '@bob:example.com', displayname: 'Bob', since: 200 }], 2))
       setManager(makeManager({ getFriendsPage }))
 
       const pages = []
@@ -365,16 +361,8 @@ describe('MatrixFriendService（K-23 SDK 优先）', () => {
     it('SDK 返回与入参相同的游标时终止分页', async () => {
       const getFriendsPage = vi
         .fn()
-        .mockResolvedValueOnce({
-          friends: [{ user_id: '@alice:example.com' }],
-          total: 1,
-          nextBatch: 'cursor-1'
-        })
-        .mockResolvedValueOnce({
-          friends: [{ user_id: '@bob:example.com' }],
-          total: 1,
-          nextBatch: 'cursor-1'
-        })
+        .mockResolvedValueOnce(makeFriendListPage([{ user_id: '@alice:example.com' }], 1, 'cursor-1'))
+        .mockResolvedValueOnce(makeFriendListPage([{ user_id: '@bob:example.com' }], 1, 'cursor-1'))
       setManager(makeManager({ getFriendsPage }))
 
       const pages = []

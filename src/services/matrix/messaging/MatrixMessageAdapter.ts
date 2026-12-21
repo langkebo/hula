@@ -27,8 +27,7 @@ interface MatrixMessageAdapter {
  * 兼容本项目自定义字段 atUidList、synapse-rust 使用的 at 以及标准 m.mentions.user_ids。
  */
 function extractMentionUids(content: IContent): string[] {
-  const record = content as Record<string, unknown>
-  const mentions = record['m.mentions'] as { user_ids?: unknown } | undefined
+  const mentions = content['m.mentions']
   const result: string[] = []
   const push = (value: unknown) => {
     if (!Array.isArray(value)) return
@@ -38,8 +37,8 @@ function extractMentionUids(content: IContent): string[] {
       }
     }
   }
-  push(record.atUidList)
-  push(record.at)
+  push(content.atUidList)
+  push(content.at)
   push(mentions?.user_ids)
   return result
 }
