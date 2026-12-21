@@ -36,7 +36,8 @@ import type {
   KeyExportResult,
   KeyImportResult,
   RoomEncryptionState,
-  StoreCrossSigningKeysResult
+  StoreCrossSigningKeysResult,
+  UserVerificationResult
 } from './cryptoAdapterTypes'
 import { resolveRoomEncryptionState } from './roomEncryptionState'
 
@@ -161,6 +162,11 @@ class CryptoSDKAdapter implements CryptoAdapterAccessors {
   /** 查询指定设备的验证状态结果（委托 CryptoDeviceAdapter）。 */
   getDeviceVerificationStatus(userId: string, deviceId: string): Promise<DeviceVerificationResult> {
     return this.deviceAdapter.getDeviceVerificationStatus(userId, deviceId)
+  }
+
+  /** 查询用户级验证状态（委托 CryptoDeviceAdapter）。 */
+  getUserVerificationStatus(userId: string): Promise<UserVerificationResult> {
+    return this.deviceAdapter.getUserVerificationStatus(userId)
   }
 
   /** 列出某房间内尚未验证的设备（委托 CryptoDeviceAdapter，无法判定时抛出而不是返回空）。 */

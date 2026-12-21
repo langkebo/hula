@@ -412,4 +412,43 @@ describe('MatrixCryptoService', () => {
       await expect(matrixCryptoService.refreshTrackedDeviceKeys()).rejects.toThrow('refresh failed')
     })
   })
+
+  describe('getUserVerificationStatus', () => {
+    it('委托 SDK 返回归一化后的用户验证状态', async () => {
+      const getUserVerificationStatus = vi.fn().mockResolvedValue({
+        isVerified: () => true,
+        isCrossSigningVerified: () => true,
+        wasCrossSigningVerified: () => true,
+        needsUserApproval: false
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => ({ getUserVerificationStatus }))
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.getUserVerificationStatus('@alice:server')).resolves.toEqual({
+        verified: true,
+        wasCrossSigningVerified: true,
+        needsUserApproval: false
+      })
+      expect(getUserVerificationStatus).toHaveBeenCalledWith('@alice:server')
+    })
+
+    it('加密未启用时降级返回 null，不阻塞 UI', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => null)
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.getUserVerificationStatus('@alice:server')).resolves.toBeNull()
+    })
+
+    it('SDK 查询失败时降级返回 null', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: vi.fn(() => ({
+          getUserVerificationStatus: vi.fn().mockRejectedValue(new Error('crypto store unavailable'))
+        }))
+      } as unknown as MatrixClient)
+
+      await expect(matrixCryptoService.getUserVerificationStatus('@alice:server')).resolves.toBeNull()
+    })
+  })
 })

@@ -46,6 +46,35 @@ export interface DeviceVerificationResult {
   tofu: boolean
 }
 
+/**
+ * SDK `class UserVerificationStatus` 的契约镜像（vendored matrix-js-sdk `crypto-api`）。
+ *
+ * - `isVerified()` / `isCrossSigningVerified()`：当前身份已通过交叉签名验证
+ * - `wasCrossSigningVerified()`：过去曾验证过该用户（当前身份可能已变更）
+ * - `needsUserApproval`：旧身份曾被验证，但对方安全身份已变更，需用户重新确认
+ */
+export interface UserVerificationStatus {
+  isVerified(): boolean
+  isCrossSigningVerified(): boolean
+  wasCrossSigningVerified(): boolean
+  readonly needsUserApproval: boolean
+}
+
+/**
+ * 用户级验证盾状态（来自 `CryptoApi.getUserVerificationStatus`）。
+ *
+ * `needsUserApproval` 与 `wasCrossSigningVerified` 必须保留：用户曾经验证过对方，
+ * 但对方安全身份发生变化时，不能简单降级成「未验证」，而要提示用户重新确认。
+ */
+export interface UserVerificationResult {
+  /** 当前身份已通过交叉签名验证 */
+  verified: boolean
+  /** 过去曾验证过该用户（当前身份可能已变更） */
+  wasCrossSigningVerified: boolean
+  /** 曾验证过的身份发生变更，需要用户重新确认新身份 */
+  needsUserApproval: boolean
+}
+
 /** 自动交叉签名前的原始状态快照（K-22）：读取失败必须抛错，避免误判为「无密钥」而覆盖账号密钥。 */
 export interface CrossSigningAutoSetupStatus {
   publicKeysOnDevice: boolean

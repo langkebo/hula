@@ -3,7 +3,12 @@ import type { GeneratedSecretStorageKey, VerificationRequest } from '@/types/mat
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { cryptoSDKAdapter } from './CryptoSDKAdapter'
-import type { DeviceInfo, DeviceVerificationResult, RoomEncryptionState } from './cryptoAdapterTypes'
+import type {
+  DeviceInfo,
+  DeviceVerificationResult,
+  RoomEncryptionState,
+  UserVerificationResult
+} from './cryptoAdapterTypes'
 import { collectRoomTimelineEvents } from './roomTimelineEvents'
 
 const logger = createLogger('MatrixCryptoService')
@@ -123,6 +128,19 @@ class MatrixCryptoService extends BaseMatrixService {
     } catch (err) {
       logger.error(`[MatrixCrypto] 获取设备验证状态失败: ${err}`)
       throw err
+    }
+  }
+
+  /**
+   * 读用户级验证盾状态；加密未启用或查询失败时返回 `null`（UI 显示「不可用」），
+   * 不阻塞会话头部渲染，也不把未知状态误报为「未验证」。
+   */
+  async getUserVerificationStatus(userId: string): Promise<UserVerificationResult | null> {
+    try {
+      return await cryptoSDKAdapter.getUserVerificationStatus(userId)
+    } catch (err) {
+      logger.warn(`[MatrixCrypto] 获取用户验证状态失败（降级为不可用）: ${err}`)
+      return null
     }
   }
 

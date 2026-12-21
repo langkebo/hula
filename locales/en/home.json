@@ -252,6 +252,16 @@
     "delete_friend": "Delete Friend",
     "group_members": "Group Members",
     "chat_info": "Chat Info",
+    "user_verification": {
+      "verified": "Identity verified",
+      "verified_tooltip": "This user's security identity is verified via cross-signing.",
+      "unverified": "Identity not verified",
+      "unverified_tooltip": "This user's security identity has not been verified yet. Verify their device before sharing sensitive information.",
+      "needs_approval": "Identity changed",
+      "needs_approval_tooltip": "You previously verified this user, but their security identity has changed. Please confirm their new identity before continuing.",
+      "unavailable": "Identity status unavailable",
+      "unavailable_tooltip": "Unable to check this user's security identity status (encryption is disabled or the service is unavailable)."
+    },
     "delete_friend_confirm": "Delete this friend?",
     "message_setting": {
       "receive_no_alert": "Receive without alerts",

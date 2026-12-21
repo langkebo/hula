@@ -10,6 +10,7 @@
       :status-icon="statusIcon"
       :status-title="statusTitle"
       :encryption-status="encryptionStatus"
+      :user-id="isGroup ? null : activeItem?.detailId || null"
       :has-custom-state="hasCustomState"
       :is-federated="isFederated"
       :federation-server="federationServer"
@@ -158,7 +159,6 @@ const modalShow = ref(false)
 const showQRCodeModal = ref(false)
 const tips = ref('')
 const optionsType = ref<number | undefined>(undefined)
-
 const localMyName = ref('')
 const localRemark = ref('')
 

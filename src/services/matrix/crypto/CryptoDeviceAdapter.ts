@@ -13,7 +13,8 @@ import type {
   CryptoAdapterAccessors,
   DeviceInfo,
   DeviceVerificationFlags,
-  DeviceVerificationResult
+  DeviceVerificationResult,
+  UserVerificationResult
 } from './cryptoAdapterTypes'
 
 const logger = createLogger('CryptoDeviceAdapter')
@@ -199,6 +200,29 @@ export class CryptoDeviceAdapter {
     // 兜底永远不可达，最终恒返回「全部 false」，使所有设备都被显示为未验证。
     // 明确报错，让上层区分「查询失败」与「确实未验证」。
     throw new Error('无法获取设备验证状态：CryptoApi 不可用')
+  }
+
+  /**
+   * 获取用户级验证盾状态。
+   *
+   * 权威来源是 `CryptoApi.getUserVerificationStatus`（本机 crypto store）。
+   * `needsUserApproval` 表示用户曾验证过该联系人，但对方安全身份已变更，需用户重新确认。
+   * 能力缺失或查询失败时显式抛错，由上层降级为「不可用」，不冒充「未验证」。
+   */
+  async getUserVerificationStatus(userId: string): Promise<UserVerificationResult> {
+    const crypto = this.accessors.getCrypto()
+    if (!crypto) {
+      throw new Error('无法获取用户验证状态：CryptoApi 不可用')
+    }
+    if (typeof crypto.getUserVerificationStatus !== 'function') {
+      throw new Error('无法获取用户验证状态：CryptoApi 不支持 getUserVerificationStatus')
+    }
+    const status = await crypto.getUserVerificationStatus(userId)
+    return {
+      verified: status.isVerified(),
+      wasCrossSigningVerified: status.wasCrossSigningVerified(),
+      needsUserApproval: status.needsUserApproval === true
+    }
   }
 
   /** 请求设备验证

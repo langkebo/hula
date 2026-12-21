@@ -4,6 +4,7 @@
  * 为 matrix-js-sdk 提供额外的类型定义，避免使用 any 类型
  */
 
+import type { UserVerificationStatus } from '../services/matrix/crypto/cryptoAdapterTypes'
 import type { BackupTrustInfo, EventEncryptionInfo } from '../services/matrix/crypto/keyBackupTypes'
 import type {
   ICreatePushRuleRequest,
@@ -109,6 +110,8 @@ export interface CryptoApi {
   globalBlacklistUnverifiedDevices: boolean
   requestDeviceVerification(userId: string, deviceId: string): Promise<VerificationRequest>
   getDeviceVerificationStatus(userId: string, deviceId: string): Promise<DeviceVerificationStatus | null>
+  /** 获取用户级验证状态（SDK 真身成员：CryptoApi.getUserVerificationStatus） */
+  getUserVerificationStatus(userId: string): Promise<UserVerificationStatus>
   getOwnDeviceKeys(): Promise<{ ed25519: string; curve25519: string }>
   isSecretStorageReady(): Promise<boolean>
   bootstrapSecretStorage(opts?: {

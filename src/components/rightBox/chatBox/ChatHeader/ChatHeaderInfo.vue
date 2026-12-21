@@ -13,6 +13,7 @@
     <div class="info-content">
       <div class="name-row">
         <span class="name" :title="name">{{ name }}</span>
+        <UserVerificationShield v-if="showUserVerificationShield" :user-id="userId!" class="verification-shield" />
         <n-tag v-if="isBotUser" size="small" type="info" :bordered="false">BOT</n-tag>
         <n-tag v-if="isChannel" size="small" type="success" :bordered="false">
           {{ t('home.chat_header.channel') }}
@@ -62,6 +63,7 @@ import { useI18n } from 'vue-i18n'
 import FederationBadge from '@/components/atomic/FederationBadge.vue'
 import TjgAvatar from '@/components/atomic/TjgAvatar.vue'
 import EncryptionStatus from '@/components/encryption/EncryptionStatus.vue'
+import UserVerificationShield from '@/components/encryption/UserVerificationShield.vue'
 import { useTyping } from '@/composables/chat/useTyping'
 import { RoomTypeEnum } from '@/enums'
 import { IsAllUserEnum } from '@/services/types'
@@ -80,6 +82,8 @@ const props = defineProps<{
   hotFlag?: IsAllUserEnum
   encryptionStatus?: RoomEncryptionStatus | null
   roomId?: string
+  /** 单聊对端 MXID（用于用户级验证盾查询） */
+  userId?: string | null
   isFederated?: boolean
   federationServer?: string
 }>()
@@ -94,6 +98,7 @@ const { t } = useI18n()
 
 const isGroup = computed(() => props.type === RoomTypeEnum.GROUP)
 const isChannel = computed(() => props.hotFlag === IsAllUserEnum.Yes)
+const showUserVerificationShield = computed(() => !isGroup.value && !isChannel.value && Boolean(props.userId))
 
 const avatarStyle = computed(() => {
   if (isChannel.value) {
@@ -170,6 +175,10 @@ const handleClick = () => {
 }
 
 .name-row > :deep(.n-tag) {
+  flex-shrink: 0;
+}
+
+.verification-shield {
   flex-shrink: 0;
 }
 

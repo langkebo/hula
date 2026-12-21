@@ -320,6 +320,73 @@ describe('CryptoDeviceAdapter', () => {
     })
   })
 
+  describe('getUserVerificationStatus', () => {
+    it('maps user-level verification status from CryptoApi', async () => {
+      const crypto = {
+        getUserVerificationStatus: vi.fn().mockResolvedValue({
+          isVerified: () => true,
+          isCrossSigningVerified: () => true,
+          wasCrossSigningVerified: () => true,
+          needsUserApproval: false
+        })
+      } as unknown as CryptoApi
+      const adapter = new CryptoDeviceAdapter(createMockAccessors({ crypto }))
+
+      const result = await adapter.getUserVerificationStatus('@alice:matrix.org')
+
+      expect(crypto.getUserVerificationStatus).toHaveBeenCalledWith('@alice:matrix.org')
+      expect(result).toEqual({
+        verified: true,
+        wasCrossSigningVerified: true,
+        needsUserApproval: false
+      })
+    })
+
+    it('保留身份变更标记，不把 needsUserApproval 降级成普通未验证', async () => {
+      const crypto = {
+        getUserVerificationStatus: vi.fn().mockResolvedValue({
+          isVerified: () => false,
+          isCrossSigningVerified: () => false,
+          wasCrossSigningVerified: () => true,
+          needsUserApproval: true
+        })
+      } as unknown as CryptoApi
+      const adapter = new CryptoDeviceAdapter(createMockAccessors({ crypto }))
+
+      const result = await adapter.getUserVerificationStatus('@alice:matrix.org')
+
+      expect(result).toEqual({
+        verified: false,
+        wasCrossSigningVerified: true,
+        needsUserApproval: true
+      })
+    })
+
+    it('无 CryptoApi 时显式失败，而不是恒返回「未验证」', async () => {
+      const adapter = new CryptoDeviceAdapter(createMockAccessors({}))
+
+      await expect(adapter.getUserVerificationStatus('@alice:matrix.org')).rejects.toThrow(/CryptoApi/)
+    })
+
+    it('CryptoApi 缺少 getUserVerificationStatus 能力时显式失败', async () => {
+      const crypto = {} as unknown as CryptoApi
+      const adapter = new CryptoDeviceAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.getUserVerificationStatus('@alice:matrix.org')).rejects.toThrow(
+        /不支持 getUserVerificationStatus/
+      )
+    })
+
+    it('SDK 查询异常向上传播，由服务层统一降级', async () => {
+      const crypto = {
+        getUserVerificationStatus: vi.fn().mockRejectedValue(new Error('crypto store unavailable'))
+      } as unknown as CryptoApi
+      const adapter = new CryptoDeviceAdapter(createMockAccessors({ crypto }))
+
+      await expect(adapter.getUserVerificationStatus('@alice:matrix.org')).rejects.toThrow('crypto store unavailable')
+    })
+  })
+
   describe('requestDeviceVerification', () => {
     it('delegates to CryptoApi.requestDeviceVerification', async () => {
       const verificationRequest = { transactionId: 'tx-1' }

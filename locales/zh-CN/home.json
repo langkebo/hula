@@ -252,6 +252,16 @@
     "delete_friend": "删除好友",
     "group_members": "群成员",
     "chat_info": "聊天信息",
+    "user_verification": {
+      "verified": "已确认对方身份",
+      "verified_tooltip": "对方的安全身份已通过交叉签名验证。",
+      "unverified": "尚未验证对方身份",
+      "unverified_tooltip": "尚未确认对方的安全身份；发消息前可通过设备验证确认。",
+      "needs_approval": "对方身份已变更",
+      "needs_approval_tooltip": "你曾验证过对方的旧身份，但对方的安全身份已发生变化，请重新确认后再继续。",
+      "unavailable": "无法确认对方身份",
+      "unavailable_tooltip": "当前无法查询对方的安全身份状态（加密未启用或服务不可用）。"
+    },
     "delete_friend_confirm": "确定删除该好友？",
     "message_setting": {
       "receive_no_alert": "接收消息但不提醒",

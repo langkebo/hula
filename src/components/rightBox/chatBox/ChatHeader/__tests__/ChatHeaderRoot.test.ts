@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CallTypeEnum, OnlineEnum } from '@/enums'
+import { CallTypeEnum, OnlineEnum, RoomTypeEnum } from '@/enums'
 import { matrixRoomQueryFacade } from '@/services/matrix/room/RoomFacade'
+import { useSessionStore } from '@/stores/domains/chat/chat'
 import { type MatrixRoomMember, useGroupStore } from '@/stores/domains/chat/group'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import ChatHeaderRoot from '../ChatHeaderRoot.vue'
@@ -118,5 +119,69 @@ describe('ChatHeaderRoot 通话按钮接线 (#5)', () => {
     const vm = wrapper.vm as unknown as { joinedMemberCount: number | null; memberCount: number }
     expect(vm.joinedMemberCount).toBeNull()
     expect(vm.memberCount).toBe(2)
+  })
+})
+
+describe('ChatHeaderRoot 用户级验证盾 userId 透传', () => {
+  let pinia: ReturnType<typeof createPinia>
+
+  const ChatHeaderInfoStub = {
+    name: 'ChatHeaderInfo',
+    props: ['userId'],
+    template: '<div class="header-info-stub" :data-user-id="userId"></div>'
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    pinia = createPinia()
+    setActivePinia(pinia)
+    useGlobalStore(pinia).currentSessionRoomId = '!room:example.com'
+  })
+
+  const mountComponent = () =>
+    mount(ChatHeaderRoot, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          ChatHeaderInfo: ChatHeaderInfoStub,
+          ChatHeaderToolbar: true,
+          ChatHeaderSidebar: true,
+          'n-modal': true
+        }
+      }
+    })
+
+  it('单聊时把对端 detailId 作为 userId 传给头部信息', () => {
+    useSessionStore(pinia).sessionList = [
+      {
+        roomId: '!room:example.com',
+        name: 'Alice',
+        type: RoomTypeEnum.SINGLE,
+        unreadCount: 0,
+        activeTime: 0,
+        detailId: '@alice:example.com'
+      }
+    ]
+
+    const wrapper = mountComponent()
+    const stub = wrapper.find('.header-info-stub')
+    expect(stub.exists()).toBe(true)
+    expect(stub.attributes('data-user-id')).toBe('@alice:example.com')
+  })
+
+  it('群聊时不传 userId，避免查询用户级验证状态', () => {
+    useSessionStore(pinia).sessionList = [
+      {
+        roomId: '!room:example.com',
+        name: 'Test Group',
+        type: RoomTypeEnum.GROUP,
+        unreadCount: 0,
+        activeTime: 0,
+        detailId: '@alice:example.com'
+      }
+    ]
+
+    const wrapper = mountComponent()
+    expect(wrapper.find('.header-info-stub').attributes('data-user-id')).toBeUndefined()
   })
 })
