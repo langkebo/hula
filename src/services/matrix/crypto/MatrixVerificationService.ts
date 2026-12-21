@@ -9,7 +9,7 @@ import { CryptoEvent, VerificationPhase } from 'matrix-js-sdk/crypto'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { matrixClientService } from '../MatrixClientService'
-import { requireLocallyReadyCrypto } from './crossSigningGuard'
+import { requireVerificationCrypto } from './crossSigningGuard'
 import { SasStartCoordinator } from './sasStartCoordinator'
 import type {
   SasVerificationView,
@@ -255,7 +255,7 @@ export class VerificationService extends BaseMatrixService {
   private async doStartSasVerification(userId: string, deviceId: string): Promise<string> {
     const client = this.getVerificationClient()
     try {
-      const crypto = await requireLocallyReadyCrypto(client, (key) => this.t(key))
+      const crypto = await requireVerificationCrypto(client, (key) => this.t(key), userId, this.getCurrentUserId())
       const verificationRequest = await crypto.requestDeviceVerification(userId, deviceId)
       const transactionId = verificationRequest?.transactionId || ''
 
@@ -282,12 +282,11 @@ export class VerificationService extends BaseMatrixService {
   async acceptVerification(transactionId: string): Promise<void> {
     const client = this.getVerificationClient()
     try {
-      await requireLocallyReadyCrypto(client, (key) => this.t(key))
-
       const verification = this.registry.requireRequest(transactionId, 'accept verification request')
       if (isTerminalPhase(verification.phase)) {
         throw new Error(`Cannot accept verification request: ${transactionId} is already closed`)
       }
+      await requireVerificationCrypto(client, (key) => this.t(key), verification.otherUserId, this.getCurrentUserId())
       await verification.accept()
       logger.info(`[Verification] 验证请求已接受: ${transactionId}`)
     } catch (err) {

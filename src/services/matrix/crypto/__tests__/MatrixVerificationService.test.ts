@@ -162,6 +162,17 @@ describe('MatrixVerificationService', () => {
       expect(mockCrypto.requestDeviceVerification).not.toHaveBeenCalled()
     })
 
+    it('验证本人其他设备时不要求本机交叉签名私钥就绪', async () => {
+      mockCrypto.isCrossSigningReadyLocally.mockResolvedValue(false)
+      mockCrypto.requestDeviceVerification.mockResolvedValue(makeSdkRequest({ transactionId: 'self-device-txn' }))
+
+      const result = await service.startSasVerification('@test:example.com', 'DEVICE123')
+
+      expect(result).toBe('self-device-txn')
+      expect(mockCrypto.isCrossSigningReadyLocally).not.toHaveBeenCalled()
+      expect(mockCrypto.requestDeviceVerification).toHaveBeenCalledWith('@test:example.com', 'DEVICE123')
+    })
+
     it('应该处理验证请求失败', async () => {
       mockCrypto.requestDeviceVerification.mockRejectedValue(new Error('Network error'))
 
@@ -177,6 +188,25 @@ describe('MatrixVerificationService', () => {
       await expect(service.acceptVerification('txn-1')).resolves.toBeUndefined()
       expect(request.accept).toHaveBeenCalledTimes(1)
       expect(mockCrypto.requestDeviceVerification).not.toHaveBeenCalled()
+    })
+
+    it('接受本人其他设备的验证请求时不要求本机交叉签名私钥就绪', async () => {
+      mockCrypto.isCrossSigningReadyLocally.mockResolvedValue(false)
+      const request = makeSdkRequest({ transactionId: 'txn-self', otherUserId: '@test:example.com' })
+      receivedHandler?.(request)
+
+      await expect(service.acceptVerification('txn-self')).resolves.toBeUndefined()
+      expect(request.accept).toHaveBeenCalledTimes(1)
+      expect(mockCrypto.isCrossSigningReadyLocally).not.toHaveBeenCalled()
+    })
+
+    it('接受其他用户的验证请求时本机交叉签名私钥未就绪应尽早失败', async () => {
+      mockCrypto.isCrossSigningReadyLocally.mockResolvedValue(false)
+      const request = makeSdkRequest({ transactionId: 'txn-other', otherUserId: '@user:example.com' })
+      receivedHandler?.(request)
+
+      await expect(service.acceptVerification('txn-other')).rejects.toThrow(/交叉签名私钥尚未在本机就绪/)
+      expect(request.accept).not.toHaveBeenCalled()
     })
 
     it('应该在找不到现有验证请求时抛错，而不是重新发起验证', async () => {
