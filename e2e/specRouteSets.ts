@@ -56,6 +56,7 @@ export const DESKTOP_ONLY_SPECS: readonly string[] = [
   'multi-device.android',
   'multi-device.chat',
   'notification-unread-live',
+  'reset-encryption-live',
   'room-key-request-live',
   'room-operations',
   'room-settings-e2e',
