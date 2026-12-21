@@ -45,6 +45,9 @@ overrides:
   # get-uri@8.0.2 已将依赖切到 basic-ftp ^6.2.4，抬到 8.0.2 并让 basic-ftp 收敛到 6.x。
   get-uri@<8.0.2: ^8.0.2
   basic-ftp@<6.2.1: ^6.2.6
+  # 2026-12-21 依赖审计收敛：parse5 high 告警（GHSA-wp8c-jm64-5g84）修复于 8.1.1，
+  # 经 jsdom（8.0.1）与 @release-it/bumper → cheerio（7.3.0）传递引入，统一抬到 8.1.1。
+  parse5@<8.1.1: ^8.1.1
 
 # 依赖安装脚本的审批清单。pnpm 11 起 `onlyBuiltDependencies` /
 # `ignoredBuiltDependencies` 已被本设置取代，且不再读取 package.json 的 `pnpm` 字段，
