@@ -2,13 +2,13 @@
   "$schema": "./sdk-pin.schema.json",
   "comment": "Release-branch SDK/backend pin. CI blocks merges to release/* unless every field here matches the actually installed artifacts. See docs/HULA_SDK_REINTEGRATION_OPTIMIZATION_PLAN_2026-05-03.md §16.1.3.",
   "sdk_package_name": "matrix-js-sdk",
-  "sdk_version": "40.2.0-langkebo.9",
-  "sdk_commit": "d8b1cd617c36804bdc2b5f298ba82b0d0f2a9256",
+  "sdk_version": "40.2.0-langkebo.10",
+  "sdk_commit": "09d7863bf5d6e11a088b6151c756659d19340b13",
   "sdk_mode": "tarball",
   "ledger_schema": "4",
   "synapse_rust_commit": "cbb379828eaa2bf2c62302bfba09108f26560c94",
-  "tarball_sha256": "sha256-04168d424ad2cc5ee0a5bcfc58927784a50a3a26faa9723355a95905dcce0f9a",
-  "pinned_at": "2026-12-18T06:05:39.666Z",
+  "tarball_sha256": "sha256-162cf15e66324d31b4b0fd298a3ae67760de6560e8a0026e726da1634164a5e4",
+  "pinned_at": "2026-12-21T03:45:43.205Z",
   "pinned_by": "ljf",
-  "sdk_lib_fingerprint": "sha256-ae8f9bef83790a449ae733ce65ff5049e18f879285275d4a25eca70313afbc4e"
+  "sdk_lib_fingerprint": "sha256-e618ea9e9afef31900f0df5a7769b32330421f07d0f4f68f8994c8c6b22c3122"
 }
