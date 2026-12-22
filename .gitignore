@@ -38,6 +38,9 @@ src-tauri/target
 dist/stats.html
 dist/bundle-metrics.json
 
+# 本地分享包产物（由工具生成，不入库）
+.trae-html-share-packages/
+
 # Temporary optimization artifacts
 tsc*.log
 test_output*.log
