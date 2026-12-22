@@ -24,11 +24,14 @@ export interface RoomListSource {
   isEncrypted: boolean
   creatorId: string | null
   memberNames: string[]
+  /** 当前用户在该房间的成员关系（join / invite / leave 等） */
+  membership: string
 }
 
 export interface RoomCardModel extends RoomListSource {
   isPublic: boolean
   isOwned: boolean
+  isInvite: boolean
   unreadCount: number
   summary: string
   activeTime: number
@@ -57,6 +60,7 @@ export function buildRoomCardModels(
       ...room,
       isPublic: room.joinRule === 'public',
       isOwned: Boolean(room.creatorId && isSelf(room.creatorId)),
+      isInvite: room.membership === 'invite',
       unreadCount: Math.max(0, session?.unreadCount ?? 0),
       summary: normalizeSummary(session?.text),
       activeTime: session?.activeTime ?? 0

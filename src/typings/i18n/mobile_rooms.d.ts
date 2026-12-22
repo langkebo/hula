@@ -21,6 +21,15 @@ export type Messages = {
   "leave_room_confirm": "确定要退出该房间吗？",
   "leaving": "退出中...",
   "leave_success": "已退出房间",
+  "invite_prompt": "邀请你加入该房间",
+  "invite_accept": "接受",
+  "invite_reject": "拒绝",
+  "invite_need_action": "请先接受或拒绝房间邀请",
+  "accepting": "接受中...",
+  "accept_success": "已接受邀请",
+  "reject_confirm": "确定要拒绝该房间的邀请吗？",
+  "rejecting": "拒绝中...",
+  "reject_success": "已拒绝邀请",
   "load_failed": "加载房间列表失败",
   "search_empty": "没有找到公开房间",
   "members": "人",
@@ -62,6 +71,15 @@ export type KeyPaths =
   | "mobile_rooms.leave_room_confirm"
   | "mobile_rooms.leaving"
   | "mobile_rooms.leave_success"
+  | "mobile_rooms.invite_prompt"
+  | "mobile_rooms.invite_accept"
+  | "mobile_rooms.invite_reject"
+  | "mobile_rooms.invite_need_action"
+  | "mobile_rooms.accepting"
+  | "mobile_rooms.accept_success"
+  | "mobile_rooms.reject_confirm"
+  | "mobile_rooms.rejecting"
+  | "mobile_rooms.reject_success"
   | "mobile_rooms.load_failed"
   | "mobile_rooms.search_empty"
   | "mobile_rooms.members"

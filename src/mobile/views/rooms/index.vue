@@ -64,7 +64,12 @@
           :buffer="6"
           key-field="roomId">
           <template #default="{ item: room }">
-            <RoomListCard :room="room" @select="enterRoom(room.roomId)" @leave="handleLeaveRoom" />
+            <RoomListCard
+              :room="room"
+              @select="enterRoom"
+              @leave="handleLeaveRoom"
+              @accept="handleAcceptInvite"
+              @reject="handleRejectInvite" />
           </template>
         </SmartVirtualList>
       </van-pull-refresh>
@@ -139,6 +144,7 @@ import RoomListCard from '@/mobile/views/rooms/RoomListCard.vue'
 import {
   buildRoomCardModels,
   filterRoomCards,
+  type RoomCardModel,
   type RoomFilter,
   type RoomListSource,
   type RoomSessionSnapshot,
@@ -150,6 +156,7 @@ import { matrixRoomMembershipService } from '@/services/matrix/room/MembershipSe
 import { matrixRoomQueryFacade } from '@/services/matrix/room/RoomFacade'
 import type { Room } from '@/services/matrix/sdk'
 import { type SessionItem, useSessionStore } from '@/stores/domains/chat/chat/session'
+import { useRoomStore } from '@/stores/domains/chat/room'
 import { useUserStore } from '@/stores/domains/user/user'
 import { createLogger } from '@/utils/Logger'
 
@@ -166,6 +173,7 @@ const { t } = useI18n()
 const { resolve: resolveErrorText } = useMobileErrorText()
 const router = useRouter()
 const sessionStore = useSessionStore()
+const roomStore = useRoomStore()
 const userStore = useUserStore()
 
 const searchText = ref('')
@@ -253,7 +261,8 @@ function mapRoomToSource(room: Room): RoomListSource {
     joinRule: String(room.getJoinRule?.() ?? 'invite'),
     isEncrypted: Boolean(room.currentState?.getStateEvents?.('m.room.encryption', '')),
     creatorId: room.getCreator?.() ?? null,
-    memberNames: members.map((member) => member.name || member.userId)
+    memberNames: members.map((member) => member.name || member.userId),
+    membership: room.getMyMembership?.() ?? 'join'
   }
 }
 
@@ -283,8 +292,80 @@ function onRefresh() {
   fetchRooms()
 }
 
-function enterRoom(roomId: string) {
-  router.push({ name: 'mobileChatMain', params: { roomId } })
+/**
+ * 房间 ID 集合签名：Sliding Sync 把新房间（例如新邀请）写进 room store 后会变化。
+ * 本页是 keep-alive 页面，挂载后不会再自动重跑 fetchRooms，需要监听 store 驱动刷新。
+ */
+const roomStoreSignature = computed(() =>
+  roomStore.roomList
+    .map((room) => room.roomId)
+    .sort()
+    .join('|')
+)
+
+let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleAutoRefresh() {
+  if (autoRefreshTimer) {
+    clearTimeout(autoRefreshTimer)
+  }
+  autoRefreshTimer = setTimeout(() => {
+    autoRefreshTimer = null
+    void fetchRooms()
+  }, 200)
+}
+
+watch(roomStoreSignature, () => {
+  scheduleAutoRefresh()
+})
+
+onBeforeUnmount(() => {
+  if (autoRefreshTimer) {
+    clearTimeout(autoRefreshTimer)
+    autoRefreshTimer = null
+  }
+})
+
+function enterRoom(room: RoomCardModel) {
+  if (room.isInvite) {
+    showToast(t('mobile_rooms.invite_need_action'))
+    return
+  }
+  router.push({ name: 'mobileChatMain', params: { roomId: room.roomId } })
+}
+
+async function handleAcceptInvite(roomId: string) {
+  try {
+    showToast({ type: 'loading', message: t('mobile_rooms.accepting'), forbidClick: true })
+    await matrixRoomMembershipService.joinRoom(roomId)
+    showToast({ type: 'success', message: t('mobile_rooms.accept_success') })
+    await fetchRooms()
+    router.push({ name: 'mobileChatMain', params: { roomId } })
+  } catch (e) {
+    logger.error('Accept invite failed:', e)
+    showToast({ type: 'fail', message: resolveErrorText(e) })
+  }
+}
+
+async function handleRejectInvite(roomId: string) {
+  try {
+    await showConfirmDialog({
+      title: t('mobile_rooms.invite_reject'),
+      message: t('mobile_rooms.reject_confirm')
+    })
+  } catch {
+    return
+  }
+
+  try {
+    showToast({ type: 'loading', message: t('mobile_rooms.rejecting'), forbidClick: true })
+    await matrixRoomMembershipService.leaveRoom(roomId)
+    showToast({ type: 'success', message: t('mobile_rooms.reject_success') })
+    await fetchRooms()
+  } catch (e) {
+    logger.error('Reject invite failed:', e)
+    showToast({ type: 'fail', message: resolveErrorText(e) })
+  }
 }
 
 async function onCreateSelect(action: { value: string }) {

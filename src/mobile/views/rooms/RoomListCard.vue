@@ -1,5 +1,32 @@
 <template>
-  <van-swipe-cell>
+  <div v-if="room.isInvite" :data-testid="`mobile-room-invite-${room.roomId}`">
+    <MobileRoomCard
+      :item="room"
+      :summary-text="t('mobile_rooms.invite_prompt')"
+      :time-label="formatRoomActiveTime(room.activeTime, t('menu.yesterday'))"
+      :members-label="t('mobile_rooms.members')"
+      :encrypted-label="t('mobile_rooms.encrypted')"
+      @click="emit('select', room)" />
+    <div class="flex items-center justify-end gap-8px px-16px pb-12px">
+      <van-button
+        size="small"
+        round
+        plain
+        :data-testid="`mobile-room-invite-reject-${room.roomId}`"
+        @click="emit('reject', room.roomId)">
+        {{ t('mobile_rooms.invite_reject') }}
+      </van-button>
+      <van-button
+        size="small"
+        round
+        type="primary"
+        :data-testid="`mobile-room-invite-accept-${room.roomId}`"
+        @click="emit('accept', room.roomId)">
+        {{ t('mobile_rooms.invite_accept') }}
+      </van-button>
+    </div>
+  </div>
+  <van-swipe-cell v-else>
     <MobileRoomCard
       :item="room"
       :summary-text="room.summary || t('mobile_rooms.no_message')"
@@ -31,6 +58,8 @@ defineProps<{
 const emit = defineEmits<{
   select: [room: RoomCardModel]
   leave: [roomId: string]
+  accept: [roomId: string]
+  reject: [roomId: string]
 }>()
 
 const { t } = useI18n()

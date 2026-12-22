@@ -17,6 +17,7 @@ const makeRoom = (overrides: Partial<RoomListSource> = {}): RoomListSource => ({
   isEncrypted: false,
   creatorId: '@alice:matrix.test',
   memberNames: ['Alice', 'Bob'],
+  membership: 'join',
   ...overrides
 })
 
@@ -56,6 +57,19 @@ describe('buildRoomCardModels', () => {
     const [card] = buildRoomCardModels([makeRoom({ joinRule: 'public' })], {})
 
     expect(card?.isPublic).toBe(true)
+  })
+
+  it('membership 为 invite 时标记为待处理邀请，joined 房间不标记', () => {
+    const [inviteCard, joinedCard] = buildRoomCardModels(
+      [
+        makeRoom({ roomId: '!invite:matrix.test', membership: 'invite' }),
+        makeRoom({ roomId: '!joined:matrix.test', membership: 'join' })
+      ],
+      {}
+    )
+
+    expect(inviteCard?.isInvite).toBe(true)
+    expect(joinedCard?.isInvite).toBe(false)
   })
 })
 

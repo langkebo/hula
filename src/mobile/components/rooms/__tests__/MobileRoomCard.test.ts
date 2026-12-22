@@ -12,8 +12,10 @@ const baseItem: RoomCardModel = {
   isEncrypted: false,
   creatorId: '@alice:matrix.test',
   memberNames: ['Alice', 'Bob'],
+  membership: 'join',
   isPublic: false,
   isOwned: false,
+  isInvite: false,
   unreadCount: 3,
   summary: '最后一条消息',
   activeTime: new Date(2026, 10, 13, 8, 7).getTime()
