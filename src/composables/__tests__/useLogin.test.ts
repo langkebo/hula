@@ -237,7 +237,7 @@ describe('useLoginFlow', () => {
     expect(mockSessionOrchestrator.completeDesktopLoginTransition).toHaveBeenCalledTimes(1)
   })
 
-  it('shows action feedback and disables auto login fallback when auto login fails', async () => {
+  it('shows action feedback and keeps auto login enabled when auto login fails transiently', async () => {
     mockSessionOrchestrator.restoreWithAccessToken.mockRejectedValueOnce(new Error('restore failed'))
 
     const { normalLogin, uiState } = useLoginFlow()
@@ -245,6 +245,19 @@ describe('useLoginFlow', () => {
     await normalLogin('PC', true, true)
 
     expect(showFeedbackMock).toHaveBeenCalledWith('restore failed', 'error')
+    expect(uiState.value).toBe('manual')
+    expect(mockSettingStore.setAutoLogin).not.toHaveBeenCalledWith(false)
+  })
+
+  it('disables auto login fallback when auto login is rejected by credentials', async () => {
+    mockSessionOrchestrator.restoreWithAccessToken.mockRejectedValueOnce(
+      Object.assign(new Error('forbidden'), { errcode: 'M_FORBIDDEN', httpStatus: 403 })
+    )
+
+    const { normalLogin, uiState } = useLoginFlow()
+
+    await normalLogin('PC', true, true)
+
     expect(uiState.value).toBe('manual')
     expect(mockSettingStore.setAutoLogin).toHaveBeenCalledWith(false)
   })

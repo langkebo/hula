@@ -731,6 +731,8 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
     use crate::command::user_command::save_user_info;
     use crate::command::user_command::update_token;
     use crate::command::user_command::update_user_last_opt_time;
+    #[cfg(target_os = "android")]
+    use crate::command::{start_message_keep_alive, stop_message_keep_alive};
     #[cfg(target_os = "ios")]
     use crate::mobiles::keyboard::set_webview_keyboard_adjustment;
     #[cfg(mobile)]
@@ -824,6 +826,10 @@ fn get_invoke_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Se
         hide_splash_screen,
         #[cfg(mobile)]
         take_notification_tap,
+        #[cfg(target_os = "android")]
+        start_message_keep_alive,
+        #[cfg(target_os = "android")]
+        stop_message_keep_alive,
         #[cfg(target_os = "ios")]
         set_ios_badge,
         #[cfg(target_os = "ios")]

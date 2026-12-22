@@ -89,6 +89,18 @@ impl<R: Runtime> Hula<R> {
         Ok(())
     }
 
+    /// 启动 Android 消息同步保活前台服务。
+    pub fn start_message_keep_alive(&self) -> crate::Result<()> {
+        let _: EmptyResponse = self.0.run_mobile_plugin("startMessageKeepAlive", ())?;
+        Ok(())
+    }
+
+    /// 停止 Android 消息同步保活前台服务。
+    pub fn stop_message_keep_alive(&self) -> crate::Result<()> {
+        let _: EmptyResponse = self.0.run_mobile_plugin("stopMessageKeepAlive", ())?;
+        Ok(())
+    }
+
     /// 读取前台定位服务缓存的最新位置或错误。
     pub fn take_geolocation_snapshot(&self) -> crate::Result<MobileGeolocationSnapshot> {
         self.0

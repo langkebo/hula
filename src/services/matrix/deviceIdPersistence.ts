@@ -54,6 +54,12 @@ export function persistDeviceId(identifier: string, deviceId: string): void {
   if (typeof globalThis.localStorage === 'undefined') return
   try {
     globalThis.localStorage.setItem(`${KEY_PREFIX}${identifier}`, deviceId)
+    // 同时写入 localpart key：密码登录输入 username，SSO/会话恢复拿到完整 MXID，
+    // 两侧都写才能保证下一次无论用哪种标识登录都能命中同一设备。
+    const localpart = toLocalpart(identifier)
+    if (localpart && localpart !== identifier) {
+      globalThis.localStorage.setItem(`${KEY_PREFIX}${localpart}`, deviceId)
+    }
   } catch {
     // localStorage 不可用（隐私模式/配额满）时静默降级，不阻塞登录
   }

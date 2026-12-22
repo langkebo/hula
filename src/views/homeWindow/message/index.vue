@@ -54,10 +54,9 @@ import MessageSessionToolbar from '@/components/workbench/MessageSessionToolbar.
 import RoomSessionList from '@/components/workbench/RoomSessionList.vue'
 import { openMsgSession, openMsgSessionByRoomId } from '@/composables/chat/openMsgSession'
 import { useMessage } from '@/composables/chat/useMessage'
-import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { useTauriListener } from '@/composables/common/useTauriListener'
-import { openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
+import { openSecretChatNotConfiguredGuide, openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
 import { useMessageSessionFilters } from '@/composables/workbench/useMessageSessionFilters'
 import { useSessionListState } from '@/composables/workbench/useSessionListState'
 import { useWorkbenchSessionQuerySync } from '@/composables/workbench/useWorkbenchSessionQuerySync'
@@ -91,7 +90,6 @@ const groupStore = useGroupStore()
 const roomStore = useRoomStore()
 const settingStore = useSettingStore()
 const { addListener } = useTauriListener()
-const { showFeedback } = useActionFeedback()
 const { handleMsgClick, handleMsgDelete, handleMsgDblclick, visibleMenu, visibleSpecialMenu } = useMessage()
 
 // 包装 handleMsgClick：更新会话状态后跳转路由到 /message/:roomId，
@@ -187,7 +185,9 @@ const handleDmCreated = async (roomId: string) => {
 // 已配置但未解锁时先弹解锁框（不跳转），已解锁才进入 /secretChat。
 const handleOpenHiddenSessions = () => {
   if (!settingStore.isSecretChatConfigured()) {
-    showFeedback(t('home.secret_chat.no_password'), 'warning')
+    // 新设备（或清除过密码）没有本机私密密码：打开可操作的配置引导，
+    // 而不是只弹 toast 后把用户留在空列表上。
+    openSecretChatNotConfiguredGuide()
     return
   }
   if (!isSecretChatUnlocked()) {

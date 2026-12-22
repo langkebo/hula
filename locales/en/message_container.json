@@ -33,6 +33,7 @@
     "desc": "The key needed to decrypt this message is missing on this device. Retrying may succeed after the key is restored from backup.",
     "retrying": "Retrying",
     "retry_failed": "Retry failed. The key may still be missing on this device.",
+    "restore_from_backup": "Restore from key backup",
     "view_raw": "View raw event",
     "hide_raw": "Hide raw event",
     "raw_unavailable": "Unable to read the raw event"

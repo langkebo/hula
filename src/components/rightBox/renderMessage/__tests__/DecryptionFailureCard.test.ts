@@ -14,6 +14,7 @@ vi.mock('@/services/matrix/messaging/MatrixMessageService', () => ({
   }
 }))
 
+import { useKeyBackupRestoreLauncher } from '@/composables/encryption/useKeyBackupRestoreLauncher'
 import { matrixMessageService } from '@/services/matrix/messaging/MatrixMessageService'
 import DecryptionFailureCard from '../DecryptionFailureCard.vue'
 
@@ -28,19 +29,31 @@ const mountCard = () =>
 describe('DecryptionFailureCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useKeyBackupRestoreLauncher().close()
   })
 
-  it('渲染标题、说明与两个操作按钮', () => {
+  it('渲染标题、说明与操作按钮', () => {
     const wrapper = mountCard()
 
     expect(wrapper.find('[data-testid="decryption-failure-card"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('message_container.decrypt_failed.title')
     expect(wrapper.text()).toContain('message_container.decrypt_failed.desc')
     expect(wrapper.find('[data-testid="decryption-retry"]').text()).toBe('message_container.retry')
+    expect(wrapper.find('[data-testid="decryption-restore-backup"]').text()).toBe(
+      'message_container.decrypt_failed.restore_from_backup'
+    )
     expect(wrapper.find('[data-testid="decryption-toggle-raw"]').text()).toBe(
       'message_container.decrypt_failed.view_raw'
     )
     expect(wrapper.find('[data-testid="decryption-failure-error"]').exists()).toBe(false)
+  })
+
+  it('点击从密钥备份恢复会打开恢复对话框', async () => {
+    const wrapper = mountCard()
+
+    await wrapper.find('[data-testid="decryption-restore-backup"]').trigger('click')
+
+    expect(useKeyBackupRestoreLauncher().visible.value).toBe(true)
   })
 
   it('重试成功时不显示错误', async () => {

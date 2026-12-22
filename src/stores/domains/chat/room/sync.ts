@@ -209,7 +209,8 @@ export function createRoomSync(ctx: RoomSyncContext) {
                 // 占位消息先由 m.room.encrypted 路径落地时可能没有 UTD 标记，
                 // 解密失败后事件改以 m.room.message(m.bad.encrypted) 重发，这里必须同步回填，
                 // 否则会话预览会直接展示 SDK 英文错误串而非本地化提示（K-52）。
-                ...(message.message.isBadEncrypted === true ? { isBadEncrypted: true } : {})
+                // 无论成功或失败都显式写回，避免旧 UTD 标记在重试解密成功后残留。
+                isBadEncrypted: message.message.isBadEncrypted === true
               })
             }
           } else {
@@ -236,7 +237,7 @@ export function createRoomSync(ctx: RoomSyncContext) {
         err?: Error
         room?: Parameters<typeof matrixEventService.convertEventToMessage>[1]
       }
-      if (err || !event || !room) {
+      if (!event || !room) {
         return
       }
 
@@ -244,6 +245,21 @@ export function createRoomSync(ctx: RoomSyncContext) {
         const message = matrixEventService.convertEventToMessage(event, room)
         if (!message?.message?.id) {
           return
+        }
+
+        // 解密失败也走同一条落地路径：Event.decrypted 带 err 触发时，SDK 已把事件
+        // 置为 m.bad.encrypted（或仅置 decryptionFailureReason）。此前这里对 err 直接
+        // return，导致 m.room.encrypted 阶段插入的空正文占位永远停留在空白气泡。
+        const decryptionFailed =
+          Boolean(err) ||
+          message.message.isBadEncrypted === true ||
+          (typeof event.isDecryptionFailure === 'function' && event.isDecryptionFailure() === true)
+        if (decryptionFailed) {
+          message.message.isBadEncrypted = true
+          const failedBody = normalizeMessageBody(message.message.body)
+          if (failedBody.content !== '[无法解密的消息]') {
+            message.message.body = { ...failedBody, content: '[无法解密的消息]' }
+          }
         }
 
         const roomId = message.message.roomId
@@ -268,7 +284,7 @@ export function createRoomSync(ctx: RoomSyncContext) {
             Boolean(existingBeforeUpdate) &&
             (existingBeforeUpdate?.message.isBadEncrypted === true ||
               !hasRenderableMessageBody(existingBeforeUpdate?.message.body))
-          // 解密成功：以同一事件 ID 原地替换正文，同时同步类型并清除解密失败标记，
+          // 解密结果：以同一事件 ID 原地替换正文，同时同步类型与失败标记，
           // 避免重建消息破坏排序与已读回执。
           chatStore.updateMsg({
             msgId: message.message.id,
@@ -276,12 +292,12 @@ export function createRoomSync(ctx: RoomSyncContext) {
             status: MessageStatusEnum.SUCCESS,
             body,
             type: message.message.type,
-            isBadEncrypted: false,
+            isBadEncrypted: decryptionFailed,
             burnAfterRead: message.message.burnAfterRead,
             burnRemainingSeconds: message.message.burnRemainingSeconds
           })
-          if (wasPlaceholder) {
-            // 占位消息插入时正文为空无法命中提及/关键词决策，解密回填后补发通知。
+          // 解密失败不是新消息到达，不补发通知；只有成功回填的占位才通知。
+          if (wasPlaceholder && !decryptionFailed) {
             chatStore.notifyMessage?.(message.message.id, roomId)
           }
         } else {

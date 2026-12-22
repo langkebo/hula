@@ -52,6 +52,41 @@ pub async fn set_complete(app: AppHandle, task: String) -> Result<(), ()> {
 /// Android 通知插件的 `actionPerformed` 载荷缺少 `extra`（`notification` 为 null），
 /// 改由本地 hula 插件从 Activity Intent 读取 `NotificationId` / `NotificationUserAction`，
 /// 前端通过该命令取回后按通知 ID 反查会话。无待处理点击时返回 None。
+/// 启动 Android 消息同步保活前台服务（登录进入主界面后调用）。
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn start_message_keep_alive(app: AppHandle) -> Result<(), String> {
+    let result =
+        tauri::async_runtime::spawn_blocking(move || app.hula().start_message_keep_alive())
+            .await
+            .map_err(|err| format!("start_message_keep_alive join error: {err}"))?;
+
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            tracing::warn!("start_message_keep_alive failed: {err}");
+            Err(err.to_string())
+        }
+    }
+}
+
+/// 停止 Android 消息同步保活前台服务（退出登录时调用）。
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn stop_message_keep_alive(app: AppHandle) -> Result<(), String> {
+    let result = tauri::async_runtime::spawn_blocking(move || app.hula().stop_message_keep_alive())
+        .await
+        .map_err(|err| format!("stop_message_keep_alive join error: {err}"))?;
+
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            tracing::warn!("stop_message_keep_alive failed: {err}");
+            Err(err.to_string())
+        }
+    }
+}
+
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn take_notification_tap(

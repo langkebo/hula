@@ -179,6 +179,31 @@ class ExamplePlugin(private val activity: Activity): Plugin(activity) {
         invoke.resolve(JSObject())
     }
 
+    /** 启动消息同步保活前台服务（登录进入主界面后调用）。 */
+    @Command
+    @Synchronized
+    fun startMessageKeepAlive(invoke: Invoke) {
+        val started = runCatching {
+            val intent = Intent(activity, MessageSyncForegroundService::class.java).apply {
+                action = MessageSyncForegroundService.ACTION_START
+            }
+            ContextCompat.startForegroundService(activity, intent)
+        }
+        val ret = JSObject()
+        ret.put("started", started.isSuccess)
+        invoke.resolve(ret)
+    }
+
+    /** 停止消息同步保活前台服务（退出登录时调用）。 */
+    @Command
+    @Synchronized
+    fun stopMessageKeepAlive(invoke: Invoke) {
+        runCatching {
+            activity.stopService(Intent(activity, MessageSyncForegroundService::class.java))
+        }
+        invoke.resolve(JSObject())
+    }
+
     /** 返回前台定位服务最近一次位置或错误。 */
     @Command
     @Synchronized

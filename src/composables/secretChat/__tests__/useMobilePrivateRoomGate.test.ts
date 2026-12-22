@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   isUnlocked: vi.fn(),
   isConfigured: vi.fn(),
   openUnlock: vi.fn(),
+  openNotConfiguredGuide: vi.fn(),
   showFeedback: vi.fn(),
   currentSessionRoomId: '',
   sessionList: [] as Array<{ roomId: string; detailId?: string; account?: string }>
@@ -25,7 +26,10 @@ vi.mock('@/services/i18n', () => ({ useI18nGlobal: () => ({ t: (k: string) => k 
 vi.mock('@/composables/common/useActionFeedback', () => ({
   useActionFeedback: () => ({ showFeedback: mocks.showFeedback })
 }))
-vi.mock('@/composables/secretChat/useSecretChatGate', () => ({ openSecretChatUnlock: mocks.openUnlock }))
+vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
+  openSecretChatUnlock: mocks.openUnlock,
+  openSecretChatNotConfiguredGuide: mocks.openNotConfiguredGuide
+}))
 vi.mock('@/services/matrix/privateChat/privateRoomRegistry', () => ({
   ensurePrivateRoomRegistryReady: mocks.ensureReady,
   isPrivateRoom: mocks.isPrivate
@@ -94,12 +98,13 @@ describe('useMobilePrivateRoomGate', () => {
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 
-  it('私密房存在但没配密码：拦下并提示，不退化成普通房', async () => {
+  it('私密房存在但没配密码：拦下并弹出配置引导，不退化成普通房', async () => {
     mocks.isConfigured.mockReturnValue(false)
     const gate = useMobilePrivateRoomGate()
 
     await expect(gate.assertAccess('@peer:server')).resolves.toBe(false)
     expect(mocks.showFeedback).toHaveBeenCalledWith('home.secret_chat.no_password', 'warning')
+    expect(mocks.openNotConfiguredGuide).toHaveBeenCalledTimes(1)
     expect(mocks.replace).toHaveBeenCalledWith('/mobile/message')
   })
 

@@ -23,12 +23,7 @@ import { createLogger } from '@/utils/Logger'
 import { isAuthRejectionError } from './auth/authErrors'
 import type { LoginResult } from './auth/authLoginTypes'
 import { resolveStableDeviceId } from './auth/authLoginTypes'
-import {
-  generateDeviceId,
-  getPersistedDeviceId,
-  persistDeviceId,
-  resolvePersistedDeviceId
-} from './deviceIdPersistence'
+import { generateDeviceId, persistDeviceId, resolvePersistedDeviceId } from './deviceIdPersistence'
 import type { MatrixClientLifecycle } from './MatrixClientLifecycle'
 import type { MatrixConnectionManager } from './MatrixConnectionManager'
 import type { MatrixCryptoStateTracker } from './MatrixCryptoStateTracker'
@@ -80,7 +75,8 @@ export class MatrixClientAuth {
 
       // 复用已有 deviceId，避免每次密码登录在服务器端累积新设备
       const config = connectionManager.getConfig()
-      const reusedDeviceId = config?.deviceId ?? getPersistedDeviceId(username)
+      // 兼容历史账号在 username 与 MXID 之间切换（toLocalpart 回退），缺失时返回 null
+      const reusedDeviceId = config?.deviceId ?? resolvePersistedDeviceId(username)
 
       // R1：登录统一走 SDK `loginRequest`（底层 fetchFn 由 ConnectionManager 注入
       // runtimeFetch，已覆盖 Tauri 原生通道回退与 429 错误对象透传），不再自行 HTTP 重放。
@@ -103,6 +99,7 @@ export class MatrixClientAuth {
       // 登录成功后持久化 deviceId，供下次密码登录复用
       if (loginResponse.user_id && loginResponse.device_id) {
         persistDeviceId(username, loginResponse.device_id)
+        persistDeviceId(loginResponse.user_id, loginResponse.device_id)
       }
 
       connectionManager.updateConnectionState('CONNECTED')

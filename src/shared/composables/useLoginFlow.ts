@@ -17,6 +17,7 @@ import { useIsMobile } from '@/composables/usePlatform'
 import { MittEnum } from '@/enums'
 import { resolveMatrixRuntimeEndpointConfig } from '@/services/backend'
 import { useI18nGlobal } from '@/services/i18n'
+import { isAuthRejectionError } from '@/services/matrix/auth/authErrors'
 import { sessionOrchestrator } from '@/services/matrix/auth/SessionOrchestrator'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import type { UserInfoType } from '@/services/types'
@@ -372,7 +373,9 @@ export const useLoginFlow = () => {
 
       markLoginSuccess()
 
-      if (!auto && isMobilePlatform.value) {
+      // 任意平台手动登录成功后开启自动登录：冷重启时 useLoginOrchestrator 依赖该开关
+      // 进入倒计时自动恢复会话，否则 macOS 冷启动会停留在登录页。
+      if (!auto) {
         settingStore.setAutoLogin(true)
       }
 
@@ -385,7 +388,11 @@ export const useLoginFlow = () => {
       await handleLoginFailure(err)
       if (auto) {
         uiState.value = 'manual'
-        settingStore.setAutoLogin(false)
+        // 仅当服务端明确拒绝凭证（401/403）时才关闭自动登录；网络瞬断/超时等
+        // 可恢复错误保留开关，下次冷启动继续尝试自动恢复会话。
+        if (isAuthRejectionError(err)) {
+          settingStore.setAutoLogin(false)
+        }
         if (userStore.userInfo) {
           info.value.account = userStore.userInfo.account || userStore.userInfo.email || ''
           info.value.avatar = userStore.userInfo.avatar
@@ -477,6 +484,7 @@ export const useLoginFlow = () => {
       beginLoginAttempt()
       await ensureAppStateReady()
       await run()
+      settingStore.setAutoLogin(true)
       markLoginSuccess()
       await transitionToHome()
     } catch (err) {

@@ -133,8 +133,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import NavBar from '#/layout/navBar/index.vue'
-import { useActionFeedback } from '@/composables/common/useActionFeedback'
-import { openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
+import { openSecretChatNotConfiguredGuide, openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
 import { RoomTypeEnum } from '@/enums'
 import MobileCreateDialogs from '@/mobile/components/message/MobileCreateDialogs.vue'
 import MobileSessionHeader from '@/mobile/components/message/MobileSessionHeader.vue'
@@ -176,12 +175,11 @@ const { searchText, filteredSessionList, hiddenSessionCount, loadError, isLoadin
 /**
  * 私密会话入口是否可见。
  *
- * 光有私密房不够：密码被清除后登记表可能还留着旧数据，此时入口点进去只会落到
- * 一个「永远解不开」的页面。设置页清除密码后本入口必须随之消失。
- * `isSecretChatConfigured()` 内部读取 `secretChat.enabled/passwordHash`，
- * 在 computed 中调用即可被 Pinia 的响应式追踪。
+ * 只以「存在私密房」为判据：私密密码是设备本地配置，新设备登录后必然未配置，
+ * 若再要求 `isSecretChatConfigured()`，私密房会在新设备上彻底消失、无处可达。
+ * 未配置密码时点击入口会打开配置引导（去安全设置设定本机密码），不直接渲染列表。
  */
-const showHiddenSessionsEntry = computed(() => hiddenSessionCount.value > 0 && settingStore.isSecretChatConfigured())
+const showHiddenSessionsEntry = computed(() => hiddenSessionCount.value > 0)
 
 // 会话操作 + matrix 同步事件订阅(依赖 maskHandler / currentLongPressItem)
 const {
@@ -299,7 +297,9 @@ const toMyProfile = () => {
  */
 const handleOpenHiddenSessions = () => {
   if (!settingStore.isSecretChatConfigured()) {
-    useActionFeedback().showFeedback(t('home.secret_chat.no_password'), 'warning')
+    // 新设备（或清除过密码）没有本机私密密码：给出可见配置引导而不是只弹 toast，
+    // 否则私密房既不在普通列表、也没有任何入口可以恢复访问。
+    openSecretChatNotConfiguredGuide()
     return
   }
   if (!isSecretChatUnlocked()) {

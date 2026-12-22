@@ -6,8 +6,8 @@ import type { MobileSessionListItem } from '@/mobile/composables/useMobileSessio
 /**
  * 移动端消息页的私密会话入口可见性。
  *
- * 入口必须同时满足「有私密房」与「已配置密码」：清除密码后登记表可能还留着旧数据，
- * 此时入口点进去只会落到一个永远解不开的页面（计划验收第 7 条）。
+ * 入口只以「存在私密房」为判据：私密密码是设备本地配置，新设备必然未配置，
+ * 若同时要求已配置密码，私密房会在新设备上彻底消失。未配置密码时点击入口打开配置引导。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => ({
   configured: null as unknown as Ref<boolean>,
   push: vi.fn(),
   showFeedback: vi.fn(),
-  openUnlock: vi.fn()
+  openUnlock: vi.fn(),
+  openNotConfiguredGuide: vi.fn()
 }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -49,7 +50,8 @@ vi.mock('@/composables/common/useActionFeedback', () => ({
   useActionFeedback: () => ({ showFeedback: mocks.showFeedback })
 }))
 vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
-  openSecretChatUnlock: mocks.openUnlock
+  openSecretChatUnlock: mocks.openUnlock,
+  openSecretChatNotConfiguredGuide: mocks.openNotConfiguredGuide
 }))
 vi.mock('@/mobile/composables/useMobileSessionList', () => ({
   useMobileSessionList: () => ({
@@ -161,10 +163,10 @@ describe('移动端消息页 · 私密会话入口', () => {
     expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(true)
   })
 
-  it('未配置密码时即使存在私密会话也不渲染入口', () => {
+  it('新设备未配置密码时，只要存在私密会话仍渲染入口（避免私密房彻底消失）', () => {
     mocks.configured.value = false
     const wrapper = mountPage()
-    expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(false)
+    expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(true)
   })
 
   it('没有私密会话时不渲染入口', () => {
@@ -173,13 +175,22 @@ describe('移动端消息页 · 私密会话入口', () => {
     expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(false)
   })
 
-  it('清除密码后入口随配置变化消失', async () => {
-    const wrapper = mountPage()
-    expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(true)
-
+  it('未配置密码时点击入口打开配置引导而非静默拦截', async () => {
     mocks.configured.value = false
-    await wrapper.vm.$nextTick()
+    const wrapper = mountPage()
 
-    expect(wrapper.find(ENTRY_SELECTOR).exists()).toBe(false)
+    await wrapper.find(ENTRY_SELECTOR).trigger('click')
+
+    expect(mocks.openNotConfiguredGuide).toHaveBeenCalledTimes(1)
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it('已配置且已解锁时点击入口进入私密会话列表', async () => {
+    const wrapper = mountPage()
+
+    await wrapper.find(ENTRY_SELECTOR).trigger('click')
+
+    expect(mocks.push).toHaveBeenCalledWith('/mobile/secretChat')
+    expect(mocks.openNotConfiguredGuide).not.toHaveBeenCalled()
   })
 })

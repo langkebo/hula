@@ -1,6 +1,6 @@
 import { useRouter } from 'vue-router'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
-import { openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
+import { openSecretChatNotConfiguredGuide, openSecretChatUnlock } from '@/composables/secretChat/useSecretChatGate'
 import { useI18nGlobal } from '@/services/i18n'
 import { ensurePrivateRoomRegistryReady, isPrivateRoom } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
@@ -92,6 +92,8 @@ export function useMobilePrivateRoomGate() {
     if (!settingStore.isSecretChatConfigured()) {
       logger.warn(`私密房间 ${privateRoomId} 无可用密码配置，已拦截进入`)
       notify(useI18nGlobal().t('home.secret_chat.no_password'))
+      // 换设备后本机没有私密密码：弹出配置引导直达安全设置，避免用户被拦回列表后无路可走。
+      openSecretChatNotConfiguredGuide()
       await router.replace(MOBILE_MESSAGE_LIST)
       return false
     }

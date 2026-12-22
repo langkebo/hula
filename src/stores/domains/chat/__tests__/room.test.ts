@@ -1152,7 +1152,10 @@ describe('RoomStore', () => {
         msgId: '$same',
         roomId: '!room:id',
         status: 'success',
-        body: { body: 'hello decrypted' }
+        body: { body: 'hello decrypted' },
+        burnAfterRead: undefined,
+        burnRemainingSeconds: undefined,
+        isBadEncrypted: false
       })
       expect(mockChatStore.pushMsg).not.toHaveBeenCalled()
     })

@@ -38,5 +38,9 @@ export enum TauriCommand {
   /** 打开外部链接（Rust 侧做协议白名单校验） */
   OPEN_EXTERNAL_URL = 'open_external_url',
   /** 取走移动端原生侧捕获的系统通知点击事件（K-46） */
-  TAKE_NOTIFICATION_TAP = 'take_notification_tap'
+  TAKE_NOTIFICATION_TAP = 'take_notification_tap',
+  /** 启动 Android 消息同步保活前台服务 */
+  START_MESSAGE_KEEP_ALIVE = 'start_message_keep_alive',
+  /** 停止 Android 消息同步保活前台服务 */
+  STOP_MESSAGE_KEEP_ALIVE = 'stop_message_keep_alive'
 }

@@ -24,6 +24,13 @@
       <button
         type="button"
         class="decryption-failure-card__button decryption-failure-card__button--ghost"
+        data-testid="decryption-restore-backup"
+        @click="handleRestoreFromBackup">
+        {{ t('message_container.decrypt_failed.restore_from_backup') }}
+      </button>
+      <button
+        type="button"
+        class="decryption-failure-card__button decryption-failure-card__button--ghost"
         data-testid="decryption-toggle-raw"
         :disabled="rawLoading"
         @click="handleToggleRaw">
@@ -41,6 +48,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { openKeyBackupRestore } from '@/composables/encryption/useKeyBackupRestoreLauncher'
 import { matrixMessageService } from '@/services/matrix/messaging/MatrixMessageService'
 
 const props = defineProps<{
@@ -75,6 +83,13 @@ async function handleRetry(): Promise<void> {
   }
 }
 
+/**
+ * 打开密钥备份恢复对话框（单例挂在 ChatMain）：恢复密钥后 SDK 会回填解密结果。
+ */
+function handleRestoreFromBackup(): void {
+  openKeyBackupRestore()
+}
+
 async function handleToggleRaw(): Promise<void> {
   if (rawVisible.value) {
     rawVisible.value = false
@@ -92,7 +107,7 @@ async function handleToggleRaw(): Promise<void> {
   rawVisible.value = true
 }
 
-defineExpose({ handleRetry, handleToggleRaw })
+defineExpose({ handleRetry, handleRestoreFromBackup, handleToggleRaw })
 </script>
 
 <style scoped lang="scss">

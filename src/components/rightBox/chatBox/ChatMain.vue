@@ -126,6 +126,21 @@
     :device-name="deviceVerifyTarget.deviceName"
     @update:show="handleDeviceVerifyShowChange"
     @success="handleDeviceVerifySuccess" />
+
+  <!--
+    密钥备份恢复对话框的单例挂载点。
+    无法解密的消息卡片通过 useKeyBackupRestoreLauncher 唤起；桌面与移动各用各的弹窗实现。
+  -->
+  <MobileKeyBackupDialog
+    v-if="props.mobileInteraction"
+    v-model="keyBackupRestoreModel"
+    mode="restore"
+    @complete="handleKeyBackupRestoreClose" />
+  <KeyBackupRestoreDialog
+    v-else
+    :show="keyBackupRestoreVisible"
+    @update:show="handleKeyBackupRestoreShowChange"
+    @success="handleKeyBackupRestoreClose" />
 </template>
 
 <script setup lang="ts">
@@ -144,6 +159,7 @@ import { useMitt } from '@/composables/common/useMitt'
 import { useNetworkStatus } from '@/composables/common/useNetworkStatus'
 import { useWindow } from '@/composables/common/useWindow'
 import { useDeviceVerifyLauncher } from '@/composables/encryption/useDeviceVerifyLauncher'
+import { useKeyBackupRestoreLauncher } from '@/composables/encryption/useKeyBackupRestoreLauncher'
 import { useRoomPrivacy } from '@/composables/secretChat/useRoomPrivacy'
 import { MittEnum } from '@/enums'
 import type { MessageType } from '@/stores/domains/chat/chat'
@@ -166,6 +182,11 @@ import PinMessageSelector from './PinMessageSelector.vue'
 const FileUploadProgress = defineAsyncComponent(() => import('@/components/rightBox/FileUploadProgress.vue'))
 /** 验证对话框只在被唤起时才可能渲染，按需加载以免拖大会话主 chunk */
 const DeviceVerifyDialog = defineAsyncComponent(() => import('@/components/encryption/DeviceVerifyDialog.vue'))
+/** 密钥备份恢复对话框同样按需加载，且桌面/移动使用各自平台的实现 */
+const KeyBackupRestoreDialog = defineAsyncComponent(() => import('@/components/encryption/KeyBackupRestoreDialog.vue'))
+const MobileKeyBackupDialog = defineAsyncComponent(
+  () => import('@/mobile/components/encryption/MobileKeyBackupDialog.vue')
+)
 
 const logger = createLogger('ChatMain')
 const timerManager = useTimerManager()
@@ -325,6 +346,23 @@ function handleDeviceVerifySuccess() {
   closeDeviceVerify()
 }
 
+// ===== 密钥备份恢复对话框（无法解密卡片 → 从密钥备份恢复）=====
+const { visible: keyBackupRestoreVisible, close: closeKeyBackupRestore } = useKeyBackupRestoreLauncher()
+const keyBackupRestoreModel = computed({
+  get: () => keyBackupRestoreVisible.value,
+  set: (value: boolean) => {
+    if (!value) closeKeyBackupRestore()
+  }
+})
+
+function handleKeyBackupRestoreShowChange(value: boolean) {
+  if (!value) closeKeyBackupRestore()
+}
+
+function handleKeyBackupRestoreClose() {
+  closeKeyBackupRestore()
+}
+
 defineExpose({
   threadPanelVisible,
   threadOriginalMessage,
@@ -388,6 +426,7 @@ onMounted(() => {
 onUnmounted(() => {
   // K6：单例启动器状态不能在会话容器卸载后残留，否则返回聊天页会以旧目标重开验证弹窗
   closeDeviceVerify()
+  closeKeyBackupRestore()
   cleanupAnnouncementListeners()
   stopWheelListener()
   timerManager.clearAll()
@@ -396,6 +435,7 @@ onUnmounted(() => {
 
 onDeactivated(() => {
   closeDeviceVerify()
+  closeKeyBackupRestore()
 })
 </script>
 

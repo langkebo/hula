@@ -279,10 +279,14 @@ class MatrixEventService extends BaseMatrixService {
     }
   }
 
-  /** 将事件粗略转换为 TEXT 类型的客户端消息结构（不解析媒体/加密等细节）。内容为 `m.bad.encrypted` 时正文替换为「无法解密的消息」并标记 `isBadEncrypted`。 */
+  /** 将事件粗略转换为 TEXT 类型的客户端消息结构（不解析媒体/加密等细节）。内容为 `m.bad.encrypted` 或 SDK 标记解密失败时正文替换为「无法解密的消息」并标记 `isBadEncrypted`。 */
   convertEventToMessageType(event: MatrixEvent): MessageType {
     const content = event.getContent()
-    const isBadEncrypted = content?.msgtype === 'm.bad.encrypted'
+    // 解密失败的判定不能只看 content.msgtype：SDK 可能只置 decryptionFailureReason，
+    // 内容仍是原始 m.room.encrypted 密文，仅看 msgtype 会产出空正文气泡。
+    const isBadEncrypted =
+      content?.msgtype === 'm.bad.encrypted' ||
+      (typeof event.isDecryptionFailure === 'function' && event.isDecryptionFailure() === true)
     return {
       clientKey: event.getId() ?? '',
       fromUser: {
@@ -327,7 +331,10 @@ class MatrixEventService extends BaseMatrixService {
     const msgType = resolvedMsgType === MsgEnum.UNKNOWN ? MsgEnum.TEXT : resolvedMsgType
     // SDK 解密失败时会把 clearEvent 置为 `{ msgtype: 'm.bad.encrypted' }` 占位，
     // 渲染层据此展示「无法解密 + 重试」卡片（不依赖正文内容）。
-    const isBadEncrypted = content?.msgtype === 'm.bad.encrypted'
+    // 兼容仅置 decryptionFailureReason、content 仍为密文的实现路径。
+    const isBadEncrypted =
+      content?.msgtype === 'm.bad.encrypted' ||
+      (typeof event.isDecryptionFailure === 'function' && event.isDecryptionFailure() === true)
     // 加密传输判定：已解密事件的 getType() 已变成明文类型，必须再看 isEncrypted()/getWireType()。
     const isEncryptedEvent =
       event.getType() === 'm.room.encrypted' ||
@@ -347,6 +354,10 @@ class MatrixEventService extends BaseMatrixService {
     let body: MessageType['message']['body']
     if (isRedacted) {
       body = {}
+    } else if (isBadEncrypted) {
+      // 统一本地化占位文案：SDK 的 m.bad.encrypted 只带英文错误串，且原始密文事件
+      // 没有 body，走适配器会得到空字符串造成空气泡。
+      body = { content: '[无法解密的消息]' }
     } else if (msgType === MsgEnum.LINK_PREVIEW) {
       body = content
     } else {
