@@ -68,6 +68,8 @@
     "speaker_off": "扬声器已关",
     "camera_disable": "关闭摄像头",
     "camera_enable": "开启摄像头",
+    "screenshare_enable": "共享屏幕",
+    "screenshare_disable": "停止共享",
     "hangup": "挂断"
   },
   "message_list": {

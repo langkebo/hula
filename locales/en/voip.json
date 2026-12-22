@@ -11,7 +11,9 @@
     "hangup": "Hang Up",
     "mute": "Mute",
     "speaker": "Speaker",
-    "switch_camera": "Switch Camera"
+    "switch_camera": "Switch Camera",
+    "screen_share": "Share Screen",
+    "stop_screen_share": "Stop Sharing"
   },
   "errors": {
     "voip_unavailable": "VoIP service unavailable",
@@ -21,6 +23,7 @@
     "hangup_failed": "Failed to hang up call",
     "mute_failed": "Mute operation failed",
     "video_failed": "Video toggle failed",
+    "screenshare_failed": "Screen share toggle failed",
     "call_failed": "The call encountered an error and has ended",
     "mic_permission_denied": "Microphone permission denied",
     "mic_permission_guide": "Allow microphone access in system settings and try again",

@@ -59,6 +59,27 @@
         </div>
       </div>
 
+      <!-- 屏幕共享按钮 -->
+      <div class="flex-col-x-center gap-8px w-80px">
+        <div
+          @click="emit('toggle-screenshare')"
+          class="size-44px rounded-full flex-center cursor-pointer"
+          :class="
+            isScreensharing
+              ? 'bg-[--tjg-color-primary-500]/60 hover:bg-[--tjg-color-primary-500]/80'
+              : 'bg-[--tjg-surface-subtle] hover:bg-[--tjg-surface-list-hover]'
+          ">
+          <svg class="size-16px text-[--tjg-text-inverse]" aria-hidden="true">
+            <use :href="isScreensharing ? '#screen-sharing' : '#screen-share'"></use>
+          </svg>
+        </div>
+        <div class="text-12px text-[--tjg-text-quaternary] text-center">
+          {{
+            isScreensharing ? t('message.call_window.screenshare_disable') : t('message.call_window.screenshare_enable')
+          }}
+        </div>
+      </div>
+
       <!-- 挂断按钮 -->
       <div class="flex-col-x-center gap-8px w-80px">
         <div
@@ -141,12 +162,14 @@ defineProps<{
   isMuted: boolean
   isSpeakerOn: boolean
   isVideoEnabled: boolean
+  isScreensharing: boolean
 }>()
 
 const emit = defineEmits<{
   'toggle-mute': []
   'toggle-speaker': []
   'toggle-video': []
+  'toggle-screenshare': []
   hangup: []
 }>()
 

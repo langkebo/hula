@@ -73,6 +73,8 @@ export type Messages = {
     "speaker_off": "扬声器已关",
     "camera_disable": "关闭摄像头",
     "camera_enable": "开启摄像头",
+    "screenshare_enable": "共享屏幕",
+    "screenshare_disable": "停止共享",
     "hangup": "挂断"
   },
   "message_list": {
@@ -416,6 +418,8 @@ export type KeyPaths =
   | "message.call_window.speaker_off"
   | "message.call_window.camera_disable"
   | "message.call_window.camera_enable"
+  | "message.call_window.screenshare_enable"
+  | "message.call_window.screenshare_disable"
   | "message.call_window.hangup"
   | "message.message_list.sync_loading"
   | "message.message_list.sync_complete"

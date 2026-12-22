@@ -26,6 +26,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
   const isAudioMuted = ref(false)
   const isVideoEnabled = ref(false)
   const isSpeakerOn = ref(false)
+  const isScreensharing = ref(false)
   const loading = ref(false)
   const error = ref<string | null>(null)
   // 最近一次开始的原始异常，供宿主页面按 err.name 做权限/设备分类引导
@@ -87,6 +88,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
       callId.value = id
       roomId.value = targetRoomId
       isVideoEnabled.value = !!callOptions.video
+      isScreensharing.value = false
       isIncomingCall.value = false
       subscribeCallUpdate()
       return true
@@ -114,6 +116,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
       }
       callId.value = id
       isVideoEnabled.value = !!callOptions?.video
+      isScreensharing.value = false
       isIncomingCall.value = true
       subscribeCallUpdate()
       return true
@@ -158,6 +161,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
         isAudioMuted.value = false
         isVideoEnabled.value = false
         isSpeakerOn.value = false
+        isScreensharing.value = false
         if (unsubscribeCallUpdate) {
           unsubscribeCallUpdate()
           unsubscribeCallUpdate = null
@@ -189,6 +193,25 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
     } catch (err) {
       logger.error('toggleVideo failed', err)
       showFeedback(t('voip.errors.video_failed'), 'error')
+      return false
+    }
+  }
+
+  const toggleScreenshare = async (): Promise<boolean> => {
+    if (!callId.value) return false
+    const desired = !isScreensharing.value
+    try {
+      const enabled = await matrixVoIPService.toggleScreenshare(callId.value)
+      isScreensharing.value = enabled
+      // 请求开启但 SDK 返回未开启（采集被拒/浏览器不支持）时给出失败反馈
+      if (desired && !enabled) {
+        showFeedback(t('voip.errors.screenshare_failed'), 'error')
+        return false
+      }
+      return true
+    } catch (err) {
+      logger.error('toggleScreenshare failed', err)
+      showFeedback(t('voip.errors.screenshare_failed'), 'error')
       return false
     }
   }
@@ -246,6 +269,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
     isAudioMuted,
     isVideoEnabled,
     isSpeakerOn,
+    isScreensharing,
     loading,
     error,
     lastError,
@@ -262,6 +286,7 @@ export function useVoIPCallFlow(options: UseVoIPCallFlowOptions = {}) {
     hangup,
     toggleMute,
     toggleVideo,
+    toggleScreenshare,
     toggleSpeaker,
     checkPermissions,
     checkAvailability

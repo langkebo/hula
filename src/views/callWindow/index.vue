@@ -29,10 +29,10 @@
     <div class="relative z-10 flex flex-col min-h-0 flex-1 px-8px pt-6px items-center justify-center">
       <!-- 视频通话时显示视频 -->
       <CallVideoStage
-        v-if="callType === CallTypeEnum.VIDEO && localStream && (isVideoEnabled || hasRemoteVideo)"
+        v-if="callType === CallTypeEnum.VIDEO && localStream && (isVideoEnabled || hasRemoteVideo || isScreensharing)"
         :local-stream="localStream"
         :remote-stream="remoteStream"
-        :is-video-enabled="isVideoEnabled"
+        :is-video-enabled="isVideoEnabled || isScreensharing"
         :is-speaker-on="isSpeakerOn"
         :connection-status="connectionStatus"
         :call-status-text="callStatusText"
@@ -59,9 +59,11 @@
       :is-muted="isMuted"
       :is-speaker-on="isSpeakerOn"
       :is-video-enabled="isVideoEnabled"
+      :is-screensharing="isScreensharing"
       @toggle-mute="toggleMute"
       @toggle-speaker="toggleSpeaker"
       @toggle-video="handleToggleVideo"
+      @toggle-screenshare="voipToggleScreenshare"
       @hangup="handleHangup()" />
   </div>
 
@@ -97,8 +99,10 @@ const {
   callInfo,
   isVideoEnabled,
   isSpeakerOn,
+  isScreensharing,
   state,
   toggleVideo: voipToggleVideo,
+  toggleScreenshare: voipToggleScreenshare,
   toggleSpeaker,
   startCall,
   answerCall,

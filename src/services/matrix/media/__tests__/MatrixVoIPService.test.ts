@@ -296,4 +296,27 @@ describe('MatrixVoIPService media layer (SDK v40 契约)', () => {
     expect(mockCall.setLocalVideoMuted).toHaveBeenCalledWith(true)
     expect(on).toBe(true)
   })
+
+  it('toggleScreenshare 应经 SDK setScreensharingEnabled 切换并返回实际共享状态', async () => {
+    const mockCall = makeMockCall('call-1')
+    mockCall.setScreensharingEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    vi.mocked(matrixClientService.getClient).mockReturnValue(makeClient(mockCall))
+
+    const started = await matrixVoIPService.toggleScreenshare('call-1')
+    expect(mockCall.setScreensharingEnabled).toHaveBeenNthCalledWith(1, true, { audio: false })
+    expect(started).toBe(true)
+
+    const stopped = await matrixVoIPService.toggleScreenshare('call-1')
+    expect(mockCall.setScreensharingEnabled).toHaveBeenNthCalledWith(2, false, { audio: false })
+    expect(stopped).toBe(false)
+  })
+
+  it('toggleScreenshare 无对应通话时返回 false 且不触碰 SDK', async () => {
+    const mockCall = makeMockCall('call-1')
+    vi.mocked(matrixClientService.getClient).mockReturnValue(makeClient(mockCall))
+
+    const result = await matrixVoIPService.toggleScreenshare('missing-call')
+    expect(result).toBe(false)
+    expect(mockCall.setScreensharingEnabled).not.toHaveBeenCalled()
+  })
 })

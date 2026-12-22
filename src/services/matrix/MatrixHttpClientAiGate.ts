@@ -12,7 +12,6 @@ export const AI_EXTENSION_ENABLED = import.meta.env.VITE_AI_EXTENSION_ENABLED ==
 /** 受 AI 扩展开关管辖的端点路径（URL 末段，不含前缀与查询串）。 */
 const AI_EXTENSION_ENDPOINTS = new Set<string>([
   'getAssistantModelList',
-  'messageSendStream',
   'messageSaveGeneratedContent',
   'messageListByConversationId',
   'messageDelete',

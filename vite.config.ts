@@ -77,7 +77,7 @@ export default defineConfig(({ mode }: ConfigEnv) => {
   // 4. 移动端生产构建裁剪桌面专属模块
   //    admin / AI 功能按 R2 不得进入移动端产物：桌面路由模块只做静态替换还不够，
   //    其内部的动态 import 仍会被解析成 chunk 落进 dist。这里在解析期把整个模块
-  //    换成空实现，admin 页面、AI 插件、TrendRadar 等 chunk 不再产生。
+  //    换成空实现，admin 页面、AI 插件等 chunk 不再产生。
   //    admin 路由校验器同理：桌面实现引用 admin store，移动端替身不注入校验器。
   //    仅限生产构建，dev（含浏览器 E2E）保留真实桌面模块，兼容 ?platform=desktop 覆盖。
   if (!isPC && mode === 'production') {
@@ -95,7 +95,7 @@ export default defineConfig(({ mode }: ConfigEnv) => {
           {
             // i18n 通过 glob 全量加载 locales，移动端不含后台管理与 AI 页面，
             // 其语言包整体替换为空 JSON，产物中不再残留相关文案。
-            find: /^.*\/locales\/(zh-CN|en)\/(admin|trendradar|ai_assistant)\.json$/,
+            find: /^.*\/locales\/(zh-CN|en)\/(admin|ai_assistant)\.json$/,
             replacement: fileURLToPath(new URL('./build/empty-locale.json', import.meta.url))
           }
         ]

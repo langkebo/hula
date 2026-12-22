@@ -10,6 +10,7 @@ const {
   startCallMock,
   toggleMuteMock,
   toggleVideoMock,
+  toggleScreenshareMock,
   toggleSpeakerMock
 } = vi.hoisted(() => ({
   answerCallMock: vi.fn().mockResolvedValue(true),
@@ -18,6 +19,7 @@ const {
   startCallMock: vi.fn().mockResolvedValue(true),
   toggleMuteMock: vi.fn().mockResolvedValue(true),
   toggleVideoMock: vi.fn().mockResolvedValue(true),
+  toggleScreenshareMock: vi.fn().mockResolvedValue(true),
   toggleSpeakerMock: vi.fn().mockResolvedValue(undefined)
 }))
 
@@ -36,6 +38,7 @@ vi.mock('@/composables/useVoIPCallFlow', () => ({
     isAudioMuted: ref(false),
     isVideoEnabled: ref(false),
     isSpeakerOn: sharedIsSpeakerOn,
+    isScreensharing: ref(false),
     loading: ref(false),
     state: sharedState,
     lastError: ref(null),
@@ -45,6 +48,7 @@ vi.mock('@/composables/useVoIPCallFlow', () => ({
     startCall: startCallMock,
     toggleMute: toggleMuteMock,
     toggleVideo: toggleVideoMock,
+    toggleScreenshare: toggleScreenshareMock,
     toggleSpeaker: toggleSpeakerMock
   })
 }))
@@ -185,6 +189,26 @@ describe('RtcCall (mobile)', () => {
     await flushPromises()
 
     expect(toggleSpeakerMock).toHaveBeenCalled()
+  })
+
+  it('视频通话展示屏幕共享按钮并点击调用 toggleScreenshare', async () => {
+    sharedCallInfo.value = { state: 'connected', localStream: null, remoteStream: null }
+    const wrapper = mountRtcCall({ isVideo: true })
+
+    const shareButton = wrapper.find('button[aria-label="voip.call.screen_share"]')
+    expect(shareButton.exists()).toBe(true)
+
+    await shareButton.trigger('click')
+    await flushPromises()
+
+    expect(toggleScreenshareMock).toHaveBeenCalled()
+  })
+
+  it('语音通话不展示屏幕共享按钮', () => {
+    sharedCallInfo.value = { state: 'connected', localStream: null, remoteStream: null }
+    const wrapper = mountRtcCall({ isVideo: false })
+
+    expect(wrapper.find('button[aria-label="voip.call.screen_share"]').exists()).toBe(false)
   })
 
   it('挂断按钮调用 hangup 并 emit close', async () => {

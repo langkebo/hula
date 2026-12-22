@@ -111,7 +111,7 @@ SDK iteration; never commit in link mode (`verify:sdk-pin` rejects it on release
 ### Directory Structure
 
 - **`src/`**: Frontend source code.
-  - **`views/`**: Page-level components (windows: `homeWindow`, `loginWindow`, `settingsWindow`, `adminWindow`, `trendradar`, etc.).
+  - **`views/`**: Page-level components (windows: `homeWindow`, `loginWindow`, `settingsWindow`, `adminWindow`, etc.).
   - **`stores/domains/`**: Pinia stores organized by domain:
     - **`chat/`**: Room, message, contacts, badge, emoji, moderation, history, sync stores.
     - **`settings/`**: Config, guide, plugins, mobile, alwaysOnTop, menu stores.
@@ -142,7 +142,6 @@ SDK iteration; never commit in link mode (`verify:sdk-pin` rejects it on release
     - **`offline/`**: `OfflineQueueService` for queuing messages when disconnected.
     - **`performance/`**: `ChunkUploadService` for large file uploads.
     - **`siliconflow/`**: `SiliconFlowService` - SiliconFlow AI provider.
-    - **`trendradar/`**: `TrendRadarService` - trending news/content aggregation.
   - **`composables/`**: Vue composables (`useXxx.ts`). Organized in subdirs for admin, space, widget.
   - **`components/`**: Reusable Vue components (atomic, business, dm, room, thread, voice, widget, etc.).
   - **`workers/`**: Web Workers:
@@ -325,9 +324,8 @@ Theme tokens live in `src/styles/scss/global/variable.scss`, but prefer inline U
 
 ## AI Integration
 
-The AI chat UI lives in `src/plugins/robot/` (route `/robot`, entry `index.vue`). AI providers are selected via `src/plugins/robot/composables/useAiProviderConfig.ts` (`AIProvider = 'tjg' | 'siliconflow' | 'trendradar'`):
+The AI chat UI lives in `src/plugins/robot/` (route `/robot`, entry `index.vue`). AI providers are selected via `src/plugins/robot/composables/useAiProviderConfig.ts` (`AIProvider = 'tjg' | 'siliconflow'`):
 - **SiliconFlow** (`src/services/siliconflow/`): SiliconFlow AI provider
-- **TrendRadar** (`src/services/trendradar/`): Trending news/content aggregation（接入 `src/plugins/robot/` 提供趋势资讯能力）
 - **Matrix AI** (`src/services/matrix/ai/`): AI features via Matrix protocol (conversations, models, roles, API keys)
 
 OpenClaw is deployed separately (see `scripts/deploy_openclaw.sh`) and consumed as an external service channel type (`src/services/matrix/admin/ExternalServiceService.ts`).
@@ -373,10 +371,10 @@ OpenClaw is deployed separately (see `scripts/deploy_openclaw.sh`) and consumed 
 
 - 移动端（`TAURI_ENV_PLATFORM` 为 `android` / `ios`，含 `src/mobile/**` 与 `#/` 别名覆盖的代码）**完全移除**以下两类功能，不得保留任何残留实现：
   - 后台管理（admin）全部模块：`src/views/admin/**`、`src/services/matrix/admin/**` 的移动端引用、admin 路由、admin 菜单入口、admin store 动作与文案挂载。
-  - AI 能力全部入口与逻辑：`src/plugins/robot/**`（含 `/robot` 路由）、`src/services/matrix/ai/**`、`src/services/siliconflow/**`、`src/services/trendradar/**`（含 `TrendRadarView`），以及相关菜单项、快捷键、设置项、机器人插件。
+  - AI 能力全部入口与逻辑：`src/plugins/robot/**`（含 `/robot` 路由）、`src/services/matrix/ai/**`、`src/services/siliconflow/**`，以及相关菜单项、快捷键、设置项、机器人插件。
 - 禁止以运行时 `isMobile()` 判断隐藏代替裁剪：必须在路由注册期、菜单构建期、模块装配期即不存在，相关代码不得进入移动端产物。
 - 桌面端（`windows` / `darwin` / `linux`）保持现状，可继续保留上述模块。
-- 校验方式：`src/mobile/**` 内不得 import `@/views/admin`、`@/plugins/robot`、`@/services/matrix/ai`、`@/services/siliconflow`、`@/services/trendradar`；移动端构建产物中不得出现 admin / AI 路由名与入口。
+- 校验方式：`src/mobile/**` 内不得 import `@/views/admin`、`@/plugins/robot`、`@/services/matrix/ai`、`@/services/siliconflow`；移动端构建产物中不得出现 admin / AI 路由名与入口。
 
 ### R3 落地校验清单
 

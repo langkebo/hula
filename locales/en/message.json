@@ -68,6 +68,8 @@
     "speaker_off": "Speaker off",
     "camera_disable": "Turn camera off",
     "camera_enable": "Turn camera on",
+    "screenshare_enable": "Share Screen",
+    "screenshare_disable": "Stop Sharing",
     "hangup": "Hang up"
   },
   "message_list": {

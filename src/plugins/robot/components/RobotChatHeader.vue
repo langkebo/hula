@@ -204,7 +204,6 @@ const emit = defineEmits<{
 const providerOptions: Array<{ label: string; value: AIProvider }> = [
   { label: t('ai_assistant.robot.tjg_backend'), value: 'tjg' },
   { label: 'SiliconFlow', value: 'siliconflow' },
-  { label: 'TrendRadar', value: 'trendradar' },
   { label: 'OpenClaw', value: 'openclaw' }
 ]
 

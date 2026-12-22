@@ -100,7 +100,6 @@ import type { Messages as spaceMessages, KeyPaths as spaceKeyPaths } from './i18
 import type { Messages as telemetryMessages, KeyPaths as telemetryKeyPaths } from './i18n/telemetry'
 import type { Messages as thirdpartyMessages, KeyPaths as thirdpartyKeyPaths } from './i18n/thirdparty'
 import type { Messages as threadMessages, KeyPaths as threadKeyPaths } from './i18n/thread'
-import type { Messages as trendradarMessages, KeyPaths as trendradarKeyPaths } from './i18n/trendradar'
 import type { Messages as utilsMessages, KeyPaths as utilsKeyPaths } from './i18n/utils'
 import type { Messages as validationMessages, KeyPaths as validationKeyPaths } from './i18n/validation'
 import type { Messages as verificationMessages, KeyPaths as verificationKeyPaths } from './i18n/verification'
@@ -205,7 +204,6 @@ export type I18nKeys = {
   "telemetry": telemetryMessages
   "thirdparty": thirdpartyMessages
   "thread": threadMessages
-  "trendradar": trendradarMessages
   "utils": utilsMessages
   "validation": validationMessages
   "verification": verificationMessages
@@ -320,7 +318,6 @@ export type I18nKeyPaths =
   | telemetryKeyPaths
   | thirdpartyKeyPaths
   | threadKeyPaths
-  | trendradarKeyPaths
   | utilsKeyPaths
   | validationKeyPaths
   | verificationKeyPaths

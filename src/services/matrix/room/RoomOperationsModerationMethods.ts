@@ -110,7 +110,8 @@ export abstract class RoomOperationsModerationMethods extends RoomOperationsStat
   // --- Translate (was TranslateService) ---
 
   /**
-   * 翻译文本：优先走后端翻译端点，失败降级到本地回退实现。
+   * 翻译文本：默认走 vendor 路径（SDK `RoomManager.translateText` → 后端 vendor 翻译），
+   * 仅在后端不可用时降级到 Google 端点（内容出境兜底）。
    * `throwOnErrorOrSource` 兼容旧签名（boolean = 是否抛错，string = 源语言）。
    */
   async translateText(text: string, targetLang?: string, throwOnErrorOrSource?: boolean | string): Promise<string> {

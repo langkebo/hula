@@ -86,9 +86,8 @@
 
 1. `src/services/backend` (13)
 2. `src/services/offline` (10)
-3. `src/services/trendradar` (10)
-4. `src/services/siliconflow` (9)
-5. `src/services/ai-provider.ts` 等顶层文件 (17)
+3. `src/services/siliconflow` (9)
+4. `src/services/ai-provider.ts` 等顶层文件 (17)
 
 matrix 子域按现有业务权重顺序推进 (room → admin → messaging → crypto → …)，
 由各子域负责人认领。

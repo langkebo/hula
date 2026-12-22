@@ -1,6 +1,5 @@
 export const matrixExtensionEndpoints = {
   GET_ASSISTANT_MODEL_LIST: 'getAssistantModelList',
-  MESSAGE_SEND_STREAM: 'messageSendStream',
   MESSAGE_SAVE_GENERATED_CONTENT: 'messageSaveGeneratedContent',
   MESSAGE_LIST_BY_CONVERSATION_ID: 'messageListByConversationId',
   MESSAGE_DELETE: 'messageDelete',

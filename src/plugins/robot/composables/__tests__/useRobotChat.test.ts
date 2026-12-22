@@ -79,7 +79,6 @@ const {
     useAiProviderConfigMock: vi.fn(() => ({
       aiProvider: ref('tjg'),
       siliconFlowConfig: ref({ apiKey: '', baseUrl: 'https://api.siliconflow.cn', model: '' }),
-      trendRadarConfig: ref({ apiUrl: 'http://127.0.0.1:3333/mcp', apiKey: '' }),
       isSiliconFlowConnected: ref(false),
       isSiliconFlowConnecting: ref(false),
       siliconFlowModels: ref([]),
@@ -88,9 +87,6 @@ const {
       connectSiliconFlow: vi.fn(),
       testSiliconFlow: vi.fn(),
       sendSiliconFlowMessage: vi.fn(),
-      isTrendRadarConnected: ref(false),
-      setupTrendRadar: vi.fn(),
-      trendRadarClient: ref(null),
       loadSavedConfig: vi.fn(),
       handleProviderChange: vi.fn()
     })),

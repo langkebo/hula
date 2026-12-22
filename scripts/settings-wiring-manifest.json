@@ -200,12 +200,6 @@
       "kind": "preference",
       "note": "机器人 AI 提供方选择；AI 配置 composable 读写"
     },
-    "tjg-chat-trendradar-config": {
-      "owner": "src/plugins/robot/composables/useAiProviderConfig.ts:STORAGE_KEYS.TRENDRADAR_CONFIG",
-      "consumers": ["src/plugins/robot/composables/useAiProviderConfig.ts"],
-      "kind": "preference",
-      "note": "TrendRadar 配置（仅 apiUrl 等非敏感字段，apiKey 不落盘）；AI 配置 composable 读写"
-    },
     "tjg-chat-openclaw-config": {
       "owner": "src/services/openclaw/openClawConfigStore.ts:OPENCLAW_CONFIG_STORAGE_KEY",
       "consumers": [

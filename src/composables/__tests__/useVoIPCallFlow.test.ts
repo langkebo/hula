@@ -4,29 +4,38 @@ import { defineComponent } from 'vue'
 import type { CallInfo } from '@/services/matrix/media/MatrixVoIPService'
 import { useVoIPCallFlow } from '../useVoIPCallFlow'
 
-const { getActiveCallsMock, onCallUpdateMock, answerCallMock, startCallMock, hangupCallMock, handlers } = vi.hoisted(
-  () => {
-    const handlers: Array<(info: CallInfo) => void> = []
-    return {
-      handlers,
-      getActiveCallsMock: vi.fn(),
-      onCallUpdateMock: vi.fn((_callId: string, handler: (info: CallInfo) => void) => {
-        handlers.push(handler)
-        return () => {}
-      }),
-      answerCallMock: vi.fn().mockResolvedValue(undefined),
-      startCallMock: vi.fn().mockResolvedValue('call-started'),
-      hangupCallMock: vi.fn().mockResolvedValue(undefined)
-    }
+const {
+  getActiveCallsMock,
+  onCallUpdateMock,
+  answerCallMock,
+  startCallMock,
+  hangupCallMock,
+  toggleScreenshareMock,
+  showFeedbackMock,
+  handlers
+} = vi.hoisted(() => {
+  const handlers: Array<(info: CallInfo) => void> = []
+  return {
+    handlers,
+    getActiveCallsMock: vi.fn(),
+    onCallUpdateMock: vi.fn((_callId: string, handler: (info: CallInfo) => void) => {
+      handlers.push(handler)
+      return () => {}
+    }),
+    answerCallMock: vi.fn().mockResolvedValue(undefined),
+    startCallMock: vi.fn().mockResolvedValue('call-started'),
+    hangupCallMock: vi.fn().mockResolvedValue(undefined),
+    toggleScreenshareMock: vi.fn().mockResolvedValue(false),
+    showFeedbackMock: vi.fn()
   }
-)
+})
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/composables/common/useActionFeedback', () => ({
-  useActionFeedback: () => ({ showFeedback: vi.fn() })
+  useActionFeedback: () => ({ showFeedback: showFeedbackMock })
 }))
 
 vi.mock('@/utils/Logger', () => ({
@@ -43,6 +52,7 @@ vi.mock('@/services/matrix/media/MatrixVoIPService', () => ({
     startCall: startCallMock,
     toggleMute: vi.fn(),
     toggleVideo: vi.fn(),
+    toggleScreenshare: toggleScreenshareMock,
     checkMediaPermissions: vi.fn(),
     checkVoipAvailability: vi.fn()
   }
@@ -199,6 +209,47 @@ describe('useVoIPCallFlow 卸载清理', () => {
     expect(hangupCallMock).toHaveBeenCalledWith('call-1')
     expect(flow!.callId.value).toBeNull()
     expect(flow!.callInfo.value).toBeNull()
+  })
+
+  it('toggleScreenshare 在开启失败时提示错误且状态保持关闭', async () => {
+    getActiveCallsMock.mockReturnValue([])
+    toggleScreenshareMock.mockResolvedValue(false)
+
+    let flow: ReturnType<typeof useVoIPCallFlow> | null = null
+    const Harness = defineComponent({
+      setup() {
+        flow = useVoIPCallFlow({ initialCallId: 'call-1' })
+        return () => null
+      }
+    })
+    mount(Harness)
+
+    const ok = await flow!.toggleScreenshare()
+    expect(ok).toBe(false)
+    expect(flow!.isScreensharing.value).toBe(false)
+    expect(showFeedbackMock).toHaveBeenCalledWith('voip.errors.screenshare_failed', 'error')
+  })
+
+  it('toggleScreenshare 成功后状态随 SDK 返回值更新，挂断时重置', async () => {
+    getActiveCallsMock.mockReturnValue([])
+    toggleScreenshareMock.mockResolvedValueOnce(true)
+
+    let flow: ReturnType<typeof useVoIPCallFlow> | null = null
+    const Harness = defineComponent({
+      setup() {
+        flow = useVoIPCallFlow({ initialCallId: 'call-1' })
+        return () => null
+      }
+    })
+    mount(Harness)
+
+    const ok = await flow!.toggleScreenshare()
+    expect(ok).toBe(true)
+    expect(toggleScreenshareMock).toHaveBeenCalledWith('call-1')
+    expect(flow!.isScreensharing.value).toBe(true)
+
+    await flow!.hangup()
+    expect(flow!.isScreensharing.value).toBe(false)
   })
 
   it('无进行中通话时卸载不触发挂断', async () => {

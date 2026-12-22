@@ -28,6 +28,16 @@
         @click="emit('toggle-camera')">
         <van-icon name="revoke" size="22" />
       </van-button>
+
+      <!-- 屏幕共享（仅视频通话） -->
+      <van-button
+        v-if="cameraEnabled"
+        round
+        :class="isScreensharing ? 'btn-active-primary' : 'btn-control'"
+        :aria-label="isScreensharing ? t('voip.call.stop_screen_share') : t('voip.call.screen_share')"
+        @click="emit('toggle-screenshare')">
+        <van-icon name="desktop-o" size="22" />
+      </van-button>
     </div>
 
     <div class="hangup-row">
@@ -52,12 +62,14 @@ defineProps<{
   muted: boolean
   cameraEnabled: boolean
   speakerOn: boolean
+  isScreensharing: boolean
   callState?: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'toggle-mute'): void
   (e: 'toggle-camera'): void
+  (e: 'toggle-screenshare'): void
   (e: 'toggle-speaker'): void
   (e: 'hangup'): void
 }>()
@@ -93,6 +105,17 @@ const { t } = useI18n()
 
     @supports (color: color-mix(in srgb, red, blue)) {
       background: color-mix(in srgb, var(--tjg-color-danger-500) 60%, transparent);
+    }
+  }
+
+  .btn-active-primary {
+    @apply size-48px;
+    background: var(--tjg-color-primary-500);
+    color: var(--tjg-text-inverse);
+    border: none;
+
+    @supports (color: color-mix(in srgb, red, blue)) {
+      background: color-mix(in srgb, var(--tjg-color-primary-500) 60%, transparent);
     }
   }
 

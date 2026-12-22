@@ -56,9 +56,11 @@
         :muted="isAudioMuted"
         :camera-enabled="isVideo"
         :speaker-on="isSpeakerOn"
-        @toggle-mute="handleToggleMute"
+        :is-screensharing="isScreensharing"
+        @toggle-mute="toggleMute"
         @toggle-camera="handleSwitchCamera"
-        @toggle-speaker="handleToggleSpeaker"
+        @toggle-screenshare="toggleScreenshare"
+        @toggle-speaker="toggleSpeaker"
         @hangup="handleHangup" />
     </div>
   </div>
@@ -106,11 +108,13 @@ const {
   callInfo,
   isAudioMuted,
   isSpeakerOn,
+  isScreensharing,
   state,
   lastError,
   toggleSpeaker,
   startCall,
   toggleMute,
+  toggleScreenshare,
   answerCall,
   rejectCall,
   hangup
@@ -190,14 +194,6 @@ const showMediaErrorDialog = async (err: unknown, target: MediaErrorTarget): Pro
     closeOnClickOverlay: false
   }).catch(() => {})
   return true
-}
-
-const handleToggleMute = async () => {
-  await toggleMute()
-}
-
-const handleToggleSpeaker = async () => {
-  await toggleSpeaker()
 }
 
 const handleSwitchCamera = async () => {

@@ -11,7 +11,7 @@ interface AllowlistConfig {
 /** 内置默认集：按方案 §6.2 host 归属表中的固定 host */
 const DEFAULT_ALLOWLIST = 'https://gitee.com,https://api.siliconflow.cn,https://translate.googleapis.com'
 
-/** dev 默认集：在固定 host 基础上补本地 loopback（TrendRadar / Prometheus / consul 本地调试） */
+/** dev 默认集：在固定 host 基础上补本地 loopback（Prometheus / consul 本地调试） */
 const DEFAULT_ALLOWLIST_DEV = `${DEFAULT_ALLOWLIST},http://localhost,http://127.0.0.1`
 
 function homeserverEntry(url?: string): string | null {
