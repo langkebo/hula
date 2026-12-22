@@ -207,6 +207,9 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
       tabTextColorHoverLine: accentText,
       tabTextColorActiveBar: accentText,
       tabTextColorHoverBar: accentText,
+      tabTextColorCard: 'var(--tjg-text-secondary)',
+      tabTextColorActiveCard: accentText,
+      tabTextColorHoverCard: accentText,
       barColor: c.primary500
     },
     Statistic: {
@@ -217,6 +220,11 @@ const createThemeOverrides = (theme: ThemeName): GlobalThemeOverrides => {
       // Naive 默认 subtitleTextColor 取 textColor3（#8c8c8c / #f0f2f5 底 3.76:1），
       // 管理后台页头副标题属正文信息，改用语义正文次级色保证 >= 4.5:1。
       subtitleTextColor: 'var(--tjg-text-secondary)'
+    },
+    DataTable: {
+      // 表头文字在管理后台浅灰表头底上对比不足（实测 3.2:1），
+      // 表头属信息文本，改用语义正文次级色保证 >= 4.5:1。
+      thTextColor: 'var(--tjg-text-secondary)'
     },
     Popover: {
       padding: '5px',

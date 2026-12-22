@@ -139,7 +139,7 @@ const trendArrowPath = computed(() => {
 
 .admin-stat-card__label {
   font-size: var(--tjg-font-size-md);
-  color: var(--tjg-text-quaternary);
+  color: var(--tjg-text-secondary);
   margin-top: 2px;
 }
 

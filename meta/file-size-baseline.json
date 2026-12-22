@@ -241,7 +241,7 @@
     },
     {
       "file": "src/components/common/NaiveProvider.vue",
-      "lines": 459
+      "lines": 467
     },
     {
       "file": "src/services/matrix/MatrixClientAuth.ts",
