@@ -147,7 +147,11 @@ class MatrixMediaServiceClass extends MatrixMediaConfigMethods {
   ): Promise<EncryptedUploadResult> {
     this.assertClientReady()
     try {
-      const encryptedPayload = await matrixAttachmentEncryptionService.encryptAttachment(file)
+      const crypto = this.getClient().getCrypto()
+      if (!crypto) {
+        throw new Error(this.t('matrix_error.crypto.not_enabled'))
+      }
+      const encryptedPayload = await matrixAttachmentEncryptionService.encryptAttachment(file, crypto)
       const encryptedBlobFile = new File([encryptedPayload.encryptedData as BlobPart], file.name, {
         type: 'application/octet-stream'
       })

@@ -3,6 +3,11 @@ import { decryptAttachment as sdkDecryptAttachment, encryptAttachment as sdkEncr
 import { matrixAttachmentDecryptionService } from '../MatrixAttachmentDecryptionService'
 import { matrixAttachmentEncryptionService } from '../MatrixAttachmentEncryptionService'
 
+const sdkCrypto = {
+  encryptAttachment: sdkEncryptAttachment,
+  decryptAttachment: sdkDecryptAttachment
+}
+
 const toUnpaddedBase64 = (bytes: Uint8Array): string => {
   let binary = ''
   for (const byte of bytes) {
@@ -45,7 +50,8 @@ const legacyEncrypt = async (plaintext: Uint8Array<ArrayBuffer>) => {
 
 const encryptForTest = async (plaintext: Uint8Array) => {
   const { encryptedData, encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(
-    new Blob([plaintext as Uint8Array<ArrayBuffer>])
+    new Blob([plaintext as Uint8Array<ArrayBuffer>]),
+    sdkCrypto
   )
   return {
     ciphertext: new Uint8Array(await encryptedData.arrayBuffer()),
@@ -58,7 +64,7 @@ describe('MatrixAttachmentDecryptionService', () => {
     const plaintext = new TextEncoder().encode('端到端附件加解密往返')
     const { ciphertext, fileLike } = await encryptForTest(plaintext)
 
-    const decrypted = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)
+    const decrypted = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)
 
     expect(Array.from(decrypted)).toEqual(Array.from(plaintext))
   })
@@ -66,7 +72,7 @@ describe('MatrixAttachmentDecryptionService', () => {
   it('空附件往返得到空字节', async () => {
     const { ciphertext, fileLike } = await encryptForTest(new Uint8Array(0))
 
-    const decrypted = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)
+    const decrypted = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)
 
     expect(decrypted.length).toBe(0)
   })
@@ -75,7 +81,7 @@ describe('MatrixAttachmentDecryptionService', () => {
     const { ciphertext, fileLike } = await encryptForTest(new TextEncoder().encode('tamper me'))
     ciphertext[0] = ciphertext[0] ^ 0xff
 
-    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)).rejects.toThrow(
+    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)).rejects.toThrow(
       '加密附件校验失败'
     )
   })
@@ -84,7 +90,7 @@ describe('MatrixAttachmentDecryptionService', () => {
     const { ciphertext, fileLike } = await encryptForTest(new TextEncoder().encode('hash mismatch'))
     fileLike.hashes = { sha256: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }
 
-    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)).rejects.toThrow(
+    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)).rejects.toThrow(
       '加密附件校验失败'
     )
   })
@@ -96,7 +102,7 @@ describe('MatrixAttachmentDecryptionService', () => {
     const viaSdk = await sdkDecryptAttachment(ciphertext, fileLike)
     expect(Array.from(viaSdk)).toEqual(Array.from(plaintext))
 
-    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)
+    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)
     expect(Array.from(viaService)).toEqual(Array.from(plaintext))
   })
 
@@ -104,13 +110,14 @@ describe('MatrixAttachmentDecryptionService', () => {
     const plaintext = new TextEncoder().encode('sdk attachment ciphertext')
     const { data, file } = await sdkEncryptAttachment(plaintext, { url: 'mxc://hs.test/sdk' })
 
-    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(data, file)
+    const viaService = await matrixAttachmentDecryptionService.decryptAttachment(data, file, sdkCrypto)
     expect(Array.from(viaService)).toEqual(Array.from(plaintext))
 
-    const viaAdapter = await matrixAttachmentEncryptionService.encryptAttachment(new Blob([plaintext]))
+    const viaAdapter = await matrixAttachmentEncryptionService.encryptAttachment(new Blob([plaintext]), sdkCrypto)
     const decryptedAgain = await matrixAttachmentDecryptionService.decryptAttachment(
       new Uint8Array(await viaAdapter.encryptedData.arrayBuffer()),
-      { ...viaAdapter.encryptedFile, url: 'mxc://hs.test/adapter' }
+      { ...viaAdapter.encryptedFile, url: 'mxc://hs.test/adapter' },
+      sdkCrypto
     )
     expect(Array.from(decryptedAgain)).toEqual(Array.from(plaintext))
   })
@@ -119,7 +126,7 @@ describe('MatrixAttachmentDecryptionService', () => {
     const { ciphertext, fileLike } = await encryptForTest(new TextEncoder().encode('invalid descriptor'))
     fileLike.v = 'v1'
 
-    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike)).rejects.toThrow(
+    await expect(matrixAttachmentDecryptionService.decryptAttachment(ciphertext, fileLike, sdkCrypto)).rejects.toThrow(
       '加密附件描述符无效'
     )
   })

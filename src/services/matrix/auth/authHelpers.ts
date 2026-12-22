@@ -134,14 +134,17 @@ export function generateClientSecret(): string {
   return result
 }
 
-/** 创建临时 Matrix 客户端
+/**
+ * 创建临时 Matrix 客户端（不启动 sync）。
+ *
+ * @param homeserverUrl 可选显式 homeserver 地址；缺省时使用运行时配置
  */
-export function createTemporaryMatrixClient() {
-  const { homeserverUrl } = resolveMatrixRuntimeEndpointConfig()
+export function createTemporaryMatrixClient(homeserverUrl?: string) {
+  const targetHomeserverUrl = homeserverUrl ?? resolveMatrixRuntimeEndpointConfig().homeserverUrl
   const fetchFn = getRuntimeAwareFetchFn()
   return createClient({
-    baseUrl: homeserverUrl,
-    allowInsecureHttp: homeserverUrl.startsWith('http://'),
+    baseUrl: targetHomeserverUrl,
+    allowInsecureHttp: targetHomeserverUrl.startsWith('http://'),
     ...(fetchFn !== undefined ? { fetchFn } : {})
   })
 }

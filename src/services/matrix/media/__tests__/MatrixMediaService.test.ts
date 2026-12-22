@@ -4,6 +4,7 @@ import type { TelemetryManager } from 'matrix-js-sdk/telemetry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matrixAttachmentEncryptionService } from '../../crypto/MatrixAttachmentEncryptionService'
 import { matrixClientService } from '../../MatrixClientService'
+import { decryptAttachment as sdkDecryptAttachment, encryptAttachment as sdkEncryptAttachment } from '../../sdk'
 import { matrixMediaService } from '../MatrixMediaService'
 
 vi.mock('@tauri-apps/plugin-log', () => ({
@@ -18,9 +19,15 @@ vi.mock('@/utils/ImageUtils', () => ({
   formatFileSize: vi.fn((size: number) => `${size} B`)
 }))
 
+const cryptoStub = {
+  encryptAttachment: sdkEncryptAttachment,
+  decryptAttachment: sdkDecryptAttachment
+}
+
 const mockClient = {
   getHomeserverUrl: vi.fn(() => 'https://matrix.test'),
   getAccessToken: vi.fn(() => 'token123'),
+  getCrypto: vi.fn(() => cryptoStub),
   getMediaManager: vi.fn(() => ({
     uploadContent: vi.fn().mockResolvedValue({ content_uri: 'mxc://matrix.org/uploaded123' })
   })),
@@ -119,6 +126,7 @@ describe('MatrixMediaService', () => {
         content_uri: 'mxc://matrix.org/encrypted123'
       })
       vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: () => cryptoStub,
         getMediaManager: () => ({ uploadContent }),
         getProfileManager: () => ({ mxcUrlToHttp: vi.fn() })
       } as unknown as MatrixClient)
@@ -144,13 +152,24 @@ describe('MatrixMediaService', () => {
       expect(result.encryptedFile.hashes.sha256).toMatch(/\S+/)
       expect(result.encryptedFile.iv).toMatch(/\S+/)
     })
+
+    it('should throw when crypto is not enabled on the client', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: () => undefined,
+        getMediaManager: () => ({ uploadContent: vi.fn() }),
+        getProfileManager: () => ({ mxcUrlToHttp: vi.fn() })
+      } as unknown as MatrixClient)
+
+      const file = new File(['secret-content'], 'secret.txt', { type: 'text/plain' })
+      await expect(matrixMediaService.uploadEncryptedFile(file)).rejects.toThrow('加密未启用')
+    })
   })
 
   describe('downloadEncryptedFileBytes', () => {
     it('should download ciphertext and decrypt it back to plaintext', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValue(mockClient as unknown as MatrixClient)
       const sourceFile = new File(['secret-content'], 'secret.txt', { type: 'text/plain' })
-      const encryptedPayload = await matrixAttachmentEncryptionService.encryptAttachment(sourceFile)
+      const encryptedPayload = await matrixAttachmentEncryptionService.encryptAttachment(sourceFile, cryptoStub)
       const ciphertext = await encryptedPayload.encryptedData.arrayBuffer()
       const fetchMock = vi.fn().mockResolvedValue(
         new Response(ciphertext, {

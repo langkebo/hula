@@ -1,6 +1,9 @@
-import { AttachmentDecryptionError, decryptAttachment as sdkDecryptAttachment } from '@/services/matrix/sdk'
+import { AttachmentDecryptionError, type CryptoApi } from '@/services/matrix/sdk'
 import { unknownToObject } from '@/utils/typeGuard'
 import type { EncryptedAttachmentFile } from './MatrixAttachmentEncryptionService'
+
+/** 附件解密所需的 SDK crypto 能力子集（由 `client.getCrypto()` 提供）。 */
+export type AttachmentDecryptionCrypto = Pick<CryptoApi, 'decryptAttachment'>
 
 /**
  * 待解析的加密附件（来自事件 content）。
@@ -31,7 +34,7 @@ function mapDecryptionError(error: AttachmentDecryptionError): Error {
 /**
  * Matrix v2 附件解密适配层。
  *
- * 解密与完整性校验由 SDK `decryptAttachment` 提供（P1-4）；
+ * 解密与完整性校验由 SDK `CryptoApi.decryptAttachment` 实例方法提供；
  * 本层保留事件 content 的宽松解析（`parseEncryptedFile`）、错误文案映射与批量并发编排（`decryptBatch`）。
  */
 class MatrixAttachmentDecryptionService {
@@ -82,13 +85,15 @@ class MatrixAttachmentDecryptionService {
     }
   }
 
+  /** 使用注入的 crypto 实例方法解密并校验附件 */
   async decryptAttachment(
     source: ArrayBuffer | Uint8Array,
-    fileLike: MatrixEncryptedAttachmentLike
+    fileLike: MatrixEncryptedAttachmentLike,
+    crypto: AttachmentDecryptionCrypto
   ): Promise<Uint8Array> {
     const encryptedFile = this.parseEncryptedFile(fileLike)
     try {
-      return await sdkDecryptAttachment(source, encryptedFile)
+      return await crypto.decryptAttachment(source, encryptedFile)
     } catch (err) {
       if (err instanceof AttachmentDecryptionError) {
         throw mapDecryptionError(err)
@@ -104,10 +109,12 @@ class MatrixAttachmentDecryptionService {
    * 结果顺序与输入一致，每项携带 index + ok 标志。
    *
    * @param items 待解密附件列表（source + fileLike）
+   * @param crypto 提供 `decryptAttachment` 的 SDK crypto 实例
    * @param concurrency 最大并发数，默认 4
    */
   async decryptBatch(
     items: { source: ArrayBuffer | Uint8Array; fileLike: MatrixEncryptedAttachmentLike }[],
+    crypto: AttachmentDecryptionCrypto,
     concurrency = 4
   ): Promise<DecryptBatchResult[]> {
     const results: DecryptBatchResult[] = new Array(items.length)
@@ -122,7 +129,7 @@ class MatrixAttachmentDecryptionService {
         cursor++
         const item = items[index]
         try {
-          const data = await this.decryptAttachment(item.source, item.fileLike)
+          const data = await this.decryptAttachment(item.source, item.fileLike, crypto)
           results[index] = { index, ok: true, data }
         } catch (err) {
           results[index] = {

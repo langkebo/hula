@@ -1,29 +1,13 @@
 import { createLogger } from '@/utils/Logger'
 import { requireSubtleCrypto } from '@/utils/webCompat'
 import { matrixClientService } from '../MatrixClientService'
-import { matrixHttpClient } from '../MatrixHttpClient'
-import { MATRIX_PATHS } from '../paths'
 import { createTemporaryMatrixClient } from './authHelpers'
+import { discoverOidcWithCache, type OidcDiscoveryDocument } from './oidcDiscoveryCache'
 import { exchangeOidcTokenForMatrixToken, type MatrixTokenExchangeResult } from './oidcTokenExchange'
 
-const logger = createLogger('MatrixOidcService')
+export type { OidcDiscoveryDocument } from './oidcDiscoveryCache'
 
-export interface OidcDiscoveryDocument {
-  issuer: string
-  authorization_endpoint: string
-  token_endpoint: string
-  userinfo_endpoint: string
-  jwks_uri: string
-  registration_endpoint?: string
-  scopes_supported?: string[]
-  response_types_supported: string[]
-  response_modes_supported?: string[]
-  grant_types_supported?: string[]
-  subject_types_supported: string[]
-  id_token_signing_alg_values_supported?: string[]
-  token_endpoint_auth_methods_supported?: string[]
-  code_challenge_methods_supported?: string[]
-}
+const logger = createLogger('MatrixOidcService')
 
 export interface OidcUserInfo {
   sub: string
@@ -86,6 +70,8 @@ class MatrixOidcService {
   /**
    * 拉取并缓存指定 homeserver 的 OIDC 发现文档，同时记录 homeserver 地址。
    *
+   * 经 SDK `OidcManager` 获取：优先复用 `getCachedDiscovery()` 缓存，避免登录页重复请求。
+   *
    * @returns 发现文档；请求失败时返回 `null`
    */
   async discoverOidc(homeserverUrl: string): Promise<OidcDiscoveryDocument | null> {
@@ -93,10 +79,7 @@ class MatrixOidcService {
       logger.info(`[MatrixOidcService] Discovering OIDC for ${homeserverUrl}`)
       this.setHomeserverUrl(homeserverUrl)
 
-      const url = `${homeserverUrl}${MATRIX_PATHS.WELL_KNOWN.OIDC_DISCOVERY}`
-
-      // 绝对 URL 由 MatrixHttpClient 原样透传（不参与 homeserver 前缀拼接）
-      const discovery = await matrixHttpClient.request<OidcDiscoveryDocument>('GET', url)
+      const discovery = await discoverOidcWithCache(homeserverUrl)
       this.discovery = discovery
       logger.info(`[MatrixOidcService] OIDC discovered successfully. Issuer: ${discovery.issuer}`)
       return discovery

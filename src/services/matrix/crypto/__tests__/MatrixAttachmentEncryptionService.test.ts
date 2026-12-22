@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { matrixAttachmentEncryptionService } from '../MatrixAttachmentEncryptionService'
+import { describe, expect, it, vi } from 'vitest'
+import { encryptAttachment as sdkEncryptAttachment } from '../../sdk'
+import {
+  type AttachmentEncryptionCrypto,
+  matrixAttachmentEncryptionService
+} from '../MatrixAttachmentEncryptionService'
 
 const UNPADDED_BASE64 = /^[A-Za-z0-9+/]+$/
+
+const crypto: AttachmentEncryptionCrypto = { encryptAttachment: sdkEncryptAttachment }
 
 describe('MatrixAttachmentEncryptionService', () => {
   it('输出 Matrix v2 加密附件元数据契约（alg/kty/v/iv/hashes）', async () => {
     const source = new Blob([new Uint8Array([1, 2, 3, 4, 5])])
 
-    const { encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(source)
+    const { encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(source, crypto)
 
     expect(encryptedFile.v).toBe('v2')
     expect(encryptedFile.key.alg).toBe('A256CTR')
@@ -21,7 +27,7 @@ describe('MatrixAttachmentEncryptionService', () => {
   })
 
   it('IV 为 16 字节计数器块且后 8 字节为零（AES-CTR 规范要求）', async () => {
-    const { encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(new Blob(['payload']))
+    const { encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(new Blob(['payload']), crypto)
 
     const padded = encryptedFile.iv.padEnd(Math.ceil(encryptedFile.iv.length / 4) * 4, '=')
     const counter = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))
@@ -34,7 +40,8 @@ describe('MatrixAttachmentEncryptionService', () => {
     const plaintext = new TextEncoder().encode('hula attachment secret')
 
     const { encryptedData, encryptedFile } = await matrixAttachmentEncryptionService.encryptAttachment(
-      new Blob([plaintext])
+      new Blob([plaintext]),
+      crypto
     )
     const ciphertext = new Uint8Array(await encryptedData.arrayBuffer())
 
@@ -49,10 +56,19 @@ describe('MatrixAttachmentEncryptionService', () => {
   it('每次加密使用随机密钥与 IV（同一明文产生不同密文）', async () => {
     const source = new Blob(['same plaintext'])
 
-    const first = await matrixAttachmentEncryptionService.encryptAttachment(source)
-    const second = await matrixAttachmentEncryptionService.encryptAttachment(source)
+    const first = await matrixAttachmentEncryptionService.encryptAttachment(source, crypto)
+    const second = await matrixAttachmentEncryptionService.encryptAttachment(source, crypto)
 
     expect(first.encryptedFile.key.k).not.toBe(second.encryptedFile.key.k)
     expect(first.encryptedFile.iv).not.toBe(second.encryptedFile.iv)
+  })
+
+  it('调用注入的 crypto 实例方法（client.getCrypto()）', async () => {
+    const encryptAttachment = vi.fn(sdkEncryptAttachment)
+
+    await matrixAttachmentEncryptionService.encryptAttachment(new Blob(['instance']), { encryptAttachment })
+
+    expect(encryptAttachment).toHaveBeenCalledTimes(1)
+    expect(encryptAttachment.mock.calls[0]?.[0]).toBeInstanceOf(Blob)
   })
 })

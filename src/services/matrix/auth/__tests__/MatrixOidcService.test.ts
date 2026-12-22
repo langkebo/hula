@@ -4,11 +4,15 @@ import { setupMswServer } from '@/../tests/msw'
 import { matrixHttpClient } from '@/services/matrix/MatrixHttpClient'
 import { matrixClientService } from '../../MatrixClientService'
 import { matrixOidcService } from '../MatrixOidcService'
+import { __resetOidcDiscoveryCacheForTests } from '../oidcDiscoveryCache'
 
 const TEST_BASE_URL = 'https://hs.example.com'
 
+let discoveryRequestCount = 0
+
 setupMswServer(
   http.get(`${TEST_BASE_URL}/.well-known/openid-configuration`, () => {
+    discoveryRequestCount += 1
     return HttpResponse.json({
       issuer: 'https://issuer.example.com',
       authorization_endpoint: 'https://issuer.example.com/auth',
@@ -46,6 +50,8 @@ const resetOidcServiceState = () => {
 describe('MatrixOidcService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    discoveryRequestCount = 0
+    __resetOidcDiscoveryCacheForTests()
     vi.spyOn(matrixClientService, 'getClient').mockReturnValue(null)
     sessionStorage.clear()
     resetOidcServiceState()
@@ -60,16 +66,6 @@ describe('MatrixOidcService', () => {
   })
 
   it('should discover oidc and generate authorization url', async () => {
-    vi.mocked(matrixHttpClient.request).mockResolvedValue({
-      issuer: 'https://issuer.example.com',
-      authorization_endpoint: 'https://issuer.example.com/auth',
-      token_endpoint: 'https://issuer.example.com/token',
-      userinfo_endpoint: 'https://issuer.example.com/userinfo',
-      jwks_uri: 'https://issuer.example.com/jwks',
-      response_types_supported: ['code'],
-      subject_types_supported: ['public']
-    })
-
     const discovered = await matrixOidcService.discoverOidc(TEST_BASE_URL)
     const url = await matrixOidcService.getAuthorizationUrl({
       redirectUri: 'http://localhost/oidc/callback',
@@ -77,8 +73,30 @@ describe('MatrixOidcService', () => {
     })
 
     expect(discovered?.issuer).toBe('https://issuer.example.com')
+    expect(discovered?.userinfo_endpoint).toBe('https://issuer.example.com/userinfo')
     expect(url).toContain('https://issuer.example.com/auth')
     expect(url).toContain('state=fixed-state')
+    expect(discoveryRequestCount).toBe(1)
+  })
+
+  it('should reuse cached discovery on repeated login page discovery calls', async () => {
+    const first = await matrixOidcService.discoverOidc(TEST_BASE_URL)
+    const second = await matrixOidcService.discoverOidc(TEST_BASE_URL)
+
+    expect(first?.issuer).toBe('https://issuer.example.com')
+    expect(second?.issuer).toBe('https://issuer.example.com')
+    expect(discoveryRequestCount).toBe(1)
+  })
+
+  it('should deduplicate concurrent discovery requests for the same homeserver', async () => {
+    const [first, second] = await Promise.all([
+      matrixOidcService.discoverOidc(TEST_BASE_URL),
+      matrixOidcService.discoverOidc(TEST_BASE_URL)
+    ])
+
+    expect(first?.issuer).toBe('https://issuer.example.com')
+    expect(second?.issuer).toBe('https://issuer.example.com')
+    expect(discoveryRequestCount).toBe(1)
   })
 
   it('should return null when callback state invalid', async () => {

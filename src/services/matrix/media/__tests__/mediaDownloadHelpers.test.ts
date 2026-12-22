@@ -34,18 +34,22 @@ vi.mock('@/services/matrix/crypto/MatrixAttachmentDecryptionService', async () =
   }
 })
 
+/** 由 `client.getCrypto()` 返回的 crypto 实例桩 */
+const cryptoStub = { decryptAttachment: vi.fn() }
+
 /**
  * 构造模拟 MatrixClient。
  *
  * MSC3916 兜底 URL 现在由 SDK 的 media manager 按路由表构建，
  * 因此 client 需要提供 `getMediaManager().getDownloadUrl()`。
  */
-function createClient(overrides: { token?: string | null; homeserverUrl?: string } = {}) {
+function createClient(overrides: { token?: string | null; homeserverUrl?: string; crypto?: unknown } = {}) {
   const homeserverUrl = overrides.homeserverUrl ?? 'https://hs.example.com'
   const base = homeserverUrl.replace(/\/$/, '')
   return {
     getAccessToken: () => overrides.token ?? null,
     getHomeserverUrl: () => homeserverUrl,
+    getCrypto: () => ('crypto' in overrides ? overrides.crypto : cryptoStub),
     getMediaManager: () => ({
       getDownloadUrl: (mxcUrl: string, options?: { useAuthentication?: boolean }) =>
         options?.useAuthentication
@@ -310,7 +314,25 @@ describe('downloadEncryptedFileBytes', () => {
 
     expect(parseEncryptedFile).toHaveBeenCalledWith(parsed)
     expect(downloadRaw).toHaveBeenCalledTimes(1)
-    expect(decryptAttachment).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), parsed)
+    expect(decryptAttachment).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), parsed, cryptoStub)
     expect(result).toEqual(new Uint8Array([9, 9]))
+  })
+
+  it('should throw when crypto is not enabled on the client', async () => {
+    const parsed: EncryptedAttachmentFile = {
+      url: 'mxc://server/enc',
+      key: { kty: 'oct', key_ops: ['decrypt'], alg: 'A256CTR', k: 'a', ext: true },
+      iv: 'a',
+      hashes: { sha256: 'a' },
+      v: 'v2'
+    }
+    parseEncryptedFile.mockReturnValue(parsed)
+    const client = createClient({ token: null, crypto: null })
+
+    await expect(downloadEncryptedFileBytes(client, parsed, (m) => m, t)).rejects.toThrow(
+      'matrix_error.crypto.not_enabled'
+    )
+    expect(downloadRaw).not.toHaveBeenCalled()
+    expect(decryptAttachment).not.toHaveBeenCalled()
   })
 })

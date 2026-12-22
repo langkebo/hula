@@ -1,4 +1,7 @@
-import { encryptAttachment } from '@/services/matrix/sdk'
+import type { CryptoApi } from '@/services/matrix/sdk'
+
+/** 附件加密所需的 SDK crypto 能力子集（由 `client.getCrypto()` 提供）。 */
+export type AttachmentEncryptionCrypto = Pick<CryptoApi, 'encryptAttachment'>
 
 export interface EncryptedAttachmentFile {
   url: string
@@ -22,13 +25,13 @@ interface EncryptedAttachmentPayload {
 /**
  * Matrix v2 附件加密适配层。
  *
- * 核心加解密算法由 SDK `encryptAttachment` 提供（P1-4，AES-256-CTR + SHA-256）；
+ * 核心加解密算法由 SDK `CryptoApi.encryptAttachment` 实例方法提供（AES-256-CTR + SHA-256）；
  * 本层只负责把返回的 `Uint8Array` 包装为上传所用的 `Blob`，并输出事件 content.file 所需描述符。
  */
 class MatrixAttachmentEncryptionService {
-  /** 使用 SDK AES-CTR 加密附件并返回密文与密钥描述符 */
-  async encryptAttachment(source: Blob): Promise<EncryptedAttachmentPayload> {
-    const { data, file } = await encryptAttachment(source)
+  /** 使用注入的 crypto 实例方法加密附件并返回密文与密钥描述符 */
+  async encryptAttachment(source: Blob, crypto: AttachmentEncryptionCrypto): Promise<EncryptedAttachmentPayload> {
+    const { data, file } = await crypto.encryptAttachment(source)
 
     return {
       encryptedData: new Blob([data], { type: 'application/octet-stream' }),
