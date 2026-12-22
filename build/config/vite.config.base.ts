@@ -106,13 +106,21 @@ export const baseConfig: UserConfig = {
     appVersionPlugin()
   ],
   worker: {
-    format: 'es'
+    format: 'es',
+    rolldownOptions: {
+      // worker 子构建独立读取该配置，不会继承 build.rolldownOptions；同步关闭耗时统计告警。
+      checks: {
+        bundlerTimings: false
+      }
+    }
   },
   build: {
     target: ['chrome90', 'edge90', 'firefox90', 'safari15'],
     cssCodeSplit: true,
     minify: 'esbuild',
-    chunkSizeWarningLimit: 500,
+    // 重型依赖（vue-office-pdf 约 2.8 MB、matrix-sdk / vendor 约 1.3 MB 等）均为按需加载的
+    // 独立 chunk，单 chunk 500 kB 阈值会产生常驻告警；提升到覆盖现有最大 chunk 的 3000 kB。
+    chunkSizeWarningLimit: 3000,
     reportCompressedSize: false,
     modulePreload: {
       polyfill: true,
@@ -127,7 +135,14 @@ export const baseConfig: UserConfig = {
       }
     },
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
+      // 构建耗时统计仅用于性能分析，常规构建关闭以避免输出冗余的 PLUGIN_TIMINGS 告警。
+      checks: {
+        bundlerTimings: false,
+        // 现有 store/service 存在跨 chunk 的既有循环依赖（保留以维持模块初始化顺序），
+        // avoidRedundantChunkLoads 无法折叠时产生的提示对产物无影响，关闭该告警避免构建噪声。
+        ineffectiveChunkOptimization: false
+      },
       output: {
         chunkFileNames: 'static/js/[name]-[hash].js',
         entryFileNames: 'static/js/[name]-[hash].js',

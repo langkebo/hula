@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { StoresEnum } from '@/enums'
+import { StoresEnum } from '@/enums/app'
 import { TauriCommand } from '@/enums/tauri'
 import { isAuthRejectionError } from '@/services/matrix/auth/authErrors'
 import { clearSenderDeviceCache } from '@/services/matrix/crypto/messageTrustCache'

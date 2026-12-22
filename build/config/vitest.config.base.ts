@@ -6,7 +6,7 @@ import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
 import Components from 'unplugin-vue-components/vite'
 import type { UserConfig } from 'vite'
 import { defineConfig } from 'vitest/config'
-import { getComponentsDirs, getComponentsDtsPath, getComponentsGlobs } from './components'
+import { getComponentsDirs, getComponentsDtsPath, getComponentsGlobs } from './components.ts'
 
 const testPlatform = process.env.TAURI_ENV_PLATFORM
 const testComponentsDirs = getComponentsDirs(testPlatform)

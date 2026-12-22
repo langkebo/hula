@@ -11,7 +11,7 @@ export const desktopConfig: UserConfig = mergeConfig(baseConfig, {
   // 截图窗口使用独立轻量入口：capture.html 只装配 Capture.vue 与主题/i18n，
   // 不引入 src/main.ts 的 Matrix 模块图（详见 src/entries/capture.ts）。
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         main: entry('index.html'),
         capture: entry('capture.html')

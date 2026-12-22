@@ -6,7 +6,7 @@
  * state — they only read/write DOM nodes and the global Selection.
  */
 import type { Ref } from 'vue'
-import { MsgEnum } from '@/enums'
+import { MsgEnum } from '@/enums/chat'
 import type { SelectionRange } from './useCommon'
 
 /**

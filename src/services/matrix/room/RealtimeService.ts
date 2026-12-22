@@ -1,4 +1,4 @@
-import { RoomTypeEnum } from '@/enums'
+import { RoomTypeEnum } from '@/enums/room'
 import type { MatrixClient, MatrixEvent, Room, RoomMember, RoomState } from '@/services/matrix/sdk'
 import type { RoomInfo } from '@/services/types'
 import { createLogger } from '@/utils/Logger'

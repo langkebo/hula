@@ -137,6 +137,8 @@ const dynamicChunkRules: Array<{ test: RegExp; chunkName: (match: RegExpMatchArr
  */
 export interface CodeSplittingGroup {
   name: string | ((moduleId: string) => string | null)
+  /** 函数式 name 的调试标识，供 bundler timing 报告定位分组 */
+  debugName?: string
   test: (moduleId: string) => boolean
   priority: number
   /**
@@ -188,6 +190,7 @@ export function createCodeSplittingGroups(): CodeSplittingGroup[] {
         const match = normalizeModuleId(moduleId).match(rule.test)
         return match ? rule.chunkName(match) : null
       },
+      debugName: 'vue-office-dynamic',
       test: (moduleId) => rule.test.test(normalizeModuleId(moduleId)),
       priority: 1,
       includeDependenciesRecursively: false

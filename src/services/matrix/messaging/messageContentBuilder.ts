@@ -1,5 +1,5 @@
 import { MatrixBurnDuration, MatrixContentField, MatrixMsgType } from '@/common/matrixConstants'
-import { MsgEnum } from '@/enums'
+import { MsgEnum } from '@/enums/chat'
 import { ContentHelpers, type IContent, LocationAssetType } from '@/services/matrix/sdk'
 
 /**

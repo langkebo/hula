@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
 
 import { defineConfig, mergeConfig } from 'vitest/config'
-import { baseVitestConfig } from './build/config/vitest.config.base'
+import { baseVitestConfig } from './build/config/vitest.config.base.ts'
 
 export default defineConfig(
   mergeConfig(baseVitestConfig, {

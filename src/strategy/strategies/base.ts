@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import { AppException } from '@/common/exception.ts'
 import type { UploadOptions, UploadProviderEnum } from '@/composables/common/useUpload'
-import { MessageStatusEnum, MsgEnum } from '@/enums'
+import { MessageStatusEnum, MsgEnum } from '@/enums/chat'
 import type { MessageType } from '@/stores/domains/chat/chat/message'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import { useMatrixStore } from '@/stores/domains/chat/matrix'

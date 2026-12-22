@@ -1,4 +1,4 @@
-import { MessageStatusEnum, MsgEnum } from '@/enums'
+import { MessageStatusEnum, MsgEnum } from '@/enums/chat'
 import type { EncryptedAttachmentFile } from '@/services/matrix/crypto/MatrixAttachmentEncryptionService'
 import type { IContent, MatrixEvent } from '@/services/matrix/sdk'
 import type {

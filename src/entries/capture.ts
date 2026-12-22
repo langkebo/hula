@@ -6,7 +6,7 @@
  * 导入期即构造），让一个透明浮层窗口付出完整 SDK 的加载与内存成本。
  * 因此这里只挂载 `Capture.vue` 与它真正依赖的主题/i18n/样式。
  */
-import 'uno.css'
+import '@/styles/uno'
 import '@unocss/reset/eric-meyer.css'
 import '@/styles/css/design-tokens.css'
 import '@/styles/scss/global/base.scss'

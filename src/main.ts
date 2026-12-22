@@ -1,4 +1,4 @@
-import 'uno.css'
+import '@/styles/uno'
 import '@unocss/reset/eric-meyer.css'
 import '@/styles/css/design-tokens.css'
 import '@/styles/scss/global/base.scss'

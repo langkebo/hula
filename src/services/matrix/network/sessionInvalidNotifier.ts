@@ -1,5 +1,5 @@
 import { useMitt } from '@/composables/common/useMitt'
-import { MittEnum } from '@/enums'
+import { MittEnum } from '@/enums/chat'
 import { MATRIX_ROOT } from '@/services/matrix/paths/prefixes'
 import { createLogger } from '@/utils/Logger'
 
