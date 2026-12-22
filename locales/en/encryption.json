@@ -301,6 +301,7 @@
     "version_label": "Backup version",
     "version_placeholder": "Select the backup version to restore",
     "backup_info_unavailable": "Could not load backup info, so the backup version is unknown. Please retry.",
+    "backup_missing_guide": "Key backup is not enabled for this account, so message history keys cannot be restored from the server. First enable key backup on an old device that you are signed in to and that can decrypt your history, then come back and restore here with your recovery key or passphrase.",
     "select_file": "Select key file",
     "file_hint": "Supports key files exported from another device (.txt / .json).",
     "file_required": "Select a key file first",

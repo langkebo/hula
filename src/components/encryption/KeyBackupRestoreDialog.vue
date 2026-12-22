@@ -22,6 +22,11 @@
           </div>
         </n-alert>
 
+        <!-- 服务端尚无密钥备份：明确引导先在旧设备开启备份 -->
+        <n-alert v-if="backupMissing && !backupInfoError" type="info" class="mb-12px" data-test="backup-missing-guide">
+          {{ t('encryption.backup_restore_dialog.backup_missing_guide') }}
+        </n-alert>
+
         <!-- Version selection -->
         <div v-if="backupVersions.length > 1" class="version-section">
           <n-form-item :label="t('encryption.backup_restore_dialog.version_label')">
@@ -202,6 +207,7 @@ const {
   backupVersions,
   selectedVersion,
   backupInfoError,
+  backupMissing,
   versionOptions,
   formData,
   fileName,

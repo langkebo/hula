@@ -27,5 +27,10 @@
   "burn_cross_server_notice": "This room spans servers. Deletion is performed by the server hosting the message author.",
   "preparing_session": "Preparing session...",
   "room_readonly": "This room is read-only. You cannot send messages.",
+  "room_invite_prompt": "You have been invited to this room. Accept to start chatting.",
+  "room_invite_accept": "Accept",
+  "room_invite_reject": "Decline",
+  "room_invite_accepted": "Invitation accepted",
+  "room_invite_rejected": "Invitation declined",
   "recently_used": "Recently Used"
 }

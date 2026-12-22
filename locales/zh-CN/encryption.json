@@ -301,6 +301,7 @@
     "version_label": "备份版本",
     "version_placeholder": "请选择要恢复的备份版本",
     "backup_info_unavailable": "备份信息读取失败，暂时无法确认备份版本，请重试",
+    "backup_missing_guide": "当前账号尚未开启密钥备份，无法从服务器恢复历史消息密钥。请先在已登录且能解密历史消息的旧设备上开启密钥备份，再回到本设备使用恢复密钥或安全短语恢复。",
     "select_file": "选择密钥文件",
     "file_hint": "支持从其他设备导出的密钥文件（.txt / .json）。",
     "file_required": "请先选择密钥文件",

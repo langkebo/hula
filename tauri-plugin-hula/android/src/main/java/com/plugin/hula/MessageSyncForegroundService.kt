@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
 /**
@@ -30,10 +31,13 @@ class MessageSyncForegroundService : Service() {
         private const val NOTIFICATION_ID = 10087
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -63,12 +67,47 @@ class MessageSyncForegroundService : Service() {
         } catch (e: Exception) {
             // Android 14+ 前台服务类型声明缺失或系统限制时会抛 SecurityException，
             // 保活失败不应导致应用崩溃，WebView 本身仍在运行。
+            releaseWakeLock()
             stopSelf()
             return START_NOT_STICKY
         }
 
+        // 熄屏后 CPU 会进入休眠，WebView 的同步长轮询与重连定时器随之停摆；
+        // 持有一个 PARTIAL_WAKE_LOCK 让同步在后台/熄屏期间继续运行，停止保活时释放。
+        acquireWakeLock()
+
         // 系统回收进程后尝试恢复保活；若用户已退出登录，前端会在启动后调用停止命令清理。
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        try {
+            wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "hula:messageSync"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: SecurityException) {
+            wakeLock = null
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: RuntimeException) {
+        } finally {
+            wakeLock = null
+        }
     }
 
     private fun ensureNotificationChannel() {

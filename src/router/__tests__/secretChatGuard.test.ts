@@ -152,6 +152,8 @@ describe('secretChatGuard — 具体房间（兜底）', () => {
     const result = await h.guard(createRoute(`/message/${PRIVATE_ROOM}`, 'message', { roomId: PRIVATE_ROOM }))
     expect(result).toBe('/message')
     expect(h.warnNotConfigured).toHaveBeenCalledTimes(1)
+    // 具体房间被拦截时要带上 roomId，配置引导才能提供「移出私密并打开」恢复动作
+    expect(h.warnNotConfigured).toHaveBeenCalledWith(PRIVATE_ROOM)
   })
 
   it('非房间路由不触发登记表加载', async () => {
@@ -180,5 +182,22 @@ describe('useSecretChatGate — 未配置密码引导', () => {
 
     closeSecretChatNotConfiguredGuide()
     expect(notConfigured.value).toBe(false)
+  })
+
+  it('引导状态记录并清理被拦截的目标房间', () => {
+    const { notConfigured, notConfiguredRoomId } = useSecretChatGate()
+
+    openSecretChatNotConfiguredGuide(PRIVATE_ROOM)
+    expect(notConfigured.value).toBe(true)
+    expect(notConfiguredRoomId.value).toBe(PRIVATE_ROOM)
+
+    // 列表页拦截不针对具体房间：清空残留目标，避免误显示恢复动作
+    openSecretChatNotConfiguredGuide()
+    expect(notConfiguredRoomId.value).toBeNull()
+
+    openSecretChatNotConfiguredGuide(PRIVATE_ROOM)
+    closeSecretChatNotConfiguredGuide()
+    expect(notConfigured.value).toBe(false)
+    expect(notConfiguredRoomId.value).toBeNull()
   })
 })

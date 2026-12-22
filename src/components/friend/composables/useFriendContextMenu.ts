@@ -7,6 +7,7 @@ import { CallTypeEnum, RoomTypeEnum } from '@/enums'
 import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendService'
 import { matrixSpecialFriendService } from '@/services/matrix/friends/MatrixSpecialFriendService'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import { ensureRoomNormalForDirectChat } from '@/services/matrix/privateChat/roomPrivacyRestore'
 import { matrixPresenceService } from '@/services/matrix/user/MatrixPresenceService'
 import { type MatrixContact, useContactStore } from '@/stores/domains/chat/contacts'
 
@@ -72,6 +73,8 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
     // 否则（后端残留 stale/非成员房间，如账号被移出后 friends/dm 仍返回 room_id）
     // 走新建流程，避免切到一个 unread_count/typing/send 全被 403 拒绝的无效房间。
     if (dmInfo.room_id && isJoinedRoom(dmInfo.room_id)) {
+      // 历史误标私密的 DM 复用普通入口打开前先解除私密标记，否则会被私密门禁拦截。
+      await ensureRoomNormalForDirectChat(dmInfo.room_id)
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(dmInfo.room_id)
       return
@@ -90,6 +93,7 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
     if (serverRoomId) {
       // 服务端可能返回「本端尚未加入」的房间（邀请态），openMsgSessionByRoomId
       // 负责后续 join；不要在这里再判 isJoinedRoom 决定是否打开。
+      await ensureRoomNormalForDirectChat(serverRoomId)
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(serverRoomId)
       return
@@ -98,6 +102,7 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
     // 服务端端点不可用时的回落：保持原有客户端建 DM 行为（仅普通 DM）。
     const roomId = await contactStore.startDirectRoom(friend.userId, false)
     if (roomId) {
+      await ensureRoomNormalForDirectChat(roomId)
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(roomId)
     }

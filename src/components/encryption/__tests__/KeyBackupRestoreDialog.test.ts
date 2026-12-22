@@ -324,6 +324,17 @@ describe('KeyBackupRestoreDialog', () => {
     expect(wrapper.find('[data-test="backup-info-error"]').exists()).toBe(false)
   })
 
+  it('服务端尚无密钥备份时展示旧设备开启备份引导', async () => {
+    getKeyBackupInfoMock.mockResolvedValueOnce(null)
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="backup-missing-guide"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('请先在已登录且能解密历史消息的旧设备上开启密钥备份')
+    expect(wrapper.find('[data-test="backup-info-error"]').exists()).toBe(false)
+  })
+
   it('取消时重置表单和恢复状态', async () => {
     const wrapper = mountComponent()
     const vm = getVm(wrapper)

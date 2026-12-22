@@ -15,7 +15,11 @@ const {
   loggerErrorMock,
   mittOnMock,
   mittOffMock,
-  mittEmitMock
+  mittEmitMock,
+  joinRoomMock,
+  leaveRoomMock,
+  getSessionListMock,
+  routerReplaceMock
 } = vi.hoisted(() => ({
   showFeedbackMock: vi.fn(),
   showErrorMock: vi.fn(),
@@ -27,7 +31,11 @@ const {
   loggerErrorMock: vi.fn(),
   mittOnMock: vi.fn(),
   mittOffMock: vi.fn(),
-  mittEmitMock: vi.fn()
+  mittEmitMock: vi.fn(),
+  joinRoomMock: vi.fn(),
+  leaveRoomMock: vi.fn(),
+  getSessionListMock: vi.fn(),
+  routerReplaceMock: vi.fn()
 }))
 
 const burnAfterReadState = ref(false)
@@ -60,6 +68,19 @@ vi.mock('vue-i18n', () => ({
   useI18n: () => ({
     t: (key: string) => key
   })
+}))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({
+    replace: routerReplaceMock
+  })
+}))
+
+vi.mock('@/services/matrix/room/RoomFacade', () => ({
+  matrixRoomActionFacade: {
+    joinRoom: joinRoomMock,
+    leaveRoom: leaveRoomMock
+  }
 }))
 
 vi.mock('@/common/constants', () => ({
@@ -241,7 +262,8 @@ describe('ChatFooter', () => {
     })
 
     chatStore = reactive({
-      isMsgMultiChoose: false
+      isMsgMultiChoose: false,
+      getSessionList: getSessionListMock
     })
 
     historyStore = reactive({
@@ -263,6 +285,10 @@ describe('ChatFooter', () => {
     sendEmojiDirectMock.mockResolvedValue(undefined)
     sendFilesDirectMock.mockResolvedValue(undefined)
     sendLinkPreviewDirectMock.mockResolvedValue(undefined)
+    joinRoomMock.mockResolvedValue(undefined)
+    leaveRoomMock.mockResolvedValue(undefined)
+    getSessionListMock.mockResolvedValue(undefined)
+    routerReplaceMock.mockResolvedValue(undefined)
   })
 
   it('uses action feedback for burn-after-read enable and disable states', async () => {
@@ -376,5 +402,46 @@ describe('ChatFooter', () => {
 
     expect(loggerErrorMock).toHaveBeenCalled()
     expect(showFeedbackMock).toHaveBeenCalledWith('chat.link_preview.send_failed', 'error')
+  })
+
+  it('accepts a room invite from the readonly overlay and refreshes the session list', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    await (wrapper.vm as unknown as { handleAcceptRoomInvite: () => Promise<void> }).handleAcceptRoomInvite()
+    await flushPromises()
+
+    expect(joinRoomMock).toHaveBeenCalledWith('!room:example.com')
+    expect(getSessionListMock).toHaveBeenCalledWith(true)
+    expect(showFeedbackMock).toHaveBeenCalledWith('editor.room_invite_accepted', 'success')
+    expect(routerReplaceMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a room invite, refreshes the list and leaves the chat page', async () => {
+    mobileState = true
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    await (wrapper.vm as unknown as { handleRejectRoomInvite: () => Promise<void> }).handleRejectRoomInvite()
+    await flushPromises()
+
+    expect(leaveRoomMock).toHaveBeenCalledWith('!room:example.com')
+    expect(getSessionListMock).toHaveBeenCalledWith(true)
+    expect(showFeedbackMock).toHaveBeenCalledWith('editor.room_invite_rejected', 'success')
+    expect(routerReplaceMock).toHaveBeenCalledWith('/mobile/message')
+  })
+
+  it('surfaces join failure when accepting an invite fails', async () => {
+    const failure = new Error('join failed')
+    joinRoomMock.mockRejectedValueOnce(failure)
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    await (wrapper.vm as unknown as { handleAcceptRoomInvite: () => Promise<void> }).handleAcceptRoomInvite()
+    await flushPromises()
+
+    expect(loggerErrorMock).toHaveBeenCalled()
+    expect(showErrorMock).toHaveBeenCalledWith(failure, 'error')
+    expect(getSessionListMock).not.toHaveBeenCalled()
   })
 })

@@ -18,6 +18,15 @@
       </p>
       <div class="flex justify-end gap-8px">
         <van-button size="small" @click="closeGuide">{{ t('common.cancel') }}</van-button>
+        <van-button
+          v-if="notConfiguredRoomId"
+          size="small"
+          :loading="restoring"
+          :disabled="restoring"
+          data-testid="mobile-secret-chat-restore-normal"
+          @click="restoreAsNormal">
+          {{ t('home.secret_chat.restore_to_normal') }}
+        </van-button>
         <van-button size="small" type="primary" @click="goSettings">
           {{ t('home.secret_chat.go_settings') }}
         </van-button>
@@ -51,6 +60,7 @@ import { showToast } from 'vant'
 import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useRestorePrivateRoom } from '@/composables/secretChat/useRestorePrivateRoom'
 import {
   clearSecretChatPendingPath,
   closeSecretChatNotConfiguredGuide,
@@ -75,7 +85,8 @@ const { t } = useI18n()
 const router = useRouter()
 const settingStore = useSettingStore()
 const logger = createLogger('MobileSecretChatUnlockDialog')
-const { visible, notConfigured, failureCount } = useSecretChatGate()
+const { visible, notConfigured, notConfiguredRoomId, failureCount } = useSecretChatGate()
+const { restoring, restoreToNormal } = useRestorePrivateRoom()
 
 const password = ref('')
 const submitting = ref(false)
@@ -187,5 +198,18 @@ const goSettings = () => {
   closeSecretChatNotConfiguredGuide()
   closeSecretChatUnlock()
   void router.replace(MOBILE_SETTINGS_SECURITY_PRIVACY_PATH)
+}
+
+/** 未配置密码时的恢复路径：清除该房间服务端私密标记，按普通会话打开。 */
+const restoreAsNormal = async () => {
+  const roomId = notConfiguredRoomId.value
+  if (!roomId) return
+  const restored = await restoreToNormal(roomId)
+  if (!restored) return
+  password.value = ''
+  clearSecretChatPendingPath()
+  closeSecretChatNotConfiguredGuide()
+  closeSecretChatUnlock()
+  await router.replace({ name: 'mobileChatMain', params: { roomId } })
 }
 </script>

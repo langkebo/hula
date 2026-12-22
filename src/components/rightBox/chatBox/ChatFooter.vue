@@ -12,8 +12,12 @@
       :is-single-chat="isSingleChat"
       :is-session-target-pending="isSessionTargetPending"
       :is-friend="isFriend"
+      :is-invited="isInvited"
       :is-room-readonly="isRoomReadonly"
-      :footer-height="footerHeight" />
+      :invite-pending="roomInvitePending"
+      :footer-height="footerHeight"
+      @accept-invite="handleAcceptRoomInvite"
+      @reject-invite="handleRejectRoomInvite" />
 
     <ChatMsgMultiChoose v-if="chatStore.isMsgMultiChoose" />
 
@@ -74,6 +78,7 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import { readFile } from '@tauri-apps/plugin-fs'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { FOOTER_HEIGHT, MAX_FOOTER_HEIGHT, MIN_FOOTER_HEIGHT } from '@/common/constants'
 import LinkPreviewPane from '@/components/rightBox/linkPreview/LinkPreviewPane.vue'
 import type { VoiceRecordPayload } from '@/components/rightBox/VoiceRecorder.vue'
@@ -90,6 +95,7 @@ import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { useIsMobile } from '@/composables/usePlatform'
 import { MittEnum } from '@/enums'
 import type { MediaUrlPreview } from '@/services/matrix/media/mediaTypes'
+import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import type { SessionItem } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
@@ -158,7 +164,49 @@ const { footerHeight, setFooterHeight } = useChatLayoutGlobal()
 const { createWebviewWindow } = useWindow()
 
 // ===== 覆盖层状态 =====
-const { isSingleChat, isSessionTargetPending, isFriend, isRoomReadonly } = useFooterOverlays(detailId)
+const { isSingleChat, isSessionTargetPending, isFriend, isInvited, isRoomReadonly } = useFooterOverlays(detailId)
+
+/**
+ * 会话内处理房间邀请：只读覆盖层上的接受/拒绝按钮。
+ *
+ * 接受后 SDK 会推送 `RoomEvent.MyMembership`，`useFooterOverlays` 的成员关系快照随之刷新，
+ * 只读覆盖层自动消失、输入框恢复可用，无需重建会话。
+ */
+const router = useRouter()
+const roomInvitePending = ref(false)
+
+const handleAcceptRoomInvite = async () => {
+  const roomId = globalStore.currentSessionRoomId
+  if (!roomId || roomInvitePending.value) return
+  roomInvitePending.value = true
+  try {
+    await matrixRoomActionFacade.joinRoom(roomId)
+    await chatStore.getSessionList(true)
+    showFeedback(t('editor.room_invite_accepted'), 'success')
+  } catch (error) {
+    logger.error('Failed to accept room invite:', error)
+    showError(error, 'error')
+  } finally {
+    roomInvitePending.value = false
+  }
+}
+
+const handleRejectRoomInvite = async () => {
+  const roomId = globalStore.currentSessionRoomId
+  if (!roomId || roomInvitePending.value) return
+  roomInvitePending.value = true
+  try {
+    await matrixRoomActionFacade.leaveRoom(roomId)
+    await chatStore.getSessionList(true)
+    showFeedback(t('editor.room_invite_rejected'), 'success')
+    await router?.replace(isMobileRef.value ? '/mobile/message' : { name: 'message' })
+  } catch (error) {
+    logger.error('Failed to reject room invite:', error)
+    showError(error, 'error')
+  } finally {
+    roomInvitePending.value = false
+  }
+}
 
 // ===== 表情处理 =====
 const { recentEmojis, checkIsUrl, resolveRecentRenderUrl, emojiHandle } = useFooterEmoji(

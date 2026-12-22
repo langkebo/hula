@@ -104,7 +104,7 @@ describe('useMobilePrivateRoomGate', () => {
 
     await expect(gate.assertAccess('@peer:server')).resolves.toBe(false)
     expect(mocks.showFeedback).toHaveBeenCalledWith('home.secret_chat.no_password', 'warning')
-    expect(mocks.openNotConfiguredGuide).toHaveBeenCalledTimes(1)
+    expect(mocks.openNotConfiguredGuide).toHaveBeenCalledWith(PRIVATE_ROOM)
     expect(mocks.replace).toHaveBeenCalledWith('/mobile/message')
   })
 

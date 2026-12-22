@@ -12,14 +12,17 @@ import type { RouteLocationRaw } from 'vue-router'
 const visible = ref(false)
 /** 未配置私密聊天密码时的可见配置引导（替代仅 toast 后静默挡回）。 */
 const notConfigured = ref(false)
+/** 触发配置引导的目标房间（具体房间被拦截时记录，用于「取消私密并作为普通会话打开」恢复动作）。 */
+const notConfiguredRoomId = ref<string | null>(null)
 /** 解锁成功后要回跳的目标（字符串路径或路由对象，含 `!`/`:` 的 roomId 必须用路由对象）。 */
 const pendingPath = ref<RouteLocationRaw | null>(null)
 /** 失败计数，用于 UI 退避提示。 */
 const failureCount = ref(0)
 
-/** 打开「未配置密码」配置引导对话框。 */
-export function openSecretChatNotConfiguredGuide(): void {
+/** 打开「未配置密码」配置引导对话框；`roomId` 为被拦截的具体房间（列表页拦截时为空）。 */
+export function openSecretChatNotConfiguredGuide(roomId?: string): void {
   pendingPath.value = null
+  notConfiguredRoomId.value = roomId ?? null
   visible.value = false
   notConfigured.value = true
 }
@@ -27,11 +30,13 @@ export function openSecretChatNotConfiguredGuide(): void {
 /** 关闭「未配置密码」配置引导对话框。 */
 export function closeSecretChatNotConfiguredGuide(): void {
   notConfigured.value = false
+  notConfiguredRoomId.value = null
 }
 
 /** 打开解锁对话框；`targetPath` 为解锁后回跳目标。 */
 export function openSecretChatUnlock(targetPath?: RouteLocationRaw): void {
   notConfigured.value = false
+  notConfiguredRoomId.value = null
   if (targetPath) {
     pendingPath.value = targetPath
   }
@@ -64,5 +69,5 @@ export function recordSecretChatUnlockFailure(): number {
 
 /** 读取解锁对话框状态（供组件与守卫使用）。 */
 export function useSecretChatGate() {
-  return { visible, notConfigured, pendingPath, failureCount }
+  return { visible, notConfigured, notConfiguredRoomId, pendingPath, failureCount }
 }

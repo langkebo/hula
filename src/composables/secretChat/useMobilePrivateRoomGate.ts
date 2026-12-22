@@ -93,7 +93,7 @@ export function useMobilePrivateRoomGate() {
       logger.warn(`私密房间 ${privateRoomId} 无可用密码配置，已拦截进入`)
       notify(useI18nGlobal().t('home.secret_chat.no_password'))
       // 换设备后本机没有私密密码：弹出配置引导直达安全设置，避免用户被拦回列表后无路可走。
-      openSecretChatNotConfiguredGuide()
+      openSecretChatNotConfiguredGuide(privateRoomId)
       await router.replace(MOBILE_MESSAGE_LIST)
       return false
     }

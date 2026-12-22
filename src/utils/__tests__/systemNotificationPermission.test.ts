@@ -33,6 +33,7 @@ vi.mock('@/utils/Logger', () => ({
 import {
   getSystemNotificationPermissionStatus,
   isSystemNotificationPermissionGranted,
+  REQUEST_PERMISSION_TIMEOUT_MS,
   requestSystemNotificationPermission
 } from '@/services/matrix/notifications/systemNotificationPermission'
 
@@ -103,7 +104,7 @@ describe('systemNotificationPermission（K-47）', () => {
     hoisted.requestPermission.mockReturnValue(new Promise(() => {}))
 
     const pending = requestSystemNotificationPermission()
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(REQUEST_PERMISSION_TIMEOUT_MS)
 
     expect(await pending).toBe(true)
     expect(hoisted.invoke).toHaveBeenCalledTimes(2)
@@ -115,8 +116,31 @@ describe('systemNotificationPermission（K-47）', () => {
     hoisted.requestPermission.mockReturnValue(new Promise(() => {}))
 
     const pending = requestSystemNotificationPermission()
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(REQUEST_PERMISSION_TIMEOUT_MS)
 
     expect(await pending).toBe(false)
+  })
+
+  it('用户查看权限弹窗超过 5 秒时不提前超时，避免授权前启动保活服务丢通知', async () => {
+    vi.useFakeTimers()
+    hoisted.invoke.mockResolvedValue(false)
+    let resolveRequest: (value: string) => void = () => {}
+    hoisted.requestPermission.mockReturnValue(
+      new Promise<string>((resolve) => {
+        resolveRequest = resolve
+      })
+    )
+
+    let settled = false
+    const pending = requestSystemNotificationPermission().then((granted) => {
+      settled = true
+      return granted
+    })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(settled).toBe(false)
+
+    resolveRequest('granted')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await pending).toBe(true)
   })
 })

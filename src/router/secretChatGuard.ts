@@ -28,8 +28,8 @@ interface CreateSecretChatGuardOptions {
   /** 确保登记表已按当前账号加载（冷启动时本地缓存可能还是空）。 */
   ensureRegistryReady: () => Promise<void>
   openUnlock: (pendingPath: string) => Promise<void>
-  /** 未配置密码时的用户提示。 */
-  warnNotConfigured: () => Promise<void>
+  /** 未配置密码时的用户提示；`roomId` 为被拦截的具体房间（列表页拦截时不传）。 */
+  warnNotConfigured: (roomId?: string) => Promise<void>
 }
 
 /** 承载「具体房间」的路由名；`:roomId` 是它们的公共参数。 */
@@ -93,7 +93,7 @@ export const createSecretChatGuard = ({
     // 不放行，否则等于私密房退化成普通房。
     if (!(await isConfigured())) {
       logger.warn(`私密房间 ${roomId} 无可用密码配置，已拦截进入`)
-      await warnNotConfigured()
+      await warnNotConfigured(roomId)
       return fallbackPath
     }
     if (!(await isUnlocked())) {

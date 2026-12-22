@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendService'
 import { markRoomPrivate } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { ensureRoomNormalForDirectChat } from '@/services/matrix/privateChat/roomPrivacyRestore'
 import { matrixDirectMessageService } from '@/services/matrix/room/MatrixDirectMessageService'
 import { loadDmPrivacyPreferences, resolveDmEncryption } from '@/services/matrix/user/dmPrivacyPreferences'
 import { createLogger } from '@/utils/Logger'
@@ -54,11 +55,18 @@ export function useCreateDirectChat() {
 
     if (options.isFriend) {
       const roomId = await matrixFriendService.createFriendDmRoom(userId, { isPrivate: false })
-      if (roomId) return roomId
+      if (roomId) {
+        // 历史误标私密的好友 DM 会被服务端原样复用（不清理 is_private），
+        // 普通发起私聊前先解除私密标记，避免落到密码门禁。
+        await ensureRoomNormalForDirectChat(roomId)
+        return roomId
+      }
     }
 
     const shouldEncrypt = resolveDmEncryption(options.encrypted, loadDmPrivacyPreferences())
-    return await matrixDirectMessageService.getOrCreateDmRoom(userId, shouldEncrypt)
+    const roomId = await matrixDirectMessageService.getOrCreateDmRoom(userId, shouldEncrypt)
+    await ensureRoomNormalForDirectChat(roomId)
+    return roomId
   }
 
   return { createDirectChat }

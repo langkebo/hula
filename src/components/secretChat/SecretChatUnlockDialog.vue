@@ -19,6 +19,14 @@
       </div>
       <div class="flex justify-end gap-8px">
         <n-button @click="handleCancel">{{ t('common.cancel') }}</n-button>
+        <n-button
+          v-if="notConfiguredRoomId"
+          :loading="restoring"
+          :disabled="restoring"
+          data-testid="secret-chat-restore-normal"
+          @click="handleRestoreToNormal">
+          {{ t('home.secret_chat.restore_to_normal') }}
+        </n-button>
         <n-button type="primary" @click="handleGoSettings">{{ t('home.secret_chat.go_settings') }}</n-button>
       </div>
     </div>
@@ -55,6 +63,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useRestorePrivateRoom } from '@/composables/secretChat/useRestorePrivateRoom'
 import {
   clearSecretChatPendingPath,
   closeSecretChatNotConfiguredGuide,
@@ -79,7 +88,8 @@ const router = useRouter()
 const settingStore = useSettingStore()
 const logger = createLogger('SecretChatUnlockDialog')
 
-const { visible, notConfigured } = useSecretChatGate()
+const { visible, notConfigured, notConfiguredRoomId } = useSecretChatGate()
+const { restoring, restoreToNormal } = useRestorePrivateRoom()
 
 const show = computed({
   get: () => visible.value || notConfigured.value,
@@ -137,6 +147,18 @@ const handleGoSettings = () => {
   clearSecretChatPendingPath()
   closeSecretChatUnlock()
   void router.push('/settings?tab=securityPrivacy')
+}
+
+/** 未配置密码时的恢复路径：清除该房间服务端私密标记，按普通会话打开。 */
+const handleRestoreToNormal = async () => {
+  const roomId = notConfiguredRoomId.value
+  if (!roomId) return
+  const restored = await restoreToNormal(roomId)
+  if (!restored) return
+  closeSecretChatNotConfiguredGuide()
+  clearSecretChatPendingPath()
+  closeSecretChatUnlock()
+  await router.push({ name: 'message', params: { roomId } })
 }
 
 const handleAfterLeave = () => {

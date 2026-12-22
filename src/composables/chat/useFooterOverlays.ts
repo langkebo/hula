@@ -72,13 +72,28 @@ export function useFooterOverlays(detailId: Ref<string>) {
     return contactStore.contactsList.some((contact) => contact.userId === target)
   })
 
+  const isTombstone = computed(() => {
+    const roomId = globalStore.currentSessionRoomId
+    if (!roomId) return false
+    const room = matrixClientService.getRoom(roomId)
+    if (!room) return false
+    return Boolean(room.currentState.getStateEvents('m.room.tombstone', ''))
+  })
+
+  /**
+   * 当前用户处于受邀态（可接受/拒绝）。
+   *
+   * 受邀房间同样是「只读」，但必须给出加入入口，否则用户在会话内只能干等，
+   * 只能退回房间列表或绕过客户端调用 /join。
+   */
+  const isInvited = computed(() => !isTombstone.value && myMembership.value === 'invite')
+
   const isRoomReadonly = computed(() => {
     const roomId = globalStore.currentSessionRoomId
     if (!roomId) return false
     const room = matrixClientService.getRoom(roomId)
     if (!room) return false
-    const tombstoneEvent = room.currentState.getStateEvents('m.room.tombstone', '')
-    if (tombstoneEvent) return true
+    if (isTombstone.value) return true
     return myMembership.value !== 'join'
   })
 
@@ -86,6 +101,7 @@ export function useFooterOverlays(detailId: Ref<string>) {
     isSingleChat,
     isSessionTargetPending,
     isFriend,
+    isInvited,
     isRoomReadonly
   }
 }

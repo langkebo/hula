@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   // 真实模块返回 ref，测试沿用同一形状，模板才能正常解包
   visible: null as unknown as Ref<boolean>,
   notConfigured: null as unknown as Ref<boolean>,
+  notConfiguredRoomId: null as unknown as Ref<string | null>,
   failureCount: null as unknown as Ref<number>,
+  restoring: null as unknown as Ref<boolean>,
+  restoreToNormal: vi.fn(async () => true),
   pendingPath: null as unknown as Ref<unknown>,
   unlockSecretChat: vi.fn(async () => true),
   recordSecretChatUnlockFailure: vi.fn(() => 1),
@@ -32,6 +35,7 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
   useSecretChatGate: () => ({
     visible: mocks.visible,
     notConfigured: mocks.notConfigured,
+    notConfiguredRoomId: mocks.notConfiguredRoomId,
     pendingPath: mocks.pendingPath,
     failureCount: mocks.failureCount
   }),
@@ -40,6 +44,12 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
   closeSecretChatNotConfiguredGuide: mocks.closeSecretChatNotConfiguredGuide,
   clearSecretChatPendingPath: mocks.clearSecretChatPendingPath,
   recordSecretChatUnlockFailure: mocks.recordSecretChatUnlockFailure
+}))
+vi.mock('@/composables/secretChat/useRestorePrivateRoom', () => ({
+  useRestorePrivateRoom: () => ({
+    restoring: mocks.restoring,
+    restoreToNormal: mocks.restoreToNormal
+  })
 }))
 vi.mock('@/stores/domains/settings/setting', () => ({
   useSettingStore: () => ({ unlockSecretChat: mocks.unlockSecretChat })
@@ -58,7 +68,9 @@ import MobileSecretChatUnlockDialog from '../MobileSecretChatUnlockDialog.vue'
 const pendingTarget = { name: 'mobileChatMain', params: { roomId: '!p:test' } }
 mocks.visible = ref(true)
 mocks.notConfigured = ref(false)
+mocks.notConfiguredRoomId = ref<string | null>(null)
 mocks.failureCount = ref(0)
+mocks.restoring = ref(false)
 mocks.pendingPath = ref<unknown>(pendingTarget)
 mocks.consumeSecretChatPendingPath.mockImplementation(() => mocks.pendingPath.value)
 mocks.clearSecretChatPendingPath.mockImplementation(() => {
@@ -94,7 +106,9 @@ describe('MobileSecretChatUnlockDialog', () => {
     vi.clearAllMocks()
     mocks.visible.value = true
     mocks.notConfigured.value = false
+    mocks.notConfiguredRoomId.value = null
     mocks.failureCount.value = 0
+    mocks.restoreToNormal.mockResolvedValue(true)
     mocks.pendingPath.value = pendingTarget
     mocks.unlockSecretChat.mockResolvedValue(true)
     mocks.closeSecretChatUnlock.mockImplementation(() => {
@@ -244,5 +258,42 @@ describe('MobileSecretChatUnlockDialog', () => {
 
     expect(mocks.closeSecretChatNotConfiguredGuide).toHaveBeenCalled()
     expect(mocks.replace).toHaveBeenCalled()
+  })
+
+  it('未配置密码且拦截了具体房间时，可移出私密并按普通会话打开', async () => {
+    mocks.visible.value = false
+    mocks.notConfigured.value = true
+    mocks.notConfiguredRoomId.value = '!p:test'
+    const wrapper = mountDialog()
+
+    const restoreBtn = wrapper.find('[data-testid="mobile-secret-chat-restore-normal"]')
+    expect(restoreBtn.exists()).toBe(true)
+    await restoreBtn.trigger('click')
+
+    expect(mocks.restoreToNormal).toHaveBeenCalledWith('!p:test')
+    expect(mocks.closeSecretChatNotConfiguredGuide).toHaveBeenCalled()
+    expect(mocks.replace).toHaveBeenCalledWith({ name: 'mobileChatMain', params: { roomId: '!p:test' } })
+  })
+
+  it('恢复失败时保持引导弹窗打开，不跳转', async () => {
+    mocks.visible.value = false
+    mocks.notConfigured.value = true
+    mocks.notConfiguredRoomId.value = '!p:test'
+    mocks.restoreToNormal.mockResolvedValueOnce(false)
+    const wrapper = mountDialog()
+
+    await wrapper.find('[data-testid="mobile-secret-chat-restore-normal"]').trigger('click')
+
+    expect(mocks.closeSecretChatNotConfiguredGuide).not.toHaveBeenCalled()
+    expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it('列表页拦截（无具体房间）时不显示移出私密按钮', () => {
+    mocks.visible.value = false
+    mocks.notConfigured.value = true
+    mocks.notConfiguredRoomId.value = null
+    const wrapper = mountDialog()
+
+    expect(wrapper.find('[data-testid="mobile-secret-chat-restore-normal"]').exists()).toBe(false)
   })
 })

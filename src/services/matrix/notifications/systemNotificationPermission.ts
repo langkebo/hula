@@ -7,8 +7,12 @@ import { isMac, isWindows } from '@/utils/PlatformConstants'
 
 const logger = createLogger('SystemNotificationPermission')
 
-/** 申请权限的超时上限；超时后回查原生状态，避免 Android 已授权时 Promise 永久挂起（K-47）。 */
-const REQUEST_PERMISSION_TIMEOUT_MS = 5000
+/**
+ * 申请权限的超时上限；超时后回查原生状态，避免 Android 已授权时 Promise 永久挂起（K-47）。
+ * 必须远大于用户看清并点击系统权限弹窗的时间：超时提前返回会让调用方在用户授权前就
+ * 启动保活前台服务，系统会把该通知判为无权限而丢弃，用户点「允许」后也不再补发。
+ */
+export const REQUEST_PERMISSION_TIMEOUT_MS = 120_000
 
 /** 系统通知权限状态（插件只区分是否已授权，其余情况统一视为未授权）。 */
 export type SystemNotificationPermissionStatus = 'granted' | 'denied' | 'unsupported'

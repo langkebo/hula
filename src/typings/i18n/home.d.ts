@@ -145,6 +145,9 @@ export type Messages = {
     "title": "私密聊天",
     "no_password": "请先在设置中设置私密聊天密码",
     "go_settings": "去设置密码",
+    "restore_to_normal": "移出私密并打开",
+    "restore_to_normal_success": "已恢复为普通会话",
+    "restore_to_normal_failed": "恢复普通会话失败，请稍后重试",
     "password_incorrect": "密码不正确",
     "hidden_sessions_list": "隐藏会话列表",
     "no_hidden_sessions": "暂无隐藏会话",
@@ -587,6 +590,9 @@ export type KeyPaths =
   | "home.secret_chat.title"
   | "home.secret_chat.no_password"
   | "home.secret_chat.go_settings"
+  | "home.secret_chat.restore_to_normal"
+  | "home.secret_chat.restore_to_normal_success"
+  | "home.secret_chat.restore_to_normal_failed"
   | "home.secret_chat.password_incorrect"
   | "home.secret_chat.hidden_sessions_list"
   | "home.secret_chat.no_hidden_sessions"

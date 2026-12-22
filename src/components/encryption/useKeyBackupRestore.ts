@@ -37,6 +37,8 @@ export function useKeyBackupRestore(options: KeyBackupRestoreOptions) {
   const selectedVersion = ref<string | null>(null)
   // 备份信息读取失败：显式提示并可重试，不静默退化为「无版本可选」
   const backupInfoError = ref(false)
+  // 服务端尚无任何密钥备份：明确告知需在已登录设备上先开启备份
+  const backupMissing = ref(false)
 
   const versionOptions = computed(() =>
     backupVersions.value.map((v) => ({
@@ -79,6 +81,7 @@ export function useKeyBackupRestore(options: KeyBackupRestoreOptions) {
 
   async function loadBackupVersions() {
     backupInfoError.value = false
+    backupMissing.value = false
     try {
       // P0-#3：对话框可能在客户端就绪前打开（如设置页冷启动），先等待就绪
       await matrixClientService.waitForClientReady({ timeoutMs: 10000 })
@@ -91,6 +94,10 @@ export function useKeyBackupRestore(options: KeyBackupRestoreOptions) {
         }
         backupVersions.value = [versionInfo]
         selectedVersion.value = versionInfo.version
+      } else {
+        backupVersions.value = []
+        selectedVersion.value = null
+        backupMissing.value = true
       }
     } catch (error) {
       logger.warn('Failed to load backup info:', error)
@@ -278,6 +285,7 @@ export function useKeyBackupRestore(options: KeyBackupRestoreOptions) {
     backupVersions,
     selectedVersion,
     backupInfoError,
+    backupMissing,
     versionOptions,
     formData,
     fileName,

@@ -57,9 +57,9 @@ const secretChatGuard = createSecretChatGuard({
     const { openSecretChatUnlock } = await import('@/composables/secretChat/useSecretChatGate')
     openSecretChatUnlock(pendingPath)
   },
-  warnNotConfigured: async () => {
+  warnNotConfigured: async (roomId) => {
     const { openSecretChatNotConfiguredGuide } = await import('@/composables/secretChat/useSecretChatGate')
-    openSecretChatNotConfiguredGuide()
+    openSecretChatNotConfiguredGuide(roomId)
   }
 })
 
