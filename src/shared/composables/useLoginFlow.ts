@@ -15,6 +15,7 @@ import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { useIsMobile } from '@/composables/usePlatform'
 import { MittEnum } from '@/enums'
+import { getMobileLastChatRoom } from '@/mobile/platform/lastChatRoomStorage'
 import { resolveMatrixRuntimeEndpointConfig } from '@/services/backend'
 import { useI18nGlobal } from '@/services/i18n'
 import { isAuthRejectionError } from '@/services/matrix/auth/authErrors'
@@ -156,7 +157,12 @@ export const useLoginFlow = () => {
       // 需通过路由跳转到 PC 端主页。
       router?.push('/home')
     } else {
-      router?.push('/mobile/home')
+      const lastRoomId = getMobileLastChatRoom()
+      if (lastRoomId) {
+        router?.replace({ name: 'mobileChatMain', params: { roomId: lastRoomId } })
+      } else {
+        router?.push('/mobile/home')
+      }
     }
   }
 

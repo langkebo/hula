@@ -2,15 +2,25 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-const { invokeMock, routerPushMock, loginWithSsoTokenMock, useMittEmitMock, useMittOnMock, loggerErrorMock } =
-  vi.hoisted(() => ({
-    invokeMock: vi.fn(),
-    routerPushMock: vi.fn(),
-    loginWithSsoTokenMock: vi.fn(),
-    useMittEmitMock: vi.fn(),
-    useMittOnMock: vi.fn(),
-    loggerErrorMock: vi.fn()
-  }))
+const {
+  invokeMock,
+  routerPushMock,
+  routerReplaceMock,
+  loginWithSsoTokenMock,
+  hasAuthenticatedSessionMock,
+  useMittEmitMock,
+  useMittOnMock,
+  loggerErrorMock
+} = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+  routerPushMock: vi.fn(),
+  routerReplaceMock: vi.fn(),
+  loginWithSsoTokenMock: vi.fn(),
+  hasAuthenticatedSessionMock: vi.fn(),
+  useMittEmitMock: vi.fn(),
+  useMittOnMock: vi.fn(),
+  loggerErrorMock: vi.fn()
+}))
 
 class MockWorker {
   onerror: ((error: ErrorEvent) => void) | null = null
@@ -71,7 +81,8 @@ vi.mock('vue-i18n', async (importOriginal) => {
 
 vi.mock('@/router', () => ({
   default: {
-    push: routerPushMock
+    push: routerPushMock,
+    replace: routerReplaceMock
   }
 }))
 
@@ -90,8 +101,8 @@ vi.mock('@/enums', async (importOriginal) => {
 vi.mock('@/services/matrix/auth/SessionOrchestrator', () => ({
   sessionOrchestrator: {
     loginWithSsoToken: loginWithSsoTokenMock,
-    // 登录页挂载时会探测已有会话，未登录场景返回 false 以展示表单
-    hasAuthenticatedSession: async () => false
+    // 登录页挂载时会探测已有会话，默认未登录场景返回 false 以展示表单
+    hasAuthenticatedSession: hasAuthenticatedSessionMock
   }
 }))
 
@@ -183,7 +194,10 @@ describe('mobile login', () => {
     history.replaceState({}, '', '/mobile/login?loginToken=mobile-sso-token')
     invokeMock.mockResolvedValue(undefined)
     loginWithSsoTokenMock.mockResolvedValue(undefined)
+    hasAuthenticatedSessionMock.mockResolvedValue(false)
     routerPushMock.mockResolvedValue(undefined)
+    routerReplaceMock.mockResolvedValue(undefined)
+    localStorage.clear()
     mobileLoadingRef.value = false
     mobileLoginTextRef.value = '登录'
     mobileLoginDisabledRef.value = false
@@ -246,5 +260,58 @@ describe('mobile login', () => {
     expect(mobileLoginDisabledRef.value).toBe(false)
     expect(mobileLoginTextRef.value).toBe('登录')
     expect(window.location.search).toBe('?loginToken=mobile-sso-token')
+  })
+
+  it('restores the last chat room on cold start when an authenticated session exists', async () => {
+    history.replaceState({}, '', '/mobile/login')
+    localStorage.setItem('tjg-mobile-last-chat-room', '!LZKsg:matrix.test')
+    hasAuthenticatedSessionMock.mockResolvedValue(true)
+
+    shallowMount(MobileLogin, {
+      global: {
+        stubs: {
+          MobileLayout: {
+            template: '<div><slot /></div>'
+          },
+          Validation: true,
+          'van-field': true,
+          'van-button': true,
+          'van-checkbox': true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    expect(routerReplaceMock).toHaveBeenCalledWith({
+      name: 'mobileChatMain',
+      params: { roomId: '!LZKsg:matrix.test' }
+    })
+    expect(routerReplaceMock).not.toHaveBeenCalledWith('/mobile/message')
+    expect(routerPushMock).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the message list on cold start when no chat room is remembered', async () => {
+    history.replaceState({}, '', '/mobile/login')
+    hasAuthenticatedSessionMock.mockResolvedValue(true)
+
+    shallowMount(MobileLogin, {
+      global: {
+        stubs: {
+          MobileLayout: {
+            template: '<div><slot /></div>'
+          },
+          Validation: true,
+          'van-field': true,
+          'van-button': true,
+          'van-checkbox': true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    expect(routerReplaceMock).toHaveBeenCalledWith('/mobile/message')
+    expect(routerPushMock).not.toHaveBeenCalled()
   })
 })

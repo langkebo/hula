@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   getRoomPrivacy: vi.fn(),
   setRoomPrivacy: vi.fn(),
-  isPrivateRoom: vi.fn(),
-  unmarkRoomPrivate: vi.fn(),
+  getUserId: vi.fn(),
   warn: vi.fn(),
   info: vi.fn()
 }))
@@ -13,21 +12,29 @@ vi.mock('@/services/matrix/room/RoomFacade', () => ({
   matrixRoomReadFacade: { getRoomPrivacy: mocks.getRoomPrivacy },
   matrixRoomActionFacade: { setRoomPrivacy: mocks.setRoomPrivacy }
 }))
-vi.mock('../privateRoomRegistry', () => ({
-  isPrivateRoom: mocks.isPrivateRoom,
-  unmarkRoomPrivate: mocks.unmarkRoomPrivate
+vi.mock('@/services/matrix/MatrixClientService', () => ({
+  matrixClientService: { getUserId: mocks.getUserId, getClient: () => null }
 }))
 vi.mock('@/utils/Logger', () => ({
   createLogger: () => ({ info: mocks.info, warn: mocks.warn, error: vi.fn(), debug: vi.fn() })
 }))
 
-import { ensureRoomNormalForDirectChat, restoreRoomToNormal } from '../roomPrivacyRestore'
+import {
+  ensureRoomNormalForDirectChat,
+  isPrivateRoom,
+  restoreRoomToNormal,
+  syncPrivateRoomProjection
+} from '../privateRoomRegistry'
 
 const ROOM = '!dm:example.com'
+const USER = '@u:test'
 
 describe('restoreRoomToNormal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    mocks.getUserId.mockReturnValue(USER)
+    syncPrivateRoomProjection(ROOM, true)
     mocks.getRoomPrivacy.mockResolvedValue({ is_private: true })
     mocks.setRoomPrivacy.mockResolvedValue(undefined)
   })
@@ -37,7 +44,7 @@ describe('restoreRoomToNormal', () => {
 
     expect(mocks.getRoomPrivacy).toHaveBeenCalledWith(ROOM)
     expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(ROOM, false)
-    expect(mocks.unmarkRoomPrivate).toHaveBeenCalledWith(ROOM)
+    expect(isPrivateRoom(ROOM)).toBe(false)
   })
 
   it('服务端已是非私密：不写服务端，仅同步本地投影', async () => {
@@ -46,22 +53,21 @@ describe('restoreRoomToNormal', () => {
     await expect(restoreRoomToNormal(ROOM)).resolves.toBe(false)
 
     expect(mocks.setRoomPrivacy).not.toHaveBeenCalled()
-    expect(mocks.unmarkRoomPrivate).toHaveBeenCalledWith(ROOM)
+    expect(isPrivateRoom(ROOM)).toBe(false)
   })
 
   it('服务端状态不可读（null）且本地投影为私密：仍清除服务端标记', async () => {
     mocks.getRoomPrivacy.mockResolvedValue(null)
-    mocks.isPrivateRoom.mockReturnValue(true)
 
     await expect(restoreRoomToNormal(ROOM)).resolves.toBe(true)
 
     expect(mocks.setRoomPrivacy).toHaveBeenCalledWith(ROOM, false)
-    expect(mocks.unmarkRoomPrivate).toHaveBeenCalledWith(ROOM)
+    expect(isPrivateRoom(ROOM)).toBe(false)
   })
 
   it('服务端状态不可读（null）且本地为非私密：不做任何服务端写入', async () => {
+    syncPrivateRoomProjection(ROOM, false)
     mocks.getRoomPrivacy.mockResolvedValue(null)
-    mocks.isPrivateRoom.mockReturnValue(false)
 
     await expect(restoreRoomToNormal(ROOM)).resolves.toBe(false)
 
@@ -72,13 +78,16 @@ describe('restoreRoomToNormal', () => {
     mocks.setRoomPrivacy.mockRejectedValue(new Error('network'))
 
     await expect(restoreRoomToNormal(ROOM)).rejects.toThrow('network')
-    expect(mocks.unmarkRoomPrivate).not.toHaveBeenCalled()
+    expect(isPrivateRoom(ROOM)).toBe(true)
   })
 })
 
 describe('ensureRoomNormalForDirectChat', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    mocks.getUserId.mockReturnValue(USER)
+    syncPrivateRoomProjection(ROOM, true)
     mocks.getRoomPrivacy.mockResolvedValue({ is_private: true })
     mocks.setRoomPrivacy.mockResolvedValue(undefined)
   })

@@ -21,6 +21,13 @@ export interface ReplyState {
   imgCount: number
 }
 
+/** 提交瞬间抓取的草稿快照，用于串行发送队列（连发时不互相覆盖） */
+export interface SendDraftSnapshot {
+  html: string
+  msgInput: string
+  reply: ReplyState
+}
+
 /**
  * 策略层（getMsg/buildMessageBody）的 reply 形参声明为 `MessageType | null`，
  * 而调用方持有的是 UI 侧的 `ReplyState`，二者结构不重叠。

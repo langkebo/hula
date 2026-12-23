@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
+import { clearMobileLastChatRoom, rememberMobileLastChatRoom } from '@/mobile/platform/lastChatRoomStorage'
 import router from '@/router'
 import { sessionOrchestrator } from '@/services/matrix/auth/SessionOrchestrator'
 import { useChatSession } from '@/shared/composables/useChatSession'
@@ -85,9 +86,11 @@ export function useMobileChatRouteSession() {
       const roomId = resolveRoomId(raw)
       logger.warn('route session not found, falling back to message list:', roomId ?? raw, raw)
       showFeedback(t('mobile_chat.room_unavailable'), 'warning')
+      clearMobileLastChatRoom()
       await router.replace('/mobile/message')
       return
     }
+    rememberMobileLastChatRoom(session.roomId)
     // 与列表点击同一套语义：写当前会话 + 标已读 + 同步群成员
     await switchSession(session)
   }

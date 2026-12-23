@@ -133,6 +133,8 @@ export enum MittEnum {
   OPEN_EVENT_RECEIPTS = 'openEventReceipts',
   /** 打开「加密信息」浮层（展示事件算法、发送设备与密钥状态） */
   OPEN_EVENT_ENCRYPTION_INFO = 'openEventEncryptionInfo',
+  /** 请求打开消息撤回确认弹窗（右键菜单 / 移动端长按菜单统一入口） */
+  OPEN_RECALL_CONFIRM = 'openRecallConfirm',
   /** access token 已被服务端吊销（401 M_UNKNOWN_TOKEN），需要清理会话并回到登录页 */
   SESSION_AUTH_INVALID = 'sessionAuthInvalid'
 }

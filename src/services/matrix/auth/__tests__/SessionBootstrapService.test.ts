@@ -684,7 +684,7 @@ describe('SessionBootstrapService', () => {
             id: 'evt1',
             roomId: '!room1:matrix.test',
             type: MsgEnum.TEXT,
-            body: 'hello',
+            body: { content: 'hello' },
             sendTime: 1700000000
           },
           fromUser: { uid: '@alice:matrix.test' }
@@ -696,7 +696,14 @@ describe('SessionBootstrapService', () => {
 
       const { matrixWorkerHost } = await import('@/services/matrix/MatrixWorkerHost')
       expect(vi.mocked(matrixWorkerHost.bootstrapSearchRooms)).toHaveBeenCalled()
-      expect(vi.mocked(matrixWorkerHost.bootstrapSearchEvents)).toHaveBeenCalled()
+      expect(vi.mocked(matrixWorkerHost.bootstrapSearchEvents)).toHaveBeenCalledWith([
+        expect.objectContaining({
+          eventId: 'evt1',
+          roomId: '!room1:matrix.test',
+          sender: '@alice:matrix.test',
+          body: 'hello'
+        })
+      ])
     })
   })
 })

@@ -50,7 +50,7 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
 vi.mock('@/services/matrix/privateChat/privateRoomRegistry', () => ({
   isPrivateRoom: mocks.isPrivateRoom,
   loadPrivateRoomRegistry: mocks.loadRegistry,
-  unmarkRoomPrivate: mocks.unmark
+  restoreRoomToNormal: mocks.unmark
 }))
 
 import {

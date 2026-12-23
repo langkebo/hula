@@ -36,6 +36,7 @@ type RoomNotificationSettings = {
 class MatrixRoomNotificationService extends BaseMatrixService {
   private isUnreadCountSupported = true
   private hasLoggedUnreadCountFallback = false
+  private hasLoggedUnreadCountForbidden = false
 
   private getRoomSettings(roomId: string): RoomNotificationSettings {
     const client = this.getClient()
@@ -109,12 +110,23 @@ class MatrixRoomNotificationService extends BaseMatrixService {
           highlight_count: Number(result.highlight_count ?? 0) || 0
         }
       } catch (err: unknown) {
+        const httpStatus = (err as { httpStatus?: number })?.httpStatus
+        const message = String(err)
         // 如果返回 404 (M_NOT_FOUND 或 类似)，说明服务端不支持该扩展接口
-        if ((err as { httpStatus?: number })?.httpStatus === 404 || String(err).includes('404')) {
+        if (httpStatus === 404 || message.includes('404')) {
           this.isUnreadCountSupported = false
           if (!this.hasLoggedUnreadCountFallback) {
             this.hasLoggedUnreadCountFallback = true
             logger.info(`[MatrixRoomNotification] 服务端不支持 unread_count 接口，已降级为本地计数: ${roomId}`)
+          }
+        } else if (httpStatus === 403 || message.includes('403') || message.includes('must be a member')) {
+          // 会话过期/已退出房间时旧客户端会持续 403；仅首次记 warn，避免刷屏并且不永久降级
+          // （重新登录或换客户端后 unread_count 仍可用）。
+          if (!this.hasLoggedUnreadCountForbidden) {
+            this.hasLoggedUnreadCountForbidden = true
+            logger.warn(
+              `[MatrixRoomNotification] 无权读取未读计数（可能已不在房间或会话过期），后续同类错误不再重复记录: ${roomId}`
+            )
           }
         } else {
           logger.error(`[MatrixRoomNotification] 获取未读计数失败: ${roomId}`, err)

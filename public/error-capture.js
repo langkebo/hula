@@ -18,9 +18,11 @@ window.addEventListener(
       _report('MOD-LOAD-ERR', (e.target.src || 'inline') + ' | ' + (e.message || ''));
     } else if (e.message && e.message.indexOf('Importing a module script failed') !== -1) {
       _report('MOD-IMPORT-FAIL', 'file=' + (e.filename || '?') + ' msg=' + (e.message || ''));
-    } else {
-      _report('JS-RUNTIME-ERROR', e.message + ' ' + e.filename + ':' + e.lineno + ':' + e.colno);
+    } else if (typeof e.message === 'string' && e.message) {
+      _report('JS-RUNTIME-ERROR', e.message + ' ' + (e.filename || '?') + ':' + (e.lineno || 0) + ':' + (e.colno || 0));
     }
+    // 资源加载失败（img / audio / link 等）触发的 error 事件没有 message，
+    // 不是 JS 运行时异常，直接忽略，避免把 undefined 噪声上报到原生日志。
   },
   true
 );

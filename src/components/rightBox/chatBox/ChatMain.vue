@@ -162,6 +162,7 @@ import { useDeviceVerifyLauncher } from '@/composables/encryption/useDeviceVerif
 import { useKeyBackupRestoreLauncher } from '@/composables/encryption/useKeyBackupRestoreLauncher'
 import { useRoomPrivacy } from '@/composables/secretChat/useRoomPrivacy'
 import { MittEnum } from '@/enums'
+import { useRoomMemberProfileSync } from '@/shared/composables/useRoomMemberProfileSync'
 import type { MessageType } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
@@ -232,6 +233,8 @@ const {
 
 // Batch preload avatar URLs when message list changes
 useAvatarPreloader()
+// 服务端 N-5 限制：定时同步当前房间成员昵称/头像，避免资料变更长期停在旧值
+useRoomMemberProfileSync()
 
 const getMessageSenderUid = (message: MessageType): string => {
   return message.fromUser?.uid ?? ''

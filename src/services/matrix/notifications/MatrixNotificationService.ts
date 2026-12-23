@@ -337,8 +337,13 @@ class MatrixNotificationService extends BaseMatrixService {
    *
    * 自己发送的消息由调用方先排除（发送路径还持有 userStore 身份）。
    */
-  shouldNotifyMessage(input: NotificationMessageInput): boolean {
-    return decideShouldNotifyMessage(input, this.getConfig().events, this.isWithinDndWindow())
+  shouldNotifyMessage(input: NotificationMessageInput, options?: { background?: boolean }): boolean {
+    return decideShouldNotifyMessage(
+      input,
+      this.getConfig().events,
+      this.isWithinDndWindow(),
+      options?.background === true
+    )
   }
 
   /**

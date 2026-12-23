@@ -68,17 +68,27 @@ export function buildSearchEventDocs(
   const searchEventDocs: SearchEventDoc[] = []
   for (const roomInfo of allRooms) {
     const roomMessages = getMessages(roomInfo.roomId) || []
-    const roomEvents = roomMessages
-      .filter((msg: MessageType) => msg.message.type === MsgEnum.TEXT && typeof msg.message.body === 'string')
-      .map((msg: MessageType) => ({
+    for (const msg of roomMessages) {
+      if (msg.message.type !== MsgEnum.TEXT) continue
+      // 真实消息 body 是对象（{ content, body, ... }），不是字符串；
+      // 旧实现按字符串过滤导致 bootstrap 索引文档恒为空（K-71）。
+      const rawBody = msg.message.body
+      const body =
+        typeof rawBody.content === 'string' && rawBody.content
+          ? rawBody.content
+          : typeof rawBody.body === 'string'
+            ? rawBody.body
+            : ''
+      if (!body.trim()) continue
+      searchEventDocs.push({
         eventId: msg.message.id,
         roomId: msg.message.roomId,
         sender: msg.fromUser?.uid ?? '',
         timestamp: msg.message.sendTime,
         msgtype: 'm.text',
-        body: msg.message.body as typeof msg.message.body & string
-      }))
-    searchEventDocs.push(...roomEvents)
+        body
+      })
+    }
   }
   return searchEventDocs
 }

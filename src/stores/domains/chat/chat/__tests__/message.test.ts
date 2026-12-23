@@ -1250,6 +1250,53 @@ describe('ChatMessageStore', () => {
       await flushPromises()
       expect(sendNotification).toHaveBeenCalledTimes(1)
     })
+
+    it('skips an empty encrypted placeholder in background and notifies once after decryption', async () => {
+      const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      try {
+        const store = useChatStore()
+        const placeholder: MessageType = {
+          clientKey: '36',
+          message: {
+            id: '36',
+            roomId: 'room-1',
+            sendTime: 36,
+            type: MsgEnum.TEXT,
+            body: {},
+            status: MessageStatusEnum.SUCCESS
+          },
+          fromUser: { uid: 'user-2', username: 'tester' }
+        }
+
+        // 后台时占位消息尚无正文：不发空摘要通知，也不占用去重键
+        await pushMessage(store, placeholder)
+        expect(sendNotification).not.toHaveBeenCalled()
+
+        store.updateMsg({
+          msgId: '36',
+          roomId: 'room-1',
+          body: {
+            content: '@user-1 secret hello',
+            body: '@user-1 secret hello',
+            atUidList: ['user-1'],
+            hasEncryption: true
+          }
+        })
+        store.notifyMessage('36', 'room-1')
+        await flushPromises()
+
+        expect(sendNotification).toHaveBeenCalledTimes(1)
+        expect(lastSentOptions().title).toBe('Alice')
+        expect(lastSentOptions().body).toBe(useI18nGlobal().t('message.notify.folded'))
+
+        // 重复触发解密回填不会重复通知
+        store.notifyMessage('36', 'room-1')
+        await flushPromises()
+        expect(sendNotification).toHaveBeenCalledTimes(1)
+      } finally {
+        visibilitySpy.mockRestore()
+      }
+    })
   })
 
   /**

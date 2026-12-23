@@ -144,6 +144,7 @@ import { useMobileMessageActions } from '@/mobile/composables/useMobileMessageAc
 import { useMobileScrollRefresh } from '@/mobile/composables/useMobileScrollRefresh'
 import { useMobileSessionList } from '@/mobile/composables/useMobileSessionList'
 import { useSessionListScrollMemory } from '@/mobile/composables/useSessionListScrollMemory'
+import { clearMobileLastChatRoom } from '@/mobile/platform/lastChatRoomStorage'
 import type { SessionItem } from '@/stores/domains/chat/chat'
 import { isSecretChatUnlocked } from '@/stores/domains/settings/secretChatSession'
 import { useSettingStore } from '@/stores/domains/settings/setting'
@@ -243,7 +244,10 @@ const scheduleScrollRestore = () => {
   void nextTick(tryRestore)
 }
 
-onMounted(scheduleScrollRestore)
+onMounted(() => {
+  clearMobileLastChatRoom()
+  scheduleScrollRestore()
+})
 
 watch(
   () => filteredSessionList.value.length,

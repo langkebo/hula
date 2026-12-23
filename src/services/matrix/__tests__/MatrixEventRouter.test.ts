@@ -623,6 +623,35 @@ describe('MatrixEventRouter', () => {
       expect(decryptedCb).toHaveBeenCalledWith({ event, err, room: rooms })
     })
 
+    it('Event.decrypted 解密成功后将明文写入搜索索引，解密失败不写入', () => {
+      vi.useFakeTimers()
+      try {
+        router.setup(client as never, syncManager as never)
+        const decryptedEvent = makeMatrixEvent({
+          getContent: vi.fn(() => ({ msgtype: 'm.text', body: 'decrypted hello' })),
+          isDecryptionFailure: vi.fn(() => false)
+        })
+        client.handlers.get('Event.decrypted')?.(decryptedEvent as never, undefined)
+
+        vi.advanceTimersByTime(50)
+        expect(workerHostMock.upsertSearchEvents).toHaveBeenCalledTimes(1)
+        expect(workerHostMock.upsertSearchEvents).toHaveBeenCalledWith([
+          expect.objectContaining({ eventId: '$event1', body: 'decrypted hello' })
+        ])
+
+        workerHostMock.upsertSearchEvents.mockClear()
+        const failedEvent = makeMatrixEvent({
+          getContent: vi.fn(() => ({ msgtype: 'm.bad.encrypted' })),
+          isDecryptionFailure: vi.fn(() => true)
+        })
+        client.handlers.get('Event.decrypted')?.(failedEvent as never, undefined)
+        vi.advanceTimersByTime(50)
+        expect(workerHostMock.upsertSearchEvents).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('room_timeline 中 m.text 消息按 50ms 窗口批量写入 worker upsertSearchEvents', () => {
       vi.useFakeTimers()
       try {

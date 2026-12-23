@@ -1,0 +1,61 @@
+import { hasTauriRuntime } from '@/utils/AppHarness'
+import { createLogger } from '@/utils/Logger'
+
+const logger = createLogger('AppForegroundState')
+
+/**
+ * 原生生命周期上报的后台标记。
+ *
+ * Android WebView 退到后台后 `document.visibilityState` / `document.hasFocus()` 可能仍保持
+ * 前台值，不能单独作为「用户正在看当前会话」的依据；原生 `system-backgrounded` /
+ * `system-resumed`（见 `src-tauri/src/lib.rs` 移动端 run 循环）才是权威来源。
+ */
+let nativeBackgrounded = false
+let initialized = false
+
+/** 当前应用是否处于后台（原生挂起或页面不可见）。 */
+export function isAppBackgrounded(): boolean {
+  if (nativeBackgrounded) {
+    return true
+  }
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}
+
+/** 仅测试用：重置模块状态，避免用例间相互污染。 */
+export function resetAppForegroundStateForTest(): void {
+  nativeBackgrounded = false
+  initialized = false
+}
+
+/**
+ * 启动应用前后台状态追踪（全局只注册一次）。
+ *
+ * 原生事件监听异步注册，失败只记日志；页面可见性作为桌面/浏览器的兜底，在读取时动态判定。
+ */
+export function initAppForegroundTracking(): void {
+  if (initialized) {
+    return
+  }
+  initialized = true
+
+  if (!hasTauriRuntime()) {
+    return
+  }
+
+  import('@tauri-apps/api/event')
+    .then(({ listen }) => {
+      void listen('system-backgrounded', () => {
+        nativeBackgrounded = true
+      }).catch((err) => {
+        logger.warn('监听 system-backgrounded 事件失败:', err)
+      })
+      void listen('system-resumed', () => {
+        nativeBackgrounded = false
+      }).catch((err) => {
+        logger.warn('监听 system-resumed 事件失败:', err)
+      })
+    })
+    .catch((err) => {
+      logger.warn('加载 Tauri 事件模块失败:', err)
+    })
+}

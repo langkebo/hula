@@ -131,10 +131,9 @@ abstract class WryActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        // TJG 定制：不调用 mWebView.onPause()。
-        // IM 应用退到后台后仍需 Matrix Sliding Sync 与通知派发继续运行，
-        // 调用 onPause 会暂停 WebView 的 JS 定时器与渲染循环，导致后台无新消息、连接断开。
-        // 进程保活由 MessageSyncForegroundService（dataSync 前台服务）承担。
+        if (::mWebView.isInitialized) {
+            mWebView.onPause()
+        }
     }
 
     override fun onResume() {

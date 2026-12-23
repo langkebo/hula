@@ -33,6 +33,7 @@ import { useGlassEffectStore } from '@/stores/domains/settings/glassEffect'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useThumbnailCacheStore } from '@/stores/domains/widget/thumbnailCache'
 import { hasTauriRuntime } from '@/utils/AppHarness'
+import { initAppForegroundTracking } from '@/utils/appForegroundState'
 import { errorTracker } from '@/utils/ErrorTracker'
 import { initializePlatform, isIOS } from '@/utils/PlatformConstants'
 import { applyPerformanceTier } from '@/utils/performanceTier'
@@ -51,6 +52,8 @@ applyPerformanceTier()
 performance.mark('tjg-init-start')
 
 initializePlatform()
+// 应用前后台状态供通知决策使用：Android WebView 退后台时页面可见性不可靠，以原生事件为准
+initAppForegroundTracking()
 // 平台差异实现经构建期入口（@/platform/entries/bindings）装配，运行期不再做平台分派（P3/A8）
 registerStorageLayout()
 registerPlatformBoot()

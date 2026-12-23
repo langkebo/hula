@@ -1,6 +1,7 @@
 import type { ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { EmojiMenuItem } from '@/composables/chat/emojiMenuData'
+import { resolveEmojiReactionKey } from '@/composables/chat/emojiMenuData'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useClipboard } from '@/composables/common/useClipboard'
 import { MessageStatusEnum, MsgEnum } from '@/enums'
@@ -190,10 +191,12 @@ export const useMessageActions = (options: UseMessageActionsOptions) => {
       item.message.messageMarks = {}
     }
 
-    const userMarked = item.message.messageMarks[String(context.value)]?.userMarked
+    const reactionKey = resolveEmojiReactionKey(context.value)
+    const userMarked =
+      item.message.messageMarks[String(context.value)]?.userMarked ?? item.message.messageMarks[reactionKey]?.userMarked
     if (!userMarked) {
       try {
-        await matrixReactionService.toggleReaction(item.message.roomId, item.message.id, String(context.value))
+        await matrixReactionService.toggleReaction(item.message.roomId, item.message.id, reactionKey)
       } catch (error) {
         logger.error('标记表情失败:', error)
       }

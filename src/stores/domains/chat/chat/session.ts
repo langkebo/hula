@@ -86,8 +86,21 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
   }
 
   /**
+   * 本机是否已读到会话最新消息（已读水位 >= 会话活跃时间）。
+   *
+   * synapse-rust 的 `unread_count` 与同步 `unread_notifications` 在本机阅读后可能不下降
+   * （服务端记账延迟或未消费 m.read）。刚清零过角标的房间直接采信服务端旧计数会把角标
+   * 弹回去，因此与 `sessionUnread.apply` 情况 1/3 保持同一判据，把陈旧的服务端计数钳制为 0。
+   */
+  const isLocallyReadLatest = (roomId: string, activeTime: number): boolean => {
+    const uid = userStore.userInfo?.uid
+    const lastReadTime = (uid ? sessionUnreadStore.lastReadActiveTimeStore[uid]?.[roomId] : 0) || 0
+    return lastReadTime > 0 && activeTime <= lastReadTime
+  }
+
+  /**
    * 拉取最新未读 / 提及计数, 同步到 unreadDetail 与会话项
-   * 契约 GET /_matrix/client/v3/rooms/{room_id}/unread_count
+   * 契约 GET /_matrix/vendor/v1/rooms/{room_id}/unread_count
    */
   const refreshUnreadDetail = async (roomId: string): Promise<UnreadDetail | null> => {
     if (!roomId) return null
@@ -96,9 +109,10 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
       if (!payload) return getUnreadDetail(roomId)
       const session = resolveSessionByRoomId(roomId)
       const silent = session?.muteNotification === 1 || !!session?.shield
+      const alreadyRead = isLocallyReadLatest(roomId, session?.activeTime ?? 0)
       const detail: UnreadDetail = {
-        total: Math.max(0, payload.notification_count | 0),
-        highlight: Math.max(0, payload.highlight_count | 0),
+        total: alreadyRead ? 0 : Math.max(0, payload.notification_count | 0),
+        highlight: alreadyRead ? 0 : Math.max(0, payload.highlight_count | 0),
         silent
       }
       writeUnreadDetail(roomId, detail)
@@ -153,6 +167,14 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
     if (!roomId) return 0
     const session = resolveSessionByRoomId(roomId)
     if (!session) return 0
+    // 本机已读到最新时服务端快照/同步未读是陈旧值，不允许把刚清零的角标顶回来（G3）。
+    if (isLocallyReadLatest(roomId, session.activeTime || 0)) {
+      if (session.unreadCount !== 0) {
+        updateSession(roomId, { unreadCount: 0 })
+        persistUnreadCount(roomId, 0)
+      }
+      return 0
+    }
     const uid = userStore.userInfo?.uid
     const ledgerCount = (uid ? sessionUnreadStore.cacheStore[uid]?.[roomId]?.count : 0) ?? 0
     const normalizedServer = Number.isFinite(serverCount) ? Math.max(0, Math.floor(serverCount)) : 0

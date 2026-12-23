@@ -1,6 +1,8 @@
 import { sendNotification } from '@tauri-apps/plugin-notification'
+import { MsgEnum } from '@/enums'
 import { useI18nGlobal } from '@/services/i18n'
 import { matrixNotificationService } from '@/services/matrix/notifications/MatrixNotificationService'
+import { isAppBackgrounded } from '@/utils/appForegroundState'
 import { createLogger } from '@/utils/Logger'
 import { registerNotificationRoom } from '@/utils/notificationTapRegistry'
 import type { MessageType } from './types'
@@ -32,24 +34,40 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
   const { msg, currentUserId, cacheUserName, isActiveChatView, targetRoomId } = params
   const isOwnMessage = msg.fromUser?.uid === currentUserId
   const notificationBody = msg.message.body.content || msg.message.body.body || ''
+  // 加密事件未解密前会先落一条无正文的 TEXT 占位消息（K-69）。后台时普通消息也放行，
+  // 若直接用占位消息发通知会产生空摘要并占用去重键，导致解密回填后的正式通知被吞。
+  // 占位消息不发送也不占用去重键，等解密回填后由 notifyMessage 补发。
+  const isEncryptedPlaceholder =
+    msg.message.type === MsgEnum.TEXT && msg.message.isBadEncrypted !== true && notificationBody.trim() === ''
+  if (isEncryptedPlaceholder) {
+    return
+  }
   const isMention = msg.message.body.atUidList?.includes(currentUserId ?? '') ?? false
+  // 应用退到后台时页面可见性/焦点在 Android WebView 不可靠，必须以后台状态为准：
+  // 否则停留在会话页会被误判为「正在前台查看」而抑制系统通知。
+  const appBackgrounded = isAppBackgrounded()
   // L-01：窗口聚焦、页面可见且正停留在该会话时属于前台重复打扰，不再弹系统通知。
   const isViewingRoomInForeground =
+    !appBackgrounded &&
     typeof document !== 'undefined' &&
     document.visibilityState === 'visible' &&
     document.hasFocus() &&
     isActiveChatView &&
     msg.message.roomId === targetRoomId
-  // 唯一的系统通知分发点：统一决策门在 messageMutations 生效（提及 / 线程提及 / 关键词）。
+  // 唯一的系统通知分发点：统一决策门在 messageMutations 生效（提及 / 线程提及 / 关键词；
+  // 应用处于后台时普通消息也提醒，避免后台新消息静默丢失）。
   // 自己发送的消息永不通知，因此不进入决策门。
   const shouldSendNotification =
     !isOwnMessage &&
     !isViewingRoomInForeground &&
-    matrixNotificationService.shouldNotifyMessage({
-      isMention,
-      isThread: Boolean(msg.message.body.threadId),
-      body: notificationBody
-    })
+    matrixNotificationService.shouldNotifyMessage(
+      {
+        isMention,
+        isThread: Boolean(msg.message.body.threadId),
+        body: notificationBody
+      },
+      { background: appBackgrounded }
+    )
 
   if (!shouldSendNotification) {
     return

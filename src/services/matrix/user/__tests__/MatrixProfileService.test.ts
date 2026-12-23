@@ -13,10 +13,20 @@ import { matrixClientService } from '../../MatrixClientService'
 
 const mockProfileManager = {
   getProfileInfo: vi.fn(),
+  getDisplayName: vi.fn(),
+  getAvatarUrl: vi.fn(),
   getExtendedProfile: vi.fn(),
   setExtendedProfilePropertyForUser: vi.fn(),
   deleteExtendedProfilePropertyForUser: vi.fn(),
   doesServerSupportExtendedProfiles: vi.fn()
+}
+
+const mockSetStateEvents = vi.fn()
+const mockRoom = {
+  getJoinedMembers: vi.fn(),
+  getLiveTimeline: () => ({
+    getState: () => ({ setStateEvents: mockSetStateEvents })
+  })
 }
 
 const mockClient = {
@@ -25,7 +35,8 @@ const mockClient = {
   setAvatarUrl: vi.fn(),
   uploadContent: vi.fn(),
   getUserId: vi.fn(() => '@self:matrix.org'),
-  getProfileManager: vi.fn(() => mockProfileManager)
+  getProfileManager: vi.fn(() => mockProfileManager),
+  getRoom: vi.fn(() => mockRoom)
 }
 
 describe('ProfileService', () => {
@@ -313,6 +324,80 @@ describe('ProfileService', () => {
 
       expect(mockClient.uploadContent).toHaveBeenCalledWith(file, { type: 'image/webp', rawResponse: false })
     })
+  })
+})
+
+describe('refreshRoomMemberProfiles', () => {
+  const makeMember = (
+    userId: string,
+    displayName: string,
+    avatarUrl: string | null,
+    content: Record<string, unknown> = { membership: 'join', displayname: displayName }
+  ) => ({
+    userId,
+    rawDisplayName: displayName,
+    membership: 'join',
+    getMxcAvatarUrl: () => avatarUrl,
+    events: { member: { getContent: () => content } }
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(matrixClientService, 'getClient').mockReturnValue(null)
+    mockClient.getRoom.mockReturnValue(mockRoom)
+    mockRoom.getJoinedMembers.mockReturnValue([])
+    profileService.initialize(mockClient as unknown as MatrixClient)
+  })
+
+  it('服务端资料变更时合成 m.room.member 状态事件并保留原 membership', async () => {
+    mockRoom.getJoinedMembers.mockReturnValue([
+      makeMember('@self:matrix.org', '我', null),
+      makeMember('@peer:matrix.org', '旧昵称', 'mxc://matrix.org/old', {
+        membership: 'join',
+        displayname: '旧昵称',
+        custom_field: 'keep-me'
+      })
+    ])
+    mockProfileManager.getDisplayName.mockResolvedValue('新昵称')
+    mockProfileManager.getAvatarUrl.mockResolvedValue('mxc://matrix.org/new')
+
+    const changed = await profileService.refreshRoomMemberProfiles('!room:matrix.org')
+
+    expect(changed).toBe(1)
+    expect(mockProfileManager.getDisplayName).toHaveBeenCalledWith('@peer:matrix.org', true, { throwOnError: false })
+    expect(mockSetStateEvents).toHaveBeenCalledTimes(1)
+    const events = mockSetStateEvents.mock.calls[0][0]
+    expect(events).toHaveLength(1)
+    expect(events[0].getType()).toBe('m.room.member')
+    expect(events[0].getStateKey()).toBe('@peer:matrix.org')
+    expect(events[0].getContent()).toMatchObject({
+      membership: 'join',
+      displayname: '新昵称',
+      avatar_url: 'mxc://matrix.org/new',
+      custom_field: 'keep-me'
+    })
+  })
+
+  it('资料未变化时不写状态事件并返回 0', async () => {
+    mockRoom.getJoinedMembers.mockReturnValue([makeMember('@peer:matrix.org', '同昵称', 'mxc://matrix.org/same')])
+    mockProfileManager.getDisplayName.mockResolvedValue('同昵称')
+    mockProfileManager.getAvatarUrl.mockResolvedValue('mxc://matrix.org/same')
+
+    const changed = await profileService.refreshRoomMemberProfiles('!room:matrix.org')
+
+    expect(changed).toBe(0)
+    expect(mockSetStateEvents).not.toHaveBeenCalled()
+  })
+
+  it('超过成员上限或 client 不可用时直接返回 0', async () => {
+    const manyMembers = Array.from({ length: 21 }, (_, i) => makeMember(`@u${i}:matrix.org`, `用户${i}`, null))
+    mockRoom.getJoinedMembers.mockReturnValue(manyMembers)
+
+    await expect(profileService.refreshRoomMemberProfiles('!big:matrix.org')).resolves.toBe(0)
+    expect(mockProfileManager.getDisplayName).not.toHaveBeenCalled()
+
+    profileService.initialize(null as unknown as MatrixClient)
+    await expect(profileService.refreshRoomMemberProfiles('!room:matrix.org')).resolves.toBe(0)
   })
 })
 

@@ -127,6 +127,31 @@ describe('shouldNotify', () => {
   })
 })
 
+describe('shouldNotify while the app is in background', () => {
+  it('notifies a plain non-mention message even with keyword notifications off', () => {
+    expect(shouldNotify({ isMention: false, isThread: false, body: 'hello' }, prefs({ background: true }))).toBe(true)
+  })
+
+  it('still suppresses background notifications while Do Not Disturb is active', () => {
+    expect(
+      shouldNotify({ isMention: false, isThread: false, body: 'hello' }, prefs({ background: true, dndActive: true }))
+    ).toBe(false)
+  })
+
+  it('keeps the thread mention switch authoritative in background', () => {
+    expect(
+      shouldNotify(
+        { isMention: true, isThread: true, body: 'hi' },
+        prefs({ background: true, events: { thread_mention: false } })
+      )
+    ).toBe(false)
+  })
+
+  it('does not change foreground behavior when background is absent', () => {
+    expect(shouldNotify({ isMention: false, isThread: false, body: 'hello' }, prefs())).toBe(false)
+  })
+})
+
 describe('shouldNotify while Do Not Disturb is active', () => {
   it('suppresses a plain mention', () => {
     expect(shouldNotify({ isMention: true, isThread: false, body: 'hi' }, prefs({ dndActive: true }))).toBe(false)

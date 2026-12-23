@@ -1,8 +1,9 @@
 import { computed, type InjectionKey, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownload } from '@/composables/common/useDownload'
+import { useMitt } from '@/composables/common/useMitt'
 import { useVideoViewer } from '@/composables/common/useVideoViewer'
-import { CallTypeEnum, MsgEnum } from '@/enums'
+import { CallTypeEnum, MittEnum, MsgEnum } from '@/enums'
 import type { MessageType } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
@@ -68,6 +69,11 @@ export const useChatMain = (isHistoryMode = false, options: UseChatMainOptions =
 
   /** 撤回确认弹窗（抽离到 useMsgRecallConfirm） */
   const { tips, modalShow, openRecallConfirm, handleConfirm } = useMsgRecallConfirm()
+
+  /** 右键菜单 / 移动端长按菜单的撤回入口统一回调确认弹窗 */
+  useMitt.on<MessageType>(MittEnum.OPEN_RECALL_CONFIRM, (item) => {
+    if (item) openRecallConfirm(item)
+  })
 
   /** 消息复制（抽离到 useChatCopy） */
   const { handleCopy } = useChatCopy()

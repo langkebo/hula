@@ -4,11 +4,14 @@ import { useI18n } from 'vue-i18n'
 import {
   isPrivateRoom,
   loadPrivateRoomRegistry,
-  unmarkRoomPrivate
+  restoreRoomToNormal
 } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { type SessionItem, useSessionStore } from '@/stores/domains/chat/chat/session'
 import { useSecretChatSession } from '@/stores/domains/settings/secretChatSession'
+import { createLogger } from '@/utils/Logger'
 import { usePrivateRoomEncryption } from './usePrivateRoomEncryption'
+
+const logger = createLogger('SecretChatSessions')
 
 /**
  * 私密会话列表视图模型（桌面 `SecretChatPage` 与移动端 `secretChat/SecretChatPage` 共用）。
@@ -66,14 +69,22 @@ export const useSecretChatSessions = () => {
   }
 
   /**
-   * 移出私密（取消房间投影），成功后会话回到普通列表。
+   * 移出私密：以服务端 `com.hula.privacy.is_private=false` 为权威，再清理本地投影。
+   *
+   * 只清本地投影会导致下次 `loadPrivateRoomRegistry()` 从服务端状态重建时重新变回私密，
+   * 私密 DM 再次从普通会话列表消失（T15P-02）。
    *
    * 两端此前各写一份「调 unmarkRoomPrivate + 失败提示」，提示方式不同
    * （桌面 dialog / 移动 toast）由平台层决定，这里只返回是否成功。
    */
-  const unmarkSession = (roomId: string): boolean => {
-    unmarkRoomPrivate(roomId)
-    return true
+  const unmarkSession = async (roomId: string): Promise<boolean> => {
+    try {
+      await restoreRoomToNormal(roomId)
+      return true
+    } catch (err) {
+      logger.warn(`移出私密失败: ${roomId} — ${err}`)
+      return false
+    }
   }
 
   // 原地解锁后要补一次投影重建：页面 onMounted 在锁定态会直接 return

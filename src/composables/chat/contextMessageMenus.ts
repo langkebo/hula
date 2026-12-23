@@ -3,7 +3,6 @@ import { getSelectedText } from '@/composables/chat/selectionUtils'
 import { useClipboard } from '@/composables/common/useClipboard'
 import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum, MsgEnum } from '@/enums'
-import { matrixMessageService } from '@/services/matrix/messaging/MatrixMessageService'
 import { matrixRoomReadFacade } from '@/services/matrix/room/RoomFacade'
 import type { RightMouseMessageItem } from '@/services/types.ts'
 import type { MessageType } from '@/stores/domains/chat/chat'
@@ -82,27 +81,9 @@ export const createMessageMenus = (deps: MessageMenuDeps) => {
     {
       label: (item: MessageType) => (isRecallExpired(item) ? t('menu.recall_expired') : t('menu.recall')),
       icon: 'corner-down-left',
-      click: async (item: MessageType) => {
-        const msg = { ...item }
-        const originalType = item.message.type
-        const originalContent = item.message.body.content
-        try {
-          await matrixMessageService.recallMessage(globalStore.currentSessionRoomId, item.message.id)
-        } catch (res: unknown) {
-          showFeedback(String(res), 'error')
-          return
-        }
-        chatStore.recordRecallMsg({
-          recallUid: userStore.userInfo?.uid ?? '',
-          msg,
-          originalType,
-          ...(originalContent === undefined ? {} : { originalContent })
-        })
-        await chatStore.updateRecallMsg({
-          recallUid: userStore.userInfo?.uid ?? '',
-          roomId: msg.message.roomId,
-          msgId: msg.message.id
-        })
+      click: (item: MessageType) => {
+        // 桌面右键与移动端长按统一走确认弹窗，避免误触直接撤回
+        useMitt.emit(MittEnum.OPEN_RECALL_CONFIRM, item)
       },
       visible: (item: MessageType) => canRecallMessage(item) && !isLocalOrFailedMessage(item),
       disabled: (item: MessageType) => isRecallExpired(item)

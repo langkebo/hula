@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
-import { restoreRoomToNormal } from '@/services/matrix/privateChat/roomPrivacyRestore'
+import { restoreRoomToNormal } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('RestorePrivateRoom')

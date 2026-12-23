@@ -222,6 +222,62 @@ describe('MatrixSearchService', () => {
       expect(res.highlights).toEqual(['hello'])
     })
 
+    it('prefers local worker index results and skips remote search', async () => {
+      vi.mocked(matrixWorkerHost, true).isStarted = true
+      vi.mocked(matrixWorkerHost.querySearchIndex).mockResolvedValue({
+        messages: [
+          {
+            eventId: '$local_1',
+            roomId: '!room:example.com',
+            sender: '@alice:example.com',
+            timestamp: 123,
+            preview: 'hello world',
+            score: 100
+          }
+        ]
+      })
+
+      const res = await matrixSearchService.searchRoomMessages('!room:example.com', 'hello')
+
+      expect(matrixWorkerHost.querySearchIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ term: 'hello', scope: 'messages', roomId: '!room:example.com' })
+      )
+      expect(searchMgr.searchMessageText).not.toHaveBeenCalled()
+      expect(res.results.length).toBe(1)
+      expect(res.results[0]?.eventId).toBe('$local_1')
+      expect(res.count).toBe(1)
+      expect(res.highlights).toEqual(['hello'])
+    })
+
+    it('falls back to remote search when local index has no hits', async () => {
+      vi.mocked(matrixWorkerHost, true).isStarted = true
+      vi.mocked(matrixWorkerHost.querySearchIndex).mockResolvedValue({ messages: [] })
+      searchMgr.searchMessageText.mockResolvedValue({
+        search_categories: {
+          room_events: {
+            results: [
+              {
+                result: {
+                  room_id: '!room:example.com',
+                  event_id: '$remote_1',
+                  sender: '@alice:example.com',
+                  content: { body: 'hello world', msgtype: 'm.text' },
+                  origin_server_ts: 1
+                }
+              }
+            ],
+            count: 1,
+            highlights: ['hello']
+          }
+        }
+      })
+
+      const res = await matrixSearchService.searchRoomMessages('!room:example.com', 'hello')
+
+      expect(searchMgr.searchMessageText).toHaveBeenCalled()
+      expect(res.results[0]?.eventId).toBe('$remote_1')
+    })
+
     it('returns empty results for blank query without calling SearchManager', async () => {
       const res = await matrixSearchService.searchRoomMessages('!room:example.com', '   ')
 

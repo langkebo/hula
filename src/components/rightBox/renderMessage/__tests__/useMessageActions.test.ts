@@ -143,4 +143,25 @@ describe('useMessageActions', () => {
     expect(toggleReactionMock).not.toHaveBeenCalled()
     expect(showFeedbackMock).toHaveBeenCalledWith('message_container.emoji_already_marked', 'warning')
   })
+
+  it('sends unicode reaction key instead of legacy numeric value', async () => {
+    toggleReactionMock.mockResolvedValueOnce(undefined)
+    const { handleEmojiSelect } = useMessageActions({
+      isMe: computed(() => true),
+      emojiList: computed(() => [])
+    })
+
+    const item = {
+      message: {
+        id: 'msg-1',
+        roomId: '!room:example.com',
+        messageMarks: {}
+      }
+    } as any
+
+    await handleEmojiSelect({ label: 'like', value: 1, title: 'like' }, item)
+
+    expect(toggleReactionMock).toHaveBeenCalledWith('!room:example.com', 'msg-1', '👍')
+    expect(showFeedbackMock).not.toHaveBeenCalledWith('message_container.emoji_already_marked', 'warning')
+  })
 })

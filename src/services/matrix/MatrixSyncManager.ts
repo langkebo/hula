@@ -45,6 +45,14 @@ export class MatrixSyncManager {
    */
   private roomSubscriptions = new Map<string, true>()
   private activeRoomId: string | null = null
+  /**
+   * 上一次已下发给当前 SDK 实例的订阅集合键。
+   *
+   * SDK 的 `modifyRoomSubscriptions` 会无条件 `resend()`（中止在途长轮询并立即重发），
+   * 因此集合未变化时绝不能重复下发：否则重复 `subscribeRoom` / `setActiveRoom`
+   * 会把正常长轮询打散成高频 `/sync` 请求。`null` 表示当前实例尚未下发过（需重放）。
+   */
+  private lastPushedSubscriptionKey: string | null = null
   /** 订阅集合上限：活跃房间 + 最近建/加入的房间，避免请求体随使用时长无限增长 */
   private static readonly MAX_ROOM_SUBSCRIPTIONS = 16
 
@@ -155,6 +163,8 @@ export class MatrixSyncManager {
       `Sliding Sync created (network=${networkType}, rooms=${roomRangeEnd + 1}, timeline=${timelineLimit}, timeout=${pollTimeout}ms, homeserver=${runtimeHomeserverUrl})`
     )
     this.instance = slidingSync
+    // 新实例的订阅集合是空的，重置缓存键后重放，避免被上一实例的缓存误判为「集合未变」
+    this.lastPushedSubscriptionKey = null
     // 重建实例（forceReconnect / 重新登录）后必须重放订阅：SlidingSync 的订阅集合是实例内的，
     // 新实例不会继承；不重放则新建/打开过的房间又回到「拿不到 initial」的状态。
     this.pushRoomSubscriptions()
@@ -208,8 +218,14 @@ export class MatrixSyncManager {
   private pushRoomSubscriptions(): boolean {
     // 缺该方法（老 SDK / 测试桩）时退化为不订阅：订阅是增强，不能打断 startClient
     if (typeof this.instance?.modifyRoomSubscriptions !== 'function') return false
+    const next = new Set(this.roomSubscriptions.keys())
+    const nextKey = Array.from(next).sort().join('\u0000')
+    // 集合与上次下发的完全一致时直接视为成功：SDK 的 modifyRoomSubscriptions 会无条件 resend()，
+    // 重复下发会把在途长轮询打断成高频请求。
+    if (this.lastPushedSubscriptionKey === nextKey) return true
     try {
-      this.instance.modifyRoomSubscriptions(new Set(this.roomSubscriptions.keys()))
+      this.instance.modifyRoomSubscriptions(next)
+      this.lastPushedSubscriptionKey = nextKey
       return true
     } catch (error) {
       logger.warn(`下发滑窗订阅失败: ${error}`)
@@ -243,6 +259,7 @@ export class MatrixSyncManager {
     // 订阅集合属于「这个账号的会话」，登出/换账号后必须清空，否则会沿用上一账号的 roomId
     this.roomSubscriptions.clear()
     this.activeRoomId = null
+    this.lastPushedSubscriptionKey = null
     // Clear persisted pos so the next create() performs a fresh initial sync.
     // Without this, a rebuilt client (empty room store) would receive only
     // incremental updates via the restored pos, resulting in empty timelines.

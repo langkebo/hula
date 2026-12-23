@@ -8,6 +8,7 @@
  */
 
 import { readFile } from '@tauri-apps/plugin-fs'
+import { type Ref, ref } from 'vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { LimitEnum, MessageStatusEnum, MittEnum, MsgEnum, UploadSceneEnum } from '@/enums'
@@ -29,7 +30,7 @@ import {
   buildSendPayload,
   cleanupBlobUrls
 } from './msgInputSendHelpers'
-import type { StrategyReplyArg, UseMsgInputSendOptions } from './msgInputTypes'
+import type { SendDraftSnapshot, StrategyReplyArg, UseMsgInputSendOptions } from './msgInputTypes'
 import { bindUploadProgress } from './msgInputTypes'
 import { useMsgInputDirectSend } from './useMsgInputDirectSend'
 import { useMsgInputFileUpload } from './useMsgInputFileUpload'
@@ -56,33 +57,54 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
   const { t } = useI18nGlobal()
   const { showFeedback } = useActionFeedback()
 
-  const send = async () => {
+  /**
+   * @param snapshot 排队发送时传入的草稿快照（由 useMsgInput 在提交瞬间抓取并清空输入框）。
+   * 传入快照时从隔离的探针 DOM 读取内容，不再读写当前输入框，避免连发时多条草稿互相覆盖。
+   */
+  const send = async (snapshot?: SendDraftSnapshot) => {
     const targetRoomId = globalStore.currentSessionRoomId
-    if (messageInputDom.value.querySelectorAll('img').length > LimitEnum.COM_COUNT) {
+    const probeDom = snapshot ? document.createElement('div') : undefined
+    if (probeDom && snapshot) probeDom.innerHTML = snapshot.html
+    const domRef: Ref<HTMLElement> = probeDom ? ref(probeDom) : messageInputDom
+    const inputValue = snapshot ? snapshot.msgInput : msgInput.value
+    const replyValue = snapshot ? snapshot.reply : reply.value
+
+    if (domRef.value.querySelectorAll('img').length > LimitEnum.COM_COUNT) {
       showFeedback(t('hooks.msg_input.upload_limit', { count: LimitEnum.COM_COUNT }), 'warning')
       return
     }
+    const inputHtmlAtStart = domRef.value.innerHTML
 
-    const contentType = getMessageContentType(messageInputDom) as MsgEnum
+    const contentType = getMessageContentType(domRef) as MsgEnum
     const messageStrategy = await getStrategy(contentType)
     if (!messageStrategy) {
       showFeedback(t('hooks.msg_input.type_not_supported'), 'warning')
       return
     }
+    // 空输入直接跳过，避免发出空消息。
+    if (!inputValue.trim() && !domRef.value.querySelector('img')) return
 
-    const msg = await messageStrategy.getMsg(msgInput.value, reply.value as StrategyReplyArg)
-    const atUidList = extractAtUserIds(msgInput.value, groupStore.userList)
+    const msg = await messageStrategy.getMsg(inputValue, replyValue as StrategyReplyArg)
+    const atUidList = extractAtUserIds(inputValue, groupStore.userList)
     const tempMsgId = 'T' + Date.now().toString()
 
-    const messageBody = buildBodyWithMentions(messageStrategy, msg, reply.value, atUidList)
+    const messageBody = buildBodyWithMentions(messageStrategy, msg, replyValue, atUidList)
 
     const tempMsg = await Promise.resolve(
       messageStrategy.buildMessageType(tempMsgId, messageBody, globalStore, userUid)
     )
     // 乐观清空输入框；发送失败时用快照回填，避免断网/超时导致草稿丢失。
     // 媒体消息的本地 blob URL 会在失败路径被回收，回填会产生裂图，故只保留文本类草稿。
-    const draftSnapshot = buildDraftSnapshot(msg, msgInput.value, reply.value)
-    resetInput()
+    const draftSnapshot = buildDraftSnapshot(msg, inputValue, replyValue)
+    if (!snapshot) {
+      // 等待策略/构建期间用户可能已开始输入下一条：仅清空本次发送的快照内容，不吞新草稿。
+      const inputHtmlNow = messageInputDom.value.innerHTML
+      resetInput()
+      if (inputHtmlNow !== inputHtmlAtStart) {
+        msgInput.value = inputHtmlNow
+        messageInputDom.value.innerHTML = inputHtmlNow
+      }
+    }
 
     tempMsg.message.status = MessageStatusEnum.SENDING
     // 本地回显补齐阅后即焚元数据：否则自己发出的焚毁消息在服务端事件回填前
@@ -121,7 +143,7 @@ export function useMsgInputSend(options: UseMsgInputSendOptions) {
     } catch (error) {
       logger.error('消息发送失败:', error)
       chatStore.updateMsg({ msgId: tempMsgId, status: MessageStatusEnum.FAILED })
-      if (draftSnapshot) {
+      if (draftSnapshot && !snapshot) {
         // 用户可能在等待期间重新输入了内容，此时不覆盖新内容
         if (!msgInput.value.trim()) {
           msgInput.value = draftSnapshot.html

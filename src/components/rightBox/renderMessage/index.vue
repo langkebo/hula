@@ -268,8 +268,8 @@
           <n-flex
             align="center"
             :size="6"
-            v-if="messageBody.reply"
-            @click="emit('jump2Reply', messageBody.reply.id)"
+            v-if="replyPreview"
+            @click="emit('jump2Reply', replyPreview.id)"
             :class="
               isMobileRef
                 ? 'bg-[--tjg-surface-app] text-[length:var(--tjg-font-size-md)]'
@@ -286,13 +286,13 @@
               :size="20"
               color="var(--tjg-surface-panel)"
               fallback-src="/logo.png"
-              :src="getAvatarSrc(messageBody.reply.uid ?? '')" />
-            <span>{{ `${messageBody.reply.username || t('message_container.unknown_user')}: ` }}</span>
+              :src="getAvatarSrc(replyPreview.uid ?? '')" />
+            <span>{{ `${replyPreview.username || t('message_container.unknown_user')}: ` }}</span>
             <span class="content-span">
-              {{ messageBody.reply.body || t('message_container.reply_unavailable') }}
+              {{ replyPreview.body || t('message_container.reply_unavailable') }}
             </span>
-            <div v-if="messageBody.reply.imgCount" class="reply-img-sub">
-              {{ messageBody.reply.imgCount }}
+            <div v-if="replyPreview.imgCount" class="reply-img-sub">
+              {{ replyPreview.imgCount }}
             </div>
           </n-flex>
 
@@ -511,6 +511,30 @@ const {
 } = chatMainApi
 const groupStore = useGroupStore()
 const chatStore = useChatStore()
+
+/**
+ * 引用预览：被引用消息被编辑后，旧消息里的 reply 快照仍是旧文本；
+ * 优先从消息列表读取目标消息的最新正文，目标已撤回或不在本地时回退事件快照。
+ */
+const replyPreview = computed(() => {
+  const reply = messageBody.value.reply
+  if (!reply) return undefined
+  const targetId = reply.id ? String(reply.id) : ''
+  if (!targetId) return reply
+  const target = chatStore.getMessage(targetId)
+  const targetMessage = target?.message
+  if (!targetMessage || targetMessage.type === MsgEnum.RECALL) return reply
+  const targetBody = targetMessage.body
+  const latestBody =
+    typeof targetBody === 'string'
+      ? targetBody
+      : typeof (targetBody as { content?: unknown } | undefined)?.content === 'string'
+        ? (targetBody as { content: string }).content
+        : ''
+  if (!latestBody) return reply
+  return { ...reply, body: latestBody }
+})
+
 const isMultiSelectDisabled = computed(() => !isMessageMultiSelectEnabled(props.message.message.type))
 const isLastRoomMessage = computed(() => {
   const lastMessage = arrayAt(chatStore.chatMessageList, -1)

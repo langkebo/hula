@@ -4,6 +4,37 @@ export interface EmojiMenuItem {
   title: string
 }
 
+/**
+ * 消息菜单表情 value -> Unicode 字形。
+ * Matrix reaction 的 key 应发送可跨端识别的字形，不再发送旧版数字枚举（否则对方显示字面 "1"）；
+ * 同时用于渲染历史遗留下的数字 key 反应。
+ */
+export const EMOJI_MENU_GLYPHS: Record<number, string> = {
+  1: '👍',
+  2: '😕',
+  3: '❤️‍🔥',
+  4: '😡',
+  5: '🎉',
+  6: '🚀',
+  7: '😂',
+  8: '👏',
+  9: '🌹',
+  10: '💣',
+  11: '🤯',
+  12: '✌️',
+  13: '🔦',
+  14: '🧧'
+}
+
+/** 把消息菜单表情 value 归一化为 reaction key（未命中时回退原字符串） */
+export const resolveEmojiReactionKey = (value: number | string): string => {
+  const num = Number(value)
+  if (Number.isFinite(num) && EMOJI_MENU_GLYPHS[num]) {
+    return EMOJI_MENU_GLYPHS[num]
+  }
+  return String(value)
+}
+
 export const createEmojiList = (t: (key: string) => string): EmojiMenuItem[] => [
   {
     url: '/msgAction/like.png',

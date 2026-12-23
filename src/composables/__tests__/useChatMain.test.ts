@@ -449,12 +449,13 @@ describe('useChatMain', () => {
     })
   })
 
-  it('当前用户信息缺失时仍可执行撤回并写入空 recallUid', async () => {
+  it('右键菜单撤回先触发确认弹窗，用户信息缺失时确认后写入空 recallUid', async () => {
     userStoreMock.userInfo = undefined
     recallMessageMock.mockResolvedValueOnce(undefined)
 
     const wrapper = mountComposable()
     const vm = wrapper.vm as unknown as ReturnType<typeof useChatMain>
+    const item = createMessageItem({ fromUser: { uid: '' } })
     const recallMenu = (
       vm.commonMenuList as unknown as Array<{
         label?: string | ((content?: unknown) => string)
@@ -462,7 +463,13 @@ describe('useChatMain', () => {
       }>
     ).find((item) => resolveMenuLabel(item) === 'menu.recall')
 
-    await recallMenu?.click?.(createMessageItem({ fromUser: { uid: '' } }) as any)
+    await recallMenu?.click?.(item as any)
+
+    expect(mittEmitMock).toHaveBeenCalledWith(MittEnum.OPEN_RECALL_CONFIRM, item)
+    expect(recallMessageMock).not.toHaveBeenCalled()
+
+    vm.openRecallConfirm(item as any)
+    await vm.handleConfirm()
 
     expect(recallMessageMock).toHaveBeenCalledWith('!room:example.com', '$event')
     expect(chatStore.recordRecallMsg).toHaveBeenCalledWith(

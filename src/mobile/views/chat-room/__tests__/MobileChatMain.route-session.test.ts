@@ -110,6 +110,7 @@ import MobileChatMain from '../MobileChatMain.vue'
 describe('MobileChatMain 路由选房 · K-50', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     chatStore._sessionList = []
     globalStore.currentSession.value = null
     mocks.getSession.mockReturnValue(undefined)
@@ -165,6 +166,7 @@ describe('MobileChatMain 路由选房 · K-50', () => {
     expect(mocks.waitSyncPrepared).toHaveBeenCalledWith(10_000)
     expect(mocks.getSessionList).toHaveBeenCalledWith(true)
     expect(mocks.switchSession).toHaveBeenCalledWith(session)
+    expect(localStorage.getItem('tjg-mobile-last-chat-room')).toBe(session.roomId)
     expect(mocks.replace).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -196,7 +198,39 @@ describe('MobileChatMain 路由选房 · K-50', () => {
     await flushPromises()
     expect(mocks.switchSession).toHaveBeenCalledWith(session)
     expect(mocks.ensureSessionReady).not.toHaveBeenCalled()
+    expect(localStorage.getItem('tjg-mobile-last-chat-room')).toBe(session.roomId)
     expect(mocks.replace).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('房间不存在回落消息列表时清除冷启动会话记忆', async () => {
+    localStorage.setItem('tjg-mobile-last-chat-room', '!stale:matrix.test')
+    mocks.ensureSessionReady.mockResolvedValue('not-ready')
+    mocks.getSession.mockReturnValue(undefined)
+
+    const wrapper = mount(MobileChatMain, {
+      props: { roomId: '!stale:matrix.test' },
+      global: {
+        stubs: {
+          AutoFixHeightPage: stub,
+          HeaderBar: { template: '<div />' },
+          ChatMain: { template: '<div />' },
+          MobileOutboxBar: { template: '<div />' },
+          RoomEncryptionBanner: { template: '<div />' },
+          MobileBatchToolbar: stub,
+          FooterBar: { template: '<div />' },
+          MobileReactionPicker: { template: '<div />' },
+          LocationShare: stub,
+          MobileForwardDialog: stub,
+          PrivateModeConfirmDialog: stub
+        },
+        directives: { clickable: {} }
+      }
+    })
+
+    await flushPromises()
+    expect(mocks.replace).toHaveBeenCalledWith('/mobile/message')
+    expect(localStorage.getItem('tjg-mobile-last-chat-room')).toBeNull()
     wrapper.unmount()
   })
 })

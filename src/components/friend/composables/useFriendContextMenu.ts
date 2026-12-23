@@ -7,7 +7,7 @@ import { CallTypeEnum, RoomTypeEnum } from '@/enums'
 import { matrixFriendService } from '@/services/matrix/friends/MatrixFriendService'
 import { matrixSpecialFriendService } from '@/services/matrix/friends/MatrixSpecialFriendService'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
-import { ensureRoomNormalForDirectChat } from '@/services/matrix/privateChat/roomPrivacyRestore'
+import { ensureRoomNormalForDirectChat } from '@/services/matrix/privateChat/privateRoomRegistry'
 import { matrixPresenceService } from '@/services/matrix/user/MatrixPresenceService'
 import { type MatrixContact, useContactStore } from '@/stores/domains/chat/contacts'
 

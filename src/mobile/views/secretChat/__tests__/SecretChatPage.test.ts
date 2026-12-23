@@ -57,7 +57,7 @@ vi.mock('@/composables/secretChat/useSecretChatGate', () => ({
 vi.mock('@/services/matrix/privateChat/privateRoomRegistry', () => ({
   isPrivateRoom: (roomId: string) => isPrivateRoomMock(roomId),
   loadPrivateRoomRegistry: () => loadRegistryMock(),
-  unmarkRoomPrivate: (...args: unknown[]) => unmarkMock(...args)
+  restoreRoomToNormal: (...args: unknown[]) => unmarkMock(...args)
 }))
 
 vi.mock('@/stores/domains/chat/chat/session', () => ({

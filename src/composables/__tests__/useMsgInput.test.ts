@@ -162,7 +162,8 @@ describe('useMsgInput orchestration', () => {
     msgInputSendSpy.mockClear()
     mentionActionsSpy.mockClear()
     eventsSpy.mockClear()
-    sendCore.mockClear()
+    sendCore.mockReset()
+    sendCore.mockResolvedValue(undefined)
     mobileFlag.current = false
   })
 
@@ -257,5 +258,69 @@ describe('useMsgInput orchestration', () => {
     const { api } = mountMsgInput()
     expect(api.stripHtml('<p>hi <b>there</b></p>')).toBe('hi there')
     expect(api.stripHtml('   ')).toBe('')
+  })
+
+  it('连续 send() 在上一轮未完成时按草稿快照串行排队，不丢弃后续发送', async () => {
+    const resolvers: Array<() => void> = []
+    sendCore.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve)
+        })
+    )
+    const { api, domRef } = mountMsgInput()
+    const fillDraft = (html: string) => {
+      domRef.value.innerHTML = html
+      api.msgInput.value = html
+    }
+
+    fillDraft('<p>1</p>')
+    const first = api.send()
+    fillDraft('<p>2</p>')
+    const second = api.send()
+    fillDraft('<p>3</p>')
+    const third = api.send()
+
+    // 每次提交都会同步抓取并清空草稿，首次发送进行中只调用一次 sendCore
+    expect(sendCore).toHaveBeenCalledTimes(1)
+    expect(sendCore.mock.calls[0]![0]).toMatchObject({ html: '<p>1</p>', msgInput: '<p>1</p>' })
+    expect(api.msgInput.value).toBe('')
+
+    resolvers.shift()!()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendCore).toHaveBeenCalledTimes(2)
+    expect(sendCore.mock.calls[1]![0]).toMatchObject({ html: '<p>2</p>', msgInput: '<p>2</p>' })
+
+    resolvers.shift()!()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendCore).toHaveBeenCalledTimes(3)
+    expect(sendCore.mock.calls[2]![0]).toMatchObject({ html: '<p>3</p>', msgInput: '<p>3</p>' })
+
+    resolvers.shift()!()
+    await Promise.all([first, second, third])
+    expect(sendCore).toHaveBeenCalledTimes(3)
+  })
+
+  it('空输入再次触发 send() 不会排队发送空消息', async () => {
+    const resolvers: Array<() => void> = []
+    sendCore.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve)
+        })
+    )
+    const { api, domRef } = mountMsgInput()
+    domRef.value.innerHTML = '<p>1</p>'
+    api.msgInput.value = '<p>1</p>'
+
+    const first = api.send()
+    await api.send()
+    expect(sendCore).toHaveBeenCalledTimes(1)
+
+    resolvers.shift()!()
+    await first
+    expect(sendCore).toHaveBeenCalledTimes(1)
   })
 })

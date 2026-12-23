@@ -573,6 +573,23 @@ fn setup_mobile() {
             if let Err(e) = app_handle.emit("system-resumed", ()) {
                 tracing::warn!("Failed to emit system-resumed event: {}", e);
             }
+            return;
+        }
+
+        // Android onPause / iOS 退后台在 tao 中映射为 WindowEvent::Suspended。
+        // 前端据此判定应用已不在前台：不再抑制系统通知，后台普通消息也会提醒。
+        let backgrounded = matches!(
+            event,
+            tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::Suspended,
+                ..
+            }
+        );
+        if backgrounded {
+            tracing::info!("[LIFECYCLE] System backgrounded, notifying frontend");
+            if let Err(e) = app_handle.emit("system-backgrounded", ()) {
+                tracing::warn!("Failed to emit system-backgrounded event: {}", e);
+            }
         }
     });
 }

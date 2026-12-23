@@ -82,9 +82,11 @@ import { useBurnEligibility } from '@/composables/useBurnEligibility'
 import { MittEnum, RoomTypeEnum } from '@/enums'
 import router from '@/router'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import { useRoomMemberProfileSync } from '@/shared/composables/useRoomMemberProfileSync'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+import { isAppBackgrounded } from '@/utils/appForegroundState'
 import { createLogger } from '@/utils/Logger'
 import { extractServerName } from '@/utils/userIdentity'
 import { useMobileChatRouteSession } from './useMobileChatRouteSession'
@@ -99,6 +101,8 @@ defineOptions({
 const globalStore = useGlobalStore()
 const chatStore = useChatStore()
 const userStore = useUserStore()
+// 服务端 N-5 限制：定时同步当前房间成员昵称/头像，避免资料变更长期停在旧值
+useRoomMemberProfileSync()
 const { currentSession } = storeToRefs(globalStore)
 /** 顶栏角标只展示当前房间未读数，不能用全站未读总数 */
 const roomUnreadCount = computed(() => currentSession.value?.unreadCount ?? 0)
@@ -171,7 +175,8 @@ const scheduleReadReceipt = () => {
   readReceiptTimer = setTimeout(() => {
     readReceiptTimer = null
     const roomId = resolveRoomId(props.roomId)
-    if (!roomId || document.visibilityState !== 'visible') return
+    // 后台时 WebView 可见性/焦点不可靠，且用户并未真正看到消息，不能替用户推进已读（G2/G3）。
+    if (!roomId || isAppBackgrounded()) return
     void chatStore.markSessionRead(roomId)
   }, 500)
 }

@@ -123,7 +123,7 @@
             :disabled="isFrozen"
             :placeholder="isFrozen ? t('thread.frozen_reason') : t('thread.reply_placeholder')"
             :autosize="{ minRows: 1, maxRows: 4 }"
-            @keydown.enter.ctrl="handleSendReply" />
+            @keydown.enter="handleReplyKeydown" />
           <n-button
             type="primary"
             :disabled="isFrozen || !replyContent.trim()"
@@ -192,6 +192,13 @@ const participantCount = computed(() => threadStats.value?.totalParticipants ?? 
 const isOwnReply = (reply: ThreadMessage) => {
   const userId = matrixClientService.getUserId()
   return !!userId && reply.senderId === userId
+}
+
+/** Enter 发送，Shift+Enter 换行，输入法组合态不触发发送 */
+const handleReplyKeydown = (e: KeyboardEvent) => {
+  if (e.shiftKey || e.isComposing) return
+  e.preventDefault()
+  void handleSendReply()
 }
 
 const handleSendReply = async () => {

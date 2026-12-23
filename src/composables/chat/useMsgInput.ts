@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import { computed, nextTick, ref, watchEffect } from 'vue'
 import { resolveBurnAfterRead } from '@/composables/chat/burnPolicy'
+import type { SendDraftSnapshot } from '@/composables/chat/msgInputTypes'
 import { useMessageSender } from '@/composables/chat/useMessageSender'
 import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import type { AIModel } from '@/services/types.ts'
@@ -43,11 +44,12 @@ export const useMsgInput = (
   const sendKey = computed(() => settingStore.sendMessageShortcut)
   /** 输入框内容  */
   const msgInput = ref('')
-  /** 发送中标记：阻止重复提交（Enter 连击 / 点击与回车并发） */
+  /** 发送中标记：用于串行化发送队列，避免并发提交互相覆盖 */
   const isSending = ref(false)
-  /** 发送按钮是否禁用 */
+  /** 发送期间收到的追加发送草稿队列，当前发送结束后按序逐条发送，避免快速连发被丢弃 */
+  const pendingDrafts: SendDraftSnapshot[] = []
+  /** 发送按钮是否禁用（只依据输入内容，发送中仍允许用户继续输入并排队） */
   const disabledSend = computed(() => {
-    if (isSending.value) return true
     const plainText = stripHtml(msgInput.value)
     return (
       plainText.length === 0 ||
@@ -249,11 +251,45 @@ export const useMsgInput = (
     burnDuration
   })
 
+  /** 当前输入框是否有可发送内容（文本或媒体节点） */
+  const hasSendableDraft = (html: string, value: string): boolean => {
+    if (html.includes('<img') || html.includes('<video') || html.includes('data-type=')) return true
+    const plain = value.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')
+    return plain.trim().length > 0 || (messageInputDom.value?.textContent?.trim().length ?? 0) > 0
+  }
+
+  /**
+   * 在提交瞬间同步抓取草稿并清空输入框：
+   * 后续输入直接进入干净的输入框，不会再被上一轮异步发送的清空逻辑覆盖，
+   * 排队的每条草稿各自独立，连发不会丢消息。
+   */
+  const captureDraftAndReset = (): SendDraftSnapshot => {
+    const snapshot: SendDraftSnapshot = {
+      html: messageInputDom.value?.innerHTML ?? '',
+      msgInput: msgInput.value,
+      reply: { ...reply.value }
+    }
+    resetInput()
+    return snapshot
+  }
+
   const send = async () => {
-    if (isSending.value) return
+    const html = messageInputDom.value?.innerHTML ?? ''
+    const hasContent = hasSendableDraft(html, msgInput.value)
+    // 发送中再次触发（Enter 连发 / 点击与回车并发）：抓取本次草稿入队，等待串行发送
+    if (isSending.value) {
+      if (!hasContent) return
+      pendingDrafts.push(captureDraftAndReset())
+      return
+    }
     isSending.value = true
     try {
-      await sendCore()
+      // 首次提交同步抓取快照（空草稿也保留原行为，由 sendCore 内部守卫处理）
+      await sendCore(hasContent ? captureDraftAndReset() : undefined)
+      while (pendingDrafts.length) {
+        const draft = pendingDrafts.shift()
+        if (draft) await sendCore(draft)
+      }
     } finally {
       isSending.value = false
     }

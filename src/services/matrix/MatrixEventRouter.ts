@@ -181,8 +181,46 @@ export class MatrixEventRouter {
   private readonly eventDecryptedListener = (event: MatrixEvent, err?: Error) => {
     const roomId = event.getRoomId()
     const room = roomId ? this.observedClient?.getRoom(roomId) : undefined
+    if (!err) {
+      this.indexDecryptedEvent(event)
+    }
     this.eventDecryptedHandler?.(event, err)
     this.emit('eventDecrypted', { event, err, room })
+  }
+
+  /**
+   * 解密成功后将明文写入搜索索引（K-71）。
+   *
+   * 加密事件在时间线里以 `m.room.encrypted` 占位到达，不会进入 roomTimelineListener
+   * 的索引分支；解密完成后 SDK 已把事件类型/内容替换为明文，此时补写一条明文文档。
+   * 解密失败事件不写，避免把密文或占位文案污染索引。
+   */
+  private indexDecryptedEvent(event: MatrixEvent): void {
+    const content = event.getContent()
+    const isDecryptionFailure =
+      (typeof event.isDecryptionFailure === 'function' && event.isDecryptionFailure() === true) ||
+      content?.msgtype === 'm.bad.encrypted'
+    if (isDecryptionFailure) {
+      return
+    }
+    if (event.getType() !== 'm.room.message' || content?.msgtype !== 'm.text') {
+      return
+    }
+    const body = typeof content.body === 'string' ? content.body : ''
+    const eventId = event.getId()
+    const roomId = event.getRoomId()
+    const sender = event.getSender()
+    if (!body.trim() || !eventId || !roomId || !sender) {
+      return
+    }
+    this.queueSearchEvent({
+      eventId,
+      roomId,
+      sender,
+      timestamp: event.getTs(),
+      msgtype: 'm.text',
+      body
+    })
   }
 
   private readonly typingListener = (...args: unknown[]) => {

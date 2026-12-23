@@ -23,18 +23,21 @@ type NotificationTranslator = (key: string, params?: I18nParams) => string
  * @param input 消息的提及 / 线程 / 正文三元组
  * @param events 服务的 `config.events` 细粒度事件开关
  * @param dndActive 当前是否处于勿扰窗口
+ * @param background 应用当前是否处于后台（后台时非提及消息也提醒）
  */
 export function shouldNotifyMessage(
   input: NotificationMessageInput,
   events: Record<string, boolean> | undefined,
-  dndActive: boolean
+  dndActive: boolean,
+  background = false
 ): boolean {
   const preferences = loadNotificationDisplayPreferences()
   const decisionPreferences: NotificationDecisionPreferences = {
     events,
     keywordNotifications: preferences.keywordNotifications,
     keywords: preferences.keywords,
-    dndActive
+    dndActive,
+    background
   }
   return shouldNotify(input, decisionPreferences)
 }

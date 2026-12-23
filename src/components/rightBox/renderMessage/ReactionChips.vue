@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { resolveEmojiReactionKey } from '@/composables/chat/emojiMenuData'
 import { useMitt } from '@/composables/common/useMitt'
 import { useReactionFlow } from '@/composables/messaging/useReactionFlow'
 import { MittEnum } from '@/enums'
@@ -43,7 +44,26 @@ reactions.value = matrixReactionService.getReactionsForEvent(props.roomId, props
 
 const emojiMap = new Map(createQuickReactionEmojis((key) => key).map((item) => [item.key, item.emoji]))
 
-const emojiGlyph = (key: string): string | undefined => emojiMap.get(key)
+/** 语义 key（早期跨端写法）到字形的兜底映射 */
+const SEMANTIC_REACTION_GLYPHS: Record<string, string> = {
+  like: '👍',
+  love: '❤️',
+  laugh: '😂',
+  wow: '😮',
+  sad: '😢',
+  angry: '😡'
+}
+
+const emojiGlyph = (key: string): string | undefined => {
+  const quick = emojiMap.get(key)
+  if (quick) return quick
+  if (SEMANTIC_REACTION_GLYPHS[key]) return SEMANTIC_REACTION_GLYPHS[key]
+  if (/^\d+$/.test(key)) {
+    const resolved = resolveEmojiReactionKey(key)
+    if (resolved !== key) return resolved
+  }
+  return undefined
+}
 
 const handleToggle = (key: string): void => {
   void toggleReaction(key)

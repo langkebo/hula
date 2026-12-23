@@ -255,6 +255,22 @@ class MatrixSearchService {
       throw new Error(useI18nGlobal().t('matrix_error.common.client_not_initialized'))
     }
 
+    // 加密房间的服务端搜索索引不到明文内容（K-71），先查本地 Worker 索引；
+    // 本地没有命中再回退远程，兼容未开启加密索引或本地索引尚未就绪的场景。
+    try {
+      const localResults = await this.searchMessagesLocal(query, { roomId, limit: DEFAULT_SEARCH_LIMIT })
+      if (localResults.length > 0) {
+        logger.info(`[MatrixSearch] 房间内本地搜索完成: room=${roomId} query="${query}" 找到 ${localResults.length} 条`)
+        return {
+          results: localResults,
+          count: localResults.length,
+          highlights: [query.trim()]
+        }
+      }
+    } catch (err) {
+      logger.warn(`[MatrixSearch] 房间内本地搜索失败，回退远程: ${err}`)
+    }
+
     try {
       const response = await this.getSearchMgr().searchMessageText({
         term: query,

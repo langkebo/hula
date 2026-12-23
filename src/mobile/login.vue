@@ -89,6 +89,7 @@ import { WsResponseMessageType } from '../services/legacy/wsType'
 import { useSettingStore } from '../stores/domains/settings/setting'
 import MobileLoginForm from './components/login/MobileLoginForm.vue'
 import MobileRegisterForm from './components/login/MobileRegisterForm.vue'
+import { getMobileLastChatRoom } from './platform/lastChatRoomStorage'
 
 const logger = createLogger('MobileLogin')
 const { loginWithSsoToken } = useSessionActions()
@@ -254,7 +255,12 @@ onMounted(async () => {
   const { sessionOrchestrator } = await import('@/services/matrix/auth/SessionOrchestrator')
   if (await sessionOrchestrator.hasAuthenticatedSession()) {
     loading.value = false
-    router.replace('/mobile/message')
+    const lastRoomId = getMobileLastChatRoom()
+    if (lastRoomId) {
+      router.replace({ name: 'mobileChatMain', params: { roomId: lastRoomId } })
+    } else {
+      router.replace('/mobile/message')
+    }
     return
   }
 

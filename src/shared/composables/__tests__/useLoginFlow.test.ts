@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   loginWithPassword: vi.fn(),
@@ -7,7 +7,9 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   setAutoLogin: vi.fn(),
-  emit: vi.fn()
+  emit: vi.fn(),
+  isDesktop: true,
+  isMobile: false
 }))
 
 vi.mock('@vueuse/core', () => ({
@@ -19,7 +21,7 @@ vi.mock('vue-router', () => ({
 }))
 
 vi.mock('@/composables/usePlatform', () => ({
-  useIsMobile: () => ({ value: false })
+  useIsMobile: () => ({ value: h.isMobile })
 }))
 
 vi.mock('@/composables/common/useActionFeedback', () => ({
@@ -93,7 +95,7 @@ vi.mock('@/utils/Logger', () => ({
 }))
 
 vi.mock('@/utils/PlatformConstants', () => ({
-  isDesktop: () => true
+  isDesktop: () => h.isDesktop
 }))
 
 vi.mock('@/utils/TauriInvokeHandler', () => ({
@@ -117,6 +119,49 @@ function fillManualForm(flow: ReturnType<typeof useLoginFlow>) {
   flow.info.value.account = 'alice'
   flow.info.value.password = 'secret'
 }
+
+describe('useLoginFlow — 移动端冷启动恢复上次会话（K-70）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    h.isDesktop = false
+    h.isMobile = true
+  })
+
+  afterEach(() => {
+    h.isDesktop = true
+    h.isMobile = false
+    localStorage.clear()
+  })
+
+  it('登录成功后存在上次会话记录 ⇒ 直接进入房间而非消息列表', async () => {
+    localStorage.setItem('tjg-mobile-last-chat-room', '!LZKsg:matrix.test')
+    h.loginWithPassword.mockResolvedValueOnce(makeLoginResult('@alice:hs', 'token'))
+
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.normalLogin('MOBILE', true, false)
+
+    expect(h.replace).toHaveBeenCalledWith({
+      name: 'mobileChatMain',
+      params: { roomId: '!LZKsg:matrix.test' }
+    })
+    expect(h.push).not.toHaveBeenCalledWith('/mobile/home')
+  })
+
+  it('没有上次会话记录 ⇒ 仍进入移动端首页', async () => {
+    h.loginWithPassword.mockResolvedValueOnce(makeLoginResult('@alice:hs', 'token'))
+
+    const flow = useLoginFlow()
+    fillManualForm(flow)
+
+    await flow.normalLogin('MOBILE', true, false)
+
+    expect(h.push).toHaveBeenCalledWith('/mobile/home')
+    expect(h.replace).not.toHaveBeenCalled()
+  })
+})
 
 describe('useLoginFlow — 登录重入锁', () => {
   beforeEach(() => {

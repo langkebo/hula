@@ -79,6 +79,19 @@ describe('useGroupRoleGuard - 撤回时限', () => {
     expect(isRecallExpired(buildMessage('me', 60))).toBe(false)
   })
 
+  it('群主 / 群管理对他人消息不显示撤回入口（不得撤回他人消息）', () => {
+    groupState.userList = [{ uid: 'me', roleId: RoleEnum.ADMIN }]
+    groupState.currentLordId = 'other'
+    groupState.adminUidList = ['me']
+    const { canRecallMessage, isRecallExpired } = useGroupRoleGuard()
+    const othersMessage = buildMessage('other', 1)
+
+    expect(canRecallMessage(othersMessage)).toBe(false)
+    // 时限判定只按 recallTime，不因群角色对他人消息放行
+    expect(isRecallExpired(othersMessage)).toBe(false)
+    expect(isRecallExpired(buildMessage('other', 3))).toBe(true)
+  })
+
   it('单聊不因群角色放行，仍按本人 + 时限判定', () => {
     globalState.currentSession = { type: RoomTypeEnum.SINGLE }
     groupState.userList = [{ uid: 'me', roleId: RoleEnum.LORD }]

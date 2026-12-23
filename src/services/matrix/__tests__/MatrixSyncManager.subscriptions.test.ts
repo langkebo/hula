@@ -56,13 +56,15 @@ describe('MatrixSyncManager 房间订阅', () => {
     expect(lastPushed(spy)).toEqual(new Set(['!a:hs']))
   })
 
-  it('重复订阅幂等（集合不变，仍会推送一次以刷新 LRU 位置）', async () => {
+  it('重复订阅幂等（集合不变时不再重复下发，避免 SDK 每次 resend 打断长轮询）', async () => {
     const { manager, sync } = await makeManager()
     const spy = vi.spyOn(sync, 'modifyRoomSubscriptions')
 
     manager.subscribeRoom('!a:hs')
     manager.subscribeRoom('!a:hs')
+    manager.subscribeRoom('!a:hs')
 
+    expect(spy).toHaveBeenCalledTimes(1)
     expect(lastPushed(spy)).toEqual(new Set(['!a:hs']))
   })
 

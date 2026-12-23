@@ -88,12 +88,22 @@ class MatrixTypingService extends BaseMatrixService {
       const room = client.getRoom(roomId)
       if (!room) return []
 
-      // Read typing user IDs from room's current state (m.typing ephemeral event)
-      const typingEvent = room.currentState.getStateEvents('m.typing', '')
-      const content = typingEvent?.getContent() as { user_ids?: string[] } | undefined
-      const userIds: string[] = content?.user_ids ?? []
+      // SDK 将 m.typing 瞬时事件落到 RoomMember.typing（不进 state events），
+      // 直接读成员标记；仅作为兼容兜底再读一次 m.typing state event。
+      const typingUserIds = new Set<string>()
+      const members = typeof room.getMembers === 'function' ? room.getMembers() : []
+      for (const member of members) {
+        if (member.typing) typingUserIds.add(member.userId)
+      }
+      if (typingUserIds.size === 0) {
+        const typingEvent = room.currentState.getStateEvents('m.typing', '')
+        const content = typingEvent?.getContent() as { user_ids?: string[] } | undefined
+        for (const userId of content?.user_ids ?? []) {
+          typingUserIds.add(userId)
+        }
+      }
 
-      for (const userId of userIds) {
+      for (const userId of typingUserIds) {
         if (userId === myUserId) continue
         const member = room.getMember(userId)
         typingUsers.push({

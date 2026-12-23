@@ -47,14 +47,12 @@ export const useGroupRoleGuard = () => {
   /** 当前用户是否群主 */
   const isCurrentUserLord = (): boolean => currentUserRoleId() === RoleEnum.LORD
 
-  /** 撤回权限：系统管理员 / 群管理（群主或管理员）可撤回任意消息，且不受时限约束 */
-  const hasRecallPrivilege = (): boolean => {
-    if (userStore.userInfo?.power === PowerEnum.ADMIN) {
-      return true
-    }
+  /** 系统管理员：可撤回任意消息且不受时限约束 */
+  const isSystemAdmin = (): boolean => userStore.userInfo?.power === PowerEnum.ADMIN
 
-    const isGroupSession = globalStore.currentSession?.type === RoomTypeEnum.GROUP
-    if (!isGroupSession) {
+  /** 当前群会话中是否群主/群管理员（仅豁免本人消息的撤回时限，不可撤回他人消息） */
+  const isGroupManager = (): boolean => {
+    if (globalStore.currentSession?.type !== RoomTypeEnum.GROUP) {
       return false
     }
     const currentMember = groupStore.userList.find((member) => member.uid === userUid.value)
@@ -67,11 +65,11 @@ export const useGroupRoleGuard = () => {
   }
 
   /**
-   * 撤回入口可见性：有特权者可撤回任意消息；普通成员只对自己的消息显示入口，
-   * 超出 settingStore.recallTime 时限时入口置灰（见 isRecallExpired）
+   * 撤回入口可见性：系统管理员可撤回任意消息；其余用户（含群主/群管理员）只对自己的消息显示入口，
+   * 避免在他人消息菜单出现「撤回」项。超出 settingStore.recallTime 时限时入口置灰（见 isRecallExpired）
    */
   const canRecallMessage = (item: MessageType): boolean => {
-    if (hasRecallPrivilege()) {
+    if (isSystemAdmin()) {
       return true
     }
     return item.fromUser.uid === userUid.value
@@ -79,10 +77,11 @@ export const useGroupRoleGuard = () => {
 
   /**
    * 本人消息是否已超出「消息撤回时间」设置的时间窗（秒）
-   * 有撤回特权者不受时限约束，始终返回 false
+   * 系统管理员不受时限约束；群主/群管理员仅对自己在群内的消息不受时限约束
    */
   const isRecallExpired = (item: MessageType): boolean => {
-    if (hasRecallPrivilege()) return false
+    if (isSystemAdmin()) return false
+    if (item.fromUser.uid === userUid.value && isGroupManager()) return false
     return isDiffNow({ time: item.message.sendTime, unit: 'second', diff: settingStore.recallTime })
   }
 
