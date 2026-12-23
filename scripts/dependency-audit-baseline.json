@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-21T13:18:10.676Z",
+  "generatedAt": "2026-12-23T09:52:43.454Z",
   "threshold": "high",
-  "count": 0,
-  "advisories": []
+  "count": 4,
+  "advisories": ["domutils::1254456", "domutils::1254538", "es-toolkit::1254465", "pnpm::1254464"]
 }
