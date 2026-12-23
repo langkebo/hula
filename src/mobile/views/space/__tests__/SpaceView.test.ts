@@ -59,6 +59,13 @@ const MobileAsyncStateStub = defineComponent({
   template: '<div :data-testid="testId + \'-\' + state" />'
 })
 
+const SpaceDiscoverSheetStub = defineComponent({
+  name: 'SpaceDiscoverSheet',
+  props: { show: Boolean },
+  emits: ['update:show', 'joined'],
+  template: '<div data-testid="space-discover-sheet" />'
+})
+
 const mountView = () =>
   mount(SpaceView, {
     global: {
@@ -69,6 +76,7 @@ const mountView = () =>
         SpaceCreateSheet: true,
         SpaceMemberList: true,
         SpaceChildrenList: true,
+        SpaceDiscoverSheet: SpaceDiscoverSheetStub,
         MobileAsyncState: MobileAsyncStateStub
       }
     }
@@ -124,5 +132,16 @@ describe('MobileSpaceView 四态', () => {
 
     expect(wrapper.find('.space-grid').exists()).toBe(true)
     expect(wrapper.find('[data-testid="space-list-empty"]').exists()).toBe(false)
+  })
+
+  it('提供公开空间目录入口并打开发现空间面板', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const discoverButton = wrapper.find('[data-testid="space-discover-entry"]')
+    expect(discoverButton.exists()).toBe(true)
+    await discoverButton.trigger('click')
+
+    expect(wrapper.findComponent(SpaceDiscoverSheetStub).props('show')).toBe(true)
   })
 })

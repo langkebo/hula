@@ -6,13 +6,19 @@
 
     <template #container>
       <div class="space-view">
-        <!-- 创建按钮 -->
-        <div class="create-button">
-          <van-button type="primary" block @click="showCreateSheet = true">
+        <!-- 创建 / 发现空间入口 -->
+        <div class="create-button space-actions">
+          <van-button type="primary" block data-testid="space-create-entry" @click="showCreateSheet = true">
             <template #icon>
               <van-icon name="plus" />
             </template>
             {{ t('space.create') }}
+          </van-button>
+          <van-button block data-testid="space-discover-entry" @click="showDiscoverSheet = true">
+            <template #icon>
+              <van-icon name="search" />
+            </template>
+            {{ t('space.discover_spaces_action') }}
           </van-button>
         </div>
 
@@ -41,6 +47,9 @@
 
       <!-- 创建空间弹出层 -->
       <SpaceCreateSheet v-model:show="showCreateSheet" @created="loadSpaces" />
+
+      <!-- 公开空间目录弹出层 -->
+      <SpaceDiscoverSheet v-model:show="showDiscoverSheet" @joined="handleDiscoverJoined" />
 
       <!-- 空间详情弹出层 -->
       <SpaceDetailSheet
@@ -87,6 +96,7 @@ import SpaceCreateSheet from '@/mobile/components/space/SpaceCreateSheet.vue'
 import { matrixSpaceService, type SpaceInfo, type SpaceOptions } from '@/services/matrix/room/MatrixSpaceService'
 import SpaceAddRoomSheet from './components/SpaceAddRoomSheet.vue'
 import SpaceDetailSheet from './components/SpaceDetailSheet.vue'
+import SpaceDiscoverSheet from './components/SpaceDiscoverSheet.vue'
 import SpaceInviteSheet from './components/SpaceInviteSheet.vue'
 import SpaceMembersPopup from './components/SpaceMembersPopup.vue'
 import SpaceSettingsSheet from './components/SpaceSettingsSheet.vue'
@@ -111,6 +121,7 @@ const { mutating: roomMutating, addRoom } = useSpaceRooms(() => selectedSpaceId.
 
 const refreshing = ref(false)
 const showCreateSheet = ref(false)
+const showDiscoverSheet = ref(false)
 const showDetailSheet = ref(false)
 const showInviteSheet = ref(false)
 const showAddRoomSheet = ref(false)
@@ -125,6 +136,10 @@ const onRefresh = async () => {
   refreshing.value = true
   await loadSpaces()
   refreshing.value = false
+}
+
+const handleDiscoverJoined = async () => {
+  await loadSpaces()
 }
 
 const handleSpaceClick = (space: SpaceInfo) => {
@@ -281,6 +296,15 @@ onMounted(() => {
 
 .create-button {
   margin-bottom: 16px;
+}
+
+.space-actions {
+  display: flex;
+  gap: 8px;
+
+  > * {
+    flex: 1;
+  }
 }
 
 .space-grid {

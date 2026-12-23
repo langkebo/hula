@@ -3,7 +3,11 @@ import { useRoute } from 'vue-router'
 import type { SpaceListItem } from '@/components/workbench/SpaceListPane.vue'
 import { useSpace, useSpaceMembers, useSpaceRooms, useSpaces } from '@/composables/space'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
+import { matrixSpaceService } from '@/services/matrix/room/MatrixSpaceService'
 import { useRoomStore } from '@/stores/domains/chat/room'
+
+/** 空间管理权限门槛（管理员 / 版主） */
+const SPACE_MANAGE_POWER_LEVEL = 50
 
 type SpaceManageMode = 'invite' | 'add-room'
 type SpacePaneSubview = 'overview' | 'members' | 'rooms' | 'hierarchy'
@@ -110,10 +114,29 @@ export const useSpaceChildrenState = () => {
     }
   })
 
-  const canManageSelectedSpace = computed(() => {
-    if (!spaceId.value) return false
-    return matrixClientService.canManageSpace(spaceId.value)
-  })
+  const canManagePermission = ref(false)
+
+  /** 优先读已同步房间的权限；房间尚未进 store 时回退异步查询 power level */
+  const refreshCanManagePermission = async (id: string) => {
+    if (!id) {
+      canManagePermission.value = false
+      return
+    }
+    if (matrixClientService.canManageSpace(id)) {
+      canManagePermission.value = true
+      return
+    }
+    try {
+      const powerLevel = await matrixSpaceService.getSpaceMemberPowerLevel(id)
+      if (spaceId.value === id) {
+        canManagePermission.value = powerLevel >= SPACE_MANAGE_POWER_LEVEL
+      }
+    } catch {
+      if (spaceId.value === id) canManagePermission.value = false
+    }
+  }
+
+  const canManageSelectedSpace = computed(() => canManagePermission.value)
 
   const manageSubmitting = computed(() => {
     switch (manageMode.value) {
@@ -132,8 +155,14 @@ export const useSpaceChildrenState = () => {
     async (id) => {
       // 切换空间时重置子面板状态
       subView.value = 'overview'
+      canManagePermission.value = false
       if (id) {
-        await Promise.allSettled([loadSelectedSpace(), loadSpaceMembers(), loadSpaceRooms()])
+        await Promise.allSettled([
+          loadSelectedSpace(),
+          loadSpaceMembers(),
+          loadSpaceRooms(),
+          refreshCanManagePermission(id)
+        ])
       } else {
         closeManagePane()
       }

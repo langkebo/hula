@@ -359,6 +359,11 @@ class MatrixClientService {
     return this.roomOps.leaveRoom(roomId)
   }
 
+  /** 等待指定房间进入客户端 store（房间创建/加入后补齐同步状态）。 */
+  async waitForRoomAvailable(roomId: string, timeoutMs = 5000): Promise<Room | null> {
+    return this.roomOps.waitForRoomAvailable(roomId, timeoutMs)
+  }
+
   /** 判断当前用户是否有权管理该 Space（按层级与 power level）。 */
   canManageSpace(spaceId: string): boolean {
     return this.roomOps.canManageSpace(spaceId)

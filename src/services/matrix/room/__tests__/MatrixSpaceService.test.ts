@@ -84,8 +84,10 @@ describe('MatrixSpaceService', () => {
     ).rejects.toThrow('客户端未初始化')
   })
 
-  it('should create space successfully', async () => {
+  it('should create space successfully and subscribe the new room for sync', async () => {
     const mockCreateRoom = vi.fn().mockResolvedValue({ room_id: '!space:server' })
+    const subscribeRoomMock = vi.spyOn(matrixClientService, 'subscribeRoomForSync').mockReturnValue(true)
+    const waitForRoomMock = vi.spyOn(matrixClientService, 'waitForRoomAvailable').mockResolvedValue(null)
     vi.mocked(matrixClientService.getClient).mockReturnValue(
       asMatrixClient({
         createRoom: mockCreateRoom,
@@ -118,6 +120,10 @@ describe('MatrixSpaceService', () => {
     // 契约：不得把 m.room.member 放进 initial_state（synapse-rust 同样返回 400）。
     // 创建者由服务端自动设为 joined 成员，无需显式声明。
     expect(createRoomArg.initial_state).not.toContainEqual(expect.objectContaining({ type: 'm.room.member' }))
+    // 私有空间不会自动进入目录，必须主动订阅滑窗，否则房间不会进入客户端 store，
+    // 创建后子房间/空间设置入口会因读不到房间权限而全部缺失。
+    expect(subscribeRoomMock).toHaveBeenCalledWith('!space:server')
+    expect(waitForRoomMock).toHaveBeenCalledWith('!space:server')
   })
 
   it('should return null when target space room does not exist', async () => {

@@ -90,7 +90,6 @@ import { useDebounceFn } from '@vueuse/core'
 import { NButton, NFlex, NInput } from 'naive-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { triggerGlobalSearch } from '@/composables/search/useSearchShortcut'
 import SpaceListBody from './SpaceListBody.vue'
 
@@ -125,18 +124,18 @@ const emit = defineEmits<{
   leaveSpace: [spaceId: string]
   deleteSpace: [spaceId: string]
   createSpace: []
+  discover: []
 }>()
 
 const { t } = useI18n()
-const router = useRouter()
 // 阶段 9：分离 searchInputValue（即时显示）和 searchQuery（防抖后用于过滤）
 const searchInputValue = ref('')
 const searchQuery = ref('')
 const activeFilter = ref<SpaceFilter>('all')
 
-// Step 2.4：发现空间改为路由跳转右侧栏 search 视图（type=space）
+// 发现空间打开公开空间目录弹窗（不再跳转空查询的普通搜索页）
 const handleDiscoverSpaces = () => {
-  void router.push('/search?type=space')
+  emit('discover')
 }
 
 // 阶段 9：300ms 防抖触发内联过滤（需求文档 3.3.6）

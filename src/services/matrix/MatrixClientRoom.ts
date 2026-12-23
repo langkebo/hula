@@ -98,6 +98,16 @@ export class MatrixClientRoom {
     return client?.getRoom(roomId) ?? null
   }
 
+  /**
+   * 等待指定房间进入客户端 store（供外部自行调用 client.createRoom 后补齐同步等待）。
+   * 测试桩或尚未初始化的客户端没有 getRoom 时立即返回 null，避免无意义轮询。
+   */
+  async waitForRoomAvailable(roomId: string, timeoutMs = 5000): Promise<Room | null> {
+    const client = this.deps.connectionManager.getClient()
+    if (!client || typeof client.getRoom !== 'function') return null
+    return this.waitForRoom(client, roomId, timeoutMs)
+  }
+
   /** 加入房间
    */
   async joinRoom(roomId: string): Promise<Room> {

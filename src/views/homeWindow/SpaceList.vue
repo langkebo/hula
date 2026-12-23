@@ -96,7 +96,8 @@
         @space-settings="handleSelectSpace"
         @leave-space="handleLeaveSpace"
         @delete-space="handleDeleteSpace"
-        @create-space="openCreateSpace" />
+        @create-space="openCreateSpace"
+        @discover="showDiscoverDialog = true" />
     </div>
 
     <PublicSpaceDiscoveryDialog v-model:show="showDiscoverDialog" @joined="handleDiscoverJoined" />

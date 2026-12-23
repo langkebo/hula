@@ -20,6 +20,7 @@ const {
   toggleSuggestedInSpaceMock,
   removeRoomFromSpaceMock,
   canManageSpaceMock,
+  getSpaceMemberPowerLevelMock,
   leaveSpaceMock,
   deleteSpaceMock,
   joinSpaceMock,
@@ -42,6 +43,7 @@ const {
   toggleSuggestedInSpaceMock: vi.fn(async () => true),
   removeRoomFromSpaceMock: vi.fn(async () => true),
   canManageSpaceMock: vi.fn(() => true),
+  getSpaceMemberPowerLevelMock: vi.fn(async () => 0),
   leaveSpaceMock: vi.fn(async () => undefined),
   deleteSpaceMock: vi.fn(async () => undefined),
   joinSpaceMock: vi.fn(async () => undefined),
@@ -158,6 +160,7 @@ vi.mock('@/services/matrix/MatrixClientService', () => ({
 
 vi.mock('@/services/matrix/room/MatrixSpaceService', () => ({
   matrixSpaceService: {
+    getSpaceMemberPowerLevel: getSpaceMemberPowerLevelMock,
     leaveSpace: leaveSpaceMock,
     deleteSpace: deleteSpaceMock,
     joinSpace: joinSpaceMock,
@@ -268,6 +271,7 @@ describe('SpaceChildrenPane', () => {
     roomsRef.value = [{ roomId: '!room-1:server', name: 'General', suggested: false }]
     roomHasTagMock.mockReturnValue(false)
     canManageSpaceMock.mockReturnValue(true)
+    getSpaceMemberPowerLevelMock.mockResolvedValue(0)
     loadSpacesMock.mockResolvedValue(undefined)
     loadSelectedSpaceMock.mockResolvedValue(undefined)
     loadSpaceMembersMock.mockResolvedValue(undefined)
@@ -514,6 +518,7 @@ describe('SpaceChildrenPane', () => {
 
   it('prevents delete when canManage is false', async () => {
     canManageSpaceMock.mockReturnValue(false)
+    getSpaceMemberPowerLevelMock.mockResolvedValue(0)
     const wrapper = mount(SpaceChildrenPane)
     await flushPromises()
 
@@ -524,6 +529,16 @@ describe('SpaceChildrenPane', () => {
 
     expect(deleteSpaceMock).not.toHaveBeenCalled()
     expect(showFeedbackMock).toHaveBeenCalledWith('space.delete_space_failed', 'error')
+  })
+
+  it('恢复空间管理入口当房间未进 store 但异步查询到管理员权限', async () => {
+    canManageSpaceMock.mockReturnValue(false)
+    getSpaceMemberPowerLevelMock.mockResolvedValue(50)
+    const wrapper = mount(SpaceChildrenPane)
+    await flushPromises()
+
+    expect(getSpaceMemberPowerLevelMock).toHaveBeenCalledWith('!space-1:server')
+    expect(wrapper.findComponent({ name: 'SpaceDetailsPaneStub' }).props('canManage')).toBe(true)
   })
 
   it('removes child room with confirm dialog', async () => {

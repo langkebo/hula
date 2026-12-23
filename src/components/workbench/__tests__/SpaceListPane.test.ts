@@ -298,13 +298,14 @@ describe('SpaceListPane', () => {
     expect(wrapper.emitted('createSpace')).toHaveLength(1)
   })
 
-  it('navigates to /search?type=space when clicking discover button', async () => {
+  it('emits discover when clicking the footer discover button instead of opening plain search', async () => {
     const wrapper = mountPane()
     const footerButtons = wrapper.findAll('.space-list-pane__footer-btn')
     // 第二个按钮是"发现空间"
     await footerButtons[1].trigger('click')
 
-    expect(routerPushMock).toHaveBeenCalledWith('/search?type=space')
+    expect(wrapper.emitted('discover')).toHaveLength(1)
+    expect(routerPushMock).not.toHaveBeenCalledWith('/search?type=space')
   })
 
   // 过滤标签

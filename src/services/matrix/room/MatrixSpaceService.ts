@@ -1,6 +1,7 @@
 import { SPACE_SEARCH_LIMIT } from '@/common/constants'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { matrixClientService } from '../MatrixClientService'
 import type {
   SpaceChild as SdkSpaceChild,
   SpaceManager as SdkSpaceManager,
@@ -69,6 +70,10 @@ class SpaceService extends BaseMatrixService {
         ]
       })
       logger.info(`[Space] Space 已创建: ${room_id}`)
+      // 主动创建的私有空间不会由服务端自动推入目录，必须显式订阅并等待房间进入 store，
+      // 否则随后的空间详情页读不到房间状态，子房间/邀请/空间设置入口会全部缺失。
+      matrixClientService.subscribeRoomForSync(room_id)
+      await matrixClientService.waitForRoomAvailable(room_id).catch(() => null)
       // ⚠️ 建 m.space 房时后端**已自动登记**进空间注册表；再无条件 createSpace 会插第二条
       // （同 room_id、不同 space_id）⇒ 列表出现重复卡片。故先查后登记。
       // 以真实 Matrix 房间 ID 作为空间标识：后端注册表返回的 space_id 是别名（!space_...），
