@@ -1,6 +1,7 @@
 import type { MaybeRef } from 'vue'
 import { computed, ref, unref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGroupRoleGuard } from '@/composables/chat/useGroupRoleGuard'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useClipboard } from '@/composables/common/useClipboard'
 import { useMessageForward } from '@/composables/messaging/useMessageForward'
@@ -47,6 +48,7 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
   const { showFeedback } = useActionFeedback()
   const { write: writeClipboard } = useClipboard()
   const chatStore = useChatStore()
+  const { canRecallMessage, isRecallExpired } = useGroupRoleGuard()
 
   // 集成 useMessageForward,供 batchForward 注入首条已选消息事件
   const forwardFlow = useMessageForward({ sourceEvent: null })
@@ -202,9 +204,13 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
       showFeedback(t('message.multi_select.empty_selection'), 'warning')
       return 0
     }
-    processing.value = true
     const rid = roomId.value
-    const targets = [...selectedMessages.value]
+    const targets = selectedMessages.value.filter((msg) => canRecallMessage(msg) && !isRecallExpired(msg))
+    if (targets.length === 0) {
+      showFeedback(t('message.recall_failed'), 'error')
+      return 0
+    }
+    processing.value = true
     const total = targets.length
     let successCount = 0
     try {

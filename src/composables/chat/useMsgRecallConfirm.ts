@@ -56,6 +56,16 @@ export const useMsgRecallConfirm = () => {
   const handleConfirm = async () => {
     const item = pendingMessage.value
     if (!item) return
+    if (!canRecallMessage(item)) {
+      closeModal()
+      showFeedback(t('message.recall_failed'), 'error')
+      return
+    }
+    if (isRecallExpired(item)) {
+      closeModal()
+      showFeedback(t('menu.recall_expired'), 'warning')
+      return
+    }
     const roomId = item.message.roomId || globalStore.currentSessionRoomId
     if (!roomId) {
       showFeedback(t('message.recall_failed'), 'error')

@@ -8,7 +8,9 @@ const {
   mockLoggerError,
   mockLoggerInfo,
   mockForwardSetSourceEvent,
-  mockClipboardWriteText
+  mockClipboardWriteText,
+  mockCanRecallMessage,
+  mockIsRecallExpired
 } = vi.hoisted(() => ({
   mockRecallMessage: vi.fn(),
   mockGetRoomMessage: vi.fn(),
@@ -16,7 +18,16 @@ const {
   mockLoggerError: vi.fn(),
   mockLoggerInfo: vi.fn(),
   mockForwardSetSourceEvent: vi.fn(),
-  mockClipboardWriteText: vi.fn()
+  mockClipboardWriteText: vi.fn(),
+  mockCanRecallMessage: vi.fn(),
+  mockIsRecallExpired: vi.fn()
+}))
+
+vi.mock('@/composables/chat/useGroupRoleGuard', () => ({
+  useGroupRoleGuard: () => ({
+    canRecallMessage: mockCanRecallMessage,
+    isRecallExpired: mockIsRecallExpired
+  })
 }))
 
 // chat store 状态 mock
@@ -140,6 +151,8 @@ describe('useMessageMultiSelect', () => {
     mockClipboardWriteText.mockResolvedValue(undefined)
     mockRecallMessage.mockResolvedValue(undefined)
     mockGetRoomMessage.mockResolvedValue({ getId: () => '$msg:1' })
+    mockCanRecallMessage.mockReturnValue(true)
+    mockIsRecallExpired.mockReturnValue(false)
   })
 
   describe('初始状态', () => {
@@ -342,6 +355,39 @@ describe('useMessageMultiSelect', () => {
       expect(result).toBe(0)
       expect(mockShowFeedback).toHaveBeenCalledWith('message.multi_select.empty_selection', 'warning')
       expect(mockRecallMessage).not.toHaveBeenCalled()
+    })
+
+    it('跳过不可撤回的他人消息，仅撤回有权限的消息', async () => {
+      mockCanRecallMessage.mockImplementation((msg: MessageType) => msg.message.id === '$msg:2')
+      const ms = useMessageMultiSelect({ roomId: '!room:server' })
+      ms.toggleSelect('$msg:1')
+      ms.toggleSelect('$msg:2')
+      const result = await ms.batchDelete()
+      expect(result).toBe(1)
+      expect(mockRecallMessage).toHaveBeenCalledTimes(1)
+      expect(mockRecallMessage).toHaveBeenCalledWith('!room:server', '$msg:2')
+    })
+
+    it('跳过已超过撤回时限的消息', async () => {
+      mockIsRecallExpired.mockImplementation((msg: MessageType) => msg.message.id === '$msg:1')
+      const ms = useMessageMultiSelect({ roomId: '!room:server' })
+      ms.toggleSelect('$msg:1')
+      ms.toggleSelect('$msg:2')
+      const result = await ms.batchDelete()
+      expect(result).toBe(1)
+      expect(mockRecallMessage).toHaveBeenCalledTimes(1)
+      expect(mockRecallMessage).toHaveBeenCalledWith('!room:server', '$msg:2')
+    })
+
+    it('全部选中消息均无撤回权限时不调用撤回接口', async () => {
+      mockCanRecallMessage.mockReturnValue(false)
+      const ms = useMessageMultiSelect({ roomId: '!room:server' })
+      ms.toggleSelect('$msg:1')
+      ms.toggleSelect('$msg:2')
+      const result = await ms.batchDelete()
+      expect(result).toBe(0)
+      expect(mockRecallMessage).not.toHaveBeenCalled()
+      expect(mockShowFeedback).toHaveBeenCalledWith('message.recall_failed', 'error')
     })
 
     it('processing 状态在删除过程中正确切换', async () => {
