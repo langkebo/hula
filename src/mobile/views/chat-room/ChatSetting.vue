@@ -12,7 +12,11 @@
       <div class="flex flex-col overflow-auto h-full">
         <div class="flex flex-col gap-15px py-15px px-20px flex-1 min-h-0 z-1">
           <div class="bg-[--tjg-surface-panel] rounded-10px p-0">
-            <div v-clickable class="flex py-10px rounded-10px w-full items-center gap-10px" @click="clickInfo">
+            <div
+              v-clickable
+              class="flex py-10px rounded-10px w-full items-center gap-10px"
+              data-testid="chat-setting-group-avatar"
+              @click="clickInfo">
               <!-- 群头像 -->
               <div class="flex justify-center">
                 <div class="rounded-full relative bg-[--tjg-surface-panel] w-38px h-38px overflow-hidden ml-10px">
@@ -65,6 +69,7 @@
           <!-- 群公告 & 信息 -->
           <ChatSettingRoomInfo
             :avatar-mxc="avatarValue"
+            :can-edit="isGroup && groupStore.isAdminOrLord()"
             :group-info="groupInfo"
             :announcements="announList"
             :initial-remark="initialRoomRemark"
@@ -226,7 +231,19 @@ const {
   handleCrop: onCrop
 } = useAvatarUpload({
   onSuccess: async (mxcUrl) => {
+    const roomId = currentSessionRoomId.value
+    if (!roomId) return
+    const ok = await groupStore.setRoomAvatar(roomId, mxcUrl)
+    if (!ok) {
+      showFeedback(t('mobile_chat_setting.setting_failed'), 'error')
+      return
+    }
     avatarValue.value = mxcUrl
+    if (activeItem.value) {
+      activeItem.value.avatar = mxcUrl
+    }
+    chatStore.updateSession(roomId, { avatar: mxcUrl })
+    showFeedback(t('mobile_chat_setting.group_avatar_updated'), 'success')
   }
 })
 
@@ -333,6 +350,10 @@ const handleRoomUpgraded = (replacementRoomId: string) => {
 
 const clickInfo = () => {
   if (isGroup.value) {
+    if (!groupStore.isAdminOrLord()) {
+      showFeedback(t('mobile_chat_setting.group_manage_no_permission'), 'warning')
+      return
+    }
     openAvatarCropper()
   } else {
     const detailId = activeItem.value?.detailId

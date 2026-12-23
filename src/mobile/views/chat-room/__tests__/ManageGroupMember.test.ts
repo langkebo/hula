@@ -19,6 +19,7 @@ const { getGroupUserListMock, goBackMock, showFeedbackMock } = vi.hoisted(() => 
 const memberList = ref<Array<{ uid: string; roleId: number; activeStatus: number }>>([])
 
 vi.mock('vant', () => ({ showConfirmDialog: vi.fn() }))
+vi.mock('vant/es/action-sheet/style', () => ({}))
 vi.mock('vant/es/dialog/style', () => ({}))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/common/useActionFeedback', () => ({

@@ -80,19 +80,54 @@
               <span class="rs-tab__member-userid">{{ member.userId }}</span>
             </div>
 
-            <div v-if="canModerate(member)" class="rs-tab__member-actions">
-              <n-popconfirm @positive-click="handleKick(member)">
+            <div v-if="canModerate(member) || canManageAdmin(member)" class="rs-tab__member-actions">
+              <n-popconfirm
+                v-if="canManageAdmin(member) && isAdminMember(member)"
+                @positive-click="handleRevokeAdmin(member)">
                 <template #trigger>
-                  <n-button size="small" quaternary data-testid="members-kick-button">
+                  <n-button size="small" quaternary :data-testid="`members-revoke-admin-${member.userId}`">
+                    {{ t('room.settings_drawer.action_revoke_admin') }}
+                  </n-button>
+                </template>
+                {{ t('room.settings_drawer.confirm_revoke_admin') }}
+              </n-popconfirm>
+
+              <n-popconfirm
+                v-if="canManageAdmin(member) && !isAdminMember(member)"
+                @positive-click="handleSetAdmin(member)">
+                <template #trigger>
+                  <n-button size="small" quaternary :data-testid="`members-set-admin-${member.userId}`">
+                    {{ t('room.settings_drawer.action_set_admin') }}
+                  </n-button>
+                </template>
+                {{ t('room.settings_drawer.confirm_set_admin') }}
+              </n-popconfirm>
+
+              <n-popconfirm v-if="canTransferOwner(member)" @positive-click="handleTransferOwner(member)">
+                <template #trigger>
+                  <n-button
+                    size="small"
+                    quaternary
+                    type="warning"
+                    :data-testid="`members-transfer-owner-${member.userId}`">
+                    {{ t('room.settings_drawer.action_transfer_owner') }}
+                  </n-button>
+                </template>
+                {{ t('room.settings_drawer.confirm_transfer_owner') }}
+              </n-popconfirm>
+
+              <n-popconfirm v-if="canModerate(member)" @positive-click="handleKick(member)">
+                <template #trigger>
+                  <n-button size="small" quaternary :data-testid="`members-kick-${member.userId}`">
                     {{ t('room.detail.kick_member') }}
                   </n-button>
                 </template>
                 {{ t('room.detail.kick_confirm') }}
               </n-popconfirm>
 
-              <n-popconfirm @positive-click="handleBan(member)">
+              <n-popconfirm v-if="canModerate(member)" @positive-click="handleBan(member)">
                 <template #trigger>
-                  <n-button size="small" quaternary type="error" data-testid="members-ban-button">
+                  <n-button size="small" quaternary type="error" :data-testid="`members-ban-${member.userId}`">
                     {{ t('room.detail.ban_member') }}
                   </n-button>
                 </template>
@@ -113,7 +148,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import PartialStateBanner from '@/components/common/PartialStateBanner.vue'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
-import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
+import { matrixRoomActionFacade, matrixRoomMemberFacade } from '@/services/matrix/room/RoomFacade'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import type { MatrixRoomMember } from '@/stores/domains/chat/group/types'
 import RecentMemberChangesSection from './RecentMemberChangesSection.vue'
@@ -156,10 +191,39 @@ const avatarPlaceholder = (member: MatrixRoomMember) => {
   return name?.charAt(0) || '?'
 }
 
+const currentMember = computed(() => members.value.find((member) => member.userId === currentUserId))
+
+const isOwner = computed(() => {
+  const me = currentMember.value
+  return Boolean(me && (me.isCreator || me.powerLevel >= 100))
+})
+
+const isAdmin = computed(() => {
+  const me = currentMember.value
+  return Boolean(me && (isOwner.value || me.isModerator || me.powerLevel >= 50))
+})
+
+const isAdminMember = (member: MatrixRoomMember) => Boolean(member.isModerator || member.powerLevel >= 50)
+
+const isOwnerMember = (member: MatrixRoomMember) => Boolean(member.isCreator || member.powerLevel >= 100)
+
 const canModerate = (member: MatrixRoomMember) => {
-  if (!currentUserId) return false
+  if (!currentUserId || !isAdmin.value) return false
   if (member.userId === currentUserId) return false
-  return member.powerLevel < 100
+  if (isOwnerMember(member)) return false
+  return member.powerLevel < (currentMember.value?.powerLevel ?? 0)
+}
+
+const canManageAdmin = (member: MatrixRoomMember) => {
+  if (!currentUserId || !isOwner.value) return false
+  if (member.userId === currentUserId) return false
+  return !isOwnerMember(member)
+}
+
+const canTransferOwner = (member: MatrixRoomMember) => {
+  if (!currentUserId || !isOwner.value) return false
+  if (member.userId === currentUserId) return false
+  return !isOwnerMember(member)
 }
 
 async function loadMembers() {
@@ -207,6 +271,36 @@ async function handleBan(member: MatrixRoomMember) {
     await loadMembers()
   } catch {
     showFeedback(t('room.detail.ban_failed'), 'error')
+  }
+}
+
+async function handleSetAdmin(member: MatrixRoomMember) {
+  try {
+    await matrixRoomMemberFacade.setMemberAsAdmin(props.roomId, member.userId)
+    showFeedback(t('room.settings_drawer.admin_set_success'), 'success')
+    await loadMembers()
+  } catch {
+    showFeedback(t('room.settings_drawer.admin_set_failed'), 'error')
+  }
+}
+
+async function handleRevokeAdmin(member: MatrixRoomMember) {
+  try {
+    await matrixRoomMemberFacade.removeMemberAsAdmin(props.roomId, member.userId)
+    showFeedback(t('room.settings_drawer.admin_revoked_success'), 'success')
+    await loadMembers()
+  } catch {
+    showFeedback(t('room.settings_drawer.admin_revoked_failed'), 'error')
+  }
+}
+
+async function handleTransferOwner(member: MatrixRoomMember) {
+  try {
+    await matrixRoomMemberFacade.transferOwnership(props.roomId, member.userId)
+    showFeedback(t('room.settings_drawer.transfer_owner_success'), 'success')
+    await Promise.all([loadMembers(), groupStore.loadGroupInfo(props.roomId)])
+  } catch {
+    showFeedback(t('room.settings_drawer.transfer_owner_failed'), 'error')
   }
 }
 

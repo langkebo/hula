@@ -14,14 +14,21 @@
       <section class="rs-tab__section">
         <h4 class="rs-tab__section-title">{{ t('room.settings_drawer.section_room_info') }}</h4>
 
+        <n-alert v-if="!canEditProfile" type="warning" :show-icon="false" data-testid="basic-no-permission">
+          {{ t('room.settings_drawer.no_permission') }}
+        </n-alert>
+
         <div class="rs-tab__field">
           <label class="rs-tab__field-label">{{ t('room.settings_drawer.field_room_name') }}</label>
-          <n-input v-model:value="roomName" :placeholder="t('room.settings_drawer.field_room_name')" />
+          <n-input
+            v-model:value="roomName"
+            :placeholder="t('room.settings_drawer.field_room_name')"
+            :disabled="!canEditName" />
         </div>
 
         <div class="rs-tab__field">
           <label class="rs-tab__field-label">{{ t('room.settings_drawer.field_room_topic') }}</label>
-          <n-input v-model:value="roomTopic" type="textarea" :rows="4" />
+          <n-input v-model:value="roomTopic" type="textarea" :rows="4" :disabled="!canEditTopic" />
         </div>
 
         <div class="rs-tab__field">
@@ -59,7 +66,12 @@
         </div>
 
         <div class="rs-tab__actions">
-          <n-button type="primary" :loading="saving" data-testid="basic-save" @click="handleSave">
+          <n-button
+            type="primary"
+            :loading="saving"
+            :disabled="!canEditName && !canEditTopic"
+            data-testid="basic-save"
+            @click="handleSave">
             {{ t('common.save') }}
           </n-button>
         </div>
@@ -92,11 +104,18 @@
             <n-button
               size="small"
               :loading="avatarUploading"
+              :disabled="!canEditAvatar"
               data-testid="basic-upload-avatar"
-              @click="openAvatarCropper">
+              @click="handleOpenAvatarCropper">
               {{ t('room.settings_drawer.action_upload_avatar') }}
             </n-button>
-            <n-button v-if="avatarUrl" size="small" quaternary data-testid="basic-remove-avatar" @click="removeAvatar">
+            <n-button
+              v-if="avatarUrl"
+              size="small"
+              quaternary
+              :disabled="!canEditAvatar"
+              data-testid="basic-remove-avatar"
+              @click="removeAvatar">
               {{ t('room.settings_drawer.action_remove_avatar') }}
             </n-button>
           </div>
@@ -163,6 +182,11 @@ const {
   }
 })
 
+const canEditName = computed(() => matrixRoomActionFacade.canWriteStateEvent?.(props.roomId, 'm.room.name') ?? true)
+const canEditTopic = computed(() => matrixRoomActionFacade.canWriteStateEvent?.(props.roomId, 'm.room.topic') ?? true)
+const canEditAvatar = computed(() => matrixRoomActionFacade.canWriteStateEvent?.(props.roomId, 'm.room.avatar') ?? true)
+const canEditProfile = computed(() => canEditName.value || canEditTopic.value || canEditAvatar.value)
+
 const avatarHttpUrl = computed(() => {
   if (!avatarUrl.value) return ''
   return matrixMediaService.getThumbnailUrl(avatarUrl.value, THUMBNAIL_SIZE_SMALL, THUMBNAIL_SIZE_SMALL) ?? ''
@@ -193,10 +217,18 @@ async function loadRoomDetail() {
 }
 
 async function handleSave() {
+  if (!canEditName.value && !canEditTopic.value) {
+    showFeedback(t('room.settings_drawer.no_permission'), 'warning')
+    return
+  }
   saving.value = true
   try {
-    await matrixRoomActionFacade.setRoomName(props.roomId, roomName.value)
-    await matrixRoomActionFacade.setRoomTopic(props.roomId, roomTopic.value)
+    if (canEditName.value) {
+      await matrixRoomActionFacade.setRoomName(props.roomId, roomName.value)
+    }
+    if (canEditTopic.value) {
+      await matrixRoomActionFacade.setRoomTopic(props.roomId, roomTopic.value)
+    }
     showFeedback(t('room.settings_drawer.saved_success'), 'success')
   } catch {
     showFeedback(t('room.settings_drawer.saved_failed'), 'error')
@@ -205,12 +237,24 @@ async function handleSave() {
   }
 }
 
+function handleOpenAvatarCropper() {
+  if (!canEditAvatar.value) {
+    showFeedback(t('room.settings_drawer.no_permission'), 'warning')
+    return
+  }
+  openAvatarCropper()
+}
+
 async function copyRoomId() {
   await copy(props.roomId)
   showFeedback(t('room.detail.id_copied'), 'success')
 }
 
 async function removeAvatar() {
+  if (!canEditAvatar.value) {
+    showFeedback(t('room.settings_drawer.no_permission'), 'warning')
+    return
+  }
   try {
     await matrixRoomActionFacade.setRoomAvatar(props.roomId, '')
     avatarUrl.value = ''

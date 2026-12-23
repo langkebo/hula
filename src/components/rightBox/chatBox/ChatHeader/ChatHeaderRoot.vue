@@ -195,7 +195,7 @@ watch(
 const isGroupOwner = computed(() => {
   if (!activeItem.value || currentSessionRoomId.value === '1') return false
   const currentUser = groupStore.userList.find((u) => u.uid === userStore.userInfo?.uid)
-  return currentUser?.roleId === 1
+  return currentUser?.roleId === 0 || currentUser?.isCreator === true || (currentUser?.powerLevel ?? 0) >= 100
 })
 
 const shouldShowDeleteFriend = computed(() => {

@@ -89,7 +89,9 @@ export type Messages = {
   "alias_saved": "对方现在看到的是这个别名",
   "alias_saved_pending": "已保存，对方下次进入会话后生效",
   "alias_cleared": "已恢复为你的账号昵称",
-  "alias_invalid": "名字不合法（1–64 字）"
+  "alias_invalid": "名字不合法（1–64 字）",
+  "group_avatar_updated": "群头像已更新",
+  "group_manage_no_permission": "仅群主和管理员可以修改群资料"
 }
 
 /**
@@ -176,3 +178,5 @@ export type KeyPaths =
   | "mobile_chat_setting.alias_saved_pending"
   | "mobile_chat_setting.alias_cleared"
   | "mobile_chat_setting.alias_invalid"
+  | "mobile_chat_setting.group_avatar_updated"
+  | "mobile_chat_setting.group_manage_no_permission"

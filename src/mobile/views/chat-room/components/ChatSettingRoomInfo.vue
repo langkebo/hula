@@ -52,6 +52,7 @@
           v-else
           v-model="nameValue"
           :border="false"
+          :readonly="!allowedEdit"
           input-align="right"
           :placeholder="t('mobile_chat_setting.input.group_name')"
           @blur="handleGroupInfoUpdate"
@@ -119,6 +120,7 @@ defineOptions({
 
 const props = defineProps<{
   avatarMxc: string
+  canEdit?: boolean
   groupInfo: MatrixGroupInfo | null
   announcements: Array<{ content?: string }>
   initialRemark: string
@@ -144,6 +146,7 @@ const globalStore = useGlobalStore()
 const contactStore = useContactStore()
 const { currentSession: activeItem } = storeToRefs(globalStore)
 
+const allowedEdit = computed(() => props.canEdit !== false)
 const isGroup = computed(() => globalStore.currentSession?.type === RoomTypeEnum.GROUP)
 const title = computed(() =>
   isGroup.value ? t('mobile_chat_setting.type.group') : t('mobile_chat_setting.type.single_chat')
@@ -283,7 +286,7 @@ const handleInfoUpdate = async () => {
 
 const handleGroupInfoUpdate = async () => {
   const session = activeItem.value
-  if (!session) return
+  if (!session || !allowedEdit.value) return
   if (nameValue.value === initialNameValue.value) {
     return
   }

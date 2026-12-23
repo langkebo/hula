@@ -24,7 +24,8 @@ const { showFeedbackMock, facade, groupStore, state } = vi.hoisted(() => ({
     deleteRoomAlias: vi.fn(),
     setRoomName: vi.fn(),
     setRoomTopic: vi.fn(),
-    setRoomAvatar: vi.fn()
+    setRoomAvatar: vi.fn(),
+    canWriteStateEvent: vi.fn(() => true)
   },
   groupStore: {
     loadRoomMembers: vi.fn(),
@@ -237,14 +238,29 @@ describe('房间成员 — 邀请失败保留输入且可重试', () => {
   })
 
   it('踢人失败只报失败，不误报成功', async () => {
-    state.members = [{ userId: '@bob:hs', displayName: 'Bob', powerLevel: 0, membership: 'join', avatarUrl: undefined }]
+    state.members = [
+      {
+        userId: '@me:hs',
+        displayName: 'Me',
+        powerLevel: 100,
+        isCreator: true,
+        isModerator: true,
+        roleId: 0,
+        membership: 'join'
+      },
+      { userId: '@bob:hs', displayName: 'Bob', powerLevel: 0, membership: 'join', avatarUrl: undefined }
+    ]
     const MembersTab = (await import('../MembersTab.vue')).default
     facade.kickUser.mockRejectedValueOnce(new Error('M_FORBIDDEN'))
 
     const wrapper = mount(MembersTab, { props: { roomId: '!r:hs' }, global: { stubs: globalStubs } })
     await flushPromises()
 
-    await wrapper.find('.n-popconfirm-positive').trigger('click')
+    const kickButton = wrapper.find('[data-testid="members-kick-@bob:hs"]')
+    const pop = wrapper
+      .findAll('.n-popconfirm')
+      .find((item) => item.element === kickButton.element.closest('.n-popconfirm'))
+    await pop!.find('.n-popconfirm-positive').trigger('click')
     await flushPromises()
 
     expect(facade.kickUser).toHaveBeenCalledWith('!r:hs', '@bob:hs')

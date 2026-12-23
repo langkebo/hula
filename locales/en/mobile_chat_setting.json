@@ -84,5 +84,7 @@
   "alias_saved": "This alias is now what they see",
   "alias_saved_pending": "Saved — takes effect next time they open the chat",
   "alias_cleared": "Reverted to your account name",
-  "alias_invalid": "Invalid name (1–64 characters)"
+  "alias_invalid": "Invalid name (1–64 characters)",
+  "group_avatar_updated": "Group avatar updated",
+  "group_manage_no_permission": "Only the owner and admins can edit group profile"
 }

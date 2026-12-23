@@ -310,7 +310,23 @@ export type Messages = {
     "confirm_leave_settings": "确定退出此房间？",
     "saved_success": "设置已保存",
     "saved_failed": "保存失败",
-    "member_count_value": "{count} 成员"
+    "member_count_value": "{count} 成员",
+    "action_set_admin": "设为管理员",
+    "confirm_set_admin": "确定将该成员设为管理员？",
+    "admin_set_success": "已设为管理员",
+    "admin_set_failed": "设置管理员失败",
+    "action_revoke_admin": "撤销管理员",
+    "confirm_revoke_admin": "确定撤销该成员的管理员身份？",
+    "admin_revoked_success": "已撤销管理员",
+    "admin_revoked_failed": "撤销管理员失败",
+    "action_transfer_owner": "转让群主",
+    "confirm_transfer_owner": "确定将群主转让给该成员？转让后你将失去群主权限。",
+    "transfer_owner_success": "群主已转让",
+    "transfer_owner_failed": "转让群主失败",
+    "no_permission": "你当前没有修改群资料的权限",
+    "action_dissolve_room": "解散群聊",
+    "confirm_dissolve_settings": "确定解散此群聊？解散后群内聊天将不再可用。",
+    "dissolved_success": "群聊已解散"
   },
   "invitation": {
     "accept": "接受",
@@ -774,6 +790,22 @@ export type KeyPaths =
   | "room.settings_drawer.saved_success"
   | "room.settings_drawer.saved_failed"
   | "room.settings_drawer.member_count_value"
+  | "room.settings_drawer.action_set_admin"
+  | "room.settings_drawer.confirm_set_admin"
+  | "room.settings_drawer.admin_set_success"
+  | "room.settings_drawer.admin_set_failed"
+  | "room.settings_drawer.action_revoke_admin"
+  | "room.settings_drawer.confirm_revoke_admin"
+  | "room.settings_drawer.admin_revoked_success"
+  | "room.settings_drawer.admin_revoked_failed"
+  | "room.settings_drawer.action_transfer_owner"
+  | "room.settings_drawer.confirm_transfer_owner"
+  | "room.settings_drawer.transfer_owner_success"
+  | "room.settings_drawer.transfer_owner_failed"
+  | "room.settings_drawer.no_permission"
+  | "room.settings_drawer.action_dissolve_room"
+  | "room.settings_drawer.confirm_dissolve_settings"
+  | "room.settings_drawer.dissolved_success"
   | "room.invitation.accept"
   | "room.invitation.reject"
   | "room.burn.title"

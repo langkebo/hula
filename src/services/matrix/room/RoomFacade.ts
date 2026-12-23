@@ -64,6 +64,7 @@ export interface MatrixRoomActionFacade {
   setRoomName(roomId: string, name: string): Promise<void>
   setRoomTopic(roomId: string, topic: string): Promise<void>
   setRoomAvatar(roomId: string, avatarUrl: string): Promise<void>
+  canWriteStateEvent(roomId: string, eventType: string): boolean
   setRoomVisibility(roomId: string, visibility: 'public' | 'private'): Promise<void>
   getRoomVisibility(roomId: string): Promise<'public' | 'private'>
   setPushRule(roomId: string, enabled: boolean): Promise<void>
@@ -120,6 +121,7 @@ export const matrixRoomActionFacade: MatrixRoomActionFacade = {
   setRoomName: (roomId, name) => roomOperations.setRoomName(roomId, name),
   setRoomTopic: (roomId, topic) => roomOperations.setRoomTopic(roomId, topic),
   setRoomAvatar: (roomId, avatarUrl) => roomOperations.setRoomAvatar(roomId, avatarUrl),
+  canWriteStateEvent: (roomId, eventType) => roomOperations.canWriteStateEvent(roomId, eventType),
   setRoomVisibility: (roomId, visibility) => roomOperations.setRoomVisibility(roomId, visibility),
   getRoomVisibility: (roomId) => roomOperations.getRoomVisibility(roomId),
   setPushRule: (roomId, enabled) => roomOperations.setPushRule(roomId, enabled),
@@ -173,6 +175,7 @@ interface MatrixRoomMemberFacade {
   setMemberPowerLevel(roomId: string, userId: string, powerLevel: number): Promise<void>
   setMemberAsAdmin(roomId: string, userId: string): Promise<void>
   removeMemberAsAdmin(roomId: string, userId: string): Promise<void>
+  transferOwnership(roomId: string, targetUserId: string): Promise<void>
 }
 
 export const matrixRoomMemberFacade: MatrixRoomMemberFacade = {
@@ -180,7 +183,8 @@ export const matrixRoomMemberFacade: MatrixRoomMemberFacade = {
   getMemberDisplayName: (roomId, userId) => roomOperations.getMemberDisplayName(roomId, userId),
   setMemberPowerLevel: (roomId, userId, powerLevel) => roomOperations.setMemberPowerLevel(roomId, userId, powerLevel),
   setMemberAsAdmin: (roomId, userId) => roomOperations.setMemberAsAdmin(roomId, userId),
-  removeMemberAsAdmin: (roomId, userId) => roomOperations.removeMemberAsAdmin(roomId, userId)
+  removeMemberAsAdmin: (roomId, userId) => roomOperations.removeMemberAsAdmin(roomId, userId),
+  transferOwnership: (roomId, targetUserId) => roomOperations.transferOwnership(roomId, targetUserId)
 }
 
 interface MatrixRoomQueryFacade {

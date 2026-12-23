@@ -66,11 +66,17 @@
 
         <n-popconfirm @positive-click="handleLeave">
           <template #trigger>
-            <n-button type="error" data-testid="advanced-leave-button">
-              {{ t('room.settings_drawer.action_leave_room') }}
+            <n-button type="error" :data-testid="isOwner ? 'advanced-dissolve-button' : 'advanced-leave-button'">
+              {{
+                isOwner ? t('room.settings_drawer.action_dissolve_room') : t('room.settings_drawer.action_leave_room')
+              }}
             </n-button>
           </template>
-          {{ t('room.settings_drawer.confirm_leave_settings') }}
+          {{
+            isOwner
+              ? t('room.settings_drawer.confirm_dissolve_settings')
+              : t('room.settings_drawer.confirm_leave_settings')
+          }}
         </n-popconfirm>
       </div>
     </section>
@@ -82,7 +88,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useRoomUpgradeFlow } from '@/composables/room/useRoomUpgradeFlow'
+import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
+import { useGroupStore } from '@/stores/domains/chat/group'
 import RoomEventDiagnosticsSection from './RoomEventDiagnosticsSection.vue'
 import RoomServiceTypesSection from './RoomServiceTypesSection.vue'
 
@@ -96,6 +104,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
+const groupStore = useGroupStore()
+const currentUserId = matrixClientService.getUserId()
+
+const members = computed(() => groupStore.getMembersByRoomId(props.roomId))
+const isOwner = computed(() => {
+  const me = members.value.find((member) => member.userId === currentUserId)
+  return Boolean(me && (me.isCreator || me.powerLevel >= 100))
+})
 
 const upgradeFlow = useRoomUpgradeFlow({ roomId: props.roomId, canUpgrade: true })
 
@@ -158,7 +174,10 @@ async function handleArchive() {
 async function handleLeave() {
   try {
     await matrixRoomActionFacade.leaveRoom(props.roomId)
-    showFeedback(t('room.settings_drawer.saved_success'), 'success')
+    showFeedback(
+      t(isOwner.value ? 'room.settings_drawer.dissolved_success' : 'room.settings_drawer.saved_success'),
+      'success'
+    )
     emit('close')
   } catch {
     showFeedback(t('room.settings_drawer.saved_failed'), 'error')
@@ -168,6 +187,7 @@ async function handleLeave() {
 onMounted(() => {
   upgradeFlow.load()
   loadVisibility()
+  groupStore.loadRoomMembers(props.roomId).catch(() => undefined)
 })
 </script>
 

@@ -251,14 +251,14 @@
                       </n-flex>
 
                       <div
-                        v-if="item.user.roleId === RoleEnum.LORD"
+                        v-if="item.user.roleId === 0"
                         class="flex px-4px bg-[--tjg-color-danger-500]30 py-3px rounded-4px size-fit select-none">
                         <p class="text-(10px [--tjg-color-danger-soft-text])">
                           {{ t('home.chat_sidebar.roles.owner') }}
                         </p>
                       </div>
                       <div
-                        v-if="item.user.roleId === RoleEnum.ADMIN"
+                        v-if="item.user.roleId === 1"
                         class="flex px-4px bg-[--tjg-color-primary-100] py-3px rounded-4px size-fit select-none">
                         <p class="text-(10px [--tjg-color-primary-text])">{{ t('home.chat_sidebar.roles.admin') }}</p>
                       </div>
@@ -316,7 +316,7 @@ import { useOperationFeedback } from '@/composables/common/useOperationFeedback'
 import { useTauriListener } from '@/composables/common/useTauriListener'
 import { useWindow } from '@/composables/common/useWindow'
 import { usePinnedMessage } from '@/composables/room/usePinnedMessage'
-import { MittEnum, OnlineEnum, RoleEnum, WsResponseMessageType } from '@/enums'
+import { MittEnum, OnlineEnum, WsResponseMessageType } from '@/enums'
 import { matrixContactService } from '@/services/matrix/user/MatrixContactService'
 import type { UserItem } from '@/services/types'
 import { useAnnouncementStore } from '@/stores/domains/chat/announcement'

@@ -215,14 +215,33 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     await client.setPowerLevel(roomId, userId, powerLevel)
   }
 
-  /** 将成员设为管理员（权限 100） */
+  /** 将成员设为管理员（权限 50，群主保持 100） */
   async setMemberAsAdmin(roomId: string, userId: string): Promise<void> {
-    await this.setMemberPowerLevel(roomId, userId, 100)
+    await this.setMemberPowerLevel(roomId, userId, 50)
   }
 
   /** 取消成员管理员身份（权限归零） */
   async removeMemberAsAdmin(roomId: string, userId: string): Promise<void> {
     await this.setMemberPowerLevel(roomId, userId, 0)
+  }
+
+  /** 转让群主：先授予目标 100，再将当前群主降为普通成员 */
+  async transferOwnership(roomId: string, targetUserId: string): Promise<void> {
+    const client = this.getClient()
+    const currentUserId = client.getUserId?.() ?? matrixClientService.getUserId()
+    if (!currentUserId) {
+      throw new Error('当前用户未登录')
+    }
+    if (currentUserId === targetUserId) {
+      throw new Error('不能转让给自己')
+    }
+    await client.setPowerLevel(roomId, targetUserId, 100)
+    try {
+      await client.setPowerLevel(roomId, currentUserId, 0)
+    } catch (error) {
+      await client.setPowerLevel(roomId, targetUserId, 50).catch(() => undefined)
+      throw error
+    }
   }
 
   // --- Notification Level ---

@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, reactive, ref } from 'vue'
 import { useChatMain } from '@/composables/chat/useChatMain'
-import { MittEnum, RoleEnum, RoomTypeEnum } from '@/enums'
+import { MittEnum, RoomTypeEnum } from '@/enums'
 import { isDiffNow } from '@/utils/ComputedTime'
 
 type MessageItem = {
@@ -57,8 +57,8 @@ const globalStore = reactive({
 
 const groupStore = reactive({
   userList: [
-    { uid: '@me:example.com', roleId: RoleEnum.LORD },
-    { uid: '@target:example.com', roleId: 0 }
+    { uid: '@me:example.com', roleId: 0 },
+    { uid: '@target:example.com', roleId: 2 }
   ],
   adminUidList: [] as string[],
   currentLordId: '@me:example.com',
@@ -285,8 +285,8 @@ describe('useChatMain', () => {
     globalStore.currentSessionRoomId = '!room:example.com'
     globalStore.currentSession = { type: RoomTypeEnum.GROUP }
     groupStore.userList = [
-      { uid: '@me:example.com', roleId: RoleEnum.LORD },
-      { uid: '@target:example.com', roleId: 0 }
+      { uid: '@me:example.com', roleId: 0 },
+      { uid: '@target:example.com', roleId: 2 }
     ]
   })
 

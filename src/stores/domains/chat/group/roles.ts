@@ -29,20 +29,21 @@ export function createGroupRoles(ctx: GroupRolesContext) {
     return currentRoomMembers.value.filter((m) => m.isModerator || m.isCreator)
   })
 
+  const currentLordId = computed(() => {
+    const lord = currentRoomMembers.value.find((m) => m.isCreator || m.powerLevel >= 100)
+    return lord?.userId || currentRoomCreator.value || null
+  })
+
   const isCurrentUserCreator = computed(() => {
-    const creator = currentRoomCreator.value
-    return creator === matrixStore.userId
+    return currentLordId.value === matrixStore.userId
   })
 
   const isCurrentUserModerator = computed(() => {
     const myUserId = matrixStore.userId
     if (!myUserId) return false
-    return currentRoomMembers.value.some((m) => m.userId === myUserId && (m.isModerator || m.isCreator))
-  })
-
-  const currentLordId = computed(() => {
-    const creator = currentRoomCreator.value
-    return creator || null
+    return currentRoomMembers.value.some(
+      (m) => m.userId === myUserId && (m.isModerator || m.isCreator || m.powerLevel >= 50)
+    )
   })
 
   const adminUidList = computed(() => {
@@ -91,7 +92,7 @@ export function createGroupRoles(ctx: GroupRolesContext) {
     if (!roomId) return
     try {
       for (const uid of uidList) {
-        await matrixRoomMemberFacade.setMemberPowerLevel(roomId, uid, 100)
+        await matrixRoomMemberFacade.setMemberPowerLevel(roomId, uid, 50)
       }
       logger.info(`[GroupStore] 成功添加 ${uidList.length} 个管理员`)
     } catch (e) {
@@ -114,11 +115,37 @@ export function createGroupRoles(ctx: GroupRolesContext) {
     }
   }
 
+  async function transferOwnership(uid: string): Promise<void> {
+    const roomId = globalStore.currentSessionRoomId
+    if (!roomId) return
+    await matrixRoomMemberFacade.transferOwnership(roomId, uid)
+    const members = membersMap[roomId]
+    if (!members) return
+    const myUserId = matrixStore.userId
+    membersMap[roomId] = members.map((m) => {
+      if (m.userId === uid) {
+        return { ...m, powerLevel: 100, isCreator: true, isModerator: true, roleId: 0 }
+      }
+      if (myUserId && m.userId === myUserId) {
+        return { ...m, powerLevel: 0, isCreator: false, isModerator: false, roleId: 2 }
+      }
+      return m
+    })
+  }
+
   function updateAdminStatus(roomId: string, uids: string[], isAdmin: boolean): void {
     const members = membersMap[roomId]
     if (!members) return
     membersMap[roomId] = members.map((m) =>
-      uids.includes(m.userId) ? { ...m, isModerator: isAdmin, roleId: isAdmin ? 1 : 2 } : m
+      uids.includes(m.userId)
+        ? {
+            ...m,
+            powerLevel: isAdmin ? 50 : 0,
+            isModerator: isAdmin,
+            isCreator: false,
+            roleId: isAdmin ? 1 : 2
+          }
+        : m
     )
   }
 
@@ -136,6 +163,7 @@ export function createGroupRoles(ctx: GroupRolesContext) {
     getCurrentUser,
     addAdmin,
     revokeAdmin,
+    transferOwnership,
     updateAdminStatus
   }
 }

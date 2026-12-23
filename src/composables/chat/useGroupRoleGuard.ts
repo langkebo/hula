@@ -10,6 +10,29 @@ import { isDiffNow } from '@/utils/ComputedTime'
 /** 群管理右键菜单项的公共形状（消息项或成员项） */
 export type GroupRoleMenuItem = { uid?: string; fromUser: { uid: string }; roleId?: number } & Record<string, unknown>
 
+/** groupStore 角色编码：0 群主 / 1 管理员 / 2 普通成员（与 RoleEnum 的 1/2/3 不同） */
+const GROUP_ROLE_OWNER = 0
+const GROUP_ROLE_ADMIN = 1
+const GROUP_ROLE_MEMBER = 2
+
+type RoleSource = {
+  roleId?: number | undefined
+  powerLevel?: number | undefined
+  isCreator?: boolean | undefined
+  isModerator?: boolean | undefined
+}
+
+/** 将 groupStore 角色统一映射为 RoleEnum，避免两套编码混用造成权限误判 */
+const toRoleEnum = (source?: RoleSource): RoleEnum | undefined => {
+  if (!source) return undefined
+  if (source.isCreator || (source.powerLevel ?? 0) >= 100) return RoleEnum.LORD
+  if (source.isModerator || (source.powerLevel ?? 0) >= 50) return RoleEnum.ADMIN
+  if (source.roleId === GROUP_ROLE_OWNER) return RoleEnum.LORD
+  if (source.roleId === GROUP_ROLE_ADMIN) return RoleEnum.ADMIN
+  if (source.roleId === GROUP_ROLE_MEMBER) return RoleEnum.NORMAL
+  return undefined
+}
+
 /**
  * 群角色权限守卫
  *
@@ -33,15 +56,23 @@ export const useGroupRoleGuard = () => {
 
   /** 解析目标用户角色：优先取 item.roleId，缺失时从群成员列表按 uid 查找 */
   const resolveTargetRoleId = (item: GroupRoleMenuItem): number | undefined => {
-    if (item.roleId !== void 0) return item.roleId
     const targetUid = item.uid || item.fromUser?.uid
-    if (!targetUid) return undefined
-    return groupStore.userList.find((user) => user.uid === targetUid)?.roleId
+    const member = targetUid ? groupStore.userList.find((user) => user.uid === targetUid) : undefined
+    if (member) {
+      const role = toRoleEnum(member)
+      if (role !== undefined) return role
+    }
+    return toRoleEnum({ roleId: item.roleId })
   }
 
   /** 当前用户在当前群的角色（未找到返回 undefined） */
   const currentUserRoleId = (): number | undefined => {
-    return groupStore.userList.find((user) => user.uid === userUid.value)?.roleId
+    const member = groupStore.userList.find((user) => user.uid === userUid.value)
+    const role = toRoleEnum(member)
+    if (role !== undefined) return role
+    if (groupStore.currentLordId === userUid.value) return RoleEnum.LORD
+    if (groupStore.adminUidList?.includes(userUid.value)) return RoleEnum.ADMIN
+    return undefined
   }
 
   /** 当前用户是否群主 */
@@ -55,13 +86,9 @@ export const useGroupRoleGuard = () => {
     if (globalStore.currentSession?.type !== RoomTypeEnum.GROUP) {
       return false
     }
-    const currentMember = groupStore.userList.find((member) => member.uid === userUid.value)
-    return (
-      currentMember?.roleId === RoleEnum.LORD ||
-      currentMember?.roleId === RoleEnum.ADMIN ||
-      groupStore.currentLordId === userUid.value ||
-      groupStore.adminUidList.includes(userUid.value)
-    )
+    const role = currentUserRoleId()
+    if (role === RoleEnum.LORD || role === RoleEnum.ADMIN) return true
+    return groupStore.currentLordId === userUid.value || (groupStore.adminUidList?.includes(userUid.value) ?? false)
   }
 
   /**
