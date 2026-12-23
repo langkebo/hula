@@ -343,6 +343,32 @@ describe('MatrixEventRouter', () => {
   })
 
   describe('typing / receipt / redaction / decrypted / timeline', () => {
+    it('K-73：Room.timeline 上同事件 ID 的最新群名回写 RoomState', () => {
+      router.setup(client as never, syncManager as never)
+      const setStateEvents = vi.fn()
+      const room = makeRoom({
+        currentState: {
+          getStateEvents: vi.fn(() => ({
+            getId: () => '$name1',
+            getTs: () => 200,
+            getContent: () => ({ name: '旧群名' })
+          })),
+          setStateEvents
+        }
+      })
+      const nameEvent = makeMatrixEvent({
+        getType: vi.fn(() => 'm.room.name'),
+        getStateKey: vi.fn(() => ''),
+        isRedacted: vi.fn(() => false),
+        getId: vi.fn(() => '$name1'),
+        getTs: vi.fn(() => 200),
+        getContent: vi.fn(() => ({ name: '新群名' }))
+      })
+      client.handlers.get('Room.timeline')?.(nameEvent as never, room as never)
+
+      expect(setStateEvents).toHaveBeenCalledWith([nameEvent])
+    })
+
     it('RoomMember.typing 触发 useMitt.emit(ROOM_TYPING_CHANGED)', () => {
       router.setup(client as never, syncManager as never)
       const room = makeRoom()

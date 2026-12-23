@@ -76,5 +76,10 @@
   "logout_other_failed": "Could not sign out other devices",
   "block_unsupported": "Blocking devices is not supported in this version",
   "last_active": "Last active {time}",
-  "current_device_protected": "The current device cannot be removed. Sign out instead."
+  "current_device_protected": "The current device cannot be removed. Sign out instead.",
+  "uia_password_title": "Security verification",
+  "uia_password_placeholder": "Enter your login password",
+  "uia_password_confirm": "Confirm",
+  "uia_password_empty": "Password cannot be empty",
+  "uia_password_incorrect": "Incorrect password. Please try again."
 }

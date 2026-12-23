@@ -76,5 +76,10 @@
   "logout_other_failed": "登出其他设备失败",
   "block_unsupported": "当前版本暂不支持屏蔽设备",
   "last_active": "最后活跃 {time}",
-  "current_device_protected": "当前设备无法删除，请使用退出登录"
+  "current_device_protected": "当前设备无法删除，请使用退出登录",
+  "uia_password_title": "安全验证",
+  "uia_password_placeholder": "请输入登录密码",
+  "uia_password_confirm": "确认",
+  "uia_password_empty": "密码不能为空",
+  "uia_password_incorrect": "密码错误，请重试"
 }

@@ -3,6 +3,7 @@ import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoServic
 import { matrixEncryptionContextService } from '@/services/matrix/crypto/MatrixEncryptionContextService'
 import { matrixVerificationService } from '@/services/matrix/crypto/MatrixVerificationService'
 import { type Device, matrixDeviceService } from '@/services/matrix/user/MatrixDeviceService'
+import type { AuthDict } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('useDeviceSessions')
@@ -102,10 +103,12 @@ export function useDeviceSessions() {
     try {
       const sessionContext = matrixEncryptionContextService.getCurrentSessionContext()
       userId.value = sessionContext.userId ?? ''
-      currentDeviceId.value = matrixDeviceService.getCurrentDeviceId() ?? ''
 
       // K-57：深链 / 冷启动进入时 DeviceManager 可能尚未就绪，先等待再取会话列表。
+      // K-76：当前设备 ID 必须在等待之后读取，否则拿不到 client 会得到空值，
+      // 导致当前设备被当作「其他设备」传给 SDK 批量删除并报 Cannot delete the current device。
       await matrixDeviceService.waitForDeviceManager?.()
+      currentDeviceId.value = matrixDeviceService.getCurrentDeviceId() ?? sessionContext.deviceId ?? ''
 
       const rawDevices = (await matrixDeviceService.getDevices()) as Array<Device & DeviceSessionRecord>
       // K-42：并发加载（van-list @load 与 onMounted/刷新同时触发）或服务端重复行会导致同一设备渲染两次，
@@ -153,15 +156,26 @@ export function useDeviceSessions() {
     }
   }
 
-  async function deleteDevice(deviceId: string): Promise<void> {
-    await matrixDeviceService.deleteDevice(deviceId)
-    await loadDevices()
+  async function deleteDevice(deviceId: string, auth?: AuthDict): Promise<void> {
+    if (auth) {
+      await matrixDeviceService.deleteDevice(deviceId, auth)
+    } else {
+      await matrixDeviceService.deleteDevice(deviceId)
+    }
+    // 静默刷新：避免整页 loading 卸载仍在等待 UIA 关闭的弹窗，导致遮罩残留
+    await loadDevices({ silent: true })
   }
 
-  async function deleteDevices(deviceIds: string[]): Promise<void> {
-    if (!deviceIds.length) return
-    await matrixDeviceService.deleteDevices(deviceIds)
-    await loadDevices()
+  async function deleteDevices(deviceIds: string[], auth?: AuthDict): Promise<void> {
+    // K-76：SDK deleteDevices 会拒绝包含当前设备的请求，这里先过滤掉当前设备，避免整批失败。
+    const targets = deviceIds.filter((deviceId) => !isCurrentDevice(deviceId))
+    if (!targets.length) return
+    if (auth) {
+      await matrixDeviceService.deleteDevices(targets, auth)
+    } else {
+      await matrixDeviceService.deleteDevices(targets)
+    }
+    await loadDevices({ silent: true })
   }
 
   async function renameDevice(deviceId: string, displayName: string): Promise<void> {

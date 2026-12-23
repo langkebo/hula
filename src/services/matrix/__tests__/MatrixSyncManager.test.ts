@@ -59,6 +59,21 @@ describe('MatrixSyncManager', () => {
     manager.stop()
   })
 
+  it('required_state 包含 m.room.topic，确保房间主题可首次下发与更新（K-73）', async () => {
+    const manager = new MatrixSyncManager()
+    const ss = await manager.create(createMockClient(), defaultConfig)
+    const shape = ss as unknown as {
+      lists: Map<string, { list: { required_state?: Array<[string, string]> } }>
+      roomSubscriptionInfo: { required_state?: Array<[string, string]> }
+    }
+
+    expect(shape.lists.get('default')?.list.required_state).toContainEqual(['m.room.name', ''])
+    expect(shape.lists.get('default')?.list.required_state).toContainEqual(['m.room.topic', ''])
+    expect(shape.roomSubscriptionInfo.required_state).toContainEqual(['m.room.topic', ''])
+
+    manager.stop()
+  })
+
   it('respects custom sliding sync config', async () => {
     const manager = new MatrixSyncManager()
     const client = createMockClient()
@@ -345,6 +360,117 @@ describe('MatrixSyncManager', () => {
       // stop() 应清除 pos（client 重建时 room store 会被清空，pos 不再有效）
       manager1.stop()
       expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
+    })
+
+    it('K-73：同步 Complete 后以时间线最新元数据回写 RoomState，覆盖陈旧摘要', async () => {
+      const setStateEvents = vi.fn()
+      const recalculate = vi.fn()
+      const staleEvent = {
+        getId: () => '$name1',
+        getTs: () => 200,
+        getContent: () => ({ name: '旧群名' })
+      }
+      const timelineEvent = {
+        getType: () => 'm.room.name',
+        getStateKey: () => '',
+        isRedacted: () => false,
+        getId: () => '$name1',
+        getTs: () => 200,
+        getContent: () => ({ name: '新群名' })
+      }
+      const room = {
+        roomId: '!r:t',
+        currentState: { getStateEvents: () => staleEvent, setStateEvents },
+        getLiveTimeline: () => ({ getEvents: () => [timelineEvent] }),
+        recalculate
+      }
+      const clientWithRooms = { getRooms: () => [room] }
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(clientWithRooms as never, defaultConfig)
+
+      emitLifecycle(ss, SlidingSyncState.Complete, makeResp('k73-pos'))
+
+      expect(setStateEvents).toHaveBeenCalledWith([timelineEvent])
+      expect(recalculate).toHaveBeenCalled()
+      manager.stop()
+    })
+
+    it('K-73：时间线不含元数据事件（4G timeline_limit=5）时仍以原始 required_state 校正 RoomState', async () => {
+      const setStateEvents = vi.fn()
+      const recalculate = vi.fn()
+      const staleEvent = {
+        getId: () => '$name-raw',
+        getTs: () => 200,
+        getContent: () => ({ name: '陈旧摘要群名' })
+      }
+      const room = {
+        roomId: '!r:t',
+        currentState: { getStateEvents: () => staleEvent, setStateEvents },
+        getLiveTimeline: () => ({ getEvents: () => [] }),
+        recalculate
+      }
+      const clientWithRooms = { getRooms: () => [room] }
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(clientWithRooms as never, defaultConfig)
+
+      const rawRoomData = {
+        name: '陈旧摘要群名',
+        required_state: [
+          {
+            type: 'm.room.name',
+            state_key: '',
+            event_id: '$name-raw',
+            sender: '@u:t',
+            origin_server_ts: 200,
+            content: { name: '最新群名' }
+          },
+          {
+            type: 'm.room.topic',
+            state_key: '',
+            event_id: '$topic-raw',
+            sender: '@u:t',
+            origin_server_ts: 190,
+            content: { topic: '最新主题' }
+          }
+        ],
+        timeline: []
+      }
+      // 先发出原始 RoomData，模拟 SDK 的 ensureNameEvent 随后原地改写 required_state 内容
+      ss.emit(SlidingSyncEvent.RoomData, '!r:t', rawRoomData)
+      rawRoomData.required_state[0].content = { name: '陈旧摘要群名' }
+
+      emitLifecycle(ss, SlidingSyncState.Complete, makeResp('k73-raw-pos'))
+
+      expect(setStateEvents).toHaveBeenCalled()
+      const applied = setStateEvents.mock.calls.flatMap((call) => call[0])
+      expect(applied.find((event) => event.getType() === 'm.room.name')?.getContent()).toEqual({ name: '最新群名' })
+      expect(recalculate).toHaveBeenCalled()
+      manager.stop()
+    })
+
+    it('K-82：首次同步返回 0 房间时不持久化 pos，避免后续启动一直空列表', async () => {
+      const emptyClient = { getRooms: () => [] } as unknown as import('matrix-js-sdk').MatrixClient
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(emptyClient, defaultConfig)
+
+      emitLifecycle(ss, SlidingSyncState.Complete, makeResp('empty-initial-pos'))
+
+      expect(localStorage.getItem('matrix.sliding_sync.pos')).toBeNull()
+      manager.stop()
+    })
+
+    it('K-82：首次同步有房间时仍正常持久化 pos', async () => {
+      const client = { getRooms: () => [{}] } as unknown as import('matrix-js-sdk').MatrixClient
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(client, defaultConfig)
+
+      emitLifecycle(ss, SlidingSyncState.Complete, {
+        ...makeResp('non-empty-initial-pos'),
+        rooms: { '!room:test': {} }
+      } as MSC3575SlidingSyncResponse)
+
+      expect(JSON.parse(localStorage.getItem('matrix.sliding_sync.pos')!).pos).toBe('non-empty-initial-pos')
+      manager.stop()
     })
 
     it('room store 为空时清除持久化 pos，避免空 timeline（4.2.2）', async () => {

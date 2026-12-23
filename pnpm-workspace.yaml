@@ -3,7 +3,7 @@ packages:
 
 # 【pnpm 版本约束说明】
 # 真正生效的 pnpm 版本钉固是 package.json 的 `packageManager` 字段：
-#   "packageManager": "pnpm@12.4.1"
+#   "packageManager": "pnpm@12.30.1"
 # 该字段是核心职责所必需的约束与事实源，一旦设置，不可替代。
 # `engines.pnpm` 仅作声明性二次描述（用于 IDE / preinstall 的 only-allow 提示），
 # 不可视为 packageManager 的替代品。pnpm 12 不再读取 package.json 的 `pnpm` 段，
@@ -48,6 +48,9 @@ overrides:
   # 2026-12-21 依赖审计收敛：parse5 high 告警（GHSA-wp8c-jm64-5g84）修复于 8.1.1，
   # 经 jsdom（8.0.1）与 @release-it/bumper → cheerio（7.3.0）传递引入，统一抬到 8.1.1。
   parse5@<8.1.1: ^8.1.1
+  # 2026-12-23 依赖审计收敛：domutils 两条 high 告警（domutils::1254456、domutils::1254538）
+  # 修复于 4.1.0，当前经 release-it 工具链的 cheerio@1.2.0 传递引入 3.2.2，抬到 4.1.0。
+  domutils@<4.1.0: ^4.1.0
 
 # 依赖安装脚本的审批清单。pnpm 11 起 `onlyBuiltDependencies` /
 # `ignoredBuiltDependencies` 已被本设置取代，且不再读取 package.json 的 `pnpm` 字段，

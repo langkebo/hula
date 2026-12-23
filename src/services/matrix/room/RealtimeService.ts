@@ -8,6 +8,7 @@ import { matrixReadStateService } from '../messaging/MatrixReadStateService'
 import { ClientEvent, RoomEvent, RoomStateEvent } from '../sdkRuntimeConstants'
 import matrixSlidingSyncService from '../sync/MatrixSlidingSyncService'
 import { matrixRoomCreationService } from './CreationService'
+import { reconcileRoomMetadataState } from './reconcileRoomMetadataState'
 import { findDmCounterpart, isDirectMessageRoomFromRoom } from './roomTypeUtils'
 
 const logger = createLogger('MatrixRoomRealtimeService')
@@ -72,6 +73,7 @@ export class MatrixRoomRealtimeService {
   /** 当前已挂载监听器的 client 实例，用于识别 client 重建 */
   private boundClient: MatrixClient | null = null
   private boundUnsubscribers: Array<() => void> = []
+  private boundBinderKeys = new Set<string>()
   private connectionStateHandler: ((...args: unknown[]) => void) | null = null
 
   /**
@@ -88,14 +90,21 @@ export class MatrixRoomRealtimeService {
   private syncClientListeners(): void {
     this.watchConnectionState()
     const client = matrixClientService.getClient()
-    if (!client || client === this.boundClient) return
+    if (!client) return
 
-    for (const unsubscribe of this.boundUnsubscribers) {
-      unsubscribe()
+    if (client !== this.boundClient) {
+      for (const unsubscribe of this.boundUnsubscribers) {
+        unsubscribe()
+      }
+      this.boundUnsubscribers = []
+      this.boundBinderKeys.clear()
+      this.boundClient = client
     }
-    this.boundUnsubscribers = []
-    this.boundClient = client
-    for (const binder of this.clientBinders.values()) {
+    // K-73：client 已绑定后再登记的 binder（如 onRoomNameChange 晚于 timeline 注册）也必须挂载，
+    // 否则会话列表永远收不到初始 RoomState 校正后的最新群名，只能显示陈旧摘要。
+    for (const [key, binder] of this.clientBinders) {
+      if (this.boundBinderKeys.has(key)) continue
+      this.boundBinderKeys.add(key)
       this.boundUnsubscribers.push(binder(client))
     }
   }
@@ -214,6 +223,10 @@ export class MatrixRoomRealtimeService {
         // （第二个参数仍是同一个 Room，只能靠 data.timeline 区分）。
         // 不过滤会在主会话里重复渲染 thread 回复，thread root 更会与主时间线版本重复。
         if (data?.timeline?.getTimelineSet?.()?.thread) return
+
+        // K-73：Sliding Sync 可能返回过期的房间摘要 name，SDK 会用它覆盖 required_state 里的
+        // m.room.name；这里用时间线里更新鲜的元数据状态事件回写当前状态，触发 Room.name 重算。
+        reconcileRoomMetadataState(room, event)
 
         emitTimelineEvent(event, room)
 

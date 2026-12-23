@@ -59,6 +59,10 @@ vi.mock('@/services/matrix/MatrixClientService', () => ({
   default: { getUserId: () => '@alice:example.com' }
 }))
 
+vi.mock('@/services/matrix/crypto/crossSigningLoginCredential', () => ({
+  buildSessionUiaAuthData: () => undefined
+}))
+
 vi.mock('@/services/matrix/user/MatrixDeviceService', () => ({
   matrixDeviceService: {
     getDevices: () => getDevicesMock(),
@@ -393,6 +397,41 @@ describe('DeviceManagement', () => {
 
     expect(deleteDevicesMock).toHaveBeenCalledWith(['OTHER1', 'OTHER2'])
     expect(showToastMock).toHaveBeenCalledWith('mobile_devices.logout_other_success')
+  })
+
+  it('K-76：批量登出触发 UIA 时弹出密码校验，携带密码与 session 重试成功后关闭弹窗', async () => {
+    getDevicesMock.mockResolvedValue([
+      { deviceId: 'CURRENT', displayName: 'Me' },
+      { deviceId: 'OTHER1', displayName: 'A' },
+      { deviceId: 'OTHER2', displayName: 'B' }
+    ])
+    const uiaError = Object.assign(new Error('uia required'), {
+      name: 'UIAError',
+      data: { session: 'uia-session-1' }
+    })
+    deleteDevicesMock.mockRejectedValueOnce(uiaError).mockResolvedValueOnce(undefined)
+    const wrapper = mount(DeviceManagement)
+    await vi.dynamicImportSettled()
+    const vm = wrapper.vm as any
+
+    await vm.handleLogoutOtherDevices()
+    expect(vm.uiaDialogVisible).toBe(true)
+    expect(deleteDevicesMock).toHaveBeenCalledTimes(1)
+
+    vm.uiaPassword = 'login-password'
+    const closed = await vm.handleUiaDialogBeforeClose('confirm')
+
+    expect(closed).toBe(true)
+    expect(deleteDevicesMock).toHaveBeenLastCalledWith(
+      ['OTHER1', 'OTHER2'],
+      expect.objectContaining({
+        type: 'm.login.password',
+        password: 'login-password',
+        session: 'uia-session-1'
+      })
+    )
+    expect(showToastMock).toHaveBeenCalledWith('mobile_devices.logout_other_success')
+    expect(vm.uiaDialogVisible).toBe(false)
   })
 
   it('没有其他设备时一键登出只提示、不调用接口', async () => {

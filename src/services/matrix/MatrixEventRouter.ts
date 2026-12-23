@@ -22,6 +22,7 @@ import { createLogger } from '@/utils/Logger'
 import type { SearchEventDoc } from '@/workers/matrixWorkerTypes'
 import type { MatrixSyncManager } from './MatrixSyncManager'
 import { BURN_READ_TO_DEVICE_EVENT, type BurnReadToDeviceContent } from './messaging/burnReadSignal'
+import { reconcileRoomMetadataState } from './room/reconcileRoomMetadataState'
 import type { MatrixClient, MatrixEvent, Room } from './sdk'
 import { ClientEvent, MatrixEventEvent, RoomEvent, RoomMemberEvent, SlidingSyncState } from './sdkRuntimeConstants'
 
@@ -153,6 +154,10 @@ export class MatrixEventRouter {
   }
 
   private readonly roomTimelineListener = (event: MatrixEvent, room: Room | undefined) => {
+    // K-73：初始同步与实时时间线都可能带有比摘要更新的群名/主题，需回写 RoomState
+    if (room) {
+      reconcileRoomMetadataState(room, event)
+    }
     this.emit('timeline', { event, room })
 
     if (event.getType() === 'm.room.message' && event.getContent().msgtype === 'm.text') {

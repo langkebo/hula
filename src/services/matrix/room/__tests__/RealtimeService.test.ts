@@ -209,6 +209,124 @@ describe('MatrixRoomRealtimeService', () => {
       expect(convertEventToMessageMock).toHaveBeenCalled()
     })
 
+    it('K-73：时间线上更新的 m.room.name 回写 RoomState，覆盖过期的摘要名称', () => {
+      const { on } = setupClient()
+      convertRoomToRoomInfoMock.mockReturnValue({ roomId: '!r:e' })
+      const cb = vi.fn()
+      service.onTimelineEvent(cb)
+      const handler = on.mock.calls[0][1]
+
+      const oldEvent = { getId: () => '$old', getTs: () => 100 }
+      const setStateEvents = vi.fn()
+      const room = makeRoom({
+        currentState: {
+          getStateEvents: () => oldEvent,
+          setStateEvents
+        } as never
+      })
+      const newEvent = {
+        getType: () => 'm.room.name',
+        getStateKey: () => '',
+        isRedacted: () => false,
+        getId: () => '$new',
+        getTs: () => 200,
+        getContent: () => ({ name: '新群名' })
+      }
+      handler(newEvent, room)
+
+      expect(setStateEvents).toHaveBeenCalledWith([newEvent])
+    })
+
+    it('K-73：同事件 ID 但摘要内容被 SDK 覆盖时仍回写最新群名', () => {
+      const { on } = setupClient()
+      convertRoomToRoomInfoMock.mockReturnValue({ roomId: '!r:e' })
+      const cb = vi.fn()
+      service.onTimelineEvent(cb)
+      const handler = on.mock.calls[0][1]
+
+      const staleStateEvent = {
+        getId: () => '$same',
+        getTs: () => 200,
+        getContent: () => ({ name: '旧群名' })
+      }
+      const setStateEvents = vi.fn()
+      const room = makeRoom({
+        currentState: {
+          getStateEvents: () => staleStateEvent,
+          setStateEvents
+        } as never
+      })
+      const timelineEvent = {
+        getType: () => 'm.room.name',
+        getStateKey: () => '',
+        isRedacted: () => false,
+        getId: () => '$same',
+        getTs: () => 200,
+        getContent: () => ({ name: '新群名' })
+      }
+      handler(timelineEvent, room)
+
+      expect(setStateEvents).toHaveBeenCalledWith([timelineEvent])
+    })
+
+    it('K-73：同事件 ID 且内容一致时不重复回写', () => {
+      const { on } = setupClient()
+      convertRoomToRoomInfoMock.mockReturnValue({ roomId: '!r:e' })
+      const cb = vi.fn()
+      service.onTimelineEvent(cb)
+      const handler = on.mock.calls[0][1]
+
+      const setStateEvents = vi.fn()
+      const room = makeRoom({
+        currentState: {
+          getStateEvents: () => ({
+            getId: () => '$same',
+            getTs: () => 200,
+            getContent: () => ({ name: '新群名' })
+          }),
+          setStateEvents
+        } as never
+      })
+      const timelineEvent = {
+        getType: () => 'm.room.name',
+        getStateKey: () => '',
+        isRedacted: () => false,
+        getId: () => '$same',
+        getTs: () => 200,
+        getContent: () => ({ name: '新群名' })
+      }
+      handler(timelineEvent, room)
+
+      expect(setStateEvents).not.toHaveBeenCalled()
+    })
+
+    it('K-73：较旧的 m.room.topic 不回写 RoomState', () => {
+      const { on } = setupClient()
+      convertRoomToRoomInfoMock.mockReturnValue({ roomId: '!r:e' })
+      const cb = vi.fn()
+      service.onTimelineEvent(cb)
+      const handler = on.mock.calls[0][1]
+
+      const setStateEvents = vi.fn()
+      const room = makeRoom({
+        currentState: {
+          getStateEvents: () => ({ getId: () => '$new', getTs: () => 300 }),
+          setStateEvents
+        } as never
+      })
+      const oldEvent = {
+        getType: () => 'm.room.topic',
+        getStateKey: () => '',
+        isRedacted: () => false,
+        getId: () => '$old',
+        getTs: () => 200,
+        getContent: () => ({ topic: '旧主题' })
+      }
+      handler(oldEvent, room)
+
+      expect(setStateEvents).not.toHaveBeenCalled()
+    })
+
     it('onTimelineEvent converts message for m.room.encrypted', () => {
       const { on } = setupClient()
       convertRoomToRoomInfoMock.mockReturnValueOnce({ roomId: '!r:e' })
@@ -453,6 +571,19 @@ describe('MatrixRoomRealtimeService', () => {
       room.name = 'N2'
       handler()
       expect(cb).toHaveBeenLastCalledWith('!r:e', 'N2')
+    })
+
+    it('K-73：client 已绑定后新增的 onRoomNameChange 仍会挂载并补发已校正的群名', () => {
+      const roomOn = vi.fn()
+      const room = makeRoom({ roomId: '!r:e', name: '最新群名', on: roomOn } as unknown as Partial<Room>)
+      setupClient([room])
+      // 先注册 timeline 让 service 绑定当前 client，再注册 name binder
+      service.onTimelineEvent(() => {})
+      const cb = vi.fn()
+      service.onRoomNameChange(cb)
+
+      expect(roomOn).toHaveBeenCalled()
+      expect(cb).toHaveBeenCalledWith('!r:e', '最新群名')
     })
 
     it('onRoomAvatarChange forwards roomId + avatar, defaults to null', () => {

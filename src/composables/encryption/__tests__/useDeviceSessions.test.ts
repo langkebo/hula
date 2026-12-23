@@ -190,6 +190,31 @@ describe('useDeviceSessions', () => {
     expect(devices.value[1]?.displayName).toBe('Laptop')
   })
 
+  it('等待 DeviceManager 就绪后再读取当前设备，避免当前设备被当作其他设备（K-76）', async () => {
+    let ready = false
+    getCurrentDeviceIdMock.mockImplementation(() => (ready ? 'CURRENT' : null))
+    waitForDeviceManagerMock.mockImplementation(async () => {
+      ready = true
+      return true
+    })
+    const { currentDeviceId, otherDevices, loadDevices } = useDeviceSessions()
+
+    await expect(loadDevices()).resolves.toBe(true)
+
+    expect(currentDeviceId.value).toBe('CURRENT')
+    expect(otherDevices.value.map((device) => device.deviceId)).toEqual(['OTHER'])
+  })
+
+  it('批量删除时过滤当前设备，避免 SDK 整批拒绝（K-76）', async () => {
+    const { loadDevices, deleteDevices } = useDeviceSessions()
+    await loadDevices()
+
+    deleteDevicesMock.mockResolvedValue(undefined)
+    await deleteDevices(['CURRENT', 'OTHER'])
+
+    expect(deleteDevicesMock).toHaveBeenCalledWith(['OTHER'])
+  })
+
   it('并发加载时旧请求结果不覆盖新结果（K-42）', async () => {
     let resolveFirst: (value: unknown) => void = () => {}
     const firstRequest = new Promise((resolve) => {

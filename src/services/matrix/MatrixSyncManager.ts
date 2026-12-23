@@ -1,8 +1,14 @@
 import { CLIENT_READY_TIMEOUT_MS } from '@/common/constants'
 import { resolveMatrixRuntimeHomeserverUrl } from '@/services/backend'
-import type { MatrixClient, MSC3575Filter, SlidingSync } from '@/services/matrix/sdk'
+import type { MatrixClient, MatrixEvent, MSC3575Filter, SlidingSync } from '@/services/matrix/sdk'
 import { createLogger } from '@/utils/Logger'
 import type { MatrixClientConfig } from './MatrixClientService'
+import {
+  captureRoomMetadataEvents,
+  type RoomDataWithRequiredState,
+  reconcileRoomMetadataFromTimeline,
+  reconcileRoomMetadataState
+} from './room/reconcileRoomMetadataState'
 import { SlidingSyncEvent, SlidingSyncState } from './sdkRuntimeConstants'
 
 const logger = createLogger('SyncManager')
@@ -34,6 +40,10 @@ export class MatrixSyncManager {
   private readyResolve: (() => void) | null = null
   private readyPromise: Promise<void> | null = null
   private posPersistListener: SlidingSyncLifecycleListener | null = null
+  private roomDataListener: ((roomId: string, roomData: unknown) => void) | null = null
+  /** K-73：在 SDK 覆盖前捕获的每个房间最新房间级元数据事件（m.room.name / m.room.topic） */
+  private roomMetadataSnapshots = new Map<string, Map<string, MatrixEvent>>()
+  private awaitingInitialSyncResult = false
   private currentNetworkType: NetworkType | null = null
   private networkChangeHandler: (() => void) | null = null
   /**
@@ -72,6 +82,7 @@ export class MatrixSyncManager {
 
     const requiredState: Array<[string, string]> = [
       ['m.room.name', ''],
+      ['m.room.topic', ''],
       ['m.room.avatar', ''],
       ['m.room.encryption', ''],
       ['m.room.create', ''],
@@ -125,6 +136,7 @@ export class MatrixSyncManager {
     // 为空（崩溃恢复 / 存储被清 / room store 未持久化），增量 pos 会让新
     // store 的 timeline 为空，因此清掉 pos 强制走全量初始同步。
     const persistedPos = this.loadPersistedPos()
+    this.awaitingInitialSyncResult = !(persistedPos && this.hasRoomData(client))
     if (persistedPos && this.hasRoomData(client)) {
       slidingSync.setInitialPos(persistedPos)
       logger.info(`Sliding Sync restored pos from localStorage (pos=${persistedPos.slice(0, 8)}...)`)
@@ -133,11 +145,59 @@ export class MatrixSyncManager {
       logger.info('SlidingSync room store empty — clearing persisted pos to force a full initial sync')
     }
 
+    // K-73：先于 SDK 的 RoomData 监听器登记（SDK 在 startClient 时才挂监听），
+    // 在 ensureNameEvent 改写 required_state 之前克隆原始 m.room.name / m.room.topic 事件。
+    this.roomMetadataSnapshots.clear()
+    this.roomDataListener = (roomId, roomData) => {
+      if (!roomId || !roomData || typeof roomData !== 'object') return
+      const events = captureRoomMetadataEvents(roomData as RoomDataWithRequiredState)
+      if (events.length === 0) return
+      const existing = this.roomMetadataSnapshots.get(roomId) ?? new Map<string, MatrixEvent>()
+      for (const event of events) {
+        existing.set(event.getType(), event)
+      }
+      this.roomMetadataSnapshots.set(roomId, existing)
+    }
+    slidingSync.on(SlidingSyncEvent.RoomData, this.roomDataListener)
+
     // 订阅 Lifecycle 事件，在 Complete 时归一化 receipts 并持久化 pos，在 400 错误时清除 pos
     this.posPersistListener = (state, resp, err) => {
       if (state === SlidingSyncState.Complete) {
         // SDK 广播 Complete 之后才 await onPostExtensionsResponse，这里同步改写在 SDK 消费之前
         normalizeSlidingSyncReceiptsExtension(resp)
+        // K-73：synapse-rust 摘要 name 陈旧且每次增量仍会下发，SDK ensureNameEvent 会覆盖
+        // required_state 中最新群名；在同步完成点按原始 required_state 快照与时间线兜底校正 RoomState。
+        if (typeof client.getRooms === 'function') {
+          for (const room of client.getRooms()) {
+            let changed = false
+            const snapshot = this.roomMetadataSnapshots.get(room.roomId)
+            if (snapshot) {
+              for (const event of snapshot.values()) {
+                if (reconcileRoomMetadataState(room, event)) changed = true
+              }
+            }
+            if (reconcileRoomMetadataFromTimeline(room)) changed = true
+            if (changed) {
+              room.recalculate?.()
+            }
+          }
+        }
+        if (this.awaitingInitialSyncResult) {
+          this.awaitingInitialSyncResult = false
+          const rooms = (resp as { rooms?: Record<string, unknown> } | null)?.rooms
+          const responseRoomCount = rooms && typeof rooms === 'object' ? Object.keys(rooms).length : 0
+          const clientWithRooms = client as { getRooms?: () => unknown[] }
+          const storeEmpty = typeof clientWithRooms.getRooms === 'function' && clientWithRooms.getRooms().length === 0
+          // K-82：首次安装偶发全量同步返回 0 个房间，若同时持久化了该 pos，
+          // 后续启动会走增量同步并一直拿不到历史房间。跳过持久化，让下次启动自动全量恢复。
+          if (responseRoomCount === 0 && storeEmpty) {
+            this.clearPersistedPos()
+            logger.warn(
+              'K-82: initial Sliding Sync returned 0 rooms; skip persisting pos so next start retries a full sync'
+            )
+            return
+          }
+        }
         if (resp && typeof resp === 'object' && 'pos' in resp) {
           const pos = (resp as { pos: string }).pos
           if (pos) {
@@ -252,7 +312,13 @@ export class MatrixSyncManager {
     if (this.posPersistListener && this.instance) {
       this.instance.off(SlidingSyncEvent.Lifecycle, this.posPersistListener)
     }
+    if (this.roomDataListener && this.instance) {
+      this.instance.off(SlidingSyncEvent.RoomData, this.roomDataListener)
+    }
+    this.roomDataListener = null
+    this.roomMetadataSnapshots.clear()
     this.posPersistListener = null
+    this.awaitingInitialSyncResult = false
     this.instance?.stop?.()
     this.instance = null
     this.currentNetworkType = null
