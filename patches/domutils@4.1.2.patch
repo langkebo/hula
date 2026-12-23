@@ -1,0 +1,20 @@
+diff --git a/dist/index.js b/dist/index.js
+index 6ad123e0a01223041414bdc70c94fc6e0815e1c2..13f2cf67c02fc2e1034e348dac48f4a8f67b6bc2 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,14 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++// 兼容补丁：恢复 domutils@3 从 domhandler 透传的节点类型守卫（cheerio-select / css-select@5 依赖 isTag）。
++// domutils@4 移除了这些再导出，但上游 cheerio 链尚未适配，导致选择器编译时 adapter.isTag is not a function。
++export {
++  isTag,
++  isCDATA,
++  isText,
++  isComment,
++  isDocument,
++  hasChildren,
++} from "domhandler";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file

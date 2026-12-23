@@ -2,7 +2,7 @@
 
 > 文档版本：v1.0.0
 > 维护人：前端负责人
-> 最后更新：2026-10-12
+> 最后更新：2026-12-23
 > 事实源：`pnpm-workspace.yaml`（`overrides` 段，pnpm 12 唯一读取位置）
 > 关联任务：DP-02 / P2.5-3
 
@@ -18,7 +18,7 @@
 
 ---
 
-## 2. 覆盖项总表（6 条）
+## 2. 覆盖项总表（12 条）
 
 | 覆盖项 | 版本规则 | 解析版本（取证） | 传递来源 | 覆盖原因 | 风险 | 类型 |
 |---|---|---|---|---|---|---|
@@ -28,8 +28,15 @@
 | `js-yaml@>=4.0.0 <4.3.1` | `^4.3.1` | `4.3.1` | `cosmiconfig`（commitlint 链） | 安全修复 | 同大版本，低 | dev |
 | `conventional-commits-parser@<7.1.3` | `^7.1.3` | `7.1.3` | `@commitlint/parse` 等 | 满足 `@conventional-changelog/git-client` peer `^7.1.3` | dev | dev |
 | `conventional-changelog-conventionalcommits` | `8.0.0` | `8.0.0` | `@commitlint/config-conventional`、`@release-it/conventional-changelog` | 固定发布链路格式器 | dev | dev |
+| `ip-address@>=10.0.0 <10.7.4` | `^10.7.4` | `10.7.8` | `socks` → `socks-proxy-agent` → `proxy-agent` → `release-it` | 5 条 moderate 告警修复（SSRF / 解析 DoS） | 同大版本，低 | dev |
+| `minimatch@>=7.0.0 <11.0.8` | `^11.0.8` | `11.0.21` | `@ts-morph/common`、`editorconfig`、`glob@14` | 2 条 moderate 告警修复（globparts 放大 DoS / escape 语义） | 跨大版本，低（dev 链） | dev |
+| `glob@>=9.0.0 <14.0.6` | `^14.0.6` | `14.0.9` | `js-beautify` → `@vue/test-utils` | 2 条 moderate 告警修复（AbortSignal 绕过 / ignore 无界） | 跨大版本，低（dev 链） | dev |
+| `css-what@>=2.0.0 <8.1.0` | `^8.1.0` | `8.1.0` | `cheerio` → `cheerio-select` / `css-select` → `release-it` | 3 条 moderate 告警修复（选择器注入 / 栈溢出） | 跨大版本，低（dev 链） | dev |
+| `semver@>=6.0.0 <6.3.2` | `^6.3.2` | `6.3.2` | `@babel/core` → `@vitejs/plugin-vue-jsx` | ReDoS 修复 | 同大版本，低 | dev |
+| `semver@>=7.0.0 <7.8.6` | `^7.8.6` | `7.8.6` | `storybook`、`vitest` coverage、commitlint 链 | ReDoS 修复 | 同大版本，低 | dev |
 
-> 解析版本取 2026-10-12 `pnpm why <pkg>` 实测值；`brace-expansion@1.1.18`（`minimatch@3` 链）
+> 解析版本取 2026-10-12 `pnpm why <pkg>` 实测值（2026-12-23 新增项取当日实测值）；
+> `brace-expansion@1.1.18`（`minimatch@3` 链）
 > 不在覆盖范围（规则仅命中 `>=4.0.0 <5.0.9`），属预期未覆盖。
 
 ---
@@ -90,6 +97,26 @@ peer 要求 `^7.1.3`，而锁文件停留 7.1.2；提升后同时满足 `@commit
 **来源**：`@commitlint/config-conventional`、`@release-it/conventional-changelog`，固定 `8.0.0`。
 **回归点**：release 变更日志格式（无功能性风险，纯固定）。
 **回归命令**：`pnpm why conventional-changelog-conventionalcommits`。
+
+### 3.7 2026-12-23 moderate 告警收敛项（6 条规则）
+
+来源与修复依据：`pnpm audit --registry=https://registry.npmjs.org/` 报出 14 条 moderate 告警，
+均位于 dev 工具链的传递依赖，按 advisory 给出的 patched 版本抬升：
+
+- `ip-address`（5 条，GHSA-rpw4-54j3-4h4q / 2vr4-cq9g-pvrc / j6r3-76f7-8jcv / h3mg-xc3c-68pw / rxp7-6hxx-x8q5）：
+  `release-it` → `proxy-agent` → `socks` 链，10.4.0 → 10.7.4+（实测 10.7.8）。
+- `minimatch`（2 条，GHSA-g3hv-75wg-m249 / c859-jr93-m5j4）：`editorconfig` / `@ts-morph/common` / `glob`
+  链，10.2.4 → 11.0.8+（实测 11.0.21）；`minimatch@3.1.5`（commitizen → glob@7）不受影响。
+- `glob`（2 条，GHSA-3g3m-2fjr-6pw4 / qxr8-q827-836c）：`js-beautify` 链，13.0.6 → 14.0.6+（实测 14.0.9）。
+- `css-what`（3 条，GHSA-4x64-245j-54h4 / 2xp8-p559-r942 / 9j36-46c5-8qff）：`cheerio` 链，
+  6.2.2 → 8.1.0；`domutils@4` 移除了 `isTag` 等 domhandler 透传导出导致 cheerio 选择器编译失败，
+  已通过 `patches/domutils@4.1.2.patch` 恢复再导出（CJS/ESM、HTML/XML 模式均实测可用）。
+- `semver`（2 条，GHSA-rfgr-cjwv-66j6）：6.3.1 → 6.3.2（`@babel/core` 链）、7.8.5 → 7.8.6（storybook /
+  vitest coverage / commitlint 链）。
+
+**回归点**：release-it 配置读写（JSON/TOML）、editorconfig / js-beautify 解析、ts-morph 项目加载、
+storybook 与 vitest coverage 启动。
+**回归命令**：`pnpm why ip-address minimatch glob css-what semver` + `pnpm check:dependency-audit`。
 
 ---
 

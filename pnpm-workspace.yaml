@@ -51,6 +51,19 @@ overrides:
   # 2026-12-23 依赖审计收敛：domutils 两条 high 告警（domutils::1254456、domutils::1254538）
   # 修复于 4.1.0，当前经 release-it 工具链的 cheerio@1.2.0 传递引入 3.2.2，抬到 4.1.0。
   domutils@<4.1.0: ^4.1.0
+  # 2026-12-23 依赖审计收敛（moderate）：以下 14 条告警均为 dev 工具链传递依赖，
+  # 统一抬到 advisory 给出的修复版本：
+  #   ip-address 5 条（socks → release-it 链）修复于 10.7.4
+  #   minimatch 2 条（editorconfig / @ts-morph/common / glob 链）修复于 11.0.8
+  #   glob 2 条（js-beautify 链）修复于 14.0.6
+  #   css-what 3 条（cheerio → cheerio-select / css-select 链）修复于 8.1.0
+  #   semver 2 条（storybook / vitest / babel 链）分别修复于 6.3.2 与 7.8.6
+  ip-address@>=10.0.0 <10.7.4: ^10.7.4
+  minimatch@>=7.0.0 <11.0.8: ^11.0.8
+  glob@>=9.0.0 <14.0.6: ^14.0.6
+  css-what@>=2.0.0 <8.1.0: ^8.1.0
+  semver@>=6.0.0 <6.3.2: ^6.3.2
+  semver@>=7.0.0 <7.8.6: ^7.8.6
 
 # 依赖安装脚本的审批清单。pnpm 11 起 `onlyBuiltDependencies` /
 # `ignoredBuiltDependencies` 已被本设置取代，且不再读取 package.json 的 `pnpm` 字段，
@@ -71,3 +84,6 @@ allowBuilds:
   '@vue-office/pptx': true
   msw: true
   vue-demi: true
+
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch
