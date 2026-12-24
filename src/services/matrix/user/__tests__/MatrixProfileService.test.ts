@@ -396,30 +396,41 @@ describe('refreshRoomMemberProfiles', () => {
     mockProfileManager.getDisplayName.mockClear()
     mockProfileManager.getAvatarUrl.mockClear()
 
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 25; i++) {
       await profileService.refreshRoomMemberProfiles('!throttle:matrix.org')
     }
 
-    expect(mockProfileManager.getDisplayName).toHaveBeenCalledTimes(9)
+    expect(mockProfileManager.getDisplayName).toHaveBeenCalledTimes(25)
     expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledTimes(2)
   })
 
-  it('多成员房间每轮最多刷新一个成员头像，避免瞬时超出 rc_profile burst', async () => {
+  it('多成员房间每轮最多刷新一个成员头像且串行请求，避免瞬时超出 rc_profile burst', async () => {
     mockRoom.getJoinedMembers.mockReturnValue([
       makeMember('@peer1:matrix.org', '旧昵称1', 'mxc://matrix.org/1'),
       makeMember('@peer2:matrix.org', '旧昵称2', 'mxc://matrix.org/2'),
       makeMember('@peer3:matrix.org', '旧昵称3', 'mxc://matrix.org/3')
     ])
-    mockProfileManager.getDisplayName.mockResolvedValue('新昵称')
-    mockProfileManager.getAvatarUrl.mockResolvedValue('mxc://matrix.org/new')
-    mockProfileManager.getDisplayName.mockClear()
-    mockProfileManager.getAvatarUrl.mockClear()
+    const callOrder: string[] = []
+    mockProfileManager.getDisplayName.mockImplementation(async (userId: string) => {
+      callOrder.push(`display:${userId}`)
+      return '新昵称'
+    })
+    mockProfileManager.getAvatarUrl.mockImplementation(async (userId: string) => {
+      callOrder.push(`avatar:${userId}`)
+      return 'mxc://matrix.org/new'
+    })
 
     await profileService.refreshRoomMemberProfiles('!multi-throttle:matrix.org')
 
     expect(mockProfileManager.getDisplayName).toHaveBeenCalledTimes(3)
     expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledTimes(1)
     expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledWith('@peer1:matrix.org', true, expect.anything())
+    expect(callOrder).toEqual([
+      'display:@peer1:matrix.org',
+      'avatar:@peer1:matrix.org',
+      'display:@peer2:matrix.org',
+      'display:@peer3:matrix.org'
+    ])
   })
 
   it('超过成员上限或 client 不可用时直接返回 0', async () => {

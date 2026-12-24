@@ -48,9 +48,11 @@ class MatrixProfileService extends BaseMatrixService {
    */
   private static readonly MAX_PROFILE_REFRESH_MEMBERS = 20
   /** 头像刷新降频周期：每 N 次轮询按成员轮转刷新一次头像，避免与昵称刷新叠加触发服务端 rc_profile 限流。 */
-  private static readonly AVATAR_REFRESH_EVERY_CYCLES = 8
-  /** 多成员资料轮询的请求间隔：错开同一轮的昵称请求，避免瞬时超出 rc_profile burst。 */
+  private static readonly AVATAR_REFRESH_EVERY_CYCLES = 24
+  /** 多成员资料轮询的请求间隔：串行错开同轮请求，避免瞬时超出 rc_profile burst。 */
   private static readonly PROFILE_REQUEST_SPACING_MS = 250
+  private static readonly waitProfileRequestSpacing = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, MatrixProfileService.PROFILE_REQUEST_SPACING_MS))
   private profileRefreshCycles = new Map<string, number>()
 
   private isUnsupportedExtendedProfileError(err: unknown): boolean {
@@ -317,18 +319,23 @@ class MatrixProfileService extends BaseMatrixService {
     const profileManager = client.getProfileManager()
     let changedCount = 0
 
+    let requestCount = 0
     for (const [index, member] of others.entries()) {
-      if (index > 0) {
-        await new Promise((resolve) => setTimeout(resolve, MatrixProfileService.PROFILE_REQUEST_SPACING_MS))
-      }
       try {
+        if (requestCount > 0) await MatrixProfileService.waitProfileRequestSpacing()
+        const displayName = await profileManager.getDisplayName(member.userId, true, {
+          throwOnError: false
+        })
+        requestCount++
         const shouldRefreshAvatar = index === avatarMemberIndex
-        const [displayName, avatarUrl] = await Promise.all([
-          profileManager.getDisplayName(member.userId, true, { throwOnError: false }),
-          shouldRefreshAvatar
-            ? profileManager.getAvatarUrl(member.userId, true, { throwOnError: false })
-            : Promise.resolve(member.getMxcAvatarUrl())
-        ])
+        let avatarUrl: string | null | undefined = member.getMxcAvatarUrl()
+        if (shouldRefreshAvatar) {
+          await MatrixProfileService.waitProfileRequestSpacing()
+          requestCount++
+          avatarUrl = await profileManager.getAvatarUrl(member.userId, true, {
+            throwOnError: false
+          })
+        }
         const nextDisplayName = displayName ?? member.rawDisplayName
         const nextAvatarUrl = avatarUrl ?? undefined
         if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) {
