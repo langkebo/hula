@@ -271,21 +271,35 @@ async function nativeFetchOnce(
   init: RequestInit | undefined,
   url: string
 ): Promise<Response> {
-  if (!isCryptoCriticalRequest(url) || init?.signal) {
+  if (!isCryptoCriticalRequest(url)) {
     return nativeFetch(input as URL | Request | string, init)
   }
+  const callerSignal = init?.signal ?? undefined
+  if (callerSignal?.aborted) {
+    throw createAbortError(url)
+  }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS)
+  const forwardCallerAbort = () => controller.abort()
+  callerSignal?.addEventListener('abort', forwardCallerAbort, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS)
   try {
     return await nativeFetch(input as URL | Request | string, { ...init, signal: controller.signal })
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (timedOut) {
       logger.warn(`密钥类请求超时（${CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS}ms），主动 abort: ${url}`)
       throw createCryptoRequestTimeoutError(url)
+    }
+    if (callerSignal?.aborted) {
+      throw createAbortError(url)
     }
     throw error
   } finally {
     clearTimeout(timer)
+    callerSignal?.removeEventListener('abort', forwardCallerAbort)
   }
 }
 

@@ -320,6 +320,7 @@ export type Messages = {
     "admin_revoked_success": "已撤销管理员",
     "admin_revoked_failed": "撤销管理员失败",
     "action_transfer_owner": "转让群主",
+    "transfer_owner_unsupported": "当前房间版本不支持转让群主：创建者由协议固化且不可降级",
     "confirm_transfer_owner": "确定将群主转让给该成员？转让后你将失去群主权限。",
     "transfer_owner_success": "群主已转让",
     "transfer_owner_failed": "转让群主失败",
@@ -799,6 +800,7 @@ export type KeyPaths =
   | "room.settings_drawer.admin_revoked_success"
   | "room.settings_drawer.admin_revoked_failed"
   | "room.settings_drawer.action_transfer_owner"
+  | "room.settings_drawer.transfer_owner_unsupported"
   | "room.settings_drawer.confirm_transfer_owner"
   | "room.settings_drawer.transfer_owner_success"
   | "room.settings_drawer.transfer_owner_failed"

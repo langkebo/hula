@@ -197,7 +197,7 @@ const lastFriendError = computed(() => contactStore.lastFriendError)
 const viewState = computed(() =>
   resolveFriendListViewState({
     hasError: Boolean(lastFriendError.value),
-    hasFriends: contactStore.contactsList.length > 0
+    hasFriends: contactStore.contactsList.some((contact) => contact.friendStatus !== undefined)
   })
 )
 

@@ -87,6 +87,17 @@ describe('useFriendFilters', () => {
       expect(filteredFriends.value).toHaveLength(2)
     })
 
+    it('excludes DM-only contacts without friendStatus', () => {
+      contactStoreMock.contactsList = [
+        makeContact({ userId: '@friend:ex.com', friendStatus: 'normal' }),
+        makeContact({ userId: '@dm-only:ex.com', friendStatus: undefined })
+      ]
+      const { filteredFriends, getFilterCount } = useFriendFilters()
+
+      expect(filteredFriends.value.map((friend) => friend.userId)).toEqual(['@friend:ex.com'])
+      expect(getFilterCount('all')).toBe(1)
+    })
+
     it('filters by favorite status', () => {
       contactStoreMock.contactsList = [
         makeContact({ userId: '@a:ex.com', friendStatus: 'favorite' }),
@@ -194,12 +205,15 @@ describe('useFriendFilters', () => {
 
   describe('filteredFriends reactivity', () => {
     it('reflects current contactsList at evaluation time', () => {
-      contactStoreMock.contactsList = [makeContact({ userId: '@a:ex.com' })]
+      contactStoreMock.contactsList = [makeContact({ userId: '@a:ex.com', friendStatus: 'normal' })]
       const { filteredFriends } = useFriendFilters()
       expect(filteredFriends.value).toHaveLength(1)
 
       // Re-create composable to read updated data (Pinia provides reactivity in production)
-      contactStoreMock.contactsList = [makeContact({ userId: '@a:ex.com' }), makeContact({ userId: '@b:ex.com' })]
+      contactStoreMock.contactsList = [
+        makeContact({ userId: '@a:ex.com', friendStatus: 'normal' }),
+        makeContact({ userId: '@b:ex.com', friendStatus: 'normal' })
+      ]
       const { filteredFriends: updated } = useFriendFilters()
       expect(updated.value).toHaveLength(2)
     })

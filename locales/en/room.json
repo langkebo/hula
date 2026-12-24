@@ -315,6 +315,7 @@
     "admin_revoked_success": "Admin role revoked",
     "admin_revoked_failed": "Failed to revoke admin",
     "action_transfer_owner": "Transfer Ownership",
+    "transfer_owner_unsupported": "Ownership transfer is not supported in this room version: creators are fixed by the protocol and cannot be demoted",
     "confirm_transfer_owner": "Transfer group ownership to this member? You will lose owner permissions.",
     "transfer_owner_success": "Ownership transferred",
     "transfer_owner_failed": "Failed to transfer ownership",

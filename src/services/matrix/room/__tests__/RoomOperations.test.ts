@@ -786,21 +786,16 @@ describe('RoomOperations', () => {
   })
 
   describe('transferOwnership', () => {
-    it('grants target 100 then demotes current user to 0', async () => {
-      const calls: unknown[][] = []
-      const setPowerLevel = vi.fn((...args: unknown[]) => {
-        calls.push(args)
-        return Promise.resolve(undefined)
-      })
+    it('rejects unsupported ownership transfer without writing power levels', async () => {
+      const setPowerLevel = vi.fn()
       vi.mocked(matrixClientService.getClient).mockReturnValue({
         setPowerLevel,
         getUserId: () => '@me:e'
       } as never)
-      await ops.transferOwnership('!r:e', '@target:e')
-      expect(calls).toEqual([
-        ['!r:e', '@target:e', 100],
-        ['!r:e', '@me:e', 0]
-      ])
+      await expect(ops.transferOwnership('!r:e', '@target:e')).rejects.toThrow(
+        '当前房间版本不支持转让群主：创建者由协议固化且不可降级'
+      )
+      expect(setPowerLevel).not.toHaveBeenCalled()
     })
 
     it('rejects transferring to self before calling server', async () => {
@@ -811,20 +806,6 @@ describe('RoomOperations', () => {
       } as never)
       await expect(ops.transferOwnership('!r:e', '@me:e')).rejects.toThrow('不能转让给自己')
       expect(setPowerLevel).not.toHaveBeenCalled()
-    })
-
-    it('rolls back target admin when demoting self fails', async () => {
-      const setPowerLevel = vi
-        .fn()
-        .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(new Error('M_FORBIDDEN'))
-        .mockResolvedValueOnce(undefined)
-      vi.mocked(matrixClientService.getClient).mockReturnValue({
-        setPowerLevel,
-        getUserId: () => '@me:e'
-      } as never)
-      await expect(ops.transferOwnership('!r:e', '@target:e')).rejects.toThrow('M_FORBIDDEN')
-      expect(setPowerLevel).toHaveBeenNthCalledWith(3, '!r:e', '@target:e', 50)
     })
   })
 

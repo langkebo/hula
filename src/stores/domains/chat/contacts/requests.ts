@@ -155,10 +155,15 @@ export function createFriendRequests(ctx: FriendRequestsContext) {
       // 并行执行非关键操作：加载联系人 + 创建/打开 DM 房间
       void loadContacts()
 
-      const roomId = await startDirectRoom(userId)
-      if (roomId) {
-        const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
-        await openMsgSessionByRoomId(roomId)
+      try {
+        const roomId = await startDirectRoom(userId)
+        if (roomId) {
+          const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
+          await openMsgSessionByRoomId(roomId)
+        }
+      } catch (err) {
+        // 好友关系已在服务端建立，后续打开会话失败只记录警告，不能回报成接受失败
+        logger.warn(`[ContactStore] 好友请求已接受，但打开私聊会话失败: ${userId} ${err}`)
       }
 
       return true
@@ -251,12 +256,19 @@ export function createFriendRequests(ctx: FriendRequestsContext) {
 
     try {
       await matrixRoomActionFacade.joinRoom(roomId)
-      removeRequest(apply.applyId)
-      void loadPendingInvites()
+    } catch (err) {
+      logger.error(`[ContactStore] 接受群邀请失败: ${roomId} ${err}`)
+      return
+    }
+
+    removeRequest(apply.applyId)
+    void loadPendingInvites()
+    try {
       const { openMsgSessionByRoomId } = await import('@/composables/chat/openMsgSession')
       await openMsgSessionByRoomId(roomId)
     } catch (err) {
-      logger.error(`[ContactStore] 接受群邀请失败: ${roomId} ${err}`)
+      // 房间已成功加入，仅会话视图打开失败，不应记成接受群邀请失败
+      logger.warn(`[ContactStore] 群邀请已接受，但打开群会话失败: ${roomId} ${err}`)
     }
   }
 

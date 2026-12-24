@@ -98,6 +98,40 @@ describe('runtimeFetch', () => {
     expect(browserFetch).not.toHaveBeenCalled()
   })
 
+  it('retries transient native failures with 200ms then 400ms backoff and recovers without browser fallback', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+      vi.stubGlobal('fetch', browserFetch)
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new Error('error sending request for url (https://matrix.test/_matrix/client/versions)'))
+        .mockRejectedValueOnce(new Error('error sending request for url (https://matrix.test/_matrix/client/versions)'))
+        .mockResolvedValueOnce({ ok: true, status: 200 })
+
+      const runtimeFetch = getRuntimeAwareFetch()
+      const promise = runtimeFetch('https://matrix.test/_matrix/client/versions')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(nativeFetch).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(199)
+      expect(nativeFetch).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(nativeFetch).toHaveBeenCalledTimes(2)
+
+      await vi.advanceTimersByTimeAsync(399)
+      expect(nativeFetch).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+      const response = await promise
+
+      expect(response.ok).toBe(true)
+      expect(nativeFetch).toHaveBeenCalledTimes(3)
+      expect(browserFetch).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('aborts hung crypto-critical native fetch after timeout', async () => {
     vi.useFakeTimers()
     try {
@@ -117,6 +151,62 @@ describe('runtimeFetch', () => {
       await vi.advanceTimersByTimeAsync(8000)
       await assertion
       expect(browserFetch).not.toHaveBeenCalled()
+      expect(nativeFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('enforces crypto timeout even when SDK passes a caller signal', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+      vi.stubGlobal('fetch', browserFetch)
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+        (_input: unknown, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('Request cancelled')))
+          })
+      )
+
+      const callerController = new AbortController()
+      const runtimeFetch = getRuntimeAwareFetch()
+      const promise = runtimeFetch('http://10.0.2.2:8008/_matrix/client/v3/sendToDevice/m.room.encrypted/txn1', {
+        method: 'PUT',
+        signal: callerController.signal
+      })
+      const assertion = expect(promise).rejects.toMatchObject({ name: 'CryptoRequestTimeoutError' })
+      await vi.advanceTimersByTimeAsync(8000)
+      await assertion
+      expect(browserFetch).not.toHaveBeenCalled()
+      expect(nativeFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps caller abort for crypto-critical requests without converting it to timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+        (_input: unknown, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('Request cancelled')))
+          })
+      )
+
+      const callerController = new AbortController()
+      const runtimeFetch = getRuntimeAwareFetch()
+      const promise = runtimeFetch('http://10.0.2.2:8008/_matrix/client/v3/keys/claim', {
+        method: 'POST',
+        signal: callerController.signal
+      })
+      const assertion = expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+      await vi.advanceTimersByTimeAsync(1000)
+      callerController.abort()
+      await assertion
       expect(nativeFetch).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()

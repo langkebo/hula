@@ -103,18 +103,19 @@
                 {{ t('room.settings_drawer.confirm_set_admin') }}
               </n-popconfirm>
 
-              <n-popconfirm v-if="canTransferOwner(member)" @positive-click="handleTransferOwner(member)">
-                <template #trigger>
-                  <n-button
-                    size="small"
-                    quaternary
-                    type="warning"
-                    :data-testid="`members-transfer-owner-${member.userId}`">
-                    {{ t('room.settings_drawer.action_transfer_owner') }}
-                  </n-button>
-                </template>
-                {{ t('room.settings_drawer.confirm_transfer_owner') }}
-              </n-popconfirm>
+              <span
+                v-if="canTransferOwner(member)"
+                :title="t('room.settings_drawer.transfer_owner_unsupported')"
+                data-testid="members-transfer-owner-disabled">
+                <n-button
+                  size="small"
+                  quaternary
+                  type="warning"
+                  disabled
+                  :data-testid="`members-transfer-owner-${member.userId}`">
+                  {{ t('room.settings_drawer.action_transfer_owner') }}
+                </n-button>
+              </span>
 
               <n-popconfirm v-if="canModerate(member)" @positive-click="handleKick(member)">
                 <template #trigger>
@@ -291,16 +292,6 @@ async function handleRevokeAdmin(member: MatrixRoomMember) {
     await loadMembers()
   } catch {
     showFeedback(t('room.settings_drawer.admin_revoked_failed'), 'error')
-  }
-}
-
-async function handleTransferOwner(member: MatrixRoomMember) {
-  try {
-    await matrixRoomMemberFacade.transferOwnership(props.roomId, member.userId)
-    showFeedback(t('room.settings_drawer.transfer_owner_success'), 'success')
-    await Promise.all([loadMembers(), groupStore.loadGroupInfo(props.roomId)])
-  } catch {
-    showFeedback(t('room.settings_drawer.transfer_owner_failed'), 'error')
   }
 }
 

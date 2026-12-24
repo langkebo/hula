@@ -35,11 +35,16 @@ export function useFriendFilters() {
     return status
   }
 
+  /** DM-only 会话联系人（无 friendStatus）只留在会话列表，不进入好友列表与好友计数 */
+  const friendContacts = computed<MatrixContact[]>(() =>
+    contactStore.contactsList.filter((contact) => contact.friendStatus !== undefined)
+  )
+
   const filteredFriends = computed<MatrixContact[]>(() => {
     const friends =
       currentFilter.value === 'all'
-        ? [...contactStore.contactsList]
-        : contactStore.contactsList.filter((f) => normalizeFriendStatus(f.friendStatus) === currentFilter.value)
+        ? [...friendContacts.value]
+        : friendContacts.value.filter((f) => normalizeFriendStatus(f.friendStatus) === currentFilter.value)
 
     return friends.sort((a, b) => {
       if (a.friendStatus === 'favorite' && b.friendStatus !== 'favorite') return -1
@@ -54,13 +59,13 @@ export function useFriendFilters() {
   // 原先每次都全表 filter，5 个筛选项即 10 次全量扫描。
   const filterCounts = computed<Partial<Record<FriendStatus | 'all', number>>>(() => {
     const counts: Partial<Record<FriendStatus | 'all', number>> = {
-      all: contactStore.contactsList.length,
+      all: friendContacts.value.length,
       favorite: 0,
       normal: 0,
       blocked: 0,
       hidden: 0
     }
-    for (const friend of contactStore.contactsList) {
+    for (const friend of friendContacts.value) {
       const status = normalizeFriendStatus(friend.friendStatus)
       if (status === 'favorite' || status === 'normal' || status === 'blocked' || status === 'hidden') {
         counts[status] = (counts[status] ?? 0) + 1

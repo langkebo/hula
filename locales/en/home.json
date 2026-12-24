@@ -139,6 +139,7 @@
     "action_set_admin": "Set as Admin",
     "action_revoke_admin": "Revoke Admin",
     "action_transfer_owner": "Transfer Ownership",
+    "transfer_owner_unsupported": "Ownership transfer is not supported in this room version: creators are fixed by the protocol and cannot be demoted",
     "action_remove": "Remove from Group",
     "role_owner": "Owner",
     "role_admin": "Admin",

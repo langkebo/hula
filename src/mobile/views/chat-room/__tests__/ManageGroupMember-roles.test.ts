@@ -158,18 +158,24 @@ describe('ManageGroupMember 移动端角色管理', () => {
     await wrapper.find('[data-testid="manage-member-actions-@bob:e"]').trigger('click')
     await flushPromises()
     const sheet = wrapper.findComponent(ActionSheetStub)
-    expect(sheet.props('actions').map((a: { value: string }) => a.value)).toEqual([
-      'set-admin',
-      'transfer-owner',
-      'remove'
-    ])
+    const actions = sheet.props('actions') as Array<{
+      name: string
+      value?: string
+      disabled?: boolean
+      subname?: string
+    }>
+    expect(actions.map((a) => a.value ?? a.disabled)).toEqual(['set-admin', true, 'remove'])
+    expect(actions[1]).toMatchObject({
+      disabled: true,
+      subname: 'home.manage_group_member.transfer_owner_unsupported'
+    })
     await selectAction(wrapper, 'set-admin')
 
     expect(groupStoreMock.addAdmin).toHaveBeenCalledWith(['@bob:e'])
     expect(showFeedbackMock).toHaveBeenCalledWith('home.manage_group_member.set_admin_success', 'success')
   })
 
-  it('群主可撤销管理员并转让群主', async () => {
+  it('群主可撤销管理员，转让群主入口禁用并提示不支持', async () => {
     const wrapper = mountPage()
     await flushPromises()
 
@@ -181,9 +187,17 @@ describe('ManageGroupMember 移动端角色管理', () => {
 
     await wrapper.find('[data-testid="manage-member-actions-@bob:e"]').trigger('click')
     await flushPromises()
-    await selectAction(wrapper, 'transfer-owner')
-    expect(groupStoreMock.transferOwnership).toHaveBeenCalledWith('@bob:e')
-    expect(showFeedbackMock).toHaveBeenCalledWith('home.manage_group_member.transfer_owner_success', 'success')
+    const sheet = wrapper.findComponent(ActionSheetStub)
+    const actions = sheet.props('actions') as Array<{
+      value?: string
+      disabled?: boolean
+      subname?: string
+    }>
+    expect(actions[1]).toMatchObject({
+      disabled: true,
+      subname: 'home.manage_group_member.transfer_owner_unsupported'
+    })
+    expect(groupStoreMock.transferOwnership).not.toHaveBeenCalled()
   })
 
   it('管理员仅能移出普通成员，不能设置管理员或转让群主', async () => {

@@ -35,6 +35,7 @@ vi.mock('@/composables/chat/openMsgSession', () => ({
 
 vi.mock('@tauri-apps/plugin-log', () => ({
   info: vi.fn(),
+  warn: vi.fn(),
   error: vi.fn()
 }))
 
@@ -304,6 +305,39 @@ describe('acceptFriendRequest', () => {
     await store.acceptFriendRequest('@eve:matrix.org')
 
     expect(streamFriendsPagesMock).toHaveBeenCalled()
+  })
+
+  it('keeps acceptance successful when opening DM session throws afterward', async () => {
+    vi.mocked(matrixFriendOperations.acceptFriendRequest).mockResolvedValueOnce(undefined)
+    vi.mocked(matrixDirectMessageService.createDm).mockResolvedValueOnce('!dm-frank:matrix.org')
+    openMsgSessionByRoomIdMock.mockRejectedValueOnce(new Error('No match for {"name":"message"}'))
+
+    const store = useContactStore()
+    store.requestFriendsList = [
+      {
+        userId: '@frank:matrix.org',
+        displayName: 'Frank',
+        direction: 'incoming' as const,
+        applyId: 'apply-frank-1'
+      }
+    ]
+
+    const result = await store.acceptFriendRequest('@frank:matrix.org')
+
+    expect(result).toBe(true)
+    expect(store.requestFriendsList.some((r) => r.userId === '@frank:matrix.org')).toBe(false)
+    expect(globalStoreMock.decrementFriendUnreadCount).toHaveBeenCalled()
+    expect(openMsgSessionByRoomIdMock).toHaveBeenCalledWith('!dm-frank:matrix.org')
+  })
+
+  it('returns false when the accept API itself fails', async () => {
+    vi.mocked(matrixFriendOperations.acceptFriendRequest).mockRejectedValueOnce(new Error('network down'))
+
+    const store = useContactStore()
+    const result = await store.acceptFriendRequest('@grace:matrix.org')
+
+    expect(result).toBe(false)
+    expect(openMsgSessionByRoomIdMock).not.toHaveBeenCalled()
   })
 })
 

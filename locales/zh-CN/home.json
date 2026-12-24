@@ -139,6 +139,7 @@
     "action_set_admin": "设为管理员",
     "action_revoke_admin": "撤销管理员",
     "action_transfer_owner": "转让群主",
+    "transfer_owner_unsupported": "当前房间版本不支持转让群主：创建者由协议固化且不可降级",
     "action_remove": "移出群聊",
     "role_owner": "群主",
     "role_admin": "管理员",

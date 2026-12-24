@@ -5,7 +5,6 @@ import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useMitt } from '@/composables/common/useMitt'
 import { MittEnum } from '@/enums'
 import router from '@/router'
-import { matrixFriendOperations } from '@/services/matrix'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useContactStore } from '@/stores/domains/chat/contacts'
 import { createLogger } from '@/utils/Logger'
@@ -82,7 +81,10 @@ export function useFriendNavigation({ setSelectedItem }: FriendNavigationDeps) {
         message: t('mobile_contact.delete_friend_confirm')
       })
       showToast({ type: 'loading', message: t('mobile_contact.deleting'), forbidClick: true })
-      await matrixFriendOperations.removeFriend(uid)
+      const removed = await contactStore.removeFromContacts(uid)
+      if (!removed) {
+        throw new Error(t('mobile_contact.delete_friend_failed'))
+      }
       showToast({ type: 'success', message: t('mobile_contact.delete_friend_success') })
       await contactStore.getContactList(true)
     } catch (e) {

@@ -161,7 +161,14 @@ const ROLE_ID_OWNER = 0
 const ROLE_ID_ADMIN = 1
 const ROLE_ID_NORMAL_MEMBER = 2
 
-type MemberAction = 'set-admin' | 'revoke-admin' | 'transfer-owner' | 'remove'
+type MemberAction = 'set-admin' | 'revoke-admin' | 'remove'
+
+interface MemberActionItem {
+  name: string
+  value?: MemberAction
+  disabled?: boolean
+  subname?: string
+}
 
 const isOwnerMember = (member: MatrixRoomMember) => {
   return member.roleId === ROLE_ID_OWNER || member.isCreator || member.powerLevel >= 100
@@ -235,15 +242,19 @@ const memberRoleKey = (member: MatrixRoomMember) => {
   return ''
 }
 
-const memberActions = (item: MatrixRoomMember) => {
-  const actions: Array<{ name: string; value: MemberAction }> = []
+const memberActions = (item: MatrixRoomMember): MemberActionItem[] => {
+  const actions: MemberActionItem[] = []
   if (canManageRole(item)) {
     if (isAdminMember(item)) {
       actions.push({ name: t('home.manage_group_member.action_revoke_admin'), value: 'revoke-admin' })
     } else {
       actions.push({ name: t('home.manage_group_member.action_set_admin'), value: 'set-admin' })
     }
-    actions.push({ name: t('home.manage_group_member.action_transfer_owner'), value: 'transfer-owner' })
+    actions.push({
+      name: t('home.manage_group_member.action_transfer_owner'),
+      disabled: true,
+      subname: t('home.manage_group_member.transfer_owner_unsupported')
+    })
   }
   if (canModerate(item)) {
     actions.push({ name: t('home.manage_group_member.action_remove'), value: 'remove' })
@@ -261,10 +272,6 @@ const confirmAction = async (action: MemberAction, item: MatrixRoomMember) => {
     'revoke-admin': {
       title: t('home.manage_group_member.confirm_revoke_admin_title'),
       message: t('home.manage_group_member.confirm_revoke_admin', { name: targetName })
-    },
-    'transfer-owner': {
-      title: t('home.manage_group_member.confirm_transfer_owner_title'),
-      message: t('home.manage_group_member.confirm_transfer_owner', { name: targetName })
     },
     remove: {
       title: t('home.manage_group_member.confirm_remove_title'),
@@ -285,7 +292,7 @@ const confirmAction = async (action: MemberAction, item: MatrixRoomMember) => {
 }
 
 const actionSheetVisible = ref(false)
-const actionSheetActions = ref<Array<{ name: string; value: MemberAction }>>([])
+const actionSheetActions = ref<MemberActionItem[]>([])
 const actionTarget = ref<MatrixRoomMember | null>(null)
 
 const handleMemberActions = (item: MatrixRoomMember) => {
@@ -307,9 +314,6 @@ const executeMemberAction = async (selected: MemberAction, item: MatrixRoomMembe
     } else if (selected === 'revoke-admin') {
       await groupStore.revokeAdmin([item.uid])
       showFeedback(t('home.manage_group_member.revoke_admin_success'), 'success')
-    } else if (selected === 'transfer-owner') {
-      await groupStore.transferOwnership(item.uid)
-      showFeedback(t('home.manage_group_member.transfer_owner_success'), 'success')
     } else {
       await groupStore.removeGroupMembers([item.uid], roomId)
       selectedList.value = selectedList.value.filter((uid) => uid !== item.uid)
@@ -321,7 +325,6 @@ const executeMemberAction = async (selected: MemberAction, item: MatrixRoomMembe
     const failureKey: Record<MemberAction, string> = {
       'set-admin': 'home.manage_group_member.set_admin_failed',
       'revoke-admin': 'home.manage_group_member.revoke_admin_failed',
-      'transfer-owner': 'home.manage_group_member.transfer_owner_failed',
       remove: 'home.manage_group_member.remove_failed'
     }
     showFeedback(t(failureKey[selected]), 'error')
@@ -330,11 +333,11 @@ const executeMemberAction = async (selected: MemberAction, item: MatrixRoomMembe
   }
 }
 
-const onMemberActionSelect = async (action: { value?: MemberAction }) => {
+const onMemberActionSelect = async (action: { value?: MemberAction; disabled?: boolean }) => {
   actionSheetVisible.value = false
   const target = actionTarget.value
   const selected = action?.value
-  if (!target || !selected) return
+  if (!target || !selected || action.disabled) return
   if (!(await confirmAction(selected, target))) return
   await executeMemberAction(selected, target)
 }

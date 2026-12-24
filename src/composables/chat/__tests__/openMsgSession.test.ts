@@ -55,11 +55,13 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
   WebviewWindow: { getCurrent: () => ({ label: 'home' }) }
 }))
 
+import router from '@/router'
 import { openMsgSessionByRoomId } from '../openMsgSession'
 
 describe('openMsgSessionByRoomId', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    router.currentRoute.value = { path: '/friend', params: {} } as never
     chatStoreMock.getSession.mockReturnValue(undefined)
     chatStoreMock.getSessionList.mockResolvedValue(undefined)
     getRoomMock.mockReturnValue(null)
@@ -100,4 +102,16 @@ describe('openMsgSessionByRoomId', () => {
     })
     expect(chatStoreMock.addSession).toHaveBeenCalled()
   }, 4000)
+
+  it('mobile 路由下跳转到 mobileChatMain，而不是桌面 message 路由', async () => {
+    router.currentRoute.value = { path: '/mobile/mobileMy/myMessages', params: {} } as never
+    chatStoreMock.getSession.mockReturnValue({ roomId: '!room:test', name: 'Bob' } as never)
+
+    await openMsgSessionByRoomId('!room:test')
+
+    expect(routerPushMock).toHaveBeenCalledWith({
+      name: 'mobileChatMain',
+      params: { roomId: '!room:test' }
+    })
+  })
 })

@@ -74,7 +74,13 @@ vi.mock('naive-ui', async () => {
     }),
     NButton: defineComponent({
       name: 'NButton',
-      props: ['loading', 'disabled', 'type', 'size', 'quaternary'],
+      props: {
+        loading: Boolean,
+        disabled: Boolean,
+        type: String,
+        size: String,
+        quaternary: Boolean
+      },
       emits: ['click'],
       setup:
         (props, { slots, emit, attrs }) =>
@@ -187,7 +193,7 @@ describe('MembersTab 群管理入口', () => {
     memberFacade.transferOwnership.mockResolvedValue(undefined)
   })
 
-  it('群主可对普通成员设管理员、转让群主并踢出', async () => {
+  it('群主可对普通成员设管理员并踢出，转让群主入口禁用并提示不支持', async () => {
     state.members = [
       member('@me:hs', 100, { isCreator: true, displayName: '我' }),
       member('@bob:hs', 0, { displayName: 'Bob' })
@@ -197,14 +203,17 @@ describe('MembersTab 群管理入口', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="members-set-admin-@bob:hs"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="members-transfer-owner-@bob:hs"]').exists()).toBe(true)
+    const transferButton = wrapper.find('[data-testid="members-transfer-owner-@bob:hs"]')
+    expect(transferButton.exists()).toBe(true)
+    expect(transferButton.attributes('disabled')).toBeDefined()
+    expect(transferButton.element.parentElement?.getAttribute('title')).toBe(
+      'room.settings_drawer.transfer_owner_unsupported'
+    )
     expect(wrapper.find('[data-testid="members-kick-@bob:hs"]').exists()).toBe(true)
 
     await confirmAction(wrapper, 'members-set-admin-@bob:hs')
     expect(memberFacade.setMemberAsAdmin).toHaveBeenCalledWith('!r:hs', '@bob:hs')
-
-    await confirmAction(wrapper, 'members-transfer-owner-@bob:hs')
-    expect(memberFacade.transferOwnership).toHaveBeenCalledWith('!r:hs', '@bob:hs')
+    expect(memberFacade.transferOwnership).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

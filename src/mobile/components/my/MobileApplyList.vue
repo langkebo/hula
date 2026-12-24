@@ -74,7 +74,7 @@
           <van-popover
             trigger="click"
             :actions="popoverActions"
-            @select="(action: { value: string }) => handleFriendAction(action.value, item.applyId)"
+            @select="(action: { value: string }) => handleFriendAction(action.value, item)"
             v-if="item.status === RequestNoticeAgreeStatus.UNTREATED && !isCurrentUser(item.senderId || '')">
             <template #reference>
               <div
@@ -307,10 +307,8 @@ const handleAgree = async (item: FriendRequestItem) => {
   loadingMap.value[applyId] = true
   try {
     await contactStore.onHandleInvite({
-      applyId,
+      ...item,
       state: RequestNoticeAgreeStatus.ACCEPTED,
-      ...(item.roomId !== undefined ? { roomId: item.roomId } : {}),
-      ...(item.type !== undefined ? { type: item.type } : {}),
       applyType: props.type,
       markAsRead: true
     })
@@ -321,19 +319,20 @@ const handleAgree = async (item: FriendRequestItem) => {
   }
 }
 
-const handleFriendAction = async (action: string, applyId: string) => {
+const handleFriendAction = async (action: string, item: FriendRequestItem) => {
+  const applyId = item.applyId
   loadingMap.value[applyId] = true
   try {
     if (action === 'reject') {
       await contactStore.onHandleInvite({
-        applyId,
+        ...item,
         state: RequestNoticeAgreeStatus.REJECTED,
         applyType: props.type,
         markAsRead: true
       })
     } else if (action === 'ignore') {
       await contactStore.onHandleInvite({
-        applyId,
+        ...item,
         state: RequestNoticeAgreeStatus.IGNORE,
         applyType: props.type,
         markAsRead: true

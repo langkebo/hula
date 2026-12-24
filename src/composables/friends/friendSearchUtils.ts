@@ -183,7 +183,10 @@ export function buildNormalContacts(
   const specialIds = new Set(specialContacts.map((contact) => contact.userId))
   const blockedIds = new Set(blockedContacts.map((contact) => contact.userId))
   return sortNormalContacts(
-    contacts.filter((contact) => !specialIds.has(contact.userId) && !blockedIds.has(contact.userId)),
+    contacts.filter(
+      (contact) =>
+        contact.friendStatus !== undefined && !specialIds.has(contact.userId) && !blockedIds.has(contact.userId)
+    ),
     isBotUser
   )
 }

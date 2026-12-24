@@ -225,8 +225,15 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     await this.setMemberPowerLevel(roomId, userId, 0)
   }
 
-  /** 转让群主：先授予目标 100，再将当前群主降为普通成员 */
+  /**
+   * 转让群主：当前服务端房间版本 v12+ 按 MSC4289 rule 10.4 固化创建者，
+   * 创建者拥有无限权限且不可通过 `power_levels.users` 降级，因此协议不支持房内转让群主。
+   * 保留该方法仅用于兜底拒绝，避免遗留入口再次发出必然 403 的 power_levels 写入。
+   */
   async transferOwnership(roomId: string, targetUserId: string): Promise<void> {
+    if (!roomId || !targetUserId) {
+      throw new Error('缺少房间或目标成员')
+    }
     const client = this.getClient()
     const currentUserId = client.getUserId?.() ?? matrixClientService.getUserId()
     if (!currentUserId) {
@@ -235,13 +242,7 @@ export class RoomOperations extends RoomOperationsModerationMethods {
     if (currentUserId === targetUserId) {
       throw new Error('不能转让给自己')
     }
-    await client.setPowerLevel(roomId, targetUserId, 100)
-    try {
-      await client.setPowerLevel(roomId, currentUserId, 0)
-    } catch (error) {
-      await client.setPowerLevel(roomId, targetUserId, 50).catch(() => undefined)
-      throw error
-    }
+    throw new Error('当前房间版本不支持转让群主：创建者由协议固化且不可降级')
   }
 
   // --- Notification Level ---

@@ -65,7 +65,11 @@ export function useFriends(options?: { defaultRequestMessage?: MaybeRefOrGetter<
   const selectedItem = ref('')
   const requestMsg = ref('')
 
-  const friendIds = computed(() => new Set(contactStore.contactsList.map((contact) => String(contact.userId))))
+  /** 仅真实好友参与好友页与好友判定；DM-only 会话联系人（无 friendStatus）只保留在会话列表 */
+  const friendContacts = computed(() =>
+    contactStore.contactsList.filter((contact) => contact.friendStatus !== undefined)
+  )
+  const friendIds = computed(() => new Set(friendContacts.value.map((contact) => String(contact.userId))))
   const joinedGroupIds = computed(() => new Set(groupStore.groupDetails.map((group) => String(group.roomId))))
   const currentUserId = computed(() => String(userStore.userInfo?.uid || ''))
 
@@ -78,7 +82,7 @@ export function useFriends(options?: { defaultRequestMessage?: MaybeRefOrGetter<
 
   const groupChatList = computed(() => sortGroupChatList(groupStore.groupDetails))
   const onlineCount = computed(
-    () => contactStore.contactsList.filter((item) => item.activeStatus === OnlineEnum.ONLINE).length
+    () => friendContacts.value.filter((item) => item.activeStatus === OnlineEnum.ONLINE).length
   )
   const specialContacts = computed(() => sortContactsByOnlineStatus(contactStore.favoriteContacts))
   const specialOnlineCount = computed(
@@ -86,7 +90,7 @@ export function useFriends(options?: { defaultRequestMessage?: MaybeRefOrGetter<
   )
   const blockedContacts = computed(() => sortBlockedContactsByTime(contactStore.blockedContacts))
   const normalContacts = computed(() =>
-    buildNormalContacts(contactStore.contactsList, specialContacts.value, blockedContacts.value, isBotUser)
+    buildNormalContacts(friendContacts.value, specialContacts.value, blockedContacts.value, isBotUser)
   )
   const normalOnlineCount = computed(() => Math.max(onlineCount.value - specialOnlineCount.value, 0))
   const contactUnreadCount = computed(() => globalStore.contactUnreadCount)

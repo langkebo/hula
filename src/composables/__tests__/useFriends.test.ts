@@ -315,9 +315,9 @@ describe('sortNormalContacts', () => {
 describe('buildNormalContacts', () => {
   it('excludes special and blocked contacts', () => {
     const contacts = [
-      { userId: 'normal1', activeStatus: OnlineEnum.OFFLINE },
-      { userId: 'special1', activeStatus: OnlineEnum.ONLINE },
-      { userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE }
+      { userId: 'normal1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'normal' },
+      { userId: 'special1', activeStatus: OnlineEnum.ONLINE, friendStatus: 'favorite' },
+      { userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'blocked' }
     ]
     const special = [{ userId: 'special1', activeStatus: OnlineEnum.ONLINE }]
     const blocked = [{ userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE }]
@@ -325,10 +325,19 @@ describe('buildNormalContacts', () => {
     expect(result.map((c) => c.userId)).toEqual(['normal1'])
   })
 
+  it('excludes DM-only contacts without friendStatus', () => {
+    const contacts = [
+      { userId: 'friend1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'normal' },
+      { userId: 'dmOnly', activeStatus: OnlineEnum.OFFLINE, directRoomId: '!dm:test' }
+    ]
+    const result = buildNormalContacts(contacts as never[], [], [] as never[], () => false)
+    expect(result.map((c) => c.userId)).toEqual(['friend1'])
+  })
+
   it('sorts remaining contacts (bot first, then online)', () => {
     const contacts = [
-      { userId: 'user1', activeStatus: OnlineEnum.ONLINE },
-      { userId: 'bot1', activeStatus: OnlineEnum.OFFLINE }
+      { userId: 'user1', activeStatus: OnlineEnum.ONLINE, friendStatus: 'normal' },
+      { userId: 'bot1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'normal' }
     ]
     const isBotUser = (uid: string) => uid === 'bot1'
     const result = buildNormalContacts(contacts as never[], [], [] as never[], isBotUser)
@@ -337,8 +346,8 @@ describe('buildNormalContacts', () => {
 
   it('returns empty array when all contacts are special or blocked', () => {
     const contacts = [
-      { userId: 'special1', activeStatus: OnlineEnum.OFFLINE },
-      { userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE }
+      { userId: 'special1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'favorite' },
+      { userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE, friendStatus: 'blocked' }
     ]
     const special = [{ userId: 'special1', activeStatus: OnlineEnum.OFFLINE }]
     const blocked = [{ userId: 'blocked1', activeStatus: OnlineEnum.OFFLINE }]
