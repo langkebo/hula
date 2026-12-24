@@ -91,7 +91,8 @@
     "remove": "Remove Friend",
     "friend_offline": "The friend is currently offline. Cannot start a call",
     "video_call": "Video call",
-    "voice_call": "Voice call"
+    "voice_call": "Voice call",
+    "unblock": "Unblock"
   },
   "federated_user": "Federated user",
   "detail": {
@@ -147,7 +148,10 @@
     "mutual_rooms_load_error": "Failed to load mutual rooms",
     "mutual_rooms_retry": "Retry",
     "mutual_rooms_load_more": "Load more",
-    "mutual_rooms_untitled": "Untitled room"
+    "mutual_rooms_untitled": "Untitled room",
+    "block_saved": "Friend blocked",
+    "unblock_saved": "Friend unblocked",
+    "block_error": "Operation failed, please try again"
   },
   "secret_chat": {
     "success": "Set as secret friend"

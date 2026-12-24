@@ -12,6 +12,16 @@
           <div class="trust-degraded-desc">{{ t('setting.encryption.trust_degraded_desc') }}</div>
         </div>
 
+        <!-- D-07：本机保留服务端已删除的旧 crypto store 时给出可操作提示 -->
+        <div
+          v-if="localCryptoStoreStale"
+          class="trust-degraded-banner"
+          data-test="stale-crypto-store-banner"
+          role="alert">
+          <div class="trust-degraded-title">{{ t('setting.encryption.local_store_stale_title') }}</div>
+          <div class="trust-degraded-desc">{{ t('setting.encryption.local_store_stale_desc') }}</div>
+        </div>
+
         <!-- 加密状态 -->
         <van-cell-group :title="t('setting.encryption.status')" inset>
           <van-cell :title="t('setting.encryption.encryption_enabled')" :value="encryptionStatusText">
@@ -57,6 +67,7 @@
         <!-- 密钥备份 -->
         <EncryptionKeyBackupSection
           :backup-enabled="backupEnabled"
+          :server-backup-exists="serverBackupExists"
           @setup="handleBackupClick"
           @restore="handleRestoreBackup" />
 
@@ -207,6 +218,7 @@ const {
   deviceVerified,
   backupEnabled,
   backupVersion,
+  serverBackupExists,
   securityKeyEstablished: crossSigningConfigured,
   loadOverview,
   refreshBackup,
@@ -215,6 +227,7 @@ const {
   currentDeviceId,
   userId,
   trustDegraded,
+  localCryptoStoreStale,
   loadDevices: loadDeviceSessions,
   deleteDevice: removeDevice,
   strictModeEnabled: strictEnabled,

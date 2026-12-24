@@ -47,6 +47,7 @@ vi.mock('@/services/i18n', () => ({
 import { FriendEvent } from '@/services/matrix/sdk'
 import { synapseFriendExtensionService } from '../../extensions/SynapseFriendExtensionService'
 import { matrixClientService } from '../../MatrixClientService'
+import { getFriendsGeneration } from '../friendEvents'
 import { MatrixFriendSync } from '../MatrixFriendSync'
 
 type Handler = (...args: unknown[]) => void
@@ -457,6 +458,39 @@ describe('pollFriendRequests', () => {
     await vi.advanceTimersByTimeAsync(30_000)
 
     expect(emit).toHaveBeenCalledWith('requestReceived', expect.objectContaining({ user_id: '@new:example.org' }))
+    expect(emit).toHaveBeenCalledWith('sync', expect.any(Object))
+    s.stop()
+  })
+
+  it('K-72 对端删除好友后轮询检测到列表消失并同步移除（缓存失效 + friendRemoved）', async () => {
+    vi.useFakeTimers()
+    setClientWithManager()
+    const emit = vi.fn()
+    const s = new MatrixFriendSync(emit)
+    mockManager.getFriends.mockResolvedValue([{ user_id: '@peer:example.org' } as Friend])
+    await s.ensureFriendManager(true)
+    const beforeGeneration = getFriendsGeneration()
+
+    // 对端发起删除后，服务端好友列表不再包含本人
+    mockManager.getFriends.mockResolvedValue([])
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(emit).toHaveBeenCalledWith('friendRemoved', '@peer:example.org')
+    expect(emit).toHaveBeenCalledWith('sync', expect.any(Object))
+    expect(getFriendsGeneration()).toBeGreaterThan(beforeGeneration)
+    s.stop()
+  })
+
+  it('K-72 对端通过好友请求后轮询检测到新增好友并触发 sync', async () => {
+    vi.useFakeTimers()
+    setClientWithManager()
+    const emit = vi.fn()
+    const s = new MatrixFriendSync(emit)
+    await s.ensureFriendManager(true)
+
+    mockManager.getFriends.mockResolvedValue([{ user_id: '@newfriend:example.org' } as Friend])
+    await vi.advanceTimersByTimeAsync(30_000)
+
     expect(emit).toHaveBeenCalledWith('sync', expect.any(Object))
     s.stop()
   })

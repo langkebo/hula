@@ -47,10 +47,12 @@ export function useEncryptionSettings() {
   const overview = useEncryptionOverview()
   const sessions = useDeviceSessions()
   const strictMode = useGlobalStrictMode()
-  const { getDeviceFingerprint, getPendingVerifications, cancelVerification } = useEncryption()
+  const { getDeviceFingerprint, getPendingVerifications, cancelVerification, getHealthStatus } = useEncryption()
 
   const deviceFingerprint = ref('')
   const pendingVerifications = ref<VerificationTransaction[]>([])
+  /** D-07：本机加密存储是否残留服务端已删除的旧设备密钥 */
+  const localCryptoStoreStale = ref(false)
 
   // 「已验证设备」只认交叉签名验证：isVerified 还包含「本机手动标记」，不能计入已验证
   const verifiedDevicesCount = computed(
@@ -135,6 +137,17 @@ export function useEncryptionSettings() {
     }
   }
 
+  /** 读取加密健康检查结果中的旧 store 残留标记（D-07）；异常时保持上一次结果 */
+  async function refreshLocalCryptoStoreStale(): Promise<void> {
+    if (typeof getHealthStatus !== 'function') return
+    try {
+      const status = await getHealthStatus()
+      localCryptoStoreStale.value = status?.localCryptoStoreStale === true
+    } catch (error) {
+      logger.error('Failed to check local crypto store staleness', error)
+    }
+  }
+
   /**
    * 双端统一刷新入口：先刷新加密总览，再按需加载设备详情，最后刷新设备会话列表。
    */
@@ -144,6 +157,11 @@ export function useEncryptionSettings() {
     const encryptionEnabled = await overview.loadOverview()
     if (encryptionEnabled && options.includeDeviceDetails) {
       await loadDeviceDetails()
+    }
+    if (encryptionEnabled) {
+      await refreshLocalCryptoStoreStale()
+    } else {
+      localCryptoStoreStale.value = false
     }
     const devicesLoaded = await sessions.loadDevices()
     return { encryptionEnabled, devicesLoaded }
@@ -170,6 +188,7 @@ export function useEncryptionSettings() {
     verifiedDevicesCount,
     unverifiedDevicesCount,
     trustDegraded,
+    localCryptoStoreStale,
     e2eeAccountConfigured,
     e2eeDevicePending,
     refreshEncryptionSettings,

@@ -1,6 +1,28 @@
 <template>
   <div class="settings-section">
     <h3 class="section-title">{{ t('setting.encryption.backup_section') }}</h3>
+    <div
+      v-if="encryptionEnabled && !hasServerBackup"
+      class="backup-guidance backup-guidance-warning"
+      data-test="backup-not-enabled-tip">
+      <div class="backup-guidance-title">{{ t('setting.encryption.backup_not_enabled_title') }}</div>
+      <div class="backup-guidance-desc">{{ t('setting.encryption.backup_not_enabled_desc') }}</div>
+    </div>
+    <div v-else-if="encryptionEnabled && !backupEnabled" class="backup-guidance" data-test="new-device-restore-guide">
+      <div class="backup-guidance-title">{{ t('setting.encryption.new_device_restore_title') }}</div>
+      <div class="backup-guidance-desc">{{ t('setting.encryption.new_device_restore_desc') }}</div>
+      <n-button size="small" type="primary" data-test="new-device-restore-action" @click="showRestoreDialog = true">
+        {{ t('setting.encryption.new_device_restore_action') }}
+      </n-button>
+    </div>
+    <div v-if="encryptionEnabled && !backupEnabled" class="backup-guidance-steps" data-test="backup-recovery-steps">
+      <div class="backup-guidance-title">{{ t('setting.encryption.backup_guidance_title') }}</div>
+      <ol class="backup-guidance-list">
+        <li>{{ t('setting.encryption.backup_guidance_step1') }}</li>
+        <li>{{ t('setting.encryption.backup_guidance_step2') }}</li>
+        <li>{{ t('setting.encryption.backup_guidance_step3') }}</li>
+      </ol>
+    </div>
     <div class="setting-item">
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.encryption.backup_enable_label') }}</span>
@@ -153,6 +175,43 @@ async function handleRestoreSuccess() {
   font-weight: var(--tjg-font-weight-medium);
   margin-bottom: var(--tjg-space-4);
   color: var(--tjg-text-primary);
+}
+
+.backup-guidance,
+.backup-guidance-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tjg-space-2);
+  padding: var(--tjg-space-3);
+  margin-bottom: var(--tjg-space-3);
+  border-radius: var(--tjg-radius-md);
+  background: var(--tjg-surface-panel-muted);
+  border: 1px solid var(--tjg-border-default);
+}
+
+.backup-guidance-warning {
+  background: var(--tjg-color-warning-bg);
+}
+
+.backup-guidance-title {
+  font-size: var(--tjg-font-size-base);
+  font-weight: var(--tjg-font-weight-medium);
+  color: var(--tjg-text-primary);
+}
+
+.backup-guidance-desc {
+  font-size: var(--tjg-font-size-sm);
+  color: var(--tjg-text-secondary);
+}
+
+.backup-guidance-list {
+  margin: 0;
+  padding-left: var(--tjg-space-5);
+  font-size: var(--tjg-font-size-sm);
+  color: var(--tjg-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tjg-space-1);
 }
 
 .setting-item {

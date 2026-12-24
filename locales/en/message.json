@@ -187,6 +187,7 @@
     "new_messages": "New messages",
     "ignore_all": "Ignore all",
     "folded": "Content hidden",
+    "new_message": "Sent you a new message",
     "keyword_hit": "Keyword match: {body}"
   },
   "tray": {

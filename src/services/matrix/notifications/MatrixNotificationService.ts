@@ -363,7 +363,7 @@ class MatrixNotificationService extends BaseMatrixService {
   buildNotificationDisplay(
     title: string,
     body: string,
-    options?: { encrypted?: boolean }
+    options?: { encrypted?: boolean; mention?: boolean }
   ): { title: string; body: string } {
     return renderNotificationDisplay(title, body, this.getConfig().showMessageContent, this.t, options)
   }

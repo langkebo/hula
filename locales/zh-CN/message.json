@@ -187,6 +187,7 @@
     "new_messages": "新消息",
     "ignore_all": "忽略全部",
     "folded": "内容已隐藏",
+    "new_message": "发来一条新消息",
     "keyword_hit": "关键词命中：{body}"
   },
   "tray": {

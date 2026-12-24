@@ -180,11 +180,7 @@ export function createContactsList(ctx: ContactsListContext) {
     }
   }
 
-  /**
-   * 加载联系人（**首页 + 逐页补齐**）：首页一到就把 `isLoading` 置 false 让界面先出内容，
-   * 剩余页在同一循环里增量合并。游标串行，「并行预取」不成立，能省的只有首屏等待。
-   * 补齐期间列表是「部分」的（`isFriend` 可能漏判），但旧行为是整段加载期间列表**全空**，故非回归。
-   */
+  /** 加载联系人（**首页 + 逐页补齐**）：首页一到就结束 loading，剩余页增量合并；列表以服务端结果为准重建。 */
   async function loadContacts(): Promise<void> {
     isLoading.value = true
     lastFriendError.value = null
@@ -195,17 +191,14 @@ export function createContactsList(ctx: ContactsListContext) {
       const specialFriends = await matrixFriendService.getSpecialFriends()
 
       let firstPage = true
+      const serverFriends: MatrixContact[] = []
       // 失败语义：真实失败由生成器**抛出**（走下方 catch）；「客户端未就绪」只返回空页
       for await (const page of streamFriendsPages()) {
         const pageContacts = await filterGhostContacts(friendsToContacts(page.friends, dmRoomInfos, specialFriends))
-        // 注意 `mergeContactListPreservingPresence(prev, next)` 的语义是「用 next 重建、保留 prev 的在线态」，
-        // 不是追加 —— 追加必须自己拼 union，否则后一页会把前一页顶掉。
-        const known = new Set(contactsList.value.map((c) => c.userId))
-        const additions = firstPage ? pageContacts : pageContacts.filter((c) => !known.has(c.userId))
-        contactsList.value = mergeContactListPreservingPresence(contactsList.value, [
-          ...contactsList.value,
-          ...additions
-        ])
+        serverFriends.push(...pageContacts)
+        // 用服务端分页结果重建（保留在线态），不能把旧列表并回 next，否则已移除好友会永久残留（D-11）
+        const dmEntries = contactsList.value.filter((c) => c.friendStatus === undefined)
+        contactsList.value = mergeContactListPreservingPresence(contactsList.value, [...dmEntries, ...serverFriends])
 
         if (firstPage) {
           firstPage = false
@@ -215,15 +208,13 @@ export function createContactsList(ctx: ContactsListContext) {
       }
 
       // 只有会话、不是好友的联系人：等分页结束再补，避免把「第 2 页的好友」先建成非好友条目
+      const friendIds = new Set(serverFriends.map((c) => c.userId))
       const dmOnly = dmRoomInfos
         .map((dmRoom) => ({ dmRoom, partnerId: dmRoom.invitees[0] || dmRoom.inviter || '' }))
-        .filter(({ partnerId }) => partnerId && !contactsList.value.some((c) => c.userId === partnerId))
+        .filter(({ partnerId }) => partnerId && !friendIds.has(partnerId))
         .map(({ dmRoom, partnerId }) => dmRoomToContact(dmRoom, partnerId, specialFriends))
-      if (dmOnly.length > 0) {
-        const kept = await filterGhostContacts(dmOnly)
-        // 只并集追加：`kept` 仅是非好友的会话联系人，直接用它当 next 会把已加载的好友整段顶掉
-        contactsList.value = mergeContactListPreservingPresence(contactsList.value, [...contactsList.value, ...kept])
-      }
+      const keptDmOnly = dmOnly.length > 0 ? await filterGhostContacts(dmOnly) : []
+      contactsList.value = mergeContactListPreservingPresence(contactsList.value, [...keptDmOnly, ...serverFriends])
 
       logger.info(`[ContactStore] 加载联系人成功: ${contactsList.value.length} 个`)
     } catch (err) {
@@ -306,7 +297,14 @@ export function createContactsList(ctx: ContactsListContext) {
       logger.info(`[ContactStore] 设置好友状态成功: ${userId} -> ${status}`)
       return true
     } catch (err) {
-      logger.error(`[ContactStore] 设置好友状态失败: ${err}`)
+      // 服务端判定对方已不在好友列表（幽灵残留）：清掉本地行，避免继续对不存在的关系操作
+      const message = err instanceof Error ? err.message : String(err)
+      if (message.includes('not found in list')) {
+        contactsList.value = contactsList.value.filter((c) => c.userId !== userId)
+        logger.info(`[ContactStore] 好友已不在服务端列表，移除本地残留: ${userId}`)
+      } else {
+        logger.error(`[ContactStore] 设置好友状态失败: ${err}`)
+      }
       return false
     }
   }
@@ -361,9 +359,9 @@ export function createContactsList(ctx: ContactsListContext) {
       seenIds.add(friend.user_id)
     }
 
-    // 保留 syncState 中不存在但本地已有的联系人（如非好友的 DM 对话）
+    // 只保留本地「非好友」联系人（DM-only 会话）；服务端已不存在的好友必须移除（D-11）
     for (const [userId, contact] of existingMap) {
-      if (!seenIds.has(userId)) {
+      if (!seenIds.has(userId) && contact.friendStatus === undefined) {
         updated.push(contact)
       }
     }

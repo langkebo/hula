@@ -13,6 +13,8 @@ export interface CryptoHealthStatus {
   crossSigningReady: boolean
   /** 当前生效的 SDK 加密模块版本（CryptoApi.getVersion），不可用时为 null */
   cryptoVersion: string | null
+  /** 本机仍保留本设备密钥，但服务端无对应设备/设备密钥（D-07 旧 crypto store 残留） */
+  localCryptoStoreStale: boolean
   lastCheckTime: number
 }
 
@@ -27,6 +29,8 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000
 const KEY_REQUEST_BACKOFF_BASE_MS = 5 * 60 * 1000
 /** 同一 session 密钥请求退避上限。 */
 const KEY_REQUEST_BACKOFF_MAX_MS = 60 * 60 * 1000
+/** 启动后首次 /keys/upload 完成前的宽限期，避免把刚登录尚未上传密钥误报为旧 store 残留。 */
+const LOCAL_STORE_KEYS_GRACE_MS = 90 * 1000
 
 export class CryptoHealthMonitor {
   private status: CryptoHealthStatus = {
@@ -35,11 +39,13 @@ export class CryptoHealthMonitor {
     undecryptableMessageCount: 0,
     crossSigningReady: false,
     cryptoVersion: null,
+    localCryptoStoreStale: false,
     lastCheckTime: 0
   }
   private callbacks: CryptoHealthCallbacks = {}
   private checkTimer: ReturnType<typeof setInterval> | null = null
   private running = false
+  private startedAt = 0
   /** 按 sessionId 记录已请求次数与下次允许请求时间，避免巡检重复刷请求。 */
   private keyRequestAttempts = new Map<string, { attempts: number; nextAttemptAt: number }>()
 
@@ -79,6 +85,7 @@ export class CryptoHealthMonitor {
   start(): void {
     if (this.running) return
     this.running = true
+    this.startedAt = Date.now()
     this.performCheck()
     this.checkTimer = setInterval(() => this.performCheck(), CHECK_INTERVAL_MS)
     logger.info('加密健康监控已启动')
@@ -102,11 +109,12 @@ export class CryptoHealthMonitor {
     }
 
     try {
-      const [unverified, backupSynced, crossSigning, undecryptable] = await Promise.allSettled([
+      const [unverified, backupSynced, crossSigning, undecryptable, staleStore] = await Promise.allSettled([
         this.checkUnverifiedDevices(),
         this.checkKeyBackupSync(),
         this.checkCrossSigningReady(),
-        this.countUndecryptableMessages()
+        this.countUndecryptableMessages(),
+        this.checkLocalCryptoStoreStale()
       ])
 
       const prevStatus = { ...this.status }
@@ -118,6 +126,7 @@ export class CryptoHealthMonitor {
         crossSigningReady: crossSigning.status === 'fulfilled' ? crossSigning.value : false,
         undecryptableMessageCount: undecryptable.status === 'fulfilled' ? undecryptable.value : 0,
         cryptoVersion,
+        localCryptoStoreStale: staleStore.status === 'fulfilled' ? staleStore.value : false,
         lastCheckTime: Date.now()
       }
 
@@ -232,6 +241,63 @@ export class CryptoHealthMonitor {
       // R-04: 不可解密消息计数失败不应静默
       logger.error('countUndecryptableMessages 失败:', err)
       return 0
+    }
+  }
+
+  /**
+   * D-07：检测本机 crypto store 是否残留已被服务端删除/重置的旧设备密钥。
+   *
+   * 判据：本机能读出自身设备密钥（说明本地 store 存在），但服务端 `/devices`
+   * 已无当前设备，或当前设备在服务端没有任何设备密钥。任一异常查询失败都返回
+   * false，避免网络抖动误报。
+   */
+  private async checkLocalCryptoStoreStale(): Promise<boolean> {
+    try {
+      const client = matrixClientService.getClient()
+      if (!client) return false
+      const userId = (client as { getUserId?: () => string | null }).getUserId?.()
+      const deviceId = (client as { getDeviceId?: () => string | null }).getDeviceId?.()
+      if (!userId || !deviceId) return false
+      const crypto = (
+        client as {
+          getCrypto?: () => {
+            getOwnDeviceKeys?: () => Promise<{ ed25519?: string; curve25519?: string }>
+            getUserDeviceInfo?: (
+              userIds: string[],
+              downloadUncached?: boolean
+            ) => Promise<Map<string, Map<string, { keys?: Map<string, string> | Record<string, string> }>> | null>
+          } | null
+        }
+      ).getCrypto?.()
+      if (!crypto?.getOwnDeviceKeys) return false
+      try {
+        await crypto.getOwnDeviceKeys()
+      } catch {
+        // 本地无本机设备密钥 → 不是旧 store 残留场景
+        return false
+      }
+      const getDevices = (client as { getDevices?: () => Promise<Array<{ device_id?: string }>> }).getDevices?.bind(
+        client
+      )
+      if (!getDevices) return false
+      const devices = await getDevices()
+      if (!Array.isArray(devices)) return false
+      if (!devices.some((device) => device.device_id === deviceId)) {
+        return true
+      }
+      if (!crypto.getUserDeviceInfo) return false
+      if (this.startedAt > 0 && Date.now() - this.startedAt < LOCAL_STORE_KEYS_GRACE_MS) {
+        return false
+      }
+      const deviceMap = await crypto.getUserDeviceInfo([userId], true)
+      const deviceInfo = deviceMap?.get?.(userId)?.get?.(deviceId)
+      if (!deviceInfo) return true
+      const keys = deviceInfo.keys
+      const keyCount = keys instanceof Map ? keys.size : Object.keys(keys ?? {}).length
+      return keyCount === 0
+    } catch (err) {
+      logger.warn('checkLocalCryptoStoreStale 失败:', err)
+      return false
     }
   }
 

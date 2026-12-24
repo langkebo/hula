@@ -174,7 +174,8 @@ function scheduleExpiry(deadline: number) {
   }, delay)
 }
 
-const statusOptions = [
+// 用 computed 让文案随 locale 响应式更新：静态数组在语言切换后会残留旧语言
+const statusOptions = computed(() => [
   { id: 'online', label: t('mobile_status.status.online'), symbol: 'circle', color: 'var(--tjg-color-success-500)' },
   { id: 'away', label: t('mobile_status.status.away'), symbol: 'circle', color: 'var(--tjg-color-warning-500)' },
   { id: 'busy', label: t('mobile_status.status.busy'), symbol: 'circle', color: 'var(--tjg-color-danger-500)' },
@@ -184,7 +185,7 @@ const statusOptions = [
     symbol: 'circle-outline',
     color: 'var(--tjg-text-quaternary)'
   }
-]
+])
 
 function handleStatusChange(statusId: string) {
   currentStatusId.value = statusId

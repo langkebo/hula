@@ -45,6 +45,17 @@ pub struct NotificationTapResponse {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EmptyResponse {}
 
+/// Android 消息同步保活前台服务启动结果（D-01）。
+/// `started=false` 表示原生判定应用不在前台等原因未发起启动，前端待回到前台后重试。
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageKeepAliveStartResponse {
+    #[serde(default)]
+    pub started: bool,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 /// Android 前台定位服务缓存的原始位置数据。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

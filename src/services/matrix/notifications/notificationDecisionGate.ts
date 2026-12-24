@@ -58,19 +58,26 @@ export function shouldNotifyMessage(
  * @param body 正文
  * @param contentSummaryEnabled 账号级「显示消息内容」开关
  * @param t i18n 取词函数（折叠 / 关键词命中信号）
- * @param options 展示附加约束（`encrypted=true` 表示加密消息：通知正文强制折叠，不输出明文）
+ * @param options 展示附加约束（`encrypted=true` 表示加密消息：通知正文强制折叠，不输出明文；
+ *   `mention=true` 在正文前加「@我」标记以区分普通消息与提及，不泄漏正文）
  */
 export function renderNotificationDisplay(
   title: string,
   body: string,
   contentSummaryEnabled: boolean,
   t: NotificationTranslator,
-  options?: { encrypted?: boolean }
+  options?: { encrypted?: boolean; mention?: boolean }
 ): { title: string; body: string } {
+  // 系统通知正文兜底非空（D-02）：空 android.text 在通知栏只显示发送者，用户看不到任何摘要
+  const finalizeBody = (text: string): string => {
+    const base = text.trim() ? text : t('message.notify.new_message')
+    return options?.mention ? `${t('message.message_list.mention_tag')} ${base}` : base
+  }
+
   // 加密消息本地解密后的明文只用于界面渲染，不得进入系统通知（否则锁屏/通知中心泄密）。
   // 无条件折叠优先级高于 contentSummary / keywordHighlight 等展示偏好。
   if (options?.encrypted) {
-    return { title, body: t('message.notify.folded') }
+    return { title, body: finalizeBody(t('message.notify.folded')) }
   }
 
   const preferences: NotificationDisplayPreferences = loadNotificationDisplayPreferences()
@@ -80,12 +87,12 @@ export function renderNotificationDisplay(
   )
 
   if (!decision.contentVisible) {
-    return { title, body: t('message.notify.folded') }
+    return { title, body: finalizeBody(t('message.notify.folded')) }
   }
 
   if (decision.highlighted) {
-    return { title, body: t('message.notify.keyword_hit', { body: decision.body }) }
+    return { title, body: finalizeBody(t('message.notify.keyword_hit', { body: decision.body })) }
   }
 
-  return { title, body: decision.body }
+  return { title, body: finalizeBody(decision.body) }
 }

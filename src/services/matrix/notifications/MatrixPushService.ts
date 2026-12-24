@@ -14,7 +14,7 @@ import type {
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { MatrixRequestDeduper } from '../MatrixRequestDeduper'
-import { PushRuleKind, TweakName } from '../sdkRuntimeConstants'
+import { PushRuleActionName, PushRuleKind, TweakName } from '../sdkRuntimeConstants'
 import { shouldNotifyForEventType } from './pushRules'
 
 const logger = createLogger('MatrixPushService')
@@ -308,19 +308,65 @@ class MatrixPushService extends BaseMatrixService {
   }
 
   /**
-   * 设置指定房间规则的提示音（通过 sound tweak 的 `default` / `none` 切换）。
+   * 在全局规则集中按 rule_id 定位默认规则及其所属 kind。
+   *
+   * `.m.rule.room_one_to_one` / `.m.rule.message` 等默认规则位于 `underride`，
+   * 只查 `room` 会查不到并以错误 kind 写入（服务端会额外建一条同名 room 规则）。
    */
-  async setRoomSoundEnabled(ruleId: string, enabled: boolean): Promise<void> {
-    await this.setPushRuleActions('global', PushRuleKind.RoomSpecific, ruleId, [
-      { set_tweak: TweakName.Sound, value: enabled ? 'default' : 'none' }
-    ])
+  private resolveGlobalPushRule(
+    rules: IPushRules,
+    ruleId: string
+  ): { kind: PushRuleKind; rule: IPushRule } | undefined {
+    const kinds: PushRuleKind[] = [
+      PushRuleKind.Override,
+      PushRuleKind.Underride,
+      PushRuleKind.RoomSpecific,
+      PushRuleKind.ContentSpecific,
+      PushRuleKind.SenderSpecific
+    ]
+    for (const kind of kinds) {
+      const rule = rules.global?.[kind]?.find((item: IPushRule) => item.rule_id === ruleId)
+      if (rule) {
+        return { kind, rule }
+      }
+    }
+    return undefined
   }
 
   /**
-   * 启用或停用指定房间级推送规则。
+   * 合并 sound tweak：保留 notify / highlight 等既有动作，只替换 sound 项。
+   * 原实现直接覆盖整个 actions，会把 `notify` 一起抹掉导致规则不再通知。
+   */
+  private mergeSoundTweak(actions: PushRuleAction[], enabled: boolean): PushRuleAction[] {
+    const preserved = actions.filter((action) => {
+      if (typeof action === 'string') {
+        return true
+      }
+      return (action as { set_tweak?: string }).set_tweak !== TweakName.Sound
+    })
+    const base: PushRuleAction[] = preserved.length > 0 ? preserved : [PushRuleActionName.Notify as PushRuleAction]
+    return [...base, { set_tweak: TweakName.Sound, value: enabled ? 'default' : 'none' }]
+  }
+
+  /**
+   * 设置默认通知规则的提示音（通过 sound tweak 的 `default` / `none` 切换）。
+   */
+  async setRoomSoundEnabled(ruleId: string, enabled: boolean): Promise<void> {
+    const rules = await this.getPushRules()
+    const located = this.resolveGlobalPushRule(rules, ruleId)
+    const kind = located?.kind ?? PushRuleKind.Underride
+    const actions = this.mergeSoundTweak(located?.rule.actions ?? [], enabled)
+    await this.setPushRuleActions('global', kind, ruleId, actions)
+  }
+
+  /**
+   * 启用或停用默认通知规则（按规则实际所属 kind 写入）。
    */
   async setRoomRuleEnabled(ruleId: string, enabled: boolean): Promise<void> {
-    await this.setPushRuleEnabled('global', PushRuleKind.RoomSpecific, ruleId, enabled)
+    const rules = await this.getPushRules()
+    const located = this.resolveGlobalPushRule(rules, ruleId)
+    const kind = located?.kind ?? PushRuleKind.Underride
+    await this.setPushRuleEnabled('global', kind, ruleId, enabled)
   }
 
   /**

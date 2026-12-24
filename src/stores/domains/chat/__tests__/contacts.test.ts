@@ -338,6 +338,32 @@ describe('setFriendStatus', () => {
     expect(result).toBe(true)
     expect(store.contactsList[0]?.friendStatus).toBe('normal')
   })
+
+  it('服务端返回 not found in list 时移除本地残留联系人（D-11）', async () => {
+    vi.mocked(matrixFriendOperations.setFriendStatus).mockRejectedValueOnce(
+      new Error('Friend @testuser3:matrix.test not found in list')
+    )
+
+    const store = useContactStore()
+    store.contactsList = [
+      {
+        userId: '@testuser3:matrix.test',
+        displayName: 'testuser3',
+        avatarUrl: null,
+        account: 'testuser3',
+        activeStatus: OnlineEnum.OFFLINE,
+        remark: '',
+        lastOptTime: Date.now(),
+        hideMyPosts: false,
+        hideTheirPosts: false
+      }
+    ]
+
+    const result = await store.setFriendStatus('@testuser3:matrix.test', 'accepted')
+
+    expect(result).toBe(false)
+    expect(store.contactsList).toHaveLength(0)
+  })
 })
 
 describe('contacts presence preservation on friend sync', () => {
@@ -378,6 +404,18 @@ describe('contacts presence preservation on friend sync', () => {
       presence: 'online',
       lastOptTime: 111
     })
+  })
+
+  it('updateContactsFromFriends 移除服务端已不存在的好友，保留 DM-only 联系人（D-11）', () => {
+    const list = createList()
+    list.contactsList.value = [
+      { ...contact, userId: '@ghost:matrix.test', friendStatus: 'normal' },
+      { ...contact, userId: '@dm:matrix.test' }
+    ]
+
+    list.updateContactsFromFriends([friend])
+
+    expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@test1:matrix.org', '@dm:matrix.test'])
   })
 
   it('handleFriendUpdated 只更新资料字段，保留在线状态', () => {
@@ -577,6 +615,36 @@ describe('contacts store DM-only 合并（P-19）', () => {
     await list.getContactList()
 
     expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@alice:hs', '@bob:hs'])
+  })
+
+  it('服务端已移除的好友在重新加载后被清理，不再残留（D-11）', async () => {
+    mockFriendPages({
+      friends: [{ user_id: '@alice:hs', since: 1, status: 'accepted' }]
+    })
+    vi.mocked(matrixDirectMessageService.getDmRoomInfos).mockResolvedValue([])
+    presenceServiceMock.getBatchPresence.mockImplementation(async (ids: string[]) =>
+      ids.map((id) => ({ user_id: id, notFound: false }))
+    )
+    vi.mocked(matrixFriendService.getSpecialFriends).mockResolvedValue([] as never)
+
+    const list = createList()
+    list.contactsList.value = [
+      {
+        userId: '@ghost:hs',
+        displayName: 'ghost',
+        avatarUrl: null,
+        account: 'ghost',
+        activeStatus: OnlineEnum.OFFLINE,
+        remark: '',
+        lastOptTime: 1,
+        hideMyPosts: false,
+        hideTheirPosts: false,
+        friendStatus: 'normal'
+      }
+    ]
+    await list.getContactList()
+
+    expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@alice:hs'])
   })
 })
 

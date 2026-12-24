@@ -151,6 +151,39 @@ class MatrixSearchService {
     return roomId
   }
 
+  /**
+   * D-05：兜底扫描房间时间线里的明文事件。
+   * 加密房间服务端索引不到明文，冷启动时 Worker 索引也可能尚未覆盖历史，
+   * 此时直接匹配当前已解密的时间线事件，避免「明明看得到消息却搜不到」。
+   */
+  private searchRoomTimeline(roomId: string, query: string, limit: number): SearchResult[] {
+    const room = matrixClientService.getClient()?.getRoom(roomId)
+    const timeline = room?.getLiveTimeline?.()
+    if (!timeline || typeof timeline.getEvents !== 'function') return []
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return []
+    const results: SearchResult[] = []
+    const seen = new Set<string>()
+    for (const event of timeline.getEvents()) {
+      if (event.getType() !== 'm.room.message' || event.isRedacted?.() === true) continue
+      const content = event.getContent()
+      if (content?.msgtype !== 'm.text' && content?.msgtype !== 'm.emote' && content?.msgtype !== 'm.notice') {
+        continue
+      }
+      const body = typeof content.body === 'string' ? content.body : ''
+      const eventId = event.getId()
+      const sender = event.getSender()
+      if (!body.toLowerCase().includes(keyword) || !eventId || !sender || seen.has(eventId)) continue
+      seen.add(eventId)
+      results.push({ roomId, eventId, sender, content, timestamp: event.getTs() })
+    }
+    results.sort((a, b) => b.timestamp - a.timestamp)
+    if (results.length > 0) {
+      logger.info(`[MatrixSearch] 房间时间线兜底搜索命中: room=${roomId} query="${query}" 命中 ${results.length} 条`)
+    }
+    return results.slice(0, limit)
+  }
+
   private async searchMessagesLocal(query: string, options?: SearchMessagesOptions): Promise<SearchResult[]> {
     if (!matrixWorkerHost.isStarted) {
       return []
@@ -269,6 +302,11 @@ class MatrixSearchService {
       }
     } catch (err) {
       logger.warn(`[MatrixSearch] 房间内本地搜索失败，回退远程: ${err}`)
+    }
+
+    const timelineResults = this.searchRoomTimeline(roomId, query, DEFAULT_SEARCH_LIMIT)
+    if (timelineResults.length > 0) {
+      return { results: timelineResults, count: timelineResults.length, highlights: [query.trim()] }
     }
 
     try {

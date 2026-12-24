@@ -169,4 +169,74 @@ describe('MatrixPushService', () => {
       ])
     })
   })
+
+  describe('默认通知规则读写（K-75）', () => {
+    it('setRoomSoundEnabled 定位 underride 规则并保留 notify 等既有 actions', async () => {
+      mockPushManager.getPushRules.mockResolvedValue({
+        global: {
+          underride: [
+            {
+              rule_id: '.m.rule.room_one_to_one',
+              enabled: true,
+              actions: ['notify', { set_tweak: 'sound', value: 'default' }, { set_tweak: 'highlight', value: false }]
+            }
+          ]
+        }
+      })
+
+      await matrixPushService.setRoomSoundEnabled('.m.rule.room_one_to_one', false)
+
+      expect(mockPushManager.setPushRuleActions).toHaveBeenCalledWith(
+        'global',
+        'underride',
+        '.m.rule.room_one_to_one',
+        ['notify', { set_tweak: 'highlight', value: false }, { set_tweak: 'sound', value: 'none' }]
+      )
+    })
+
+    it('setRoomSoundEnabled 为缺少 sound tweak 的规则补齐 sound 设置', async () => {
+      mockPushManager.getPushRules.mockResolvedValue({
+        global: {
+          underride: [
+            {
+              rule_id: '.m.rule.message',
+              enabled: true,
+              actions: ['notify', { set_tweak: 'highlight', value: false }]
+            }
+          ]
+        }
+      })
+
+      await matrixPushService.setRoomSoundEnabled('.m.rule.message', true)
+
+      expect(mockPushManager.setPushRuleActions).toHaveBeenCalledWith('global', 'underride', '.m.rule.message', [
+        'notify',
+        { set_tweak: 'highlight', value: false },
+        { set_tweak: 'sound', value: 'default' }
+      ])
+    })
+
+    it('setRoomRuleEnabled 定位 underride 规则而非新建 room 规则', async () => {
+      mockPushManager.getPushRules.mockResolvedValue({
+        global: {
+          underride: [{ rule_id: '.m.rule.message', enabled: true, actions: ['notify'] }]
+        }
+      })
+
+      await matrixPushService.setRoomRuleEnabled('.m.rule.message', false)
+
+      expect(mockPushManager.setPushRuleEnabled).toHaveBeenCalledWith('global', 'underride', '.m.rule.message', false)
+    })
+
+    it('规则整体缺失时回落 underride 且保留默认 notify 动作', async () => {
+      mockPushManager.getPushRules.mockResolvedValue({ global: {} })
+
+      await matrixPushService.setRoomSoundEnabled('.m.rule.message', false)
+
+      expect(mockPushManager.setPushRuleActions).toHaveBeenCalledWith('global', 'underride', '.m.rule.message', [
+        'notify',
+        { set_tweak: 'sound', value: 'none' }
+      ])
+    })
+  })
 })

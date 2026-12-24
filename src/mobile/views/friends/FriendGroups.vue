@@ -56,22 +56,24 @@
                 </div>
               </van-collapse-item>
             </van-collapse>
-
-            <!-- 创建分组 -->
-            <van-cell-group inset class="mt-8px">
-              <van-field
-                v-model="newGroupName"
-                :aria-label="t('mobile_friend_groups.new_placeholder')"
-                :placeholder="t('mobile_friend_groups.new_placeholder')"
-                maxlength="32" />
-            </van-cell-group>
-            <div class="px-4px">
-              <van-button type="primary" block :disabled="!newGroupName.trim()" @click="handleCreate">
-                {{ t('mobile_friend_groups.create') }}
-              </van-button>
-            </div>
           </div>
         </MobileAsyncState>
+
+        <!-- 创建分组：放在空态之外，零分组时也必须有新增入口（K-79） -->
+        <div class="flex flex-col p-16px pt-0 gap-12px" data-test="friend-groups-create">
+          <van-cell-group inset>
+            <van-field
+              v-model="newGroupName"
+              :aria-label="t('mobile_friend_groups.new_placeholder')"
+              :placeholder="t('mobile_friend_groups.new_placeholder')"
+              maxlength="32" />
+          </van-cell-group>
+          <div class="px-4px">
+            <van-button type="primary" block :disabled="!newGroupName.trim()" @click="handleCreate">
+              {{ t('mobile_friend_groups.create') }}
+            </van-button>
+          </div>
+        </div>
 
         <!-- 重命名弹窗 -->
         <van-dialog

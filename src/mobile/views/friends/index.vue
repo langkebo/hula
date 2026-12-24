@@ -68,7 +68,7 @@
     <div class="custom-rounded flex-1 bg-[--tjg-glass-row-bg]">
       <!-- 卡片头部 -->
       <div
-        class="flex items-center justify-between py-15px px-16px text-[length:var(--tjg-font-size-base)] border-b border-[--tjg-border-default]">
+        class="relative z-1 flex items-center justify-between py-15px px-16px text-[length:var(--tjg-font-size-base)] border-b border-[--tjg-border-default]">
         <span class="font-medium">{{ t('mobile_contact.my_chat') }}</span>
         <div v-clickable class="flex items-center gap-8px" @click="toMessage">
           <span

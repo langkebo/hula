@@ -962,6 +962,27 @@ describe('MatrixNotificationService', () => {
       const folded = matrixNotificationService.buildNotificationDisplay('Title', 'the deploy is green')
       expect(folded.title).not.toMatch(/[[\]*•]/)
     })
+
+    it('prefixes mention tag so mentions are distinguishable from normal messages (D-02)', () => {
+      const t = useI18nGlobal().t
+      const normal = matrixNotificationService.buildNotificationDisplay('Title', 'hello')
+      const mention = matrixNotificationService.buildNotificationDisplay('Title', 'hello', { mention: true })
+      expect(mention.body).toBe(`${t('message.message_list.mention_tag')} hello`)
+      expect(mention.body).not.toBe(normal.body)
+    })
+
+    it('never emits an empty body and keeps encrypted mentions folded (D-02)', () => {
+      const t = useI18nGlobal().t
+      const empty = matrixNotificationService.buildNotificationDisplay('Title', '   ')
+      expect(empty.body).toBe(t('message.notify.new_message'))
+
+      const encryptedMention = matrixNotificationService.buildNotificationDisplay('Title', 'secret plaintext', {
+        encrypted: true,
+        mention: true
+      })
+      expect(encryptedMention.body).toBe(`${t('message.message_list.mention_tag')} ${t('message.notify.folded')}`)
+      expect(encryptedMention.body).not.toContain('secret plaintext')
+    })
   })
 
   describe('successful operations', () => {

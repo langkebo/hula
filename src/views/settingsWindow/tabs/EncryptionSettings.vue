@@ -20,6 +20,18 @@
       </div>
     </div>
 
+    <div
+      v-if="localCryptoStoreStale"
+      class="trust-degraded-banner"
+      data-testid="stale-crypto-store-banner"
+      role="alert">
+      <Icon icon="mdi:database-alert-outline" :width="18" />
+      <div class="trust-degraded-content">
+        <div class="trust-degraded-title">{{ t('setting.encryption.local_store_stale_title') }}</div>
+        <div class="trust-degraded-desc">{{ t('setting.encryption.local_store_stale_desc') }}</div>
+      </div>
+    </div>
+
     <div class="settings-section">
       <h3 class="section-title">{{ t('setting.encryption.key_section') }}</h3>
       <div class="key-status" :class="encryptionEnabled ? 'key-status-active' : 'key-status-inactive'">
@@ -306,6 +318,7 @@ const {
   verifiedDevicesCount,
   unverifiedDevicesCount,
   trustDegraded,
+  localCryptoStoreStale,
   refreshEncryptionSettings,
   cancelPendingVerification
 } = useEncryptionSettings()

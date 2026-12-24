@@ -45,7 +45,7 @@ const mockManager = {
   setFriendDisplayName: vi.fn(),
   updateFriendNote: vi.fn(),
   setFriendNote: vi.fn(),
-  setFriendStatus: vi.fn()
+  updateFriendStatus: vi.fn()
 }
 
 const mockSync = {
@@ -337,47 +337,57 @@ describe('setFriendNote', () => {
 })
 
 describe('setFriendStatus', () => {
+  beforeEach(() => {
+    mockSync.requireFriendManager.mockResolvedValue(mockManager)
+    mockManager.updateFriendStatus.mockResolvedValue(undefined)
+  })
+
   it('favorite 状态委托给 matrixSpecialFriendService.addSpecialFriend', async () => {
     vi.mocked(matrixSpecialFriendService.addSpecialFriend).mockResolvedValue(undefined)
 
     await operations.setFriendStatus('@alice:example.org', 'favorite')
 
     expect(matrixSpecialFriendService.addSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-    expect(mockManager.setFriendStatus).not.toHaveBeenCalled()
+    expect(mockManager.updateFriendStatus).not.toHaveBeenCalled()
   })
 
-  it('accepted 状态仅移除特别关注并本地处理，不调用后端', async () => {
+  it('accepted 状态移除特别关注并同步服务端解除屏蔽（normal）', async () => {
     vi.mocked(matrixSpecialFriendService.removeSpecialFriend).mockResolvedValue(undefined)
 
     await operations.setFriendStatus('@alice:example.org', 'accepted')
 
     expect(matrixSpecialFriendService.removeSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-    expect(mockManager.setFriendStatus).not.toHaveBeenCalled()
+    expect(mockManager.updateFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'normal')
   })
 
-  it('normal 状态仅移除特别关注并本地处理', async () => {
+  it('normal 状态移除特别关注并同步服务端解除屏蔽（normal）', async () => {
     vi.mocked(matrixSpecialFriendService.removeSpecialFriend).mockResolvedValue(undefined)
 
     await operations.setFriendStatus('@alice:example.org', 'normal')
 
     expect(matrixSpecialFriendService.removeSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-    expect(mockManager.setFriendStatus).not.toHaveBeenCalled()
+    expect(mockManager.updateFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'normal')
   })
 
-  it('blocked 状态移除特别关注后调用 manager.setFriendStatus', async () => {
+  it('blocked 状态移除特别关注后调用 SDK manager.updateFriendStatus', async () => {
     vi.mocked(matrixSpecialFriendService.removeSpecialFriend).mockResolvedValue(undefined)
-    mockSync.requireFriendManager.mockResolvedValue(mockManager)
-    mockManager.setFriendStatus.mockResolvedValue(undefined)
 
     await operations.setFriendStatus('@alice:example.org', 'blocked')
 
     expect(matrixSpecialFriendService.removeSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-    expect(mockManager.setFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'blocked')
+    expect(mockManager.updateFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'blocked')
   })
 
-  it('manager 无 setFriendStatus 方法时抛出错误', async () => {
+  it('服务端解除屏蔽失败时向上抛错，避免本地伪成功', async () => {
     vi.mocked(matrixSpecialFriendService.removeSpecialFriend).mockResolvedValue(undefined)
-    mockSync.requireFriendManager.mockResolvedValue({ ...mockManager, setFriendStatus: undefined })
+    mockManager.updateFriendStatus.mockRejectedValue(new Error('blocked update failed'))
+
+    await expect(operations.setFriendStatus('@alice:example.org', 'accepted')).rejects.toThrow('blocked update failed')
+  })
+
+  it('manager 无 updateFriendStatus 方法时抛出错误', async () => {
+    vi.mocked(matrixSpecialFriendService.removeSpecialFriend).mockResolvedValue(undefined)
+    mockSync.requireFriendManager.mockResolvedValue({ ...mockManager, updateFriendStatus: undefined })
 
     await expect(operations.setFriendStatus('@alice:example.org', 'blocked' as FriendStatus)).rejects.toThrow(
       'translated:matrix_error.friends.status_update_unsupported'

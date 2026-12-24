@@ -36,7 +36,7 @@ export type FriendServiceEventHandler = (data?: unknown) => void
 export type FriendManagerCompat = FriendManager & {
   updateFriendNote?: (userId: string, note: string) => Promise<void>
   setFriendNote?: (userId: string, note: string) => Promise<void>
-  setFriendStatus?: (userId: string, status: FriendStatus) => Promise<void>
+  updateFriendStatus?: (userId: string, status: FriendStatus | string) => Promise<void>
 }
 
 /** 获取好友的用户 ID

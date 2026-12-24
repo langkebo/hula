@@ -192,6 +192,7 @@ export type Messages = {
     "new_messages": "新消息",
     "ignore_all": "忽略全部",
     "folded": "内容已隐藏",
+    "new_message": "发来一条新消息",
     "keyword_hit": "关键词命中：{body}"
   },
   "tray": {
@@ -521,6 +522,7 @@ export type KeyPaths =
   | "message.notify.new_messages"
   | "message.notify.ignore_all"
   | "message.notify.folded"
+  | "message.notify.new_message"
   | "message.notify.keyword_hit"
   | "message.tray.online_status_window_title"
   | "message.tray.more_status"

@@ -27,6 +27,15 @@ export function resetAppForegroundStateForTest(): void {
   initialized = false
 }
 
+/** 应用回到前台或冷启动时清理遗留的系统通知（D-02：旧通知记录残留）。 */
+function clearSystemNotifications(): void {
+  import('@tauri-apps/plugin-notification')
+    .then(({ cancelAll }) => cancelAll())
+    .catch((err) => {
+      logger.warn('清理系统通知失败:', err)
+    })
+}
+
 /**
  * 启动应用前后台状态追踪（全局只注册一次）。
  *
@@ -42,6 +51,9 @@ export function initAppForegroundTracking(): void {
     return
   }
 
+  // 冷启动后通知栏可能还留着上一次进程的通知，进入应用即清空
+  clearSystemNotifications()
+
   import('@tauri-apps/api/event')
     .then(({ listen }) => {
       void listen('system-backgrounded', () => {
@@ -51,6 +63,7 @@ export function initAppForegroundTracking(): void {
       })
       void listen('system-resumed', () => {
         nativeBackgrounded = false
+        clearSystemNotifications()
       }).catch((err) => {
         logger.warn('监听 system-resumed 事件失败:', err)
       })

@@ -12,6 +12,10 @@
  * 「允许其他用户看到您的在线状态」关闭时心跳不上报 online, 而是下发一次 offline
  * 降级 (见 pushOfflineDowngrade), 让对端在一个心跳周期内同步为离线。
  *
+ * K-74 生命周期口径：应用退到后台（Android HOME 原生 system-backgrounded / 页面不可见）
+ * 立即上报 offline 并暂停心跳；回到前台恢复心跳并立即补发 online。强杀无法上报时，
+ * 由 homeserver 按 `server.idle_timeout`（默认 300s，可配置）把超时的 online 判为离线。
+ *
  * 由 SessionBootstrapService 在登录成功后调用 startPresenceHeartbeat(),
  * 登出或 onUnmounted 调用 stopPresenceHeartbeat().
  */
@@ -20,6 +24,7 @@ import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixPresenceService, type PresenceState } from '@/services/matrix/user/MatrixPresenceService'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useUserStore } from '@/stores/domains/user/user'
+import { hasTauriRuntime } from '@/utils/AppHarness'
 import { createLogger } from '@/utils/Logger'
 import { mapPresenceToOnlineStatus } from '@/utils/presenceStatus'
 import { getLastSentPresence, resetSentPresence } from '@/utils/userStatus'
@@ -30,6 +35,11 @@ const logger = createLogger('usePresenceHeartbeat')
 export const PRESENCE_HEARTBEAT_INTERVAL_MS = 45 * 1000
 
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+let heartbeatRunning = false
+let appInBackground = false
+let lifecycleGeneration = 0
+let unlistenLifecycle: Array<() => void> = []
+let visibilityListener: (() => void) | null = null
 
 /**
  * 用服务返回的生效值镜像本地 activeStatus，避免本地显示在线而对端看不到。
@@ -97,19 +107,115 @@ export async function pushOnlineForTest(): Promise<void> {
   await pushOnline()
 }
 
-export function startPresenceHeartbeat(): void {
-  stopPresenceHeartbeat()
+async function pushBackgroundOffline(): Promise<void> {
+  if (!matrixClientService.getClient()) return
+  try {
+    const effective = await matrixPresenceService.setPresence('offline')
+    mirrorLocalActiveStatus(effective)
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err)
+    logger.warn(`[PresenceHeartbeat] 后台切换 setPresence(offline) 失败: ${errMsg}`)
+  }
+}
 
+function clearHeartbeatTimer(): void {
+  if (heartbeatTimer !== null) {
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+}
+
+function scheduleHeartbeatTimer(): void {
+  clearHeartbeatTimer()
   heartbeatTimer = setInterval(() => {
     void pushOnline()
   }, PRESENCE_HEARTBEAT_INTERVAL_MS)
 }
 
-export function stopPresenceHeartbeat(): void {
-  if (heartbeatTimer !== null) {
-    clearInterval(heartbeatTimer)
-    heartbeatTimer = null
+/**
+ * 应用退到后台（Android HOME / 页面不可见）：立即上报 offline 并停掉心跳，
+ * 避免后台期间仍被好友看到在线。
+ */
+export function handleAppBackgrounded(): void {
+  if (!heartbeatRunning || appInBackground) return
+  appInBackground = true
+  clearHeartbeatTimer()
+  void pushBackgroundOffline()
+}
+
+/**
+ * 应用回到前台：恢复心跳定时器并立即补一次 online 上报，减少恢复延迟。
+ */
+export function handleAppResumed(): void {
+  if (!heartbeatRunning || !appInBackground) return
+  appInBackground = false
+  scheduleHeartbeatTimer()
+  void pushOnline()
+}
+
+function registerLifecycleListeners(): void {
+  lifecycleGeneration += 1
+  const generation = lifecycleGeneration
+
+  if (typeof document !== 'undefined') {
+    visibilityListener = () => {
+      if (document.visibilityState === 'hidden') {
+        handleAppBackgrounded()
+      } else {
+        handleAppResumed()
+      }
+    }
+    document.addEventListener('visibilitychange', visibilityListener)
   }
+
+  if (!hasTauriRuntime()) return
+
+  import('@tauri-apps/api/event')
+    .then(({ listen }) => {
+      const registrations = [
+        listen('system-backgrounded', () => handleAppBackgrounded()),
+        listen('system-resumed', () => handleAppResumed())
+      ]
+      void Promise.all(registrations)
+        .then((fns) => {
+          if (generation !== lifecycleGeneration) {
+            fns.forEach((unlisten) => unlisten())
+            return
+          }
+          unlistenLifecycle = fns
+        })
+        .catch((err) => {
+          logger.warn('注册 presence 生命周期事件失败:', err)
+        })
+    })
+    .catch((err) => {
+      logger.warn('加载 Tauri 事件模块失败:', err)
+    })
+}
+
+function unregisterLifecycleListeners(): void {
+  lifecycleGeneration += 1
+  if (visibilityListener && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', visibilityListener)
+  }
+  visibilityListener = null
+  unlistenLifecycle.forEach((unlisten) => unlisten())
+  unlistenLifecycle = []
+}
+
+export function startPresenceHeartbeat(): void {
+  stopPresenceHeartbeat()
+
+  heartbeatRunning = true
+  scheduleHeartbeatTimer()
+  registerLifecycleListeners()
+}
+
+export function stopPresenceHeartbeat(): void {
+  heartbeatRunning = false
+  appInBackground = false
+  clearHeartbeatTimer()
+  unregisterLifecycleListeners()
   // 登出（或重新登录）后若开关仍关闭，需要重新下发一次 offline 降级
   resetSentPresence()
 }

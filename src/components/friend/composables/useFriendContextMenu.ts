@@ -48,6 +48,7 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
   const selectedFriend = ref<MatrixContact | null>(null)
 
   const contextMenuItems = computed(() => {
+    const isBlocked = selectedFriend.value?.friendStatus === 'blocked'
     const items = [
       { label: t('friend.context.send_message'), icon: 'message' },
       { label: t('friend.context.voice_call'), icon: 'phone' },
@@ -59,7 +60,9 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
       { label: 'divider', icon: '' },
       { label: t('friend.context.set_favorite'), icon: 'star' },
       { label: t('friend.context.set_normal'), icon: 'user' },
-      { label: t('friend.context.set_blocked'), icon: 'block' },
+      isBlocked
+        ? { label: t('friend.context.unblock'), icon: 'block' }
+        : { label: t('friend.context.set_blocked'), icon: 'block' },
       { label: 'divider', icon: '' },
       { label: t('friend.context.remove'), icon: 'delete' }
     ]
@@ -237,6 +240,9 @@ export function useFriendContextMenu({ contextMenuRef, onCreateDm }: UseFriendCo
         break
       case t('friend.context.set_blocked'):
         await contactStore.setFriendStatus(friend.userId, 'blocked')
+        break
+      case t('friend.context.unblock'):
+        await contactStore.setFriendStatus(friend.userId, 'accepted')
         break
       case t('friend.context.remove'):
         await performRemoveFriend(friend)

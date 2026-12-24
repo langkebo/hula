@@ -98,7 +98,10 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
   const title = notificationConfig.showSender ? senderName : useI18nGlobal().t('message.notify.new_messages')
   // 加密消息（含解密回填后的消息）通知正文强制折叠，不输出明文。
   const encrypted = msg.message.body.hasEncryption === true || msg.message.isBadEncrypted === true
-  const display = matrixNotificationService.buildNotificationDisplay(title, notificationBody, { encrypted })
+  const display = matrixNotificationService.buildNotificationDisplay(title, notificationBody, {
+    encrypted,
+    mention: isMention
+  })
 
   // 发送前先判权限：`sendNotification` 返回 void，没有 Promise 可 await，
   // 插件内部 invoke 失败也接不住，唯一能做的失败隔离就是"没权限就不发"。

@@ -258,11 +258,8 @@ export class MatrixFriendOperations {
     }
   }
 
-  /** 设置好友状态
-   */
+  /** 设置好友状态（屏蔽 / 解除屏蔽 / 取消收藏等），统一走 SDK FriendManager.updateFriendStatus */
   async setFriendStatus(userId: string, status: FriendStatus): Promise<void> {
-    let manager: FriendManagerCompat | null = null
-
     try {
       if (status === 'favorite') {
         await matrixSpecialFriendService.addSpecialFriend(userId)
@@ -272,22 +269,18 @@ export class MatrixFriendOperations {
       }
 
       await matrixSpecialFriendService.removeSpecialFriend(userId)
-      bumpFriendsGeneration()
 
-      // 'accepted' 和 'normal' 是默认关系状态，无需调用后端 API
-      if (status === 'accepted' || status === 'normal') {
-        logger.info(`[MatrixFriend] 设置好友状态成功（本地默认状态，无需后端调用）: ${userId} -> ${status}`)
-        bumpFriendsGeneration()
-        return
-      }
-
-      manager = await this.sync.requireFriendManager()
-      if (typeof manager?.setFriendStatus !== 'function') {
+      const manager = await this.sync.requireFriendManager()
+      const updateStatus = (manager as FriendManagerCompat).updateFriendStatus
+      if (typeof updateStatus !== 'function') {
         throw new Error(useI18nGlobal().t('matrix_error.friends.status_update_unsupported', { status }))
       }
 
-      await manager.setFriendStatus(userId, status)
-      logger.info(`[MatrixFriend] 设置好友状态成功: ${userId} -> ${status}`)
+      // K-80：'accepted'/'normal' 必须调用后端解除屏蔽；旧实现本地直接返回，
+      // 服务端仍保持 blocked，导致对端关系与好友列表不同步。
+      const serverStatus = status === 'accepted' ? 'normal' : status
+      await updateStatus.call(manager, userId, serverStatus)
+      logger.info(`[MatrixFriend] 设置好友状态成功: ${userId} -> ${serverStatus}`)
       bumpFriendsGeneration()
     } catch (err) {
       logger.error(`[MatrixFriend] 设置好友状态失败: ${err}`)

@@ -117,4 +117,40 @@ describe('usePresenceHeartbeat', () => {
     await flushMicro()
     expect(setPresenceMock).toHaveBeenCalledTimes(1)
   })
+
+  it('应用退到后台立即上报 offline 并停跳，回前台恢复 online 与心跳 (K-74)', async () => {
+    let visibility: DocumentVisibilityState = 'visible'
+    const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+
+    startPresenceHeartbeat()
+
+    visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushMicro()
+
+    expect(setPresenceMock).toHaveBeenCalledTimes(1)
+    expect(setPresenceMock).toHaveBeenCalledWith('offline')
+    expect(userStoreMock.userInfo.activeStatus).toBe(OnlineEnum.OFFLINE)
+
+    // 后台期间即使时间流逝也不再发 online 心跳
+    setPresenceMock.mockClear()
+    vi.advanceTimersByTime(PRESENCE_HEARTBEAT_INTERVAL_MS * 2)
+    await flushMicro()
+    expect(setPresenceMock).not.toHaveBeenCalled()
+
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushMicro()
+
+    expect(setPresenceMock).toHaveBeenCalledWith('online')
+    expect(userStoreMock.userInfo.activeStatus).toBe(OnlineEnum.ONLINE)
+
+    // 回到前台后定时心跳恢复
+    setPresenceMock.mockClear()
+    vi.advanceTimersByTime(PRESENCE_HEARTBEAT_INTERVAL_MS)
+    await flushMicro()
+    expect(setPresenceMock).toHaveBeenCalledWith('online')
+
+    visibilitySpy.mockRestore()
+  })
 })

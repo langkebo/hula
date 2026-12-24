@@ -274,7 +274,8 @@ async function handleSearchNavigate(entry: MobileSettingsSearchEntry) {
 
 const currentStatusId = computed(() => userStatusStore.stateId || 'online')
 
-const statusOptions = [
+// 用 computed 让文案随 locale 响应式更新：静态数组在语言切换后会残留旧语言
+const statusOptions = computed(() => [
   {
     id: 'online',
     label: t('mobile_setting.status_online'),
@@ -299,10 +300,10 @@ const statusOptions = [
     symbol: 'circle-outline',
     color: 'var(--tjg-text-quaternary)'
   }
-]
+])
 
 const currentStatus = computed(() => {
-  return statusOptions.find((s) => s.id === currentStatusId.value) || statusOptions[0]
+  return statusOptions.value.find((s) => s.id === currentStatusId.value) || statusOptions.value[0]
 })
 
 const statusLabel = computed(() => currentStatus.value.label)

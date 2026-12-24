@@ -51,7 +51,7 @@ const mockFriendManager = {
   cancelFriendRequest: vi.fn(),
   removeFriend: vi.fn(),
   setFriendNote: vi.fn(),
-  setFriendStatus: vi.fn(),
+  updateFriendStatus: vi.fn(),
   getFriendInfo: vi.fn(),
   sync: vi.fn(),
   on: vi.fn()
@@ -210,16 +210,18 @@ describe('MatrixFriendService', () => {
       await matrixFriendOperations.setFriendStatus('@alice:example.org', 'favorite')
 
       expect(matrixSpecialFriendService.addSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-      expect(mockFriendManager.setFriendStatus).not.toHaveBeenCalled()
+      expect(mockFriendManager.updateFriendStatus).not.toHaveBeenCalled()
     })
 
-    it('should remove special friend when restoring normal status', async () => {
-      ;(matrixFriendService as unknown as { friendManager: unknown }).friendManager = mockFriendManager
+    it('should remove special friend and restore normal status on friend manager', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        friendManager: mockFriendManager
+      } as unknown as MatrixClient)
 
       await matrixFriendOperations.setFriendStatus('@alice:example.org', 'accepted')
 
       expect(matrixSpecialFriendService.removeSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-      expect(mockFriendManager.setFriendStatus).not.toHaveBeenCalled()
+      expect(mockFriendManager.updateFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'normal')
     })
 
     it('should still delegate non-favorite status updates to friend manager', async () => {
@@ -230,7 +232,7 @@ describe('MatrixFriendService', () => {
       await matrixFriendOperations.setFriendStatus('@alice:example.org', 'blocked')
 
       expect(matrixSpecialFriendService.removeSpecialFriend).toHaveBeenCalledWith('@alice:example.org')
-      expect(mockFriendManager.setFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'blocked')
+      expect(mockFriendManager.updateFriendStatus).toHaveBeenCalledWith('@alice:example.org', 'blocked')
     })
 
     it('should delegate special friends reads to special friend service', async () => {

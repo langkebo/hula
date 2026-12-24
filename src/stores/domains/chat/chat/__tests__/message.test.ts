@@ -925,6 +925,9 @@ describe('ChatMessageStore', () => {
       await flushPromises()
     }
 
+    /** D-02：提及消息的通知正文带提及前缀，便于与普通消息区分 */
+    const withMentionTag = (body: string) => `${useI18nGlobal().t('message.message_list.mention_tag')} ${body}`
+
     beforeEach(() => {
       // updateConfig 是合并语义，必须同时复位 events 与关键词展示偏好，否则用例互相污染
       localStorage.clear()
@@ -954,7 +957,7 @@ describe('ChatMessageStore', () => {
       const payload = lastSentOptions()
       expect(payload).toMatchObject({
         title: 'Alice',
-        body: 'hello there'
+        body: withMentionTag('hello there')
       })
       // mxc:// 不是可渲染的 OS 图标；传 icon（哪怕空串）还会关掉桌面的应用图标回落
       expect(payload).not.toHaveProperty('icon')
@@ -995,7 +998,7 @@ describe('ChatMessageStore', () => {
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
       const payload = lastSentOptions()
-      expect(payload.body).toBe(useI18nGlobal().t('message.notify.folded'))
+      expect(payload.body).toBe(withMentionTag(useI18nGlobal().t('message.notify.folded')))
       expect(payload.title).toBe('Alice')
     })
 
@@ -1010,7 +1013,7 @@ describe('ChatMessageStore', () => {
       expect(JSON.stringify(payload)).not.toContain('Alice')
       expect(JSON.stringify(payload)).not.toContain('mxc://')
       expect(payload.title).toBe(useI18nGlobal().t('message.notify.new_messages'))
-      expect(payload.body).toBe('hello there')
+      expect(payload.body).toBe(withMentionTag('hello there'))
     })
 
     it('ignores messages that do not mention the current user', async () => {
@@ -1046,7 +1049,7 @@ describe('ChatMessageStore', () => {
       await pushMessage(store, threadMentionMessage('6', 'threaded hello'))
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
-      expect(lastSentOptions().body).toBe('threaded hello')
+      expect(lastSentOptions().body).toBe(withMentionTag('threaded hello'))
     })
 
     it('stops notifying for a thread mention once the thread switch is off', async () => {
@@ -1066,7 +1069,7 @@ describe('ChatMessageStore', () => {
       await flushPromises()
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
-      expect(lastSentOptions().body).toBe('plain hello')
+      expect(lastSentOptions().body).toBe(withMentionTag('plain hello'))
     })
 
     it('stays silent for a threaded reply that does not mention the current user', async () => {
@@ -1172,7 +1175,7 @@ describe('ChatMessageStore', () => {
       await pushMessage(store, mentionMessage('17', 'loud again'))
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
-      expect(lastSentOptions().body).toBe('loud again')
+      expect(lastSentOptions().body).toBe(withMentionTag('loud again'))
     })
 
     it('still notifies while DND is enabled but the window does not cover now', async () => {
@@ -1187,7 +1190,7 @@ describe('ChatMessageStore', () => {
       await pushMessage(store, mentionMessage('18', 'outside the window'))
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
-      expect(lastSentOptions().body).toBe('outside the window')
+      expect(lastSentOptions().body).toBe(withMentionTag('outside the window'))
     })
 
     it('folds the body of an encrypted message even with default content summary and keyword highlight', async () => {
@@ -1243,7 +1246,7 @@ describe('ChatMessageStore', () => {
       await flushPromises()
 
       expect(sendNotification).toHaveBeenCalledTimes(1)
-      expect(lastSentOptions().body).toBe(useI18nGlobal().t('message.notify.folded'))
+      expect(lastSentOptions().body).toBe(withMentionTag(useI18nGlobal().t('message.notify.folded')))
 
       // 同一消息重复触发解密回填不会重复通知
       store.notifyMessage('35', 'room-1')
@@ -1287,7 +1290,7 @@ describe('ChatMessageStore', () => {
 
         expect(sendNotification).toHaveBeenCalledTimes(1)
         expect(lastSentOptions().title).toBe('Alice')
-        expect(lastSentOptions().body).toBe(useI18nGlobal().t('message.notify.folded'))
+        expect(lastSentOptions().body).toBe(withMentionTag(useI18nGlobal().t('message.notify.folded')))
 
         // 重复触发解密回填不会重复通知
         store.notifyMessage('36', 'room-1')

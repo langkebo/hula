@@ -96,7 +96,8 @@ export type Messages = {
     "remove": "删除好友",
     "friend_offline": "对方当前离线，无法发起通话",
     "video_call": "视频通话",
-    "voice_call": "语音通话"
+    "voice_call": "语音通话",
+    "unblock": "解除屏蔽"
   },
   "federated_user": "联邦用户",
   "detail": {
@@ -152,7 +153,10 @@ export type Messages = {
     "mutual_rooms_load_error": "加载共同房间失败",
     "mutual_rooms_retry": "重试",
     "mutual_rooms_load_more": "加载更多",
-    "mutual_rooms_untitled": "未命名房间"
+    "mutual_rooms_untitled": "未命名房间",
+    "block_saved": "已屏蔽该好友",
+    "unblock_saved": "已解除屏蔽",
+    "block_error": "操作失败，请重试"
   },
   "secret_chat": {
     "success": "已设为私密好友"
@@ -293,6 +297,7 @@ export type KeyPaths =
   | "friend.context.friend_offline"
   | "friend.context.video_call"
   | "friend.context.voice_call"
+  | "friend.context.unblock"
   | "friend.federated_user"
   | "friend.detail.title"
   | "friend.detail.last_seen"
@@ -345,6 +350,9 @@ export type KeyPaths =
   | "friend.detail.mutual_rooms_retry"
   | "friend.detail.mutual_rooms_load_more"
   | "friend.detail.mutual_rooms_untitled"
+  | "friend.detail.block_saved"
+  | "friend.detail.unblock_saved"
+  | "friend.detail.block_error"
   | "friend.secret_chat.success"
   | "friend.list.title"
   | "friend.list.search"

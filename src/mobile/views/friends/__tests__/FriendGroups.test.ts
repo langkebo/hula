@@ -101,6 +101,59 @@ describe('FriendGroups', () => {
     expect(getFriendGroupsMock).toHaveBeenCalled()
   })
 
+  it('零分组空态下仍显示创建入口并可新建（K-79）', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="friend-groups-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="friend-groups-create"]').exists()).toBe(true)
+
+    getFriendGroupsMock.mockResolvedValue([{ group_id: 'g1', name: '家人' }])
+    vmOf(wrapper).newGroupName = '家人'
+    await vmOf(wrapper).handleCreate()
+
+    expect(createFriendGroupMock).toHaveBeenCalledWith('家人')
+    expect(vmOf(wrapper).groups.map((group) => group.name)).toContain('家人')
+  })
+
+  it('重启/重新挂载后保留新增与重命名结果（K-79）', async () => {
+    const serverGroups: Array<{ group_id: string; name: string }> = []
+    getFriendGroupsMock.mockImplementation(async () => [...serverGroups])
+    createFriendGroupMock.mockImplementation(async (name: string) => {
+      const created = { group_id: 'g1', name }
+      serverGroups.push(created)
+      return created
+    })
+    renameFriendGroupMock.mockImplementation(async (groupId: string, name: string) => {
+      const target = serverGroups.find((group) => group.group_id === groupId)
+      if (target) target.name = name
+    })
+    deleteFriendGroupMock.mockImplementation(async (groupId: string) => {
+      const index = serverGroups.findIndex((group) => group.group_id === groupId)
+      if (index >= 0) serverGroups.splice(index, 1)
+    })
+
+    const first = mountPage()
+    await flushPromises()
+    vmOf(first).newGroupName = '家人'
+    await vmOf(first).handleCreate()
+    vmOf(first).openRename({ group_id: 'g1', name: '家人' })
+    vmOf(first).renameInput = '亲戚'
+    await vmOf(first).handleRename()
+    expect(vmOf(first).groups.map((group) => group.name)).toEqual(['亲戚'])
+    first.unmount()
+
+    // 模拟冷启动重新进入页面：分组应从服务端回读而不是只存在组件内存
+    const second = mountPage()
+    await flushPromises()
+    expect(vmOf(second).groups.map((group) => group.name)).toEqual(['亲戚'])
+
+    await vmOf(second).handleDelete('g1')
+    expect(deleteFriendGroupMock).toHaveBeenCalledWith('g1')
+    expect(vmOf(second).groups).toHaveLength(0)
+    second.unmount()
+  })
+
   it('加载失败时提示且不崩溃', async () => {
     getFriendGroupsMock.mockRejectedValueOnce(new Error('boom'))
     const wrapper = mountPage()

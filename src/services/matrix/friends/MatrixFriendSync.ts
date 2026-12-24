@@ -5,10 +5,11 @@ import { isFriendManagerRegistered } from '../extensions/managerExtensions'
 import { synapseFriendExtensionService } from '../extensions/SynapseFriendExtensionService'
 import { matrixClientService } from '../MatrixClientService'
 import { FriendEvent } from '../sdkRuntimeConstants'
-import { friendEventBus } from './friendEvents'
+import { bumpFriendsGeneration, friendEventBus } from './friendEvents'
 import {
   type FriendManagerCompat,
   type FriendSyncState,
+  getFriendUserId,
   getRequestUserId,
   normalizeSynapseFriendRequest,
   toFriendRequest,
@@ -357,6 +358,7 @@ export class MatrixFriendSync {
   private async pollFriendRequests(): Promise<boolean> {
     const prevIncomingIds = new Set(this.syncState.incomingRequests.map((r) => r.user_id))
     const prevOutgoingIds = new Set(this.syncState.outgoingRequests.map((r) => r.user_id))
+    const prevFriendIds = new Set(this.syncState.friends.map((f) => getFriendUserId(f)).filter(Boolean))
 
     let wasRateLimited = false
 
@@ -397,7 +399,19 @@ export class MatrixFriendSync {
 
     // 检测出站请求变化
     const newOutgoing = this.syncState.outgoingRequests.filter((r) => !prevOutgoingIds.has(r.user_id))
-    if (newIncoming.length > 0 || newOutgoing.length > 0) {
+
+    // K-72：好友关系可能由对端发起删除/通过（服务端不推送事件），轮询需要对比好友列表
+    // 变化：删除项触发 friendRemoved 并失效好友缓存，列表变化统一触发 sync 刷新 UI。
+    const currentFriendIds = new Set(this.syncState.friends.map((f) => getFriendUserId(f)).filter(Boolean))
+    const removedFriendIds = [...prevFriendIds].filter((id) => !currentFriendIds.has(id))
+    const addedFriendIds = [...currentFriendIds].filter((id) => !prevFriendIds.has(id))
+    for (const userId of removedFriendIds) {
+      bumpFriendsGeneration()
+      this.emit('friendRemoved', userId)
+      logger.info(`[MatrixFriend] 轮询同步：好友已移除 ${userId}`)
+    }
+    const friendsChanged = removedFriendIds.length > 0 || addedFriendIds.length > 0
+    if (newIncoming.length > 0 || newOutgoing.length > 0 || friendsChanged) {
       this.emit('sync', this.syncState)
     }
 

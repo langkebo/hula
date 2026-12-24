@@ -52,17 +52,33 @@ pub async fn set_complete(app: AppHandle, task: String) -> Result<(), ()> {
 /// Android 通知插件的 `actionPerformed` 载荷缺少 `extra`（`notification` 为 null），
 /// 改由本地 hula 插件从 Activity Intent 读取 `NotificationId` / `NotificationUserAction`，
 /// 前端通过该命令取回后按通知 ID 反查会话。无待处理点击时返回 None。
+/// 启动 Android 消息同步保活前台服务的结果（D-01）。
+///
+/// `started=false` 表示原生判定当前不在前台而未发起 `startForegroundService`，
+/// 前端保留未启动状态并在 `system-resumed` 时重试。
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct MessageKeepAliveStartStatus {
+    pub started: bool,
+    pub reason: Option<String>,
+}
+
 /// 启动 Android 消息同步保活前台服务（登录进入主界面后调用）。
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub async fn start_message_keep_alive(app: AppHandle) -> Result<(), String> {
+pub async fn start_message_keep_alive(
+    app: AppHandle,
+) -> Result<MessageKeepAliveStartStatus, String> {
     let result =
         tauri::async_runtime::spawn_blocking(move || app.hula().start_message_keep_alive())
             .await
             .map_err(|err| format!("start_message_keep_alive join error: {err}"))?;
 
     match result {
-        Ok(()) => Ok(()),
+        Ok(response) => Ok(MessageKeepAliveStartStatus {
+            started: response.started,
+            reason: response.reason,
+        }),
         Err(err) => {
             tracing::warn!("start_message_keep_alive failed: {err}");
             Err(err.to_string())

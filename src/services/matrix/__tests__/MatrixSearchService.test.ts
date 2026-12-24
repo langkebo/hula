@@ -278,6 +278,35 @@ describe('MatrixSearchService', () => {
       expect(res.results[0]?.eventId).toBe('$remote_1')
     })
 
+    it('falls back to decrypted room timeline when local index and server have no hits (D-05)', async () => {
+      vi.mocked(matrixWorkerHost, true).isStarted = true
+      vi.mocked(matrixWorkerHost.querySearchIndex).mockResolvedValue({ messages: [] })
+      const makeEvent = (id: string, body: string, opts: { ts?: number; redacted?: boolean } = {}) => ({
+        getType: () => 'm.room.message',
+        getContent: () => ({ msgtype: 'm.text', body }),
+        getId: () => id,
+        getSender: () => '@alice:example.com',
+        getTs: () => opts.ts ?? 1,
+        isRedacted: () => opts.redacted ?? false
+      })
+      vi.mocked(mockClient.getRoom!).mockReturnValue({
+        getLiveTimeline: () => ({
+          getEvents: () => [
+            makeEvent('$hit', '后台通知 T15R3-0-03 明文', { ts: 20 }),
+            makeEvent('$redacted', '后台通知 已撤回', { ts: 30, redacted: true }),
+            makeEvent('$miss', '别的消息', { ts: 40 })
+          ]
+        })
+      } as never)
+
+      const res = await matrixSearchService.searchRoomMessages('!room:example.com', '后台通知')
+
+      expect(res.results.map((r) => r.eventId)).toEqual(['$hit'])
+      expect(res.count).toBe(1)
+      expect(res.highlights).toEqual(['后台通知'])
+      expect(searchMgr.searchMessageText).not.toHaveBeenCalled()
+    })
+
     it('returns empty results for blank query without calling SearchManager', async () => {
       const res = await matrixSearchService.searchRoomMessages('!room:example.com', '   ')
 

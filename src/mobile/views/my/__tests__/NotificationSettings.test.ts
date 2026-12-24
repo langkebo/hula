@@ -1,6 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, reactive } from 'vue'
 import NotificationSettings from '../NotificationSettings.vue'
 
 const {
@@ -9,7 +9,9 @@ const {
   setPushRuleEnabledMock,
   setPushRuleActionsMock,
   getPermissionStatusMock,
-  requestSystemPermissionMock
+  requestSystemPermissionMock,
+  storeHolder,
+  setMessageSoundEnabledMock
 } = vi.hoisted(() => {
   return {
     showToastMock: vi.fn(),
@@ -17,7 +19,25 @@ const {
     setPushRuleEnabledMock: vi.fn().mockResolvedValue(undefined),
     setPushRuleActionsMock: vi.fn().mockResolvedValue(undefined),
     getPermissionStatusMock: vi.fn().mockResolvedValue('granted'),
-    requestSystemPermissionMock: vi.fn().mockResolvedValue(true)
+    requestSystemPermissionMock: vi.fn().mockResolvedValue(true),
+    storeHolder: { state: null as null | { messageSoundEnabled: boolean } },
+    setMessageSoundEnabledMock: vi.fn()
+  }
+})
+
+vi.mock('@/stores/domains/settings/setting', () => {
+  const state = reactive({ messageSoundEnabled: true })
+  storeHolder.state = state
+  return {
+    useSettingStore: () => ({
+      get messageSoundEnabled() {
+        return state.messageSoundEnabled
+      },
+      setMessageSoundEnabled: (value: boolean) => {
+        state.messageSoundEnabled = value
+        setMessageSoundEnabledMock(value)
+      }
+    })
   }
 })
 
@@ -135,6 +155,7 @@ describe('NotificationSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    storeHolder.state!.messageSoundEnabled = true
     getPushRulesMock.mockResolvedValue({ global: {} })
     getPermissionStatusMock.mockResolvedValue('granted')
     requestSystemPermissionMock.mockResolvedValue(true)
@@ -191,12 +212,61 @@ describe('NotificationSettings', () => {
     expect(setPushRuleEnabledMock).toHaveBeenCalled()
   })
 
-  it('handles sound toggle', async () => {
+  it('通知声音开关读写 setting store（与桌面端一致，可冷启动恢复）', async () => {
     const wrapper = mountComponent()
     await vi.dynamicImportSettled()
     const vm = wrapper.vm as any
-    await vm.handleSoundToggle(false)
-    expect(setPushRuleActionsMock).toHaveBeenCalled()
+
+    await switchInCell(wrapper, 'mobile_notifications.enable_sound').trigger('click')
+
+    expect(setMessageSoundEnabledMock).toHaveBeenCalledWith(false)
+    expect(storeHolder.state!.messageSoundEnabled).toBe(false)
+    expect(vm.soundEnabled).toBe(false)
+    // 不再写入错误的 room kind 推送规则
+    expect(setPushRuleActionsMock).not.toHaveBeenCalled()
+  })
+
+  it('冷启动后恢复已保存的关闭提示音状态', () => {
+    storeHolder.state!.messageSoundEnabled = false
+    const wrapper = mountComponent()
+    const vm = wrapper.vm as any
+    expect(vm.soundEnabled).toBe(false)
+  })
+
+  it('从 underride 默认规则恢复总开关与分组通知模式', async () => {
+    getPushRulesMock.mockResolvedValue({
+      global: {
+        override: [{ rule_id: '.m.rule.master', enabled: true, actions: [] }],
+        underride: [
+          { rule_id: '.m.rule.room_one_to_one', enabled: false, actions: ['notify'] },
+          {
+            rule_id: '.m.rule.message',
+            enabled: true,
+            actions: ['notify', { set_tweak: 'highlight', value: false }]
+          }
+        ]
+      }
+    })
+    const wrapper = mountComponent()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    expect(vm.notificationsEnabled).toBe(false)
+    expect(vm.roomNotifyMode).toBe('none')
+    expect(vm.groupNotifyMode).toBe('all')
+  })
+
+  it('从 underride 恢复被关闭的分组通知', async () => {
+    getPushRulesMock.mockResolvedValue({
+      global: {
+        override: [{ rule_id: '.m.rule.master', enabled: false, actions: [] }],
+        underride: [{ rule_id: '.m.rule.message', enabled: false, actions: ['notify'] }]
+      }
+    })
+    const wrapper = mountComponent()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    expect(vm.notificationsEnabled).toBe(true)
+    expect(vm.groupNotifyMode).toBe('none')
   })
 
   it('不再渲染三个零消费方的开关', () => {

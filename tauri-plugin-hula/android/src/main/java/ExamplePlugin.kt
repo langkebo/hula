@@ -2,11 +2,13 @@ package com.plugin.hula
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Process
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -179,19 +181,44 @@ class ExamplePlugin(private val activity: Activity): Plugin(activity) {
         invoke.resolve(JSObject())
     }
 
-    /** 启动消息同步保活前台服务（登录进入主界面后调用）。 */
+    /**
+     * 启动消息同步保活前台服务（登录进入主界面后调用）。
+     *
+     * D-01：应用不在前台（如通知权限弹窗刚关闭、应用已退后台）时调用
+     * `startForegroundService`，Android 12+ 会在 `Service.startForeground` 抛
+     * `ForegroundServiceStartNotAllowedException`；服务在 `startForeground` 成功前被销毁，
+     * 系统再补抛 `ForegroundServiceDidNotStartInTimeException` 导致进程崩溃。
+     * 这里在原生侧先判定前台状态，非前台直接返回 `started=false`，由前端回前台后（system-resumed）重试。
+     */
     @Command
     @Synchronized
     fun startMessageKeepAlive(invoke: Invoke) {
+        val ret = JSObject()
+        if (!isAppInForeground()) {
+            ret.put("started", false)
+            ret.put("reason", "background")
+            invoke.resolve(ret)
+            return
+        }
         val started = runCatching {
             val intent = Intent(activity, MessageSyncForegroundService::class.java).apply {
                 action = MessageSyncForegroundService.ACTION_START
             }
             ContextCompat.startForegroundService(activity, intent)
         }
-        val ret = JSObject()
         ret.put("started", started.isSuccess)
+        if (started.isFailure) {
+            started.exceptionOrNull()?.let { ret.put("reason", it.javaClass.simpleName) }
+        }
         invoke.resolve(ret)
+    }
+
+    /** 应用是否处于前台（有 resumed 的 Activity）；无法判定时保守返回 false，避免触发 FGS 限制崩溃。 */
+    private fun isAppInForeground(): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val processInfo = am.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() } ?: return false
+        return processInfo.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     /** 停止消息同步保活前台服务（退出登录时调用）。 */

@@ -347,6 +347,20 @@ describe('useFriendContextMenu', () => {
       expect(contactStoreMock.setFriendStatus).toHaveBeenCalledWith(friend.userId, 'blocked')
     })
 
+    it('已屏蔽好友菜单显示解除屏蔽并派发 setFriendStatus("accepted")', async () => {
+      const { menu } = setupMenu()
+      const friend = { ...makeFriend(), friendStatus: 'blocked' as const }
+      menu.selectedFriend.value = friend
+
+      const labels = menu.contextMenuItems.value.map((item) => item.label)
+      expect(labels).toContain('friend.context.unblock')
+      expect(labels).not.toContain('friend.context.set_blocked')
+
+      await menu.handleContextMenuSelect({ label: 'friend.context.unblock' })
+
+      expect(contactStoreMock.setFriendStatus).toHaveBeenCalledWith(friend.userId, 'accepted')
+    })
+
     it('opens the create-dm dialog instead of creating a room when no joined DM exists', async () => {
       getFriendDmRoomMock.mockResolvedValue({ room_id: '', exists: false })
       const onCreateDm = vi.fn()

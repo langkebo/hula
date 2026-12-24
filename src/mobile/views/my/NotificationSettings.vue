@@ -59,7 +59,7 @@
                 </div>
               </template>
               <template #right-icon>
-                <van-switch v-model="soundEnabled" :disabled="!notificationsEnabled" @change="handleSoundToggle" />
+                <van-switch v-model="soundEnabled" :disabled="!notificationsEnabled" />
               </template>
             </van-cell>
           </van-cell-group>
@@ -212,6 +212,7 @@ import {
   NOTIFICATION_PRIORITIES,
   type NotificationPriority
 } from '@/services/matrix/notifications/notificationDisplayPreferences'
+import { useSettingStore } from '@/stores/domains/settings/setting'
 import { createLogger } from '@/utils/Logger'
 import { MOBILE_SETTINGS_PUSH_PATH } from './settingsRoutes'
 
@@ -248,8 +249,15 @@ onActivated(() => {
   void refreshNotificationPermission()
 })
 
+const settingStore = useSettingStore()
+
 const notificationsEnabled = ref(true)
-const soundEnabled = ref(true)
+// 提示音与桌面端共用 setting store（持久化到本地），useMessageSound 实际读取的也是这份状态；
+// 原实现仅写推送规则且不读回，冷启动后开关会被重置为开启。
+const soundEnabled = computed({
+  get: () => settingStore.messageSoundEnabled,
+  set: (value: boolean) => settingStore.setMessageSoundEnabled(value)
+})
 const roomNotifyMode = ref('all')
 const groupNotifyMode = ref('mention')
 const saving = ref(false)
@@ -301,22 +309,27 @@ async function loadPushRules() {
     const rules = await matrixPushService.getPushRules()
 
     const overrideRules = matrixPushService.getOverrideRules(rules)
-    const roomRules = matrixPushService.getRoomRules(rules)
+    const underrideRules = rules.global?.underride ?? []
+    // 默认规则（room_one_to_one / message）位于 underride，旧实现只查 room 导致冷启动读不到已保存值
+    const defaultRules: IPushRule[] = [...overrideRules, ...underrideRules, ...(rules.global?.room ?? [])]
+    const findRule = (ruleId: string) => defaultRules.find((r: IPushRule) => r.rule_id === ruleId)
 
     // master 规则 enabled = 全局静音，因此总开关状态取其反值
-    const masterRule = overrideRules?.find((r: IPushRule) => r.rule_id === '.m.rule.master')
+    const masterRule = findRule('.m.rule.master')
     if (masterRule) {
       notificationsEnabled.value = !masterRule.enabled
     }
 
-    const dmRule = roomRules?.find((r: IPushRule) => r.rule_id === '.m.rule.room_one_to_one')
+    const dmRule = findRule('.m.rule.room_one_to_one') ?? findRule('.m.rule.encrypted_room_one_to_one')
     if (dmRule) {
       roomNotifyMode.value = dmRule.enabled ? 'all' : 'none'
     }
 
-    const messageRule = roomRules?.find((r: IPushRule) => r.rule_id === '.m.rule.message')
+    const messageRule = findRule('.m.rule.message') ?? findRule('.m.rule.encrypted')
     if (messageRule) {
-      if (
+      if (!messageRule.enabled) {
+        groupNotifyMode.value = 'none'
+      } else if (
         messageRule.actions?.some((a) => {
           const action = a as { set_tweak?: string } | string
           return typeof action === 'string' ? action === 'notify' : action.set_tweak === 'highlight'
@@ -336,18 +349,6 @@ async function handleNotificationsToggle(enabled: boolean) {
   } catch (error) {
     logger.error('Failed to update notification toggle', error)
     notificationsEnabled.value = !enabled
-  }
-}
-
-async function handleSoundToggle(enabled: boolean) {
-  try {
-    const ruleIds = ['.m.rule.room_one_to_one', '.m.rule.message']
-    for (const ruleId of ruleIds) {
-      await matrixPushService.setRoomSoundEnabled(ruleId, enabled)
-    }
-  } catch (error) {
-    logger.error('Failed to update notification sound', error)
-    soundEnabled.value = !enabled
   }
 }
 

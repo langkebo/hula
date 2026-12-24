@@ -13,10 +13,10 @@ const mockManager = {
   createFriendGroup: vi.fn(),
   deleteFriendGroup: vi.fn(),
   renameFriendGroup: vi.fn(),
-  addFriendToGroup: vi.fn(),
-  removeFriendFromGroup: vi.fn(),
+  addToFriendGroup: vi.fn(),
+  removeFromFriendGroup: vi.fn(),
   getFriendsInGroup: vi.fn(),
-  getFriendGroupsByUser: vi.fn()
+  getGroupsForUser: vi.fn()
 }
 
 const mockSync = {
@@ -140,32 +140,32 @@ describe('renameFriendGroup', () => {
 })
 
 describe('addFriendToGroup', () => {
-  it('调用 manager.addFriendToGroup', async () => {
-    mockManager.addFriendToGroup.mockResolvedValue(undefined)
+  it('调用 SDK manager.addToFriendGroup', async () => {
+    mockManager.addToFriendGroup.mockResolvedValue(undefined)
 
     await groups.addFriendToGroup('g1', '@user:example.org')
 
-    expect(mockManager.addFriendToGroup).toHaveBeenCalledWith('g1', '@user:example.org')
+    expect(mockManager.addToFriendGroup).toHaveBeenCalledWith('g1', '@user:example.org')
   })
 
   it('manager 抛错时抛出错误', async () => {
-    mockManager.addFriendToGroup.mockRejectedValue(new Error('add failed'))
+    mockManager.addToFriendGroup.mockRejectedValue(new Error('add failed'))
 
     await expect(groups.addFriendToGroup('g1', '@user:example.org')).rejects.toThrow('add failed')
   })
 })
 
 describe('removeFriendFromGroup', () => {
-  it('调用 manager.removeFriendFromGroup', async () => {
-    mockManager.removeFriendFromGroup.mockResolvedValue(undefined)
+  it('调用 SDK manager.removeFromFriendGroup', async () => {
+    mockManager.removeFromFriendGroup.mockResolvedValue(undefined)
 
     await groups.removeFriendFromGroup('g1', '@user:example.org')
 
-    expect(mockManager.removeFriendFromGroup).toHaveBeenCalledWith('g1', '@user:example.org')
+    expect(mockManager.removeFromFriendGroup).toHaveBeenCalledWith('g1', '@user:example.org')
   })
 
   it('manager 抛错时抛出错误', async () => {
-    mockManager.removeFriendFromGroup.mockRejectedValue(new Error('remove failed'))
+    mockManager.removeFromFriendGroup.mockRejectedValue(new Error('remove failed'))
 
     await expect(groups.removeFriendFromGroup('g1', '@user:example.org')).rejects.toThrow('remove failed')
   })
@@ -197,17 +197,17 @@ describe('getFriendsInGroup', () => {
 })
 
 describe('getFriendGroupsByUser', () => {
-  it('返回用户所属分组', async () => {
-    const userGroups = [{ group_id: 'g1', name: '家人' }]
-    mockManager.getFriendGroupsByUser.mockResolvedValue(userGroups)
+  it('调用 SDK manager.getGroupsForUser 并映射 SDK id 为 group_id', async () => {
+    mockManager.getGroupsForUser.mockResolvedValue([{ id: 'g1', name: '家人', members: ['@a:example.org'] }])
 
     const result = await groups.getFriendGroupsByUser('@user:example.org')
 
-    expect(result).toEqual(userGroups)
+    expect(mockManager.getGroupsForUser).toHaveBeenCalledWith('@user:example.org')
+    expect(result).toEqual([{ group_id: 'g1', name: '家人', member_count: 1, created_at: undefined }])
   })
 
   it('返回 undefined 时回退为空数组', async () => {
-    mockManager.getFriendGroupsByUser.mockResolvedValue(undefined)
+    mockManager.getGroupsForUser.mockResolvedValue(undefined)
 
     const result = await groups.getFriendGroupsByUser('@user:example.org')
 
@@ -215,7 +215,7 @@ describe('getFriendGroupsByUser', () => {
   })
 
   it('manager 抛错时抛出错误', async () => {
-    mockManager.getFriendGroupsByUser.mockRejectedValue(new Error('get groups by user failed'))
+    mockManager.getGroupsForUser.mockRejectedValue(new Error('get groups by user failed'))
 
     await expect(groups.getFriendGroupsByUser('@user:example.org')).rejects.toThrow('get groups by user failed')
   })

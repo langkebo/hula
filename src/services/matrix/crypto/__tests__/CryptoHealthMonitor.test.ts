@@ -521,4 +521,50 @@ describe('CryptoHealthMonitor', () => {
       }
     })
   })
+
+  describe('local crypto store staleness (D-07)', () => {
+    function createStaleClient(devices: Array<{ device_id: string }>, deviceKeysSize: number | null) {
+      const deviceMap = new Map<string, Map<string, { keys: Map<string, string> }>>()
+      if (deviceKeysSize !== null) {
+        const keys = new Map<string, string>()
+        for (let i = 0; i < deviceKeysSize; i++) keys.set(`ed25519:k${i}`, 'v')
+        deviceMap.set('@test:example.com', new Map([['dev-local', { keys }]]))
+      }
+      return {
+        ...createDefaultMockClient(),
+        getDeviceId: () => 'dev-local',
+        getDevices: vi.fn().mockResolvedValue(devices),
+        getCrypto: vi.fn(() => ({
+          isCrossSigningReadyLocally: vi.fn().mockResolvedValue(true),
+          isCrossSigningReady: vi.fn().mockResolvedValue(true),
+          getOwnDeviceKeys: vi.fn().mockResolvedValue({ ed25519: 'a', curve25519: 'b' }),
+          getUserDeviceInfo: vi.fn().mockResolvedValue(deviceMap)
+        }))
+      }
+    }
+
+    it('flags stale store when server device list no longer contains this device', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createStaleClient([{ device_id: 'other-device' }], 0) as never
+      )
+      const status = await monitor.performCheck()
+      expect(status.localCryptoStoreStale).toBe(true)
+    })
+
+    it('flags stale store when server holds no device keys for this device', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createStaleClient([{ device_id: 'dev-local' }], 0) as never
+      )
+      const status = await monitor.performCheck()
+      expect(status.localCryptoStoreStale).toBe(true)
+    })
+
+    it('does not flag stale store when server device keys are present', async () => {
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createStaleClient([{ device_id: 'dev-local' }], 2) as never
+      )
+      const status = await monitor.performCheck()
+      expect(status.localCryptoStoreStale).toBe(false)
+    })
+  })
 })

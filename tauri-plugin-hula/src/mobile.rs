@@ -89,10 +89,11 @@ impl<R: Runtime> Hula<R> {
         Ok(())
     }
 
-    /// 启动 Android 消息同步保活前台服务。
-    pub fn start_message_keep_alive(&self) -> crate::Result<()> {
-        let _: EmptyResponse = self.0.run_mobile_plugin("startMessageKeepAlive", ())?;
-        Ok(())
+    /// 启动 Android 消息同步保活前台服务，返回原生的启动结果（D-01）。
+    pub fn start_message_keep_alive(&self) -> crate::Result<MessageKeepAliveStartResponse> {
+        self.0
+            .run_mobile_plugin("startMessageKeepAlive", ())
+            .map_err(Into::into)
     }
 
     /// 停止 Android 消息同步保活前台服务。

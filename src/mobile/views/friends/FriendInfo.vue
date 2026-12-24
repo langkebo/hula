@@ -54,6 +54,20 @@
                           </van-button>
                         </div>
                       </div>
+
+                      <!-- K-80：好友资料页提供屏蔽 / 解除屏蔽入口，与桌面右键菜单一致 -->
+                      <div v-if="contact" class="mt-16px">
+                        <van-button
+                          block
+                          :type="isBlocked ? 'primary' : 'danger'"
+                          :plain="isBlocked"
+                          :loading="togglingBlock"
+                          :disabled="togglingBlock"
+                          data-test="friend-block-toggle"
+                          @click="handleToggleBlock">
+                          {{ isBlocked ? t('friend.context.unblock') : t('friend.context.set_blocked') }}
+                        </van-button>
+                      </div>
                     </div>
                   </van-tab>
                   <van-tab :title="t('mobile_contact.friend_info.moments')">
@@ -78,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+import { showToast } from 'vant'
 import { useI18n } from 'vue-i18n'
 import PersonalInfo from '#/components/my/PersonalInfo.vue'
 import { profileService } from '@/services/matrix/user/MatrixProfileService'
@@ -103,12 +118,36 @@ const activeTab = ref(0)
 const remoteDisplayName = ref('')
 /** 资料读取失败不能落成「未知」：那会把读不到显示成没有昵称 */
 const profileLoadFailed = ref(false)
+const contact = computed(() => contactStore.contactsList.find((item) => item.userId === uid) || null)
+// 直接读 contactsList：屏蔽/解除屏蔽只在原对象上改 friendStatus（store 用 triggerRef 触发），
+// 若依赖 contact.value 会因返回同一对象引用而不通知下游，按钮文案不会在同页翻转。
+const isBlocked = computed(
+  () => contactStore.contactsList.find((item) => item.userId === uid)?.friendStatus === 'blocked'
+)
+const togglingBlock = ref(false)
+
 const targetDisplayName = computed(() => {
-  const contact = contactStore.contactsList.find((item) => item.userId === uid)
-  if (contact) return getContactDisplayName(contact)
+  if (contact.value) return getContactDisplayName(contact.value)
   const member = groupStore.allUserInfo.find((item) => item.uid === uid)
   return member?.name || remoteDisplayName.value
 })
+
+const handleToggleBlock = async (): Promise<void> => {
+  if (!contact.value || togglingBlock.value) return
+  togglingBlock.value = true
+  const nextStatus = isBlocked.value ? 'accepted' : 'blocked'
+  try {
+    const ok = await contactStore.setFriendStatus(uid, nextStatus)
+    const messageKey = ok
+      ? nextStatus === 'blocked'
+        ? 'friend.detail.block_saved'
+        : 'friend.detail.unblock_saved'
+      : 'friend.detail.block_error'
+    showToast(t(messageKey))
+  } finally {
+    togglingBlock.value = false
+  }
+}
 
 const loadTargetProfile = async (): Promise<void> => {
   if (targetDisplayName.value) return

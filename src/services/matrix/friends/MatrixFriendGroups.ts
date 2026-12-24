@@ -111,9 +111,9 @@ export class MatrixFriendGroups {
     try {
       await (
         manager as FriendManagerCompat & {
-          addFriendToGroup?: (groupId: string, userId: string) => Promise<void>
+          addToFriendGroup?: (groupId: string, userId: string) => Promise<void>
         }
-      ).addFriendToGroup?.(groupId, userId)
+      ).addToFriendGroup?.(groupId, userId)
       logger.info(`[MatrixFriend] 添加好友到分组成功: ${userId} -> ${groupId}`)
     } catch (err) {
       logger.error(`[MatrixFriend] 添加好友到分组失败: ${err}`)
@@ -129,9 +129,9 @@ export class MatrixFriendGroups {
     try {
       await (
         manager as FriendManagerCompat & {
-          removeFriendFromGroup?: (groupId: string, userId: string) => Promise<void>
+          removeFromFriendGroup?: (groupId: string, userId: string) => Promise<void>
         }
-      ).removeFriendFromGroup?.(groupId, userId)
+      ).removeFromFriendGroup?.(groupId, userId)
       logger.info(`[MatrixFriend] 从分组移除好友成功: ${userId} <- ${groupId}`)
     } catch (err) {
       logger.error(`[MatrixFriend] 从分组移除好友失败: ${err}`)
@@ -164,13 +164,15 @@ export class MatrixFriendGroups {
     const manager = await this.sync.requireFriendManager()
 
     try {
-      const groups = await (
-        manager as FriendManagerCompat & {
-          getFriendGroupsByUser?: (userId: string) => Promise<FriendGroup[]>
-        }
-      ).getFriendGroupsByUser?.(userId)
+      const groups = await manager.getGroupsForUser?.(userId)
       logger.info(`[MatrixFriend] 获取用户所属分组成功: ${userId} -> ${groups?.length ?? 0} 个`)
-      return groups ?? []
+      // SDK FriendGroup.id → 前端 FriendGroup.group_id 映射
+      return (groups ?? []).map((g) => ({
+        group_id: g.id,
+        name: g.name,
+        member_count: g.members?.length,
+        created_at: g.created_at
+      }))
     } catch (err) {
       logger.error(`[MatrixFriend] 获取用户所属分组失败: ${err}`)
       throw err
