@@ -23,7 +23,9 @@ const mockProfileManager = {
 
 const mockSetStateEvents = vi.fn()
 const mockRoom = {
+  roomId: '!room:matrix.org',
   getJoinedMembers: vi.fn(),
+  getMember: vi.fn(),
   getLiveTimeline: () => ({
     getState: () => ({ setStateEvents: mockSetStateEvents })
   })
@@ -36,7 +38,8 @@ const mockClient = {
   uploadContent: vi.fn(),
   getUserId: vi.fn(() => '@self:matrix.org'),
   getProfileManager: vi.fn(() => mockProfileManager),
-  getRoom: vi.fn(() => mockRoom)
+  getRoom: vi.fn(() => mockRoom),
+  getRooms: vi.fn(() => [mockRoom])
 }
 
 describe('ProfileService', () => {
@@ -442,6 +445,65 @@ describe('refreshRoomMemberProfiles', () => {
 
     profileService.initialize(null as unknown as MatrixClient)
     await expect(profileService.refreshRoomMemberProfiles('!room:matrix.org')).resolves.toBe(0)
+  })
+})
+
+describe('applyProfileUpdates (MSC4204 profile_updates)', () => {
+  const makeMember = (userId: string, displayName: string, avatarUrl: string | null, membership = 'join') => ({
+    userId,
+    rawDisplayName: displayName,
+    membership,
+    getMxcAvatarUrl: () => avatarUrl,
+    events: { member: { getContent: () => ({ membership, displayname: displayName }) } }
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(matrixClientService, 'getClient').mockReturnValue(null)
+    mockClient.getRooms.mockReturnValue([mockRoom])
+    mockRoom.getMember.mockReturnValue(null)
+    profileService.initialize(mockClient as unknown as MatrixClient)
+  })
+
+  it('按扩展推送写回共享房间成员资料并通知订阅者', () => {
+    const joined = makeMember('@peer:matrix.org', '旧昵称', 'mxc://matrix.org/old')
+    const left = makeMember('@gone:matrix.org', '旧成员', null, 'leave')
+    mockRoom.getMember.mockImplementation((userId: string) => {
+      if (userId === '@peer:matrix.org') return joined
+      if (userId === '@gone:matrix.org') return left
+      return null
+    })
+    const listener = vi.fn()
+    const unsubscribe = profileService.onProfileUpdates(listener)
+
+    const changed = profileService.applyProfileUpdates({
+      '@peer:matrix.org': { displayname: '扩展新昵称', avatar_url: 'mxc://matrix.org/new', updated_ts: 100 },
+      '@gone:matrix.org': { displayname: '不应写入', avatar_url: null, updated_ts: 101 },
+      '@left:matrix.org': null
+    })
+
+    expect(changed).toEqual(['!room:matrix.org'])
+    expect(listener).toHaveBeenCalledWith(['!room:matrix.org'])
+    expect(mockSetStateEvents).toHaveBeenCalledTimes(1)
+    const events = mockSetStateEvents.mock.calls[0][0]
+    expect(events[0].getType()).toBe('m.room.member')
+    expect(events[0].getStateKey()).toBe('@peer:matrix.org')
+    expect(events[0].getContent()).toMatchObject({
+      membership: 'join',
+      displayname: '扩展新昵称',
+      avatar_url: 'mxc://matrix.org/new'
+    })
+
+    // 同一资料重复推送不再合成事件或通知订阅者（模拟本地成员状态已更新）
+    joined.rawDisplayName = '扩展新昵称'
+    joined.getMxcAvatarUrl = () => 'mxc://matrix.org/new'
+    expect(
+      profileService.applyProfileUpdates({
+        '@peer:matrix.org': { displayname: '扩展新昵称', avatar_url: 'mxc://matrix.org/new' }
+      })
+    ).toEqual([])
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 })
 

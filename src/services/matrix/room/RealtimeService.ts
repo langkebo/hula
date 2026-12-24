@@ -75,6 +75,7 @@ export class MatrixRoomRealtimeService {
   private boundUnsubscribers: Array<() => void> = []
   private boundBinderKeys = new Set<string>()
   private connectionStateHandler: ((...args: unknown[]) => void) | null = null
+  private readonly threadTimelineCallbacks = new Set<(data: { roomId: string; event: MatrixEvent }) => void>()
 
   /**
    * 登记一个 client 事件监听器，并按当前 client 幂等挂载。
@@ -171,6 +172,39 @@ export class MatrixRoomRealtimeService {
    * `onError` 用于把「单帧处理失败」交给上层做局部失败信号：转换 / 投影 / 回调任一步抛错
    * 都在此兜住，绝不能让异常穿透 SDK 的事件发射器（会中断同事件上的其它监听器）。
    */
+  /**
+   * 订阅讨论串时间线事件（D14 thread timeline）。
+   *
+   * 主 timeline 回调会过滤 thread 时间线以免重复渲染，但线程指示器仍需要感知
+   * 新回复以实时更新文案；这里单独暴露给轻量订阅者，不改变主 timeline 行为。
+   */
+  onThreadTimelineEvent(callback: (data: { roomId: string; event: MatrixEvent }) => void): () => void {
+    this.threadTimelineCallbacks.add(callback)
+    this.bindClientListener('thread-timeline', (client) => {
+      const handler = (
+        event: MatrixEvent,
+        room: Room | undefined,
+        _toStart?: boolean,
+        _removed?: boolean,
+        data?: TimelineEventData
+      ): void => {
+        if (!room || !data?.timeline?.getTimelineSet?.()?.thread) return
+        for (const listener of this.threadTimelineCallbacks) {
+          try {
+            listener({ roomId: room.roomId, event })
+          } catch (error) {
+            logger.error(`处理线程时间线事件失败 roomId=${room.roomId}:`, error)
+          }
+        }
+      }
+      client.on(RoomEvent.Timeline, handler)
+      return () => client.off(RoomEvent.Timeline, handler)
+    })
+    return () => {
+      this.threadTimelineCallbacks.delete(callback)
+    }
+  }
+
   onTimelineEvent(
     callback: (data: {
       roomId: string

@@ -18,7 +18,6 @@
 
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThreadIndicator } from '@/composables/messaging/useThreadIndicator'
 
@@ -34,7 +33,7 @@ const emit = defineEmits<{
 }>()
 
 // 回复数读取与空态派生走共享逻辑，桌面只保留 Naive UI 呈现差异
-const { replyCount, hasReplies, loadThreadInfo } = useThreadIndicator(
+const { replyCount, hasReplies } = useThreadIndicator(
   () => props.roomId,
   () => props.eventId
 )
@@ -42,10 +41,6 @@ const { replyCount, hasReplies, loadThreadInfo } = useThreadIndicator(
 const handleOpenThread = () => {
   emit('openThread', props.eventId)
 }
-
-onMounted(() => {
-  loadThreadInfo()
-})
 </script>
 
 <style scoped lang="scss">

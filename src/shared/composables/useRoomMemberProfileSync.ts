@@ -64,5 +64,20 @@ export const useRoomMemberProfileSync = (intervalMs = DEFAULT_SYNC_INTERVAL_MS) 
     { immediate: true }
   )
 
-  onScopeDispose(stop)
+  // MSC4204 profile_updates 推送已更新当前房间成员资料时，立即刷新群成员 store；
+  // 定时轮询保留为旧服务端/扩展未下发时的兜底。
+  const stopProfileUpdates = profileService.onProfileUpdates((roomIds) => {
+    const roomId = globalStore.currentSessionRoomId
+    if (!roomId || !roomIds.includes(roomId)) return
+    void useGroupStore()
+      .getGroupUserList(roomId, true)
+      .catch((err) => {
+        logger.warn(`profile_updates 后刷新群成员失败: ${roomId}`, err)
+      })
+  })
+
+  onScopeDispose(() => {
+    stopProfileUpdates()
+    stop()
+  })
 }

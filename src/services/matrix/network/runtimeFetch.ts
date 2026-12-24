@@ -14,6 +14,14 @@ const logger = createLogger('RuntimeFetch')
 const RELAXED_TLS_HOST_SUFFIXES = ['.test', '.localhost', '.local']
 const FETCH_RETRY_COUNT = 2
 const FETCH_RETRY_BASE_DELAY_MS = 200
+/**
+ * R-08：首次加密发送会同步等待 `/keys/claim`（建立 Olm 会话）与 `/sendToDevice`
+ * （分发 Megolm 房间密钥）。原生通道在弱网/切网时可能长时间不返回，导致 SDK
+ * `RoomEncryptor.currentEncryptionPromise` 永久 pending，后续重试全部排队卡在
+ * encrypting。对密钥类请求加硬超时并主动 abort，让 SDK promise 失败后可以重新走
+ * 加密流程（SDK 不可修改，超时必须落在 HTTP 边界）。
+ */
+const CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS = 8000
 
 /**
  * 原生通道异常按 host 聚合。
@@ -157,6 +165,20 @@ function createAbortError(url: string): Error {
   return error
 }
 
+function isCryptoCriticalRequest(url: string): boolean {
+  return /\/(?:keys\/(?:claim|query|upload|backup)|sendToDevice\/)/.test(url)
+}
+
+function isCryptoRequestTimeoutError(error: unknown): boolean {
+  return (error as { name?: unknown })?.name === 'CryptoRequestTimeoutError'
+}
+
+function createCryptoRequestTimeoutError(url: string): Error {
+  const error = new Error(`nativeFetch timed out after ${CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS}ms: ${url}`)
+  error.name = 'CryptoRequestTimeoutError'
+  return error
+}
+
 /**
  * 判断错误是否为可重试的网络错误（连接拒绝、超时、网络中断等）
  * HTTP 状态码错误（4xx/5xx）不属于此类，不应重试
@@ -230,6 +252,69 @@ export function isExpectedNonSuccess(url: string, status: number): boolean {
   return false
 }
 
+/**
+ * 判断原生通道异常是否值得原地重试。
+ * 配置类错误（scope/certificate 等）重试不会改变结果，直接走原有降级链。
+ */
+function isRetryableNativeFetchError(error: unknown): boolean {
+  const message = String((error as { message?: unknown })?.message ?? error).toLowerCase()
+  return !(
+    message.includes('not allowed on the configured scope') ||
+    message.includes('scope') ||
+    message.includes('certificate') ||
+    message.includes('invalid url')
+  )
+}
+
+async function nativeFetchOnce(
+  input: URL | RequestInfo,
+  init: RequestInit | undefined,
+  url: string
+): Promise<Response> {
+  if (!isCryptoCriticalRequest(url) || init?.signal) {
+    return nativeFetch(input as URL | Request | string, init)
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS)
+  try {
+    return await nativeFetch(input as URL | Request | string, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (controller.signal.aborted) {
+      logger.warn(`密钥类请求超时（${CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS}ms），主动 abort: ${url}`)
+      throw createCryptoRequestTimeoutError(url)
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function nativeFetchWithRetry(input: URL | RequestInfo, init: RequestInit | undefined): Promise<Response> {
+  let lastError: unknown
+  const url = resolveRequestUrl(input)
+  for (let attempt = 0; attempt <= FETCH_RETRY_COUNT; attempt++) {
+    if (isSignalAborted(init)) {
+      throw createAbortError(url)
+    }
+    try {
+      return await nativeFetchOnce(input, init, url)
+    } catch (error) {
+      lastError = error
+      if (isSignalAborted(init) || isTauriCancelError(error) || isCryptoRequestTimeoutError(error)) {
+        throw error
+      }
+      if (attempt < FETCH_RETRY_COUNT && isRetryableNativeFetchError(error)) {
+        const delay = computeBackoffDelay({ baseDelayMs: FETCH_RETRY_BASE_DELAY_MS, attempt })
+        logger.debug(`nativeFetch 失败，${delay}ms 后重试 (${attempt + 1}/${FETCH_RETRY_COUNT}): ${url}: ${error}`)
+        await sleep(delay)
+        continue
+      }
+      throw error
+    }
+  }
+  throw lastError
+}
+
 function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
   return (async (input: URL | RequestInfo, init?: RequestInit) => {
     const url = resolveRequestUrl(input)
@@ -240,7 +325,7 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
     }
 
     try {
-      const response = await nativeFetch(input as URL | Request | string, normalizedInit)
+      const response = await nativeFetchWithRetry(input, normalizedInit)
       // 访客能力探测：未鉴权 GET /account/guest 期望 401/403 —— 能回这两个状态恰说明
       // 端点存在，MatrixAuthService.getGuestSupport() 已按「支持访客」处理。
       // 登录页挂载即触发一次，不应记成异常告警。
@@ -273,6 +358,9 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
       // 在自激循环里被挤掉时，JS 信号未必被置位，必须按错误内容识别。
       if (isSignalAborted(init) || isTauriCancelError(error)) {
         throw createAbortError(url)
+      }
+      if (isCryptoRequestTimeoutError(error)) {
+        throw error
       }
 
       warnNativeFetchFailure(url, error)

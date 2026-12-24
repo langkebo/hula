@@ -82,6 +82,47 @@ describe('runtimeFetch', () => {
     })
   })
 
+  it('retries transient native fetch failures before falling back to browser fetch', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+    const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    vi.stubGlobal('fetch', browserFetch)
+    ;(nativeFetch as unknown as ReturnType<typeof vi.fn>)
+      .mockRejectedValueOnce(new Error('error sending request for url (http://10.0.2.2:8008/_matrix/client/versions)'))
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+
+    const runtimeFetch = getRuntimeAwareFetch()
+    const response = await runtimeFetch('http://10.0.2.2:8008/_matrix/client/versions')
+
+    expect(response.ok).toBe(true)
+    expect(nativeFetch).toHaveBeenCalledTimes(2)
+    expect(browserFetch).not.toHaveBeenCalled()
+  })
+
+  it('aborts hung crypto-critical native fetch after timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+      vi.stubGlobal('fetch', browserFetch)
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+        (_input: unknown, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('Request cancelled')))
+          })
+      )
+
+      const runtimeFetch = getRuntimeAwareFetch()
+      const promise = runtimeFetch('http://10.0.2.2:8008/_matrix/client/v3/keys/claim', { method: 'POST' })
+      const assertion = expect(promise).rejects.toThrow(/timed out after 8000ms/)
+      await vi.advanceTimersByTimeAsync(8000)
+      await assertion
+      expect(browserFetch).not.toHaveBeenCalled()
+      expect(nativeFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('falls back to browser fetch when tauri native fetch throws', async () => {
     vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
     const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })

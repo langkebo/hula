@@ -27,6 +27,7 @@ vi.mock('@/utils/Logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 }))
 
+import { matrixRoomActionFacade } from '@/services/matrix/room/RoomFacade'
 import { createGroupLifecycle } from '../lifecycle'
 
 const makeCtx = () => ({
@@ -52,5 +53,19 @@ describe('GroupLifecycle.clearAllData', () => {
     expect(Object.keys(ctx.groupInfoMap)).toHaveLength(0)
     // 关键：错误映射必须一起清，否则换会话/换账号后同 roomId 会读到旧错误
     expect(clearMembersLoadErrorsMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('踢人后同步移除成员并扣减群成员数（设置页无需重进刷新）', async () => {
+    const ctx = makeCtx()
+    ctx.membersMap['!a:hs'] = [{ userId: '@u:hs' }, { uid: '@v:hs' }] as never
+    ctx.groupInfoMap['!a:hs'] = { roomId: '!a:hs', memberNum: 2, memberCount: 2 }
+    const lifecycle = createGroupLifecycle(ctx as never)
+
+    const ok = await lifecycle.kickUser('!a:hs', '@v:hs')
+
+    expect(ok).toBe(true)
+    expect(matrixRoomActionFacade.kickUser).toHaveBeenCalledWith('!a:hs', '@v:hs', undefined)
+    expect(ctx.membersMap['!a:hs']).toHaveLength(1)
+    expect(ctx.groupInfoMap['!a:hs']).toMatchObject({ memberNum: 1, memberCount: 1 })
   })
 })

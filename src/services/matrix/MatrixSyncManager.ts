@@ -10,6 +10,7 @@ import {
   reconcileRoomMetadataState
 } from './room/reconcileRoomMetadataState'
 import { SlidingSyncEvent, SlidingSyncState } from './sdkRuntimeConstants'
+import { createProfileUpdatesExtension } from './sync/profileUpdatesExtension'
 
 const logger = createLogger('SyncManager')
 
@@ -136,6 +137,9 @@ export class MatrixSyncManager {
       client,
       pollTimeout
     )
+
+    // R-11 / MSC4204：请求并消费 profile_updates 扩展，服务端资料变更可增量推送
+    slidingSync.registerExtension(createProfileUpdatesExtension())
 
     // 恢复持久化的 pos，实现增量 sync
     // 4.2.2: 仅当 room store 已有房间数据时才恢复增量 pos。若 room store

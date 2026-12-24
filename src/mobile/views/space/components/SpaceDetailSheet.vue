@@ -52,7 +52,7 @@
         </div>
       </div>
 
-      <SpaceChildrenList :space-id="space.spaceId" />
+      <SpaceChildrenList :space-id="space.spaceId" @count="emit('child-count', $event)" />
 
       <van-divider />
 
@@ -106,6 +106,7 @@ const emit = defineEmits<{
   'add-room': []
   settings: []
   'avatar-updated': [mxcUrl: string]
+  'child-count': [count: number]
 }>()
 
 const { t } = useI18n()

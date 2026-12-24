@@ -5,7 +5,7 @@ const logger = createLogger('MatrixProfile')
 
 import type { Ref } from 'vue'
 import { ref } from 'vue'
-import type { IContent, MatrixClient } from '@/services/matrix/sdk'
+import type { IContent, MatrixClient, Room, RoomMember } from '@/services/matrix/sdk'
 import { BaseMatrixService } from '../BaseMatrixService'
 import { Direction, EventType, MatrixEvent } from '../sdk'
 
@@ -13,6 +13,18 @@ interface MatrixProfile {
   userId: string
   displayname?: string | undefined
   avatarUrl?: string | undefined
+}
+
+/** MSC4204 profile_updates 扩展中的单个用户资料载荷。 */
+export interface ProfileUpdatePayload {
+  displayname?: string | null
+  avatar_url?: string | null
+  updated_ts?: number
+}
+
+/** MSC4204 profile_updates 扩展响应载荷；值为 null 表示 LEFT_ROOM。 */
+export interface ProfileUpdatesPayload {
+  users?: Record<string, ProfileUpdatePayload | null>
 }
 
 /** 扩展资料中允许出现的嵌套对象值（MSC4133 自定义字段内容不定）。 */
@@ -54,6 +66,18 @@ class MatrixProfileService extends BaseMatrixService {
   private static readonly waitProfileRequestSpacing = () =>
     new Promise<void>((resolve) => setTimeout(resolve, MatrixProfileService.PROFILE_REQUEST_SPACING_MS))
   private profileRefreshCycles = new Map<string, number>()
+  private profileUpdateListeners = new Set<(roomIds: string[]) => void>()
+
+  /**
+   * 订阅 MSC4204 profile_updates 扩展推送后实际发生变化的房间列表。
+   * 返回取消订阅函数；由 UI 层订阅后刷新群成员 store，避免服务层直接依赖 Pinia。
+   */
+  onProfileUpdates(listener: (roomIds: string[]) => void): () => void {
+    this.profileUpdateListeners.add(listener)
+    return () => {
+      this.profileUpdateListeners.delete(listener)
+    }
+  }
 
   private isUnsupportedExtendedProfileError(err: unknown): boolean {
     const httpStatus = (err as { httpStatus?: number })?.httpStatus
@@ -338,32 +362,9 @@ class MatrixProfileService extends BaseMatrixService {
         }
         const nextDisplayName = displayName ?? member.rawDisplayName
         const nextAvatarUrl = avatarUrl ?? undefined
-        if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) {
+        if (!this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl)) {
           continue
         }
-
-        const existingContent: IContent = member.events.member?.getContent() ?? {}
-        const nextContent: IContent = {
-          ...existingContent,
-          membership: existingContent.membership || member.membership || 'join',
-          displayname: nextDisplayName
-        }
-        if (nextAvatarUrl) {
-          nextContent.avatar_url = nextAvatarUrl
-        } else {
-          delete nextContent.avatar_url
-        }
-
-        const refreshEvent = new MatrixEvent({
-          type: EventType.RoomMember,
-          room_id: roomId,
-          state_key: member.userId,
-          sender: member.userId,
-          event_id: `$local-profile-refresh-${member.userId}-${Date.now()}`,
-          origin_server_ts: Date.now(),
-          content: nextContent
-        })
-        room.getLiveTimeline().getState(Direction.Forward)?.setStateEvents([refreshEvent])
         changedCount++
         logger.info(`[MatrixProfile] 已按最新资料刷新房间成员: ${roomId}/${member.userId}`)
       } catch (err) {
@@ -372,6 +373,88 @@ class MatrixProfileService extends BaseMatrixService {
     }
 
     return changedCount
+  }
+
+  /**
+   * 消费 MSC4204 `profile_updates` 滑动同步扩展推送：把用户级资料更新写回共享房间的成员状态。
+   *
+   * 不自建 HTTP 请求：直接复用本地合成 `m.room.member` 状态事件的既有路径，
+   * `null`（LEFT_ROOM）不修改房间成员关系，只由其自身缓存淘汰策略处理。
+   *
+   * @returns 实际发生成员资料变化的房间 ID 列表（去重）
+   */
+  applyProfileUpdates(updates: Record<string, ProfileUpdatePayload | null>): string[] {
+    let client: MatrixClient
+    try {
+      client = this.getClient()
+    } catch {
+      return []
+    }
+
+    const rooms = typeof client.getRooms === 'function' ? client.getRooms() : []
+    if (rooms.length === 0) return []
+
+    const changedRoomIds = new Set<string>()
+    for (const [userId, profile] of Object.entries(updates)) {
+      if (!profile) continue
+      const nextDisplayName = profile.displayname ?? ''
+      const nextAvatarUrl = profile.avatar_url ?? undefined
+      for (const room of rooms) {
+        const member = room.getMember?.(userId)
+        if (member?.membership !== 'join') continue
+        if (!this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl)) continue
+        changedRoomIds.add(room.roomId)
+        logger.info(`[MatrixProfile] 已按 profile_updates 扩展刷新房间成员: ${room.roomId}/${userId}`)
+      }
+    }
+
+    const result = [...changedRoomIds]
+    if (result.length > 0) {
+      for (const listener of this.profileUpdateListeners) {
+        try {
+          listener(result)
+        } catch (err) {
+          logger.warn('[MatrixProfile] profile_updates 订阅回调失败', err)
+        }
+      }
+    }
+    return result
+  }
+
+  /** 将最新昵称/头像写回成员状态事件；无变化返回 false。 */
+  private applyMemberProfileState(
+    room: Room,
+    member: RoomMember,
+    nextDisplayName: string,
+    nextAvatarUrl?: string
+  ): boolean {
+    if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) {
+      return false
+    }
+
+    const existingContent: IContent = member.events.member?.getContent() ?? {}
+    const nextContent: IContent = {
+      ...existingContent,
+      membership: existingContent.membership || member.membership || 'join',
+      displayname: nextDisplayName
+    }
+    if (nextAvatarUrl) {
+      nextContent.avatar_url = nextAvatarUrl
+    } else {
+      delete nextContent.avatar_url
+    }
+
+    const refreshEvent = new MatrixEvent({
+      type: EventType.RoomMember,
+      room_id: room.roomId,
+      state_key: member.userId,
+      sender: member.userId,
+      event_id: `$local-profile-refresh-${member.userId}-${Date.now()}`,
+      origin_server_ts: Date.now(),
+      content: nextContent
+    })
+    room.getLiveTimeline().getState(Direction.Forward)?.setStateEvents([refreshEvent])
+    return true
   }
 }
 

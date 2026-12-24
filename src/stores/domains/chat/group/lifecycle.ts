@@ -35,7 +35,16 @@ export function createGroupLifecycle(ctx: GroupLifecycleContext) {
   async function kickUser(roomId: string, userId: string, reason?: string): Promise<boolean> {
     try {
       await matrixRoomActionFacade.kickUser(roomId, userId, reason)
-      membersMap[roomId] = membersMap[roomId]?.filter((m) => m.userId !== userId) || []
+      const before = membersMap[roomId] || []
+      const next = before.filter((m) => (m.userId || m.uid) !== userId)
+      membersMap[roomId] = next
+      // 设置页成员数读 groupInfoMap.memberNum，踢人后必须同步扣减，否则需重进页面才刷新
+      if (next.length !== before.length && groupInfoMap[roomId]) {
+        const info = groupInfoMap[roomId]
+        const current = info.memberNum ?? info.memberCount ?? before.length
+        const memberCount = Math.max(0, Math.min(current - 1, next.length))
+        groupInfoMap[roomId] = { ...info, memberCount, memberNum: memberCount }
+      }
       logger.info(`[GroupStore] 踢出用户成功: ${userId} <- ${roomId}`)
       return true
     } catch (err) {

@@ -117,11 +117,17 @@ class MatrixEventService extends BaseMatrixService {
     }
 
     try {
+      const sendStartedAt = Date.now()
       const response = txId
         ? await client.sendEvent(roomId, eventType, content, txId)
         : await client.sendEvent(roomId, eventType, content)
       const eventId = this.extractEventId(response)
-      logger.debug(`发送事件成功: ${roomId}/${eventType}/${eventId}`)
+      const elapsedMs = Date.now() - sendStartedAt
+      if (elapsedMs >= 3000) {
+        logger.warn(`[PERF][R-08] sendEvent 耗时 ${elapsedMs}ms: ${roomId}/${eventType}/${eventId}`)
+      } else {
+        logger.debug(`发送事件成功: ${roomId}/${eventType}/${eventId} (${elapsedMs}ms)`)
+      }
       return eventId
     } catch (err) {
       logger.error(`发送事件失败: ${err}`)

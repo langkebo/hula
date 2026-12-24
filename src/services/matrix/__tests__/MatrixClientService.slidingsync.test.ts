@@ -25,6 +25,8 @@ vi.mock('matrix-js-sdk', () => ({
     stop = vi.fn()
     on = vi.fn()
     off = vi.fn()
+    /** R-11：MatrixSyncManager.create() 注册 profile_updates 扩展，桩必须实现 */
+    registerExtension = vi.fn()
     /** 房间订阅：MatrixSyncManager.create() 会重放订阅，桩必须实现 */
     modifyRoomSubscriptions = vi.fn()
   },

@@ -81,6 +81,7 @@ import { createLogger } from '@/utils/Logger'
 defineOptions({ name: 'SpaceChildrenList' })
 
 const props = defineProps<{ spaceId: string }>()
+const emit = defineEmits<{ count: [count: number] }>()
 
 const { t } = useI18n()
 const router = useRouter()
@@ -101,6 +102,12 @@ const asyncState = computed<'loading' | 'empty' | 'ready'>(() => {
   if (loading.value && rooms.value.length === 0) return 'loading'
   return rooms.value.length === 0 ? 'empty' : 'ready'
 })
+
+watch(
+  () => rooms.value.length,
+  (count) => emit('count', count),
+  { immediate: true }
+)
 
 watch(
   () => props.spaceId,
@@ -139,7 +146,9 @@ const handleAttachRetry = async () => {
   if (!roomId) return
   const ok = await addRoom(roomId)
   showToast(ok ? t('space.create_room_success') : t('space.add_room_failed'))
-  if (ok) pendingAttachRoomId.value = ''
+  if (ok) {
+    pendingAttachRoomId.value = ''
+  }
 }
 
 const openRoom = async (room: SpaceChildRoom) => {

@@ -16,7 +16,7 @@ const { getClientMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/services/matrix/MatrixClientService', () => ({
   default: { getClient: getClientMock },
-  matrixClientService: { getClient: getClientMock }
+  matrixClientService: { getClient: getClientMock, on: vi.fn() }
 }))
 
 // @iconify/vue + Naive UI atoms are not available under happy-dom.
@@ -51,6 +51,8 @@ function makeFakeClient(replies: ReturnType<typeof makeReply>[]) {
     })
   }
   return {
+    on: vi.fn(),
+    off: vi.fn(),
     getRoom: (id: string) => (id === ROOM_ID ? room : null)
   }
 }

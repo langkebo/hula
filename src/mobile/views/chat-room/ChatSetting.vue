@@ -308,6 +308,7 @@ async function handleExit() {
           }
           groupStore.exitGroup(currentSessionRoomId.value).then(() => {
             showFeedback(t('mobile_chat_setting.group_disbanded'), 'success')
+            chatStore.removeSession(currentSessionRoomId.value)
             useMitt.emit(MittEnum.DELETE_SESSION, currentSessionRoomId.value)
           })
         } else {
@@ -317,6 +318,7 @@ async function handleExit() {
           }
           groupStore.exitGroup(currentSessionRoomId.value).then(() => {
             showFeedback(t('mobile_chat_setting.group_left'), 'success')
+            chatStore.removeSession(currentSessionRoomId.value)
             useMitt.emit(MittEnum.DELETE_SESSION, currentSessionRoomId.value)
           })
         }

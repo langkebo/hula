@@ -156,6 +156,17 @@ class SpaceService extends BaseMatrixService {
         ...(visibility !== undefined ? { visibility } : {}),
         ...(options.isPublic !== undefined ? { is_public: options.isPublic } : {})
       })
+      // vendor 接口只更新空间侧表，不会写底层房间状态；同步 m.room.name / m.room.topic，
+      // 避免公开目录与 Matrix 房间状态出现旧名称/旧简介。
+      if (options.name !== undefined || options.topic !== undefined) {
+        try {
+          const client = this.getClient()
+          if (options.name !== undefined) await client.setRoomName(spaceId, options.name)
+          if (options.topic !== undefined) await client.setRoomTopic(spaceId, options.topic)
+        } catch (stateErr) {
+          logger.warn(`[Space] Space 已更新但同步房间状态失败: ${spaceId}: ${stateErr}`)
+        }
+      }
       logger.info(`[Space] Space 已更新: ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 更新失败，回退到客户端调用: ${err}`)
@@ -290,6 +301,9 @@ class SpaceService extends BaseMatrixService {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         await this.getSpaceManager().member.joinSpace(spaceId)
+        // SDK joinSpace 只清理成员缓存，不清理 query 的用户空间列表缓存；
+        // 不清缓存会导致目录加入成功后空间列表仍看不到新空间。
+        this.getSpaceManager().query?.clearCache?.()
         logger.info(`[Space] 加入 Space 成功: ${spaceId} (尝试 ${attempt + 1})`)
         return
       } catch (err) {

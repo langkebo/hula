@@ -46,6 +46,25 @@ describe('MatrixSyncManager', () => {
     expect(manager.get()).toBe(ss)
   })
 
+  it('注册 MSC4204 profile_updates 扩展并请求启用（R-11）', async () => {
+    const manager = new MatrixSyncManager()
+    const ss = await manager.create(createMockClient(), defaultConfig)
+    const shape = ss as unknown as {
+      extensions: Record<string, { name(): string; onRequest(isInitial: boolean): Promise<unknown> }>
+      getExtensionRequest(isInitial: boolean): Promise<Record<string, unknown>>
+    }
+
+    const extension = shape.extensions.profile_updates
+    expect(extension).toBeDefined()
+    expect(extension?.name()).toBe('profile_updates')
+    await expect(extension?.onRequest(true)).resolves.toEqual({ enabled: true })
+    await expect(shape.getExtensionRequest(true)).resolves.toMatchObject({
+      profile_updates: { enabled: true }
+    })
+
+    manager.stop()
+  })
+
   it('required_state 包含 com.hula.privacy，确保私密房状态下发（K-49）', async () => {
     const manager = new MatrixSyncManager()
     const ss = await manager.create(createMockClient(), defaultConfig)

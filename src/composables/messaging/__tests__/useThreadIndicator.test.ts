@@ -1,11 +1,19 @@
+import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 
 const getThreadMock = vi.fn()
+const onThreadTimelineEventMock = vi.fn()
 
 vi.mock('@/services/matrix/messaging/MatrixThreadService', () => ({
   matrixThreadService: {
     getThread: (...args: unknown[]) => getThreadMock(...args)
+  }
+}))
+
+vi.mock('@/services/matrix/room/RealtimeService', () => ({
+  matrixRoomRealtimeService: {
+    onThreadTimelineEvent: (...args: unknown[]) => onThreadTimelineEventMock(...args)
   }
 }))
 
@@ -14,6 +22,7 @@ const { useThreadIndicator } = await import('@/composables/messaging/useThreadIn
 describe('useThreadIndicator', () => {
   beforeEach(() => {
     getThreadMock.mockReset()
+    onThreadTimelineEventMock.mockReset()
   })
 
   it('读取线程回复数并派生 hasReplies', () => {
@@ -56,5 +65,48 @@ describe('useThreadIndicator', () => {
     eventId.value = '$b:test'
     loadThreadInfo()
     expect(getThreadMock).toHaveBeenLastCalledWith('!b:test', '$b:test')
+  })
+
+  it('R-13: 线程新回复到达时实时刷新回复数并释放订阅', async () => {
+    const unsubscribe = vi.fn()
+    let emitThreadEvent: ((data: { roomId: string; event: unknown }) => void) | undefined
+    onThreadTimelineEventMock.mockImplementation((callback: (data: { roomId: string; event: unknown }) => void) => {
+      emitThreadEvent = callback
+      return unsubscribe
+    })
+    getThreadMock.mockReturnValue({ replyCount: 0 })
+
+    const Host = defineComponent({
+      setup() {
+        const { replyCount, hasReplies } = useThreadIndicator(
+          () => '!room:test',
+          () => '$root:test'
+        )
+        return () => h('div', `${replyCount.value}:${hasReplies.value}`)
+      }
+    })
+    const wrapper = mount(Host)
+
+    expect(getThreadMock).toHaveBeenCalledWith('!room:test', '$root:test')
+    expect(wrapper.text()).toBe('0:false')
+
+    getThreadMock.mockReturnValue({ replyCount: 1 })
+    emitThreadEvent?.({
+      roomId: '!room:test',
+      event: {
+        threadRootId: '$root:test',
+        getContent: () => ({ 'm.relates_to': { rel_type: 'm.thread', event_id: '$root:test' } })
+      }
+    })
+    await nextTick()
+    expect(wrapper.text()).toBe('1:true')
+    expect(getThreadMock).toHaveBeenLastCalledWith('!room:test', '$root:test')
+
+    getThreadMock.mockClear()
+    emitThreadEvent?.({ roomId: '!other:test', event: { getContent: () => ({}) } })
+    expect(getThreadMock).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
 })

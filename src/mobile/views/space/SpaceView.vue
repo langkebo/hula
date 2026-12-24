@@ -62,6 +62,7 @@
         @invite="openInvite"
         @add-room="openAddRoom"
         @settings="openSettings"
+        @child-count="handleChildCount"
         @avatar-updated="handleAvatarUpdated" />
 
       <!-- 邀请 / 添加房间 / 空间设置 -->
@@ -140,6 +141,15 @@ const onRefresh = async () => {
 
 const handleDiscoverJoined = async () => {
   await loadSpaces()
+}
+
+const handleChildCount = (count: number) => {
+  if (!selectedSpace.value) return
+  selectedSpace.value = { ...selectedSpace.value, childCount: count }
+  const index = spaces.value.findIndex((item) => item.spaceId === selectedSpaceId.value)
+  if (index >= 0) {
+    spaces.value[index] = { ...spaces.value[index], childCount: count }
+  }
 }
 
 const handleSpaceClick = (space: SpaceInfo) => {

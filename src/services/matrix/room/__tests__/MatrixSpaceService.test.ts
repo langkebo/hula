@@ -255,6 +255,40 @@ describe('MatrixSpaceService', () => {
     })
   })
 
+  it('updateSpace 同步写入房间名称与简介状态事件', async () => {
+    const mockUpdate = vi.fn().mockResolvedValue({})
+    const setRoomName = vi.fn().mockResolvedValue(undefined)
+    const setRoomTopic = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        getSpaceManager: () => ({ lifecycle: { updateSpace: mockUpdate } }),
+        setRoomName,
+        setRoomTopic
+      })
+    )
+
+    await matrixSpaceService.updateSpace('!space:hs', { name: '新名', topic: '新简介' })
+
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    expect(setRoomName).toHaveBeenCalledWith('!space:hs', '新名')
+    expect(setRoomTopic).toHaveBeenCalledWith('!space:hs', '新简介')
+  })
+
+  it('joinSpace 成功后清理用户空间查询缓存', async () => {
+    const joinSpace = vi.fn().mockResolvedValue({})
+    const clearCache = vi.fn()
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        getSpaceManager: () => ({ member: { joinSpace }, query: { clearCache } })
+      })
+    )
+
+    await matrixSpaceService.joinSpace('!space:hs', ['hs'])
+
+    expect(joinSpace).toHaveBeenCalledWith('!space:hs')
+    expect(clearCache).toHaveBeenCalledTimes(1)
+  })
+
   describe('addChildToSpace', () => {
     it('manager 调用成功且服务端存在子房间状态时不再回退写入', async () => {
       const addChild = vi.fn().mockResolvedValue(undefined)
