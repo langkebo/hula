@@ -195,4 +195,26 @@ describe('MobileKeyBackupDialog', () => {
     await buttons[buttons.length - 1].trigger('click')
     expect(wrapper.emitted('complete')).toHaveLength(1)
   })
+
+  it('restore mode renders success state instead of input and closes on done', async () => {
+    mockStep.value = 'success'
+    const wrapper = createWrapper({ mode: 'restore' })
+
+    expect(wrapper.find('[data-test="restore-input"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="success"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('encryption.keyBackup.restoreComplete')
+
+    await wrapper.find('[data-test="success"] button').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
+  })
+
+  it('restore mode renders error state instead of input when restore fails', () => {
+    mockStep.value = 'error'
+    mockErrorMessage.value = '恢复失败'
+    const wrapper = createWrapper({ mode: 'restore' })
+
+    expect(wrapper.find('[data-test="restore-input"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('恢复失败')
+  })
 })

@@ -251,6 +251,58 @@ describe('CryptoKeyBackupAdapter', () => {
       expect(result).toBe(fakeGeneratedKey.encodedPrivateKey)
     })
 
+    it('branch 3: stage D writes backup key into SSSS when m.megolm_backup.v1 missing', async () => {
+      const bootstrapSecretStorage = vi.fn().mockResolvedValue(undefined)
+      const resetKeyBackup = vi.fn().mockResolvedValue(undefined)
+      const crypto = { bootstrapSecretStorage, resetKeyBackup } as unknown as CryptoApi
+      const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
+      // First read (stage D pre-check) misses; bootstrap writes; second read confirms.
+      mockClient.getAccountDataFromServer.mockResolvedValueOnce(null)
+
+      try {
+        const result = await adapter.setupKeyBackupWithOptions({ generatedKey: fakeGeneratedKey })
+
+        expect(result).toBe(fakeGeneratedKey.encodedPrivateKey)
+        expect(bootstrapSecretStorage).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            setupNewSecretStorage: false,
+            setupNewKeyBackup: false,
+            waitForAccountDataEcho: false
+          })
+        )
+      } finally {
+        mockClient.getAccountDataFromServer.mockResolvedValue({ key: 'test-key-id' })
+      }
+    })
+
+    it('branch 3: stage D retries bootstrap until local SSSS cache is ready', async () => {
+      let backupKeyStored = false
+      const bootstrapSecretStorage = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new Error('unable to create a new secret storage key, createSecretStorageKey is not set')
+        )
+        .mockImplementationOnce(async () => {
+          backupKeyStored = true
+        })
+      const resetKeyBackup = vi.fn().mockResolvedValue(undefined)
+      const crypto = { bootstrapSecretStorage, resetKeyBackup } as unknown as CryptoApi
+      const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
+      mockClient.getAccountDataFromServer.mockImplementation(async (type: string) =>
+        type === 'm.megolm_backup.v1' && !backupKeyStored ? null : { key: 'test-key-id' }
+      )
+
+      try {
+        const result = await adapter.setupKeyBackupWithOptions({ generatedKey: fakeGeneratedKey })
+
+        expect(result).toBe(fakeGeneratedKey.encodedPrivateKey)
+        expect(bootstrapSecretStorage).toHaveBeenCalledTimes(2)
+      } finally {
+        mockClient.getAccountDataFromServer.mockReset()
+        mockClient.getAccountDataFromServer.mockResolvedValue({ key: 'test-key-id' })
+      }
+    })
+
     /**
      * P0-② 回归（分支 3）：`resetKeyBackup` 是「备份版本真的存在」的唯一判据。
      * 旧实现把它放在 fire-and-forget 里，失败也会返回恢复密钥 —— 用户拿到的是一把

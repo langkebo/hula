@@ -46,6 +46,7 @@ interface MockExtendedClient {
   getStoredDevicesForUser: MockFn
   getStoredDevice: MockFn
   setAccountDataRaw: MockFn
+  getAccountDataFromServer: MockFn
 }
 
 function createMockExtendedClient(): MockExtendedClient {
@@ -64,7 +65,8 @@ function createMockExtendedClient(): MockExtendedClient {
     checkDeviceTrust: vi.fn(),
     getStoredDevicesForUser: vi.fn(),
     getStoredDevice: vi.fn(),
-    setAccountDataRaw: vi.fn().mockResolvedValue({})
+    setAccountDataRaw: vi.fn().mockResolvedValue({}),
+    getAccountDataFromServer: vi.fn().mockResolvedValue({ encrypted: {} })
   }
 }
 

@@ -10,6 +10,7 @@ import { AccountDataEchoTimeoutError, type SetAccountDataOptions } from '@/servi
 import type { CryptoApi, GeneratedSecretStorageKey, MatrixAuthData } from '@/types/matrix-extensions'
 import { createLogger } from '@/utils/Logger'
 import { safeRandomUUID } from '@/utils/webCompat'
+import { safeGet } from '../MatrixRequestHelper'
 import { buildSsssKeyDescription } from './ssssKeyDescription'
 
 const logger = createLogger('CryptoKeyBackupAdapter')
@@ -219,4 +220,96 @@ export async function bootstrapSecretStorageVerified(
     }
     log(`分支 3B: bootstrapSecretStorage 未正常结束（${msg}），但 default_key 已在服务端 (${defaultKey.key})`)
   }
+}
+
+/**
+ * 确保备份解密密钥已写入 SSSS（`m.megolm_backup.v1`）。
+ *
+ * 根因：阶段 B 的 `bootstrapSecretStorage` 不等待 sync 回显，SDK 本地 account data
+ * 缓存可能尚未感知 default_key；紧接着阶段 C 的 `resetKeyBackup` 会因
+ * `secretStorageHasAESKey()` 为 false 跳过写入 `m.megolm_backup.v1`，导致恢复密钥
+ * 无法解出备份密钥（恢复时抛 missing decryption key in secret storage）。
+ *
+ * 这里在备份版本建立后显式调用 `bootstrapSecretStorage({ setupNewSecretStorage: false,
+ * setupNewKeyBackup: false })`，让 SDK 把已缓存的备份解密密钥写入 SSSS；随后回查
+ * 服务端确认 `m.megolm_backup.v1` 存在，未落盘则不允许把恢复密钥返回给用户。
+ *
+ * @param crypto CryptoApi 实例
+ * @param client MatrixClient 实例
+ * @param log 日志输出函数
+ */
+export async function ensureBackupKeyStoredInSecretStorage(
+  crypto: CryptoApi,
+  client: MatrixClient,
+  log: (msg: string) => void
+): Promise<void> {
+  const isBackupKeyStored = async (): Promise<boolean> => {
+    // 注意：client.getAccountDataFromServer 在 initial sync 完成后会优先返回本地 store，
+    // 本地缓存可能仍是旧值/null，导致误判未落盘并反复调用 bootstrap。这里经
+    // MatrixRequestHelper.safeGet（唯一 authedRequest 适配器）读取服务端 account_data。
+    const userId = client.getUserId?.()
+    if (userId) {
+      try {
+        const content = await safeGet<unknown>(`/user/${encodeURIComponent(userId)}/account_data/m.megolm_backup.v1`)
+        if (content) return true
+      } catch {
+        // 404 / 未落盘时继续走下方兼容读取
+      }
+    }
+    const pending = client.getAccountDataFromServer?.('m.megolm_backup.v1')
+    if (!pending) return false
+    const content = await pending.catch(() => null)
+    return Boolean(content)
+  }
+
+  if (await isBackupKeyStored()) return
+  if (typeof crypto.bootstrapSecretStorage !== 'function') {
+    throw new Error('无法将备份解密密钥写入安全备份存储：bootstrapSecretStorage 不可用')
+  }
+
+  // 等待本地 sync/account data 缓存感知阶段 B 写入的 default_key；
+  // 未感知前不传 createSecretStorageKey，SDK 会立即抛错且不会创建重复密钥。
+  const readyDeadline = Date.now() + 20_000
+  let bootstrapSucceeded = false
+  let lastError: unknown = null
+  while (Date.now() < readyDeadline) {
+    try {
+      await withTimeout(
+        crypto.bootstrapSecretStorage({
+          setupNewSecretStorage: false,
+          setupNewKeyBackup: false,
+          waitForAccountDataEcho: false
+        }),
+        20_000,
+        'bootstrapSecretStorage(保存备份密钥) 超时 (20s)'
+      )
+      bootstrapSucceeded = true
+      break
+    } catch (err) {
+      lastError = err
+      if (await isBackupKeyStored()) {
+        log('阶段 D: 备份解密密钥已写入 SSSS (m.megolm_backup.v1)')
+        return
+      }
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.includes('createSecretStorageKey')) {
+        throw new Error(`备份解密密钥未能写入安全备份存储: ${msg}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
+  if (!bootstrapSucceeded) {
+    const reason = lastError instanceof Error ? lastError.message : lastError ? String(lastError) : '未知错误'
+    throw new Error(`备份解密密钥未能写入安全备份存储: ${reason}`)
+  }
+
+  const storedDeadline = Date.now() + 10_000
+  while (Date.now() < storedDeadline) {
+    if (await isBackupKeyStored()) {
+      log('阶段 D: 备份解密密钥已写入 SSSS (m.megolm_backup.v1)')
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  throw new Error('备份解密密钥未能写入安全备份存储: 服务端无 m.megolm_backup.v1')
 }

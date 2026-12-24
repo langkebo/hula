@@ -21,6 +21,7 @@ import type {
 import type { KeyBackupSetupInput } from './keyBackupSetupHelpers'
 import {
   bootstrapSecretStorageVerified,
+  ensureBackupKeyStoredInSecretStorage,
   ensureSyncRunning,
   KEY_BACKUP_RESET_ACCOUNT_DATA_OPTIONS,
   KEY_BACKUP_RESET_ECHO_TIMEOUT_MS,
@@ -211,6 +212,10 @@ export class CryptoKeyBackupAdapter {
       // 只有确认出现新的备份版本才算成功，否则立刻抛带原因的错误。
       await resetKeyBackupWithEchoGuard(crypto, authData, log, '阶段 C')
       log(`分支 3C 完成: 备份版本已建立 (${Date.now() - t3}ms)`)
+
+      // ── 阶段 D：确保备份解密密钥写入 SSSS，否则恢复密钥无法恢复备份 ──
+      await ensureBackupKeyStoredInSecretStorage(crypto, client, log)
+      log(`分支 3D 完成: 备份解密密钥已确认落盘 (${Date.now() - t3}ms)`)
 
       if (!generatedKey.encodedPrivateKey) {
         throw new Error('无法展示恢复密钥：SDK 未返回 encodedPrivateKey')

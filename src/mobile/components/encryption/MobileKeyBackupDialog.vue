@@ -7,9 +7,23 @@
     :close-on-click-overlay="!loading"
     @closed="handleClosed">
     <div class="px-4 py-4">
+      <!-- SUCCESS -->
+      <div v-if="step === 'success'" class="flex flex-col items-center gap-3 py-4" data-test="success">
+        <van-icon name="success" size="48" :color="successColor" />
+        <span>{{ successMessage }}</span>
+        <van-button block @click="visible = false">{{ t('common.done') }}</van-button>
+      </div>
+
+      <!-- ERROR -->
+      <div v-else-if="step === 'error'" class="flex flex-col items-center gap-3 py-4" data-test="error">
+        <van-icon name="warning" size="48" :color="dangerColor" />
+        <span class="text-center">{{ errorMessage || t('encryption.backup.failed_desc') }}</span>
+        <van-button block @click="visible = false">{{ t('common.close') }}</van-button>
+      </div>
+
       <!-- SETUP: intro/create - passphrase input -->
       <div
-        v-if="isSetup && (step === 'intro' || step === 'create')"
+        v-else-if="isSetup && (step === 'intro' || step === 'create')"
         class="flex flex-col gap-3"
         data-test="setup-passphrase">
         <van-field
@@ -41,7 +55,10 @@
       </div>
 
       <!-- RESTORE: recovery key input -->
-      <div v-else-if="!isSetup" class="flex flex-col gap-3" data-test="restore-input">
+      <div
+        v-else-if="!isSetup && (step === 'intro' || step === 'restore')"
+        class="flex flex-col gap-3"
+        data-test="restore-input">
         <van-field
           v-model="recoveryKeyInput"
           type="textarea"
@@ -51,20 +68,6 @@
         <van-button block type="primary" :loading="loading" @click="handleRestore">
           {{ t('encryption.backup.confirm_restore') }}
         </van-button>
-      </div>
-
-      <!-- SUCCESS -->
-      <div v-else-if="step === 'success'" class="flex flex-col items-center gap-3 py-4" data-test="success">
-        <van-icon name="success" size="48" :color="successColor" />
-        <span>{{ successMessage }}</span>
-        <van-button block @click="visible = false">{{ t('common.done') }}</van-button>
-      </div>
-
-      <!-- ERROR -->
-      <div v-else-if="step === 'error'" class="flex flex-col items-center gap-3 py-4" data-test="error">
-        <van-icon name="warning" size="48" :color="dangerColor" />
-        <span class="text-center">{{ errorMessage || t('encryption.backup.failed_desc') }}</span>
-        <van-button block @click="visible = false">{{ t('common.close') }}</van-button>
       </div>
     </div>
   </van-dialog>
