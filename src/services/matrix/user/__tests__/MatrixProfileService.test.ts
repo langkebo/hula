@@ -389,6 +389,39 @@ describe('refreshRoomMemberProfiles', () => {
     expect(mockSetStateEvents).not.toHaveBeenCalled()
   })
 
+  it('昵称每轮刷新、头像降频，避免与昵称叠加触发服务端 rc_profile 限流', async () => {
+    mockRoom.getJoinedMembers.mockReturnValue([makeMember('@peer:matrix.org', '旧昵称', 'mxc://matrix.org/old')])
+    mockProfileManager.getDisplayName.mockResolvedValue('新昵称')
+    mockProfileManager.getAvatarUrl.mockResolvedValue('mxc://matrix.org/new')
+    mockProfileManager.getDisplayName.mockClear()
+    mockProfileManager.getAvatarUrl.mockClear()
+
+    for (let i = 0; i < 9; i++) {
+      await profileService.refreshRoomMemberProfiles('!throttle:matrix.org')
+    }
+
+    expect(mockProfileManager.getDisplayName).toHaveBeenCalledTimes(9)
+    expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledTimes(2)
+  })
+
+  it('多成员房间每轮最多刷新一个成员头像，避免瞬时超出 rc_profile burst', async () => {
+    mockRoom.getJoinedMembers.mockReturnValue([
+      makeMember('@peer1:matrix.org', '旧昵称1', 'mxc://matrix.org/1'),
+      makeMember('@peer2:matrix.org', '旧昵称2', 'mxc://matrix.org/2'),
+      makeMember('@peer3:matrix.org', '旧昵称3', 'mxc://matrix.org/3')
+    ])
+    mockProfileManager.getDisplayName.mockResolvedValue('新昵称')
+    mockProfileManager.getAvatarUrl.mockResolvedValue('mxc://matrix.org/new')
+    mockProfileManager.getDisplayName.mockClear()
+    mockProfileManager.getAvatarUrl.mockClear()
+
+    await profileService.refreshRoomMemberProfiles('!multi-throttle:matrix.org')
+
+    expect(mockProfileManager.getDisplayName).toHaveBeenCalledTimes(3)
+    expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledTimes(1)
+    expect(mockProfileManager.getAvatarUrl).toHaveBeenCalledWith('@peer1:matrix.org', true, expect.anything())
+  })
+
   it('超过成员上限或 client 不可用时直接返回 0', async () => {
     const manyMembers = Array.from({ length: 21 }, (_, i) => makeMember(`@u${i}:matrix.org`, `用户${i}`, null))
     mockRoom.getJoinedMembers.mockReturnValue(manyMembers)

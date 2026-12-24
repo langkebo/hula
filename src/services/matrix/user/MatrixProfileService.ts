@@ -47,6 +47,11 @@ class MatrixProfileService extends BaseMatrixService {
    * 单次刷新最多查询的成员数，避免大群轮询把资料接口打爆。
    */
   private static readonly MAX_PROFILE_REFRESH_MEMBERS = 20
+  /** 头像刷新降频周期：每 N 次轮询按成员轮转刷新一次头像，避免与昵称刷新叠加触发服务端 rc_profile 限流。 */
+  private static readonly AVATAR_REFRESH_EVERY_CYCLES = 8
+  /** 多成员资料轮询的请求间隔：错开同一轮的昵称请求，避免瞬时超出 rc_profile burst。 */
+  private static readonly PROFILE_REQUEST_SPACING_MS = 250
+  private profileRefreshCycles = new Map<string, number>()
 
   private isUnsupportedExtendedProfileError(err: unknown): boolean {
     const httpStatus = (err as { httpStatus?: number })?.httpStatus
@@ -281,6 +286,11 @@ class MatrixProfileService extends BaseMatrixService {
    * 这里复用 SDK ProfileManager 强制刷新资料，仅在字段确实变化时合成一条本地 m.room.member
    * 状态事件交给 `RoomState.setStateEvents` 更新成员，不自建 HTTP 请求或平行状态机。
    *
+   * 服务端 `rc_profile` 令牌桶仅 1 req/s、burst 5（按调用者计），若每轮同时请求全部成员的
+   * 昵称+头像，4s 轮询多成员时会瞬时超 burst 并触发 429 重试风暴，反而让昵称同步拖到 10s 以上。
+   * 因此昵称每轮刷新，头像改为按成员错峰：每轮最多只刷新一个成员的头像
+   * （cycle 依次轮转成员下标，间隔 `AVATAR_REFRESH_EVERY_CYCLES` 轮）。
+   *
    * @returns 实际发生变化的成员数；client 未就绪、房间不存在或成员数超过上限时返回 0。
    */
   async refreshRoomMemberProfiles(roomId: string): Promise<number> {
@@ -299,49 +309,60 @@ class MatrixProfileService extends BaseMatrixService {
     const others = room.getJoinedMembers().filter((member) => member.userId !== myUserId)
     if (!others.length || others.length > MatrixProfileService.MAX_PROFILE_REFRESH_MEMBERS) return 0
 
+    const cycle = (this.profileRefreshCycles.get(roomId) ?? 0) + 1
+    if (this.profileRefreshCycles.size > 100) this.profileRefreshCycles.clear()
+    this.profileRefreshCycles.set(roomId, cycle)
+    const avatarMemberIndex = (cycle - 1) % MatrixProfileService.AVATAR_REFRESH_EVERY_CYCLES
+
     const profileManager = client.getProfileManager()
     let changedCount = 0
 
-    await Promise.all(
-      others.map(async (member) => {
-        try {
-          const [displayName, avatarUrl] = await Promise.all([
-            profileManager.getDisplayName(member.userId, true, { throwOnError: false }),
-            profileManager.getAvatarUrl(member.userId, true, { throwOnError: false })
-          ])
-          const nextDisplayName = displayName ?? member.rawDisplayName
-          const nextAvatarUrl = avatarUrl ?? undefined
-          if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) return
-
-          const existingContent: IContent = member.events.member?.getContent() ?? {}
-          const nextContent: IContent = {
-            ...existingContent,
-            membership: existingContent.membership || member.membership || 'join',
-            displayname: nextDisplayName
-          }
-          if (nextAvatarUrl) {
-            nextContent.avatar_url = nextAvatarUrl
-          } else {
-            delete nextContent.avatar_url
-          }
-
-          const refreshEvent = new MatrixEvent({
-            type: EventType.RoomMember,
-            room_id: roomId,
-            state_key: member.userId,
-            sender: member.userId,
-            event_id: `$local-profile-refresh-${member.userId}-${Date.now()}`,
-            origin_server_ts: Date.now(),
-            content: nextContent
-          })
-          room.getLiveTimeline().getState(Direction.Forward)?.setStateEvents([refreshEvent])
-          changedCount++
-          logger.info(`[MatrixProfile] 已按最新资料刷新房间成员: ${roomId}/${member.userId}`)
-        } catch (err) {
-          logger.warn(`[MatrixProfile] 刷新房间成员资料失败: ${roomId}/${member.userId}`, err)
+    for (const [index, member] of others.entries()) {
+      if (index > 0) {
+        await new Promise((resolve) => setTimeout(resolve, MatrixProfileService.PROFILE_REQUEST_SPACING_MS))
+      }
+      try {
+        const shouldRefreshAvatar = index === avatarMemberIndex
+        const [displayName, avatarUrl] = await Promise.all([
+          profileManager.getDisplayName(member.userId, true, { throwOnError: false }),
+          shouldRefreshAvatar
+            ? profileManager.getAvatarUrl(member.userId, true, { throwOnError: false })
+            : Promise.resolve(member.getMxcAvatarUrl())
+        ])
+        const nextDisplayName = displayName ?? member.rawDisplayName
+        const nextAvatarUrl = avatarUrl ?? undefined
+        if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) {
+          continue
         }
-      })
-    )
+
+        const existingContent: IContent = member.events.member?.getContent() ?? {}
+        const nextContent: IContent = {
+          ...existingContent,
+          membership: existingContent.membership || member.membership || 'join',
+          displayname: nextDisplayName
+        }
+        if (nextAvatarUrl) {
+          nextContent.avatar_url = nextAvatarUrl
+        } else {
+          delete nextContent.avatar_url
+        }
+
+        const refreshEvent = new MatrixEvent({
+          type: EventType.RoomMember,
+          room_id: roomId,
+          state_key: member.userId,
+          sender: member.userId,
+          event_id: `$local-profile-refresh-${member.userId}-${Date.now()}`,
+          origin_server_ts: Date.now(),
+          content: nextContent
+        })
+        room.getLiveTimeline().getState(Direction.Forward)?.setStateEvents([refreshEvent])
+        changedCount++
+        logger.info(`[MatrixProfile] 已按最新资料刷新房间成员: ${roomId}/${member.userId}`)
+      } catch (err) {
+        logger.warn(`[MatrixProfile] 刷新房间成员资料失败: ${roomId}/${member.userId}`, err)
+      }
+    }
 
     return changedCount
   }

@@ -7,7 +7,7 @@
       class="reaction-chip"
       :class="{ mine: reaction.me }"
       :disabled="loading"
-      :aria-label="`${reaction.key} ${reaction.count}`"
+      :aria-label="`${emojiGlyph(reaction.key) ?? reaction.key} ${reaction.count}`"
       @click.stop="handleToggle(reaction.key)">
       <span v-if="emojiGlyph(reaction.key)" class="chip-emoji">{{ emojiGlyph(reaction.key) }}</span>
       <span v-else class="chip-text">{{ reaction.key }}</span>

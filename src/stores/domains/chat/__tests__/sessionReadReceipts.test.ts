@@ -3,6 +3,7 @@ import { createPersistedState } from 'pinia-plugin-persistedstate'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, watchEffect } from 'vue'
 import { RoomTypeEnum } from '@/enums'
+import { matrixReadStateService } from '@/services/matrix/messaging/MatrixReadStateService'
 import { registerPrivacyPreferenceHooks } from '@/services/matrix/privacyPreferences'
 import { useSessionUnreadStore } from '@/stores/domains/chat/sessionUnread'
 import { useSettingStore } from '@/stores/domains/settings/setting'
@@ -195,6 +196,33 @@ describe('SessionStore markSessionRead 与「发送已读回执」偏好联动',
     expect(restarted.sessionList.find((s) => s.roomId === ROOM_ID)?.unreadCount).toBe(0)
     // 证明确实发生了「水合」而非同一 pinia 的内存残留
     expect(useSessionUnreadStore().lastReadActiveTimeStore['@me:matrix.test']?.[ROOM_ID]).toBe(100)
+  })
+
+  /**
+   * 回归守门（R-10 Android）：设备时钟落后服务端时，已读水位不能小于会话 activeTime。
+   *
+   * Android 模拟器本地时钟比服务端慢数十秒：若 lastRead 只记本地 activeTime，
+   * 冷启动重建会话列表后会话 activeTime（事件服务端时间戳）> lastRead，apply 走情况 2
+   * 并采信 SDK 陈旧未读数，已读房间的角标就弹回来。水位必须取时间线最新事件时间戳。
+   */
+  it('设备时钟落后服务端时，已读水位取时间线最新事件时间戳，重建列表后角标仍为 0', async () => {
+    useSettingStore().setSendReadReceiptsEnabled(true)
+    fetchUnreadCountMock.mockResolvedValue({ notification_count: 1, highlight_count: 0 })
+    const latestTsSpy = vi.spyOn(matrixReadStateService, 'getLatestEventTs').mockReturnValue(5000)
+
+    const store = useSessionStore()
+    store.addSession(makeSession({ unreadCount: 1, activeTime: 100 }))
+
+    await store.markSessionRead(ROOM_ID)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(useSessionUnreadStore().lastReadActiveTimeStore['@me:matrix.test']?.[ROOM_ID]).toBe(5000)
+
+    // 冷启动重建：activeTime 为事件服务端时间戳，SDK 未读数仍是陈旧的 1
+    getSessionListMock.mockResolvedValue([makeSession({ unreadCount: 1, activeTime: 5000 })])
+    await store.getSessionList()
+
+    expect(store.sessionList.find((s) => s.roomId === ROOM_ID)?.unreadCount).toBe(0)
+    latestTsSpy.mockRestore()
   })
 
   /**

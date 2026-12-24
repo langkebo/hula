@@ -349,7 +349,9 @@ export const useSessionStore = defineStore(StoresEnum.SESSION, () => {
     // 服务端脏未读数。关闭已读回执时服务端 unread_count 不会归零，没有这条记录，
     // 下一次 syncPersistedUnreadCounts（会话列表重建 / 重连）就会用 Math.max 把角标写回来。
     // 与本地清零一致：无条件记录，不受回执开关影响。
-    const activeTime = session?.activeTime ?? 0
+    // 水位取会话活跃时间与时间线最后事件服务端时间戳的较大值：设备时钟落后服务端时，
+    // 仅用本地 activeTime 会让水位小于会话 activeTime，冷启动重建列表后已读角标弹回。
+    const activeTime = Math.max(session?.activeTime ?? 0, matrixReadStateService.getLatestEventTs(roomId) ?? 0)
     if (activeTime) {
       sessionUnreadStore.setLastRead(userStore.userInfo?.uid, roomId, activeTime)
     }

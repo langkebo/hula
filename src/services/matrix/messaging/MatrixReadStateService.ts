@@ -54,6 +54,25 @@ class MatrixReadStateService {
   }
 
   /**
+   * 读取房间时间线最后一个事件的服务端时间戳（毫秒）。
+   *
+   * client/room/时间线缺失时返回 `null`。用于给本机已读水位取服务端时钟基线：
+   * 设备本地时钟落后于服务端时，仅记录本地时间会让已读水位小于会话的 `activeTime`
+   * （事件服务端时间戳），冷启动重建会话列表后已读房间的角标会被旧未读数顶回来。
+   */
+  getLatestEventTs(roomId: string): number | null {
+    const client = matrixClientService.getClient()
+    if (!client) return null
+
+    const room = client.getRoom?.(roomId)
+    const events = room?.getLiveTimeline?.()?.getEvents?.()
+    if (!events?.length) return null
+
+    const ts = events[events.length - 1]?.getTs?.()
+    return typeof ts === 'number' && ts > 0 ? ts : null
+  }
+
+  /**
    * 读取指定事件的阅读者 MXID 列表，排除自己。
    * client 未初始化、房间不存在时返回空数组。
    */
