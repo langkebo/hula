@@ -98,6 +98,43 @@ function normalizeReceiptRoomEntry(entry: unknown): DynamicRecord | null {
 }
 
 /**
+ * 归一化 Sliding Sync `extensions.typing.rooms` 的形状差异。
+ *
+ * matrix-js-sdk `ExtensionTyping.onResponse` 把每个房间值直接作为 `m.typing`
+ * 事件交给 `processEphemeralEvents`，要求 `IMinimalEvent` 形状：
+ * `{ type: 'm.typing', content: { user_ids: [...] } }`。
+ * synapse-rust 返回的是裸对象 `{ user_ids: [...] }`，缺少 `type`/`content`，
+ * SDK 会按未知类型丢弃，导致「对方正在输入」提示永不显示。
+ */
+export function normalizeSlidingSyncTypingExtension(resp: unknown): void {
+  if (!isPlainRecord(resp)) return
+  if (!isPlainRecord(resp.extensions)) return
+  if (!isPlainRecord(resp.extensions.typing)) return
+  const rooms = resp.extensions.typing.rooms
+  if (!isPlainRecord(rooms)) return
+
+  for (const [roomId, entry] of Object.entries(rooms)) {
+    const normalized = normalizeTypingRoomEntry(entry)
+    if (normalized) {
+      rooms[roomId] = normalized
+    }
+  }
+}
+
+function normalizeTypingRoomEntry(entry: unknown): DynamicRecord | null {
+  if (!isPlainRecord(entry)) return null
+  if (entry.type === 'm.typing' && isPlainRecord(entry.content)) return null
+
+  if (Array.isArray(entry.user_ids)) {
+    return { type: 'm.typing', content: { user_ids: entry.user_ids } }
+  }
+  if (isPlainRecord(entry.content) && Array.isArray(entry.content.user_ids)) {
+    return { type: 'm.typing', content: { user_ids: entry.content.user_ids } }
+  }
+  return null
+}
+
+/**
  * 用 Network Information API 探测网络类型；API 缺失或 effectiveType 未知时按 'wifi' 处理
  * （桌面 Firefox/Safari 与部分 Tauri 构建都没有该 API）。
  */

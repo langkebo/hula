@@ -30,7 +30,8 @@ export function resetAppForegroundStateForTest(): void {
 /** 应用回到前台或冷启动时清理遗留的系统通知（D-02：旧通知记录残留）。 */
 function clearSystemNotifications(): void {
   import('@tauri-apps/plugin-notification')
-    .then(({ cancelAll }) => cancelAll())
+    // 注意：cancelAll() 映射到 cancel 命令，要求传入通知 id 列表；清空通知栏需用 removeAllActive()
+    .then(({ removeAllActive }) => removeAllActive())
     .catch((err) => {
       logger.warn('清理系统通知失败:', err)
     })

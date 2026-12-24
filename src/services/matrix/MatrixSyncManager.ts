@@ -20,11 +20,17 @@ const logger = createLogger('SyncManager')
 export type SlidingSyncLifecycleListener = (state: SlidingSyncState, resp: unknown, err?: Error) => void
 
 import type { NetworkType } from './slidingSyncConfig'
-import { detectNetworkType, normalizeSlidingSyncReceiptsExtension, SLIDING_SYNC_PRESETS } from './slidingSyncConfig'
+import {
+  detectNetworkType,
+  normalizeSlidingSyncReceiptsExtension,
+  normalizeSlidingSyncTypingExtension,
+  SLIDING_SYNC_PRESETS
+} from './slidingSyncConfig'
 
 export {
   detectNetworkType,
   normalizeSlidingSyncReceiptsExtension,
+  normalizeSlidingSyncTypingExtension,
   SLIDING_SYNC_PRESETS
 } from './slidingSyncConfig'
 
@@ -165,6 +171,7 @@ export class MatrixSyncManager {
       if (state === SlidingSyncState.Complete) {
         // SDK 广播 Complete 之后才 await onPostExtensionsResponse，这里同步改写在 SDK 消费之前
         normalizeSlidingSyncReceiptsExtension(resp)
+        normalizeSlidingSyncTypingExtension(resp)
         // K-73：synapse-rust 摘要 name 陈旧且每次增量仍会下发，SDK ensureNameEvent 会覆盖
         // required_state 中最新群名；在同步完成点按原始 required_state 快照与时间线兜底校正 RoomState。
         if (typeof client.getRooms === 'function') {

@@ -6,6 +6,7 @@ import {
   detectNetworkType,
   MatrixSyncManager,
   normalizeSlidingSyncReceiptsExtension,
+  normalizeSlidingSyncTypingExtension,
   SLIDING_SYNC_POS_SCHEMA_VERSION,
   SLIDING_SYNC_PRESETS,
   type SlidingSyncLifecycleListener
@@ -804,6 +805,70 @@ describe('MatrixSyncManager', () => {
       expect(resp.extensions.receipts.rooms['!r:hs']).toEqual({
         type: 'm.receipt',
         content: { $e1: { 'm.read': { '@a:hs': { ts: 7 } } } }
+      })
+      manager.stop()
+    })
+  })
+
+  describe('typing extension 归一化（R-09）', () => {
+    it('将 synapse-rust 裸 { user_ids } 转为 SDK 期望的 m.typing 事件', () => {
+      const resp = {
+        extensions: {
+          typing: {
+            rooms: { '!r:hs': { user_ids: ['@alice:hs'] } }
+          }
+        }
+      }
+
+      normalizeSlidingSyncTypingExtension(resp)
+
+      expect(resp.extensions.typing.rooms['!r:hs']).toEqual({
+        type: 'm.typing',
+        content: { user_ids: ['@alice:hs'] }
+      })
+    })
+
+    it('已是 SDK 形状的条目不二次包装', () => {
+      const entry = { type: 'm.typing', content: { user_ids: ['@a:hs'] } }
+      const resp = { extensions: { typing: { rooms: { '!r:hs': entry } } } }
+
+      normalizeSlidingSyncTypingExtension(resp)
+
+      expect(resp.extensions.typing.rooms['!r:hs']).toBe(entry)
+    })
+
+    it('缺失 extensions / typing / rooms 或非对象时安全跳过', () => {
+      expect(() => normalizeSlidingSyncTypingExtension(null)).not.toThrow()
+      expect(() => normalizeSlidingSyncTypingExtension({})).not.toThrow()
+      expect(() => normalizeSlidingSyncTypingExtension({ extensions: { typing: null } })).not.toThrow()
+      expect(() =>
+        normalizeSlidingSyncTypingExtension({ extensions: { typing: { rooms: { '!r:hs': null } } } })
+      ).not.toThrow()
+    })
+
+    it('SlidingSync Complete 生命周期事件同步归一化 resp.extensions.typing', async () => {
+      const manager = new MatrixSyncManager()
+      const ss = await manager.create(createMockClient(), defaultConfig)
+      const resp = {
+        lists: {},
+        rooms: {},
+        extensions: {
+          typing: {
+            rooms: { '!r:hs': { user_ids: ['@alice:hs'] } }
+          }
+        }
+      }
+
+      ;(ss.emit as (event: string, ...args: unknown[]) => void)(
+        SlidingSyncEvent.Lifecycle,
+        SlidingSyncState.Complete,
+        resp,
+        undefined
+      )
+
+      expect(resp.extensions.typing.rooms['!r:hs']).toEqual({
+        type: 'm.typing',
+        content: { user_ids: ['@alice:hs'] }
       })
       manager.stop()
     })
