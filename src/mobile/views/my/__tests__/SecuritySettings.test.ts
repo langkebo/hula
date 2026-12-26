@@ -69,6 +69,40 @@ vi.mock('@/stores/domains/chat/matrix', () => ({
   })
 }))
 
+const privacyStore = vi.hoisted(() => ({
+  showOnlineStatusEnabled: true,
+  sendTypingNotificationsEnabled: true,
+  sendReadReceiptsEnabled: true,
+  trustGateStrictEnabled: false,
+  setters: {
+    showOnline: vi.fn(),
+    typing: vi.fn(),
+    receipts: vi.fn(),
+    trustGate: vi.fn()
+  }
+}))
+
+vi.mock('@/stores/domains/settings/setting', () => ({
+  useSettingStore: () => ({
+    get showOnlineStatusEnabled() {
+      return privacyStore.showOnlineStatusEnabled
+    },
+    get sendTypingNotificationsEnabled() {
+      return privacyStore.sendTypingNotificationsEnabled
+    },
+    get sendReadReceiptsEnabled() {
+      return privacyStore.sendReadReceiptsEnabled
+    },
+    get trustGateStrictEnabled() {
+      return privacyStore.trustGateStrictEnabled
+    },
+    setShowOnlineStatusEnabled: privacyStore.setters.showOnline,
+    setSendTypingNotificationsEnabled: privacyStore.setters.typing,
+    setSendReadReceiptsEnabled: privacyStore.setters.receipts,
+    setTrustGateStrict: privacyStore.setters.trustGate
+  })
+}))
+
 // Helper to mount SecuritySettings with $t global mock (needed for template usage)
 function buildStubs(): Record<string, any> {
   return {
@@ -186,6 +220,10 @@ describe('SecuritySettings', () => {
     encryptionFlags.backupEnabled = false
     encryptionFlags.backupTrustLevel = 'unavailable'
     encryptionFlags.backupMatchesKey = false
+    privacyStore.showOnlineStatusEnabled = true
+    privacyStore.sendTypingNotificationsEnabled = true
+    privacyStore.sendReadReceiptsEnabled = true
+    privacyStore.trustGateStrictEnabled = false
   })
 
   it('备份未受信任时展示降级提示文案', () => {
@@ -199,6 +237,31 @@ describe('SecuritySettings', () => {
   it('renders correctly', () => {
     const wrapper = mountSecuritySettings()
     expect(wrapper.html()).not.toBe('')
+  })
+
+  it('I5: 渲染隐私设置开关并写入 setting store', async () => {
+    const wrapper = mountSecuritySettings({
+      stubs: {
+        'van-switch': {
+          props: ['modelValue'],
+          template: '<button data-test="van-switch" @click="$emit(\'update:modelValue\', !modelValue)"></button>'
+        }
+      }
+    })
+    await vi.dynamicImportSettled()
+
+    const switchCell = (testid: string) => wrapper.find(`[data-testid="${testid}"]`)
+    expect(switchCell('privacy-show-online-status').exists()).toBe(true)
+    expect(switchCell('privacy-show-typing-status').exists()).toBe(true)
+    expect(switchCell('privacy-send-read-receipts').exists()).toBe(true)
+    expect(switchCell('privacy-trust-gate-strict').exists()).toBe(true)
+
+    await switchCell('privacy-show-online-status').find('[data-test="van-switch"]').trigger('click')
+    expect(privacyStore.setters.showOnline).toHaveBeenCalledWith(false)
+    expect(showToastMock).toHaveBeenCalledWith('mobile_security.privacy_saved')
+
+    await switchCell('privacy-trust-gate-strict').find('[data-test="van-switch"]').trigger('click')
+    expect(privacyStore.setters.trustGate).toHaveBeenCalledWith(true)
   })
 
   it('loads device count on mount', async () => {

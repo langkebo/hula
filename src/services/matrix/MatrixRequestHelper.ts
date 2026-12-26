@@ -321,17 +321,18 @@ function requireAuthedRequest(client: unknown): MatrixAuthedRequestInvoker {
   return invoker
 }
 
-/**
- * 经 SDK 认证通道发送 GET 请求；失败时抛出 `MatrixTransportError`。
- *
- * @param path 相对路径（SDK 自动补默认 v3 前缀）
- * @param queryParams 查询参数
- * @returns 响应体
- */
-export async function safeGet<T>(path: string, queryParams?: Record<string, string>): Promise<T> {
+/** 经 SDK 认证通道发送 GET 请求（opts.prefix 可覆盖默认 v3 前缀，如 MSC unstable）。 */
+export async function safeGet<T>(
+  path: string,
+  queryParams?: Record<string, string>,
+  opts?: { prefix?: string }
+): Promise<T> {
   const client = getMatrixClient()
   try {
-    return await requireAuthedRequest(client).authedRequest<T>('GET', path, queryParams)
+    const invoker = requireAuthedRequest(client)
+    return opts
+      ? await invoker.authedRequest<T>('GET', path, queryParams, undefined, opts)
+      : await invoker.authedRequest<T>('GET', path, queryParams)
   } catch (err) {
     throw normalizeMatrixError(err)
   }

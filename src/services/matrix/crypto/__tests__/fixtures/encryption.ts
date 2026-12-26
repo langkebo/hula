@@ -21,8 +21,14 @@ import type { CrossSigningInfo, KeyRotationStatus } from '../../MatrixEncryption
 
 /** `getCrossSigningInfo()`（服务层与 `useEncryption` 同形）的交叉签名状态 */
 export function makeCrossSigningInfo(overrides: Partial<CrossSigningInfo> = {}): CrossSigningInfo {
+  const isSetup = overrides.isSetup ?? false
   return {
-    isSetup: false,
+    isSetup,
+    // 新字段按 isSetup 推导默认值，保持旧用例「已设置 = 私钥可用」的语义；
+    // 需要模拟私钥丢失时显式传入 publicKeysOnDevice: true 与两个私钥布尔位 false。
+    publicKeysOnDevice: isSetup,
+    privateKeysInSecretStorage: isSetup,
+    privateKeysCachedLocally: isSetup,
     masterPublicKey: null,
     selfSigningPublicKey: null,
     userSigningPublicKey: null,

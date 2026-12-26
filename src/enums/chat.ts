@@ -85,6 +85,10 @@ export enum MittEnum {
   UPDATE_SESSION_LAST_MSG = 'updateSessionLastMsg',
   /** 打开线程 */
   OPEN_THREAD = 'openThread',
+  /** 打开新建会话（新建私聊）弹窗（Mod+N 快捷键） */
+  OPEN_CREATE_DM = 'openCreateDm',
+  /** 关闭当前会话（Mod+W 快捷键） */
+  CLOSE_CURRENT_SESSION = 'closeCurrentSession',
   /** AI 停止流式输出 */
   AI_STOP_STREAMING = 'ai_stop_streaming',
   /** 打开公告面板 (MW-ANNOUNCEMENT-002) */

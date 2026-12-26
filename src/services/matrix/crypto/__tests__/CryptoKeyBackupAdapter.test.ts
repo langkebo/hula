@@ -8,8 +8,10 @@ import type {
   MatrixClientExtended,
   SecureBackupManager
 } from '@/types/matrix-extensions'
+import { clearSecretStorageKeys, hasSecretStorageKey } from '../../secretStorageKeyVault'
 import { CryptoKeyBackupAdapter } from '../CryptoKeyBackupAdapter'
 import type { CryptoAdapterAccessors } from '../cryptoAdapterTypes'
+import { uploadSsssKeyDirectly } from '../keyBackupSetupHelpers'
 import { makeSdkKeyBackupInfo } from './fixtures/keyBackup'
 
 vi.mock('@/utils/Logger', () => ({
@@ -244,6 +246,12 @@ describe('CryptoKeyBackupAdapter', () => {
       // P0-②：返回时 SSSS 注册与备份版本创建必须**已经完成**；
       // 顺序也不能反（resetKeyBackup 依赖 4S 已就绪）。
       expect(bootstrapSecretStorage).toHaveBeenCalled()
+      // O-1：阶段 B 只做 SDK 内部状态注册，不再让 bootstrap 新建 SSSS key 描述
+      expect(bootstrapSecretStorage).toHaveBeenCalledWith({
+        setupNewSecretStorage: false,
+        setupNewKeyBackup: false,
+        waitForAccountDataEcho: false
+      })
       expect(resetKeyBackup).toHaveBeenCalled()
       expect(resetKeyBackup.mock.invocationCallOrder[0]).toBeGreaterThan(
         bootstrapSecretStorage.mock.invocationCallOrder[0]
@@ -275,32 +283,73 @@ describe('CryptoKeyBackupAdapter', () => {
       }
     })
 
-    it('branch 3: stage D retries bootstrap until local SSSS cache is ready', async () => {
-      let backupKeyStored = false
-      const bootstrapSecretStorage = vi
-        .fn()
-        .mockRejectedValueOnce(
-          new Error('unable to create a new secret storage key, createSecretStorageKey is not set')
-        )
-        .mockImplementationOnce(async () => {
-          backupKeyStored = true
-        })
+    it('branch 3: stage D 只触发一次 bootstrap，随后轮询服务端 m.megolm_backup.v1 落盘', async () => {
+      let backupKeyChecks = 0
+      const bootstrapSecretStorage = vi.fn().mockResolvedValue(undefined)
       const resetKeyBackup = vi.fn().mockResolvedValue(undefined)
       const crypto = { bootstrapSecretStorage, resetKeyBackup } as unknown as CryptoApi
       const adapter = new CryptoKeyBackupAdapter(createMockAccessors({ crypto }))
-      mockClient.getAccountDataFromServer.mockImplementation(async (type: string) =>
-        type === 'm.megolm_backup.v1' && !backupKeyStored ? null : { key: 'test-key-id' }
-      )
+      mockClient.getAccountDataFromServer.mockImplementation(async (type: string) => {
+        if (type !== 'm.megolm_backup.v1') return { key: 'test-key-id' }
+        backupKeyChecks += 1
+        // 预检未落盘，bootstrap 后第 2 次轮询确认落盘
+        return backupKeyChecks >= 3 ? { encrypted: {} } : null
+      })
 
       try {
         const result = await adapter.setupKeyBackupWithOptions({ generatedKey: fakeGeneratedKey })
 
         expect(result).toBe(fakeGeneratedKey.encodedPrivateKey)
         expect(bootstrapSecretStorage).toHaveBeenCalledTimes(2)
+        expect(backupKeyChecks).toBeGreaterThanOrEqual(3)
       } finally {
         mockClient.getAccountDataFromServer.mockReset()
         mockClient.getAccountDataFromServer.mockResolvedValue({ key: 'test-key-id' })
       }
+    })
+
+    it('O-1: 多次重试上传只保留默认 SSSS key 描述，不累积孤立描述', async () => {
+      clearSecretStorageKeys()
+      const accountData = new Map<string, unknown>()
+      const fakeClient = {
+        setAccountDataRaw: vi.fn(async (type: string, content: unknown) => {
+          accountData.set(type, content)
+          return {}
+        }),
+        getAccountDataManager: () => ({
+          listAccountData: async () => ({ account_data: Object.fromEntries(accountData) })
+        }),
+        deleteAccountData: vi.fn(async (type: string) => {
+          accountData.delete(type)
+        }),
+        store: { storeAccountDataEvents: vi.fn() }
+      } as unknown as MatrixClient
+
+      const keyA: GeneratedSecretStorageKey = {
+        ...fakeGeneratedKey,
+        privateKey: crypto.getRandomValues(new Uint8Array(32))
+      }
+      const keyB: GeneratedSecretStorageKey = {
+        ...fakeGeneratedKey,
+        privateKey: crypto.getRandomValues(new Uint8Array(32))
+      }
+
+      const firstUpload = await uploadSsssKeyDirectly(fakeClient, keyA)
+      await uploadSsssKeyDirectly(fakeClient, keyB)
+
+      const keyDescriptionTypes = [...accountData.keys()].filter((type) => type.startsWith('m.secret_storage.key.'))
+      const defaultKey = accountData.get('m.secret_storage.default_key') as { key: string }
+      expect(keyDescriptionTypes).toEqual([`m.secret_storage.key.${defaultKey.key}`])
+      expect(defaultKey.key).not.toBe(firstUpload.keyId)
+      expect(
+        (fakeClient as unknown as { deleteAccountData: ReturnType<typeof vi.fn> }).deleteAccountData
+      ).toHaveBeenCalledTimes(1)
+      expect(
+        (fakeClient as unknown as { store: { storeAccountDataEvents: ReturnType<typeof vi.fn> } }).store
+          .storeAccountDataEvents
+      ).toHaveBeenCalledTimes(2)
+      expect(hasSecretStorageKey({ [defaultKey.key]: {} })).toBe(true)
+      clearSecretStorageKeys()
     })
 
     /**

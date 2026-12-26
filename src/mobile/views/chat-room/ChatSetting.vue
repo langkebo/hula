@@ -275,7 +275,7 @@ async function handleClearHistory() {
 
   try {
     await invokeWithErrorHandler<number>(TauriCommand.DELETE_ROOM_MESSAGES, { roomId })
-    chatStore.clearRoomMessages(roomId)
+    chatStore.clearRoomHistory(roomId)
     showFeedback(t('mobile_chat_setting.clear_history_success'), 'success')
   } catch (error) {
     logger.error('Failed to clear chat history:', error)
@@ -306,7 +306,7 @@ async function handleExit() {
             showFeedback(t('mobile_chat_setting.disband_channel_failed'), 'warning')
             return
           }
-          groupStore.exitGroup(currentSessionRoomId.value).then(() => {
+          groupStore.dissolveGroup(currentSessionRoomId.value).then(() => {
             showFeedback(t('mobile_chat_setting.group_disbanded'), 'success')
             chatStore.removeSession(currentSessionRoomId.value)
             useMitt.emit(MittEnum.DELETE_SESSION, currentSessionRoomId.value)

@@ -32,7 +32,9 @@ vi.mock('@/composables/chat/useGroupRoleGuard', () => ({
 
 // chat store 状态 mock
 const mockIsMsgMultiChoose = vi.hoisted(() => ({ value: false }))
+const mockMsgCheckRevision = vi.hoisted(() => ({ ref: { value: 0 } as { value: number } }))
 const mockSetMsgMultiChoose = vi.hoisted(() => vi.fn())
+const mockSetMsgCheckState = vi.hoisted(() => vi.fn())
 const mockClearMsgCheck = vi.hoisted(() => vi.fn())
 const mockChatMessageListByRoomId = vi.hoisted(() => vi.fn(() => [] as any[]))
 
@@ -68,7 +70,11 @@ vi.mock('@/stores/domains/chat/chat', () => ({
     get isMsgMultiChoose() {
       return mockIsMsgMultiChoose.value
     },
+    get msgCheckRevision() {
+      return mockMsgCheckRevision.ref.value
+    },
     setMsgMultiChoose: mockSetMsgMultiChoose,
+    setMsgCheckState: mockSetMsgCheckState,
     clearMsgCheck: mockClearMsgCheck,
     chatMessageListByRoomId: mockChatMessageListByRoomId
   })
@@ -137,11 +143,18 @@ describe('useMessageMultiSelect', () => {
     mockSetMsgMultiChoose.mockImplementation((flag: boolean) => {
       mockIsMsgMultiChoose.value = flag
     })
+    mockMsgCheckRevision.ref = ref(0)
+    mockSetMsgCheckState.mockImplementation((msg: MessageType, checked: boolean) => {
+      msg.isCheck = checked
+      mockMsgCheckRevision.ref.value++
+    })
     // chat store 的 clearMsgCheck 在真实实现中会清空 chatMessageList 上所有 msg.isCheck
     mockClearMsgCheck.mockImplementation(() => {
-      roomMessagesFixture.forEach((m) => {
+      const list = mockChatMessageListByRoomId() as MessageType[]
+      list.forEach((m) => {
         m.isCheck = false
       })
+      mockMsgCheckRevision.ref.value++
     })
     // 重置 fixture 消息的 isCheck 状态,防止跨测试状态泄漏
     roomMessagesFixture.forEach((msg) => {
@@ -220,6 +233,17 @@ describe('useMessageMultiSelect', () => {
     it('空字符串 msgId 不会添加', () => {
       const ms = useMessageMultiSelect({ roomId: '!room:server' })
       ms.toggleSelect('')
+      expect(ms.selectedIds.value).toEqual([])
+    })
+
+    it('消息对象非响应式（shallowReactive 存储）时选择变更仍驱动 selectedIds 更新', () => {
+      const rawMessages = [createMockMessage({ id: '$raw:1' }), createMockMessage({ id: '$raw:2' })]
+      mockChatMessageListByRoomId.mockReturnValue(rawMessages)
+      const ms = useMessageMultiSelect({ roomId: '!room:server' })
+      expect(ms.selectedIds.value).toEqual([])
+      ms.toggleSelect('$raw:1')
+      expect(ms.selectedIds.value).toEqual(['$raw:1'])
+      ms.exitMultiSelect()
       expect(ms.selectedIds.value).toEqual([])
     })
   })

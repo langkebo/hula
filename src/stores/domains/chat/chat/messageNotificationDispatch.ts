@@ -1,7 +1,10 @@
 import { sendNotification } from '@tauri-apps/plugin-notification'
 import { MsgEnum } from '@/enums'
 import { useI18nGlobal } from '@/services/i18n'
+import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixNotificationService } from '@/services/matrix/notifications/MatrixNotificationService'
+import { isPrivateRoom } from '@/services/matrix/privateChat/privateRoomRegistry'
+import { useInAppMessageNoticeStore } from '@/stores/domains/chat/inAppMessageNotice'
 import { isAppBackgrounded } from '@/utils/appForegroundState'
 import { createLogger } from '@/utils/Logger'
 import { registerNotificationRoom } from '@/utils/notificationTapRegistry'
@@ -33,6 +36,10 @@ const NOTIFIED_MESSAGE_KEY_LIMIT = 500
 export function dispatchNewMessageNotification(params: NewMessageNotificationParams): void {
   const { msg, currentUserId, cacheUserName, isActiveChatView, targetRoomId } = params
   const isOwnMessage = msg.fromUser?.uid === currentUserId
+  // F6：私密房内容不得在未解锁场景经应用内提示条或系统通知泄漏明文/发送者/房间名。
+  if (!isOwnMessage && isPrivateRoom(msg.message.roomId)) {
+    return
+  }
   const notificationBody = msg.message.body.content || msg.message.body.body || ''
   // 加密事件未解密前会先落一条无正文的 TEXT 占位消息（K-69）。后台时普通消息也放行，
   // 若直接用占位消息发通知会产生空摘要并占用去重键，导致解密回填后的正式通知被吞。
@@ -46,6 +53,22 @@ export function dispatchNewMessageNotification(params: NewMessageNotificationPar
   // 应用退到后台时页面可见性/焦点在 Android WebView 不可靠，必须以后台状态为准：
   // 否则停留在会话页会被误判为「正在前台查看」而抑制系统通知。
   const appBackgrounded = isAppBackgrounded()
+  const isForegroundFocused =
+    !appBackgrounded && typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
+  // G4 / D-08：应用在前台且窗口聚焦，但新消息来自非当前会话时弹出应用内提示条；
+  // 点击提示条跳转到来源会话。当前正在查看的会话由消息流本身呈现，不重复提示。
+  const isViewingTargetRoom = Boolean(isActiveChatView) && msg.message.roomId === targetRoomId
+  if (!isOwnMessage && isForegroundFocused && !isViewingTargetRoom) {
+    const room = matrixClientService.getClient()?.getRoom(msg.message.roomId)
+    useInAppMessageNoticeStore().push({
+      roomId: msg.message.roomId,
+      messageId: msg.message.id,
+      roomName: room?.name ?? '',
+      senderName: cacheUserName || msg.fromUser?.username || msg.fromUser?.uid || '',
+      preview: notificationBody,
+      mention: isMention
+    })
+  }
   // L-01：窗口聚焦、页面可见且正停留在该会话时属于前台重复打扰，不再弹系统通知。
   const isViewingRoomInForeground =
     !appBackgrounded &&

@@ -152,7 +152,8 @@ vi.mock('@/services/matrix/messaging/MatrixMessageService', () => ({
   matrixMessageService: {
     recallMessage: recallMessageMock,
     isLocalEventId: (id: string) => id.startsWith('local-'),
-    getRemoteEventId: () => undefined
+    getRemoteEventId: () => undefined,
+    cancelPendingLocalEvent: vi.fn()
   }
 }))
 
@@ -366,17 +367,25 @@ describe('useChatMain', () => {
     expect(showFeedbackMock).toHaveBeenCalledWith('menu.recall_expired', 'warning')
   })
 
-  it('已发送消息只展示撤回，不再提供删除入口', () => {
+  it('已发送消息原删除项隐藏，改由「仅本地删除」提供本端清理入口', () => {
     const wrapper = mountComposable()
     const vm = wrapper.vm as unknown as ReturnType<typeof useChatMain>
-    const deleteMenu = (
+    const menus = (
       vm.specialMenuList as unknown as (messageType?: number) => Array<{
         label?: string | ((content?: unknown) => string)
         visible?: (item: unknown) => boolean
+        click?: (item: unknown) => void
       }>
-    )().find((item) => resolveMenuLabel(item) === 'menu.del')
+    )()
+    const deleteMenu = menus.find((item) => resolveMenuLabel(item) === 'menu.del')
+    const deleteLocalMenu = menus.find((item) => resolveMenuLabel(item) === 'menu.delete_local')
 
     expect(deleteMenu?.visible?.(createMessageItem())).toBe(false)
+    expect(deleteLocalMenu?.visible?.(createMessageItem())).toBe(true)
+
+    deleteLocalMenu?.click?.(createMessageItem())
+    expect(deleteMsgMock).toHaveBeenCalled()
+    expect(recallMessageMock).not.toHaveBeenCalled()
   })
 
   it('本地/失败消息删除走本地清理且不触发服务端撤回', () => {

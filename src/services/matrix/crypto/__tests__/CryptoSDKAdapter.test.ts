@@ -499,8 +499,7 @@ describe('CryptoSDKAdapter', () => {
         expect(mockCrypto.bootstrapSecretStorage).toHaveBeenCalledTimes(1)
       })
       expect(mockCrypto.bootstrapSecretStorage).toHaveBeenCalledWith({
-        createSecretStorageKey: expect.any(Function),
-        setupNewSecretStorage: true,
+        setupNewSecretStorage: false,
         setupNewKeyBackup: false,
         waitForAccountDataEcho: false
       })
@@ -572,12 +571,18 @@ describe('CryptoSDKAdapter', () => {
       // sliding sync 下 sync echo 超时很常见：REST 已上传时仍应继续
       mockCrypto.bootstrapSecretStorage = vi.fn().mockRejectedValue(new Error('sync echo timeout'))
       mockClient.getCrypto = vi.fn(() => mockCrypto)
-      ;(mockClient as unknown as { getAccountDataFromServer: unknown }).getAccountDataFromServer = vi
-        .fn()
-        .mockResolvedValue({ key: 'keyid' })
+      const uploaded: { defaultKey: { key?: string } | null } = { defaultKey: null }
+      mockClient.setAccountDataRaw = vi.fn(async (type: string, content: unknown) => {
+        if (type === 'm.secret_storage.default_key') uploaded.defaultKey = content as { key?: string }
+        return {}
+      })
+      mockClient.getAccountDataFromServer = vi.fn(async (type: string) =>
+        type === 'm.secret_storage.default_key' ? uploaded.defaultKey : { encrypted: {} }
+      )
 
       const result = await cryptoSDKAdapter.setupKeyBackupWithOptions()
       expect(result).toBe(mockEncodedKey)
+      expect(uploaded.defaultKey?.key).toMatch(/^[0-9a-f]{32}$/)
       expect(mockCrypto.resetKeyBackup).toHaveBeenCalled()
     })
 

@@ -5,6 +5,7 @@ import { ref } from 'vue'
 const { actionFacade, groupStore, state } = vi.hoisted(() => ({
   actionFacade: {
     leaveRoom: vi.fn(),
+    dissolveRoom: vi.fn(),
     getRoomVisibility: vi.fn().mockResolvedValue('private'),
     setRoomVisibility: vi.fn().mockResolvedValue(undefined)
   },
@@ -129,9 +130,10 @@ describe('AdvancedTab 群主解散入口', () => {
     groupStore.getMembersByRoomId.mockImplementation(() => state.members)
     groupStore.loadRoomMembers.mockResolvedValue(undefined)
     actionFacade.leaveRoom.mockResolvedValue(undefined)
+    actionFacade.dissolveRoom.mockResolvedValue(undefined)
   })
 
-  it('群主看到“解散群聊”并调用 leaveRoom', async () => {
+  it('群主看到“解散群聊”并调用 dissolveRoom', async () => {
     state.members = [member('@me:hs', 100, { isCreator: true })]
     const AdvancedTab = (await import('../AdvancedTab.vue')).default
     const wrapper = mount(AdvancedTab, { props: { roomId: '!r:hs' }, global: { stubs: globalStubs } })
@@ -145,7 +147,8 @@ describe('AdvancedTab 群主解散入口', () => {
       .find((item) => item.element === dissolveButton.element.closest('.n-popconfirm'))
     await pop!.find('.n-popconfirm-positive').trigger('click')
     await flushPromises()
-    expect(actionFacade.leaveRoom).toHaveBeenCalledWith('!r:hs')
+    expect(actionFacade.dissolveRoom).toHaveBeenCalledWith('!r:hs')
+    expect(actionFacade.leaveRoom).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

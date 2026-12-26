@@ -7,7 +7,20 @@ import type { Ref } from 'vue'
 import { ref } from 'vue'
 import type { IContent, MatrixClient, Room, RoomMember } from '@/services/matrix/sdk'
 import { BaseMatrixService } from '../BaseMatrixService'
+import { safeGet } from '../MatrixRequestHelper'
+import { PREFIX_UNSTABLE } from '../paths/prefixes'
 import { Direction, EventType, MatrixEvent } from '../sdk'
+
+/** MSC4133 扩展资料中本项目会展示/编辑的已知字段。 */
+const EXTENDED_PROFILE_FIELDS = [
+  'sex',
+  'resume',
+  'region',
+  'birthday',
+  'displayBirthdayTag',
+  'displayAge',
+  'displayConstellation'
+] as const
 
 interface MatrixProfile {
   userId: string
@@ -25,6 +38,12 @@ export interface ProfileUpdatePayload {
 /** MSC4204 profile_updates 扩展响应载荷；值为 null 表示 LEFT_ROOM。 */
 export interface ProfileUpdatesPayload {
   users?: Record<string, ProfileUpdatePayload | null>
+}
+
+/** 本地已知的最新用户资料，用于抵消 sliding sync required_state 对成员状态的回写。 */
+interface ProfileOverrideSnapshot {
+  displayName: string
+  avatarUrl: string | undefined
 }
 
 /** 扩展资料中允许出现的嵌套对象值（MSC4133 自定义字段内容不定）。 */
@@ -67,6 +86,12 @@ class MatrixProfileService extends BaseMatrixService {
     new Promise<void>((resolve) => setTimeout(resolve, MatrixProfileService.PROFILE_REQUEST_SPACING_MS))
   private profileRefreshCycles = new Map<string, number>()
   private profileUpdateListeners = new Set<(roomIds: string[]) => void>()
+  /**
+   * 最近一次获知的服务端资料（按用户去重）。
+   * sliding sync 的 required_state 会在后续同步中把本地合成的 m.room.member 覆盖回旧值，
+   * 因此不能只拿 member.rawDisplayName 作为“当前资料”比较基线，否则反转昵称会被误判为无变化。
+   */
+  private profileOverrides = new Map<string, ProfileOverrideSnapshot>()
 
   /**
    * 订阅 MSC4204 profile_updates 扩展推送后实际发生变化的房间列表。
@@ -103,6 +128,8 @@ class MatrixProfileService extends BaseMatrixService {
    */
   initialize(client: MatrixClient): void {
     this.setFallbackClient(client)
+    this.profileRefreshCycles.clear()
+    this.profileOverrides.clear()
     logger.info('服务已初始化')
   }
 
@@ -192,6 +219,9 @@ class MatrixProfileService extends BaseMatrixService {
   /**
    * 获取用户扩展资料（个性签名、地区、生日等自定义字段）。
    * 服务器未实现该接口或资料不存在时统一返回空对象，不抛出。
+   *
+   * 部分服务端（如当前 synapse-rust）在 v3 `GET /profile/{userId}` 只返回标准字段，
+   * 扩展字段仍存放在 MSC4133 整包文档端点中；此时回退读取该文档并与基础响应合并。
    */
   async getExtendedProfile(userId: string): Promise<MatrixExtendedProfile> {
     try {
@@ -201,7 +231,15 @@ class MatrixProfileService extends BaseMatrixService {
       if (!response || typeof response !== 'object' || Array.isArray(response)) {
         return {}
       }
-      return response as MatrixExtendedProfile
+      const baseProfile = response as MatrixExtendedProfile
+      if (this.hasKnownExtendedProfileField(baseProfile)) {
+        return baseProfile
+      }
+      const extendedDocument = await this.fetchExtendedProfileDocument(userId)
+      if (!extendedDocument) {
+        return baseProfile
+      }
+      return { ...extendedDocument, ...baseProfile }
     } catch (err) {
       if (this.isUnsupportedExtendedProfileError(err)) {
         logger.info(`服务器不支持扩展资料接口，返回空对象: ${userId}`)
@@ -213,6 +251,34 @@ class MatrixProfileService extends BaseMatrixService {
       }
       logger.error(`获取扩展资料失败: ${userId}, ${err}`)
       throw err
+    }
+  }
+
+  private hasKnownExtendedProfileField(profile: MatrixExtendedProfile): boolean {
+    return EXTENDED_PROFILE_FIELDS.some((field) => profile[field] !== undefined)
+  }
+
+  /**
+   * 读取 MSC4133 整包扩展资料文档（稳定版 v3 profile 未合并扩展字段时的兜底）。
+   * 端点不可用或返回异常时返回 null，由调用方保留基础资料响应。
+   * 路径需配 unstable 前缀，避免被默认 v3 前缀二次拼接。
+   */
+  private async fetchExtendedProfileDocument(userId: string): Promise<MatrixExtendedProfile | null> {
+    try {
+      const response = await safeGet<unknown>(`/uk.tcpip.msc4133/profile/${encodeURIComponent(userId)}`, undefined, {
+        prefix: PREFIX_UNSTABLE
+      })
+      if (!response || typeof response !== 'object' || Array.isArray(response)) {
+        return null
+      }
+      return response as MatrixExtendedProfile
+    } catch (err) {
+      if (this.isUnsupportedExtendedProfileError(err) || this.isMissingExtendedProfileError(err)) {
+        logger.info(`扩展资料整包端点不可用，保留基础资料响应: ${userId}`)
+        return null
+      }
+      logger.warn(`读取扩展资料整包端点失败，保留基础资料响应: ${userId}, ${err}`)
+      return null
     }
   }
 
@@ -352,19 +418,30 @@ class MatrixProfileService extends BaseMatrixService {
         })
         requestCount++
         const shouldRefreshAvatar = index === avatarMemberIndex
-        let avatarUrl: string | null | undefined = member.getMxcAvatarUrl()
+        const override = this.profileOverrides.get(member.userId)
+        const currentDisplayName = override?.displayName ?? member.rawDisplayName
+        const currentAvatarUrl = override ? override.avatarUrl : member.getMxcAvatarUrl() || undefined
+        let fetchedAvatarUrl: string | undefined
         if (shouldRefreshAvatar) {
           await MatrixProfileService.waitProfileRequestSpacing()
           requestCount++
-          avatarUrl = await profileManager.getAvatarUrl(member.userId, true, {
+          const avatarUrl = await profileManager.getAvatarUrl(member.userId, true, {
             throwOnError: false
           })
+          fetchedAvatarUrl = avatarUrl ?? undefined
         }
-        const nextDisplayName = displayName ?? member.rawDisplayName
-        const nextAvatarUrl = avatarUrl ?? undefined
-        if (!this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl)) {
+        const nextDisplayName = displayName ?? currentDisplayName
+        const nextAvatarUrl = shouldRefreshAvatar ? fetchedAvatarUrl : currentAvatarUrl
+        const profileChanged = nextDisplayName !== currentDisplayName || nextAvatarUrl !== currentAvatarUrl
+        if (!profileChanged) {
+          this.applyMemberProfileState(room, member, currentDisplayName, currentAvatarUrl)
           continue
         }
+        this.profileOverrides.set(member.userId, {
+          displayName: nextDisplayName,
+          avatarUrl: nextAvatarUrl
+        })
+        this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl, true)
         changedCount++
         logger.info(`[MatrixProfile] 已按最新资料刷新房间成员: ${roomId}/${member.userId}`)
       } catch (err) {
@@ -396,16 +473,33 @@ class MatrixProfileService extends BaseMatrixService {
 
     const changedRoomIds = new Set<string>()
     for (const [userId, profile] of Object.entries(updates)) {
-      if (!profile) continue
+      if (!profile) {
+        this.profileOverrides.delete(userId)
+        continue
+      }
       const nextDisplayName = profile.displayname ?? ''
       const nextAvatarUrl = profile.avatar_url ?? undefined
+      const previous = this.profileOverrides.get(userId)
       for (const room of rooms) {
         const member = room.getMember?.(userId)
         if (member?.membership !== 'join') continue
-        if (!this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl)) continue
+        const previousDisplayName = previous ? previous.displayName : member.rawDisplayName
+        const previousAvatarUrl = previous ? previous.avatarUrl : member.getMxcAvatarUrl() || undefined
+        const profileChanged = previousDisplayName !== nextDisplayName || previousAvatarUrl !== nextAvatarUrl
+        if (!profileChanged) {
+          // SDK 的成员状态可能已被下一次 sync 的 required_state 覆盖回旧值：
+          // 静默补写本地状态，不重复通知 UI。
+          this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl)
+          continue
+        }
+        this.applyMemberProfileState(room, member, nextDisplayName, nextAvatarUrl, true)
         changedRoomIds.add(room.roomId)
         logger.info(`[MatrixProfile] 已按 profile_updates 扩展刷新房间成员: ${room.roomId}/${userId}`)
       }
+      this.profileOverrides.set(userId, {
+        displayName: nextDisplayName,
+        avatarUrl: nextAvatarUrl
+      })
     }
 
     const result = [...changedRoomIds]
@@ -421,14 +515,47 @@ class MatrixProfileService extends BaseMatrixService {
     return result
   }
 
+  /**
+   * 同步完成后重新把本地已知的最新资料写回成员状态事件。
+   * sliding sync 会在后续响应中下发房间 required_state（含全部 m.room.member），
+   * 把扩展/轮询合成的成员状态覆盖回服务端原始事件；这里在同步完成点补写以避免 UI 与状态脱节。
+   *
+   * @returns 实际补写状态的成员次数
+   */
+  reapplyProfileOverrides(): number {
+    if (this.profileOverrides.size === 0) return 0
+    let client: MatrixClient
+    try {
+      client = this.getClient()
+    } catch {
+      return 0
+    }
+    const rooms = typeof client.getRooms === 'function' ? client.getRooms() : []
+    if (rooms.length === 0) return 0
+
+    let applied = 0
+    for (const [userId, snapshot] of this.profileOverrides) {
+      for (const room of rooms) {
+        const member = room.getMember?.(userId)
+        if (member?.membership !== 'join') continue
+        if (this.applyMemberProfileState(room, member, snapshot.displayName, snapshot.avatarUrl)) {
+          applied++
+        }
+      }
+    }
+    return applied
+  }
+
   /** 将最新昵称/头像写回成员状态事件；无变化返回 false。 */
   private applyMemberProfileState(
     room: Room,
     member: RoomMember,
     nextDisplayName: string,
-    nextAvatarUrl?: string
+    nextAvatarUrl?: string,
+    force = false
   ): boolean {
-    if (nextDisplayName === member.rawDisplayName && nextAvatarUrl === member.getMxcAvatarUrl()) {
+    const currentAvatarUrl = member.getMxcAvatarUrl() || undefined
+    if (!force && nextDisplayName === member.rawDisplayName && nextAvatarUrl === currentAvatarUrl) {
       return false
     }
 

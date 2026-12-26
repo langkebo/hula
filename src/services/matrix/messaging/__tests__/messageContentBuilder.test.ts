@@ -518,6 +518,62 @@ describe('buildMatrixContent', () => {
     })
   })
 
+  describe('LINK_PREVIEW message', () => {
+    it('should build MSC2788 content instead of JSON-stringifying the whole body', () => {
+      const content = buildMatrixContent(MsgEnum.LINK_PREVIEW, {
+        url: 'https://example.com/article',
+        title: 'Example Title',
+        description: 'Example description',
+        imageUrl: 'mxc://server/og',
+        siteName: 'Example'
+      })
+      expect(content.msgtype).toBe(MatrixMsgType.TEXT)
+      expect(content.body).toBe('https://example.com/article')
+      expect(content['format']).toBe('org.matrix.custom.html')
+      expect(content['formatted_body']).toBe('<a href="https://example.com/article">Example Title</a>')
+      expect(content['org.matrix.msc2788.room.message']).toEqual({
+        url: 'https://example.com/article',
+        title: 'Example Title',
+        description: 'Example description',
+        image_url: 'mxc://server/og',
+        site_name: 'Example'
+      })
+    })
+
+    it('should keep msc2788 extension and adapt to HTML fallback when body is already matrix-like', () => {
+      const content = buildMatrixContent(MsgEnum.LINK_PREVIEW, {
+        body: 'https://example.com/legacy',
+        'org.matrix.msc2788.room.message': {
+          url: 'https://example.com/legacy',
+          title: 'Legacy Title',
+          description: '',
+          image_url: '',
+          site_name: 'Legacy'
+        }
+      })
+      expect(content.body).toBe('https://example.com/legacy')
+      expect(content['formatted_body']).toBe('<a href="https://example.com/legacy">Legacy Title</a>')
+      expect(content['org.matrix.msc2788.room.message']).toEqual({
+        url: 'https://example.com/legacy',
+        title: 'Legacy Title',
+        description: '',
+        image_url: '',
+        site_name: 'Legacy'
+      })
+    })
+
+    it('should attach m.in_reply_to when replying to a message', () => {
+      const content = buildMatrixContent(MsgEnum.LINK_PREVIEW, {
+        url: 'https://example.com',
+        title: 'Example',
+        reply: { id: '$reply:server' }
+      })
+      expect(content[MatrixContentField.RELATES_TO]).toEqual({
+        'm.in_reply_to': { event_id: '$reply:server' }
+      })
+    })
+  })
+
   describe('default case (unhandled msgType)', () => {
     it('should set msgtype to m.audio for AUDIO (unhandled in buildMatrixContent switch)', () => {
       const content = buildMatrixContent(MsgEnum.AUDIO, 'some text')

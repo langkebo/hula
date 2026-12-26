@@ -595,6 +595,28 @@ describe('MatrixRoomRealtimeService', () => {
       expect(cb).toHaveBeenCalledWith('!r:e', null)
     })
 
+    it('onRoomTopicChange forwards roomId + topic from m.room.topic state event', () => {
+      const { on } = setupClient()
+      const cb = vi.fn()
+      service.onRoomTopicChange(cb)
+      on.mock.calls[0][1](
+        { getType: () => 'm.room.topic', getContent: () => ({ topic: '新话题' }) },
+        { roomId: '!r:e' }
+      )
+      expect(cb).toHaveBeenCalledWith('!r:e', '新话题')
+
+      on.mock.calls[0][1]({ getType: () => 'm.room.topic', getContent: () => ({}) }, { roomId: '!r:e' })
+      expect(cb).toHaveBeenLastCalledWith('!r:e', null)
+    })
+
+    it('onRoomTopicChange ignores non-topic state events', () => {
+      const { on } = setupClient()
+      const cb = vi.fn()
+      service.onRoomTopicChange(cb)
+      on.mock.calls[0][1]({ getType: () => 'm.room.name', getContent: () => ({ name: 'x' }) }, { roomId: '!r:e' })
+      expect(cb).not.toHaveBeenCalled()
+    })
+
     it('onRoomMemberChange looks up room via client.getRoom and delegates convertRoomToRoomInfo', () => {
       const { on, getRoom } = setupClient()
       getRoom.mockReturnValueOnce(makeRoom())
@@ -684,6 +706,26 @@ describe('MatrixRoomRealtimeService', () => {
       const out = service.getAllRoomInfos()
       expect(out).toEqual([{ roomId: '!r:e' }, { roomId: '!r2:e' }])
       expect(applySlidingSyncUnreadCountsMock).toHaveBeenCalledWith(out)
+    })
+
+    it('filters rooms where current user membership is leave or ban', () => {
+      const joined = makeRoom({ roomId: '!joined:e' })
+      const leftByState = makeRoom({
+        roomId: '!left:e',
+        // Sliding Sync 会把 MyMembership 强制写成 join，需回退看自身 member state
+        getMyMembership: () => 'join',
+        getMember: () => ({ membership: 'leave' }) as never
+      })
+      const banned = makeRoom({ roomId: '!banned:e', getMyMembership: () => 'ban' })
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce({
+        getUserId: () => '@me:e',
+        getRooms: () => [joined, leftByState, banned]
+      } as never)
+      convertRoomToRoomInfoMock.mockImplementation((r: Room) => ({ roomId: r.roomId }))
+
+      const out = service.getAllRoomInfos()
+
+      expect(out).toEqual([{ roomId: '!joined:e' }])
     })
   })
 })

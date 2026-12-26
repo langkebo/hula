@@ -131,4 +131,34 @@ describe('MatrixRoomQueryService', () => {
       expect(result[1].name).toBe('Test Group B')
     })
   })
+
+  describe('getRooms', () => {
+    it('waits for client ready when called before initialization', async () => {
+      const room = mockRoom()
+      const mockClient = {
+        getRooms: vi.fn().mockReturnValue([room])
+      }
+      vi.mocked(matrixClientService.getClient).mockReturnValue(null)
+      const waitSpy = vi.spyOn(matrixClientService, 'waitForClientReady').mockResolvedValue(mockClient as any)
+
+      const result = await matrixRoomQueryService.getRooms()
+
+      expect(waitSpy).toHaveBeenCalledWith({ timeoutMs: 10000 })
+      expect(result).toEqual([room])
+    })
+
+    it('returns rooms immediately when client is already initialized', async () => {
+      const room = mockRoom()
+      const mockClient = {
+        getRooms: vi.fn().mockReturnValue([room])
+      }
+      vi.mocked(matrixClientService.getClient).mockReturnValue(mockClient as any)
+      const waitSpy = vi.spyOn(matrixClientService, 'waitForClientReady').mockResolvedValue(mockClient as any)
+
+      const result = await matrixRoomQueryService.getRooms()
+
+      expect(waitSpy).not.toHaveBeenCalled()
+      expect(result).toEqual([room])
+    })
+  })
 })

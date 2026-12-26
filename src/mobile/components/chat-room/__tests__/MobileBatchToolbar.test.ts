@@ -134,6 +134,7 @@ const i18n = createI18n({
           empty_selection: 'Please select messages first',
           copy: 'Copy',
           forward: 'Forward',
+          merge_forward: 'Merge forward',
           delete: 'Delete'
         }
       }
@@ -203,6 +204,22 @@ describe('MobileBatchToolbar', () => {
       eventIds: ['$msg:1']
     })
     expect(events.exit).toEqual([[]])
+  })
+
+  it('合并转发按钮: emit mergeForward 载荷（D-18）', async () => {
+    const wrapper = mountToolbar()
+    await wrapper.find('[data-test="batch-merge-forward-btn"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(mockBatchForward).toHaveBeenCalled()
+    expect(mockExitMultiSelect).toHaveBeenCalled()
+    const events = wrapper.emitted() as Record<string, any[][]>
+    expect(events.mergeForward?.[0]?.[0]).toEqual({
+      eventId: '$msg:1',
+      roomId: '!room:hs',
+      event: null,
+      eventIds: ['$msg:1']
+    })
+    expect(events.forward).toBeUndefined()
   })
 
   it('删除按钮: 确认后调用 batchDelete 并退出多选', async () => {

@@ -188,7 +188,9 @@
     "ignore_all": "Ignore all",
     "folded": "Content hidden",
     "new_message": "Sent you a new message",
-    "keyword_hit": "Keyword match: {body}"
+    "keyword_hit": "Keyword match: {body}",
+    "in_app_mention": "Mention",
+    "in_app_view": "View"
   },
   "tray": {
     "online_status_window_title": "Online status",
@@ -230,6 +232,7 @@
     "search_placeholder": "Search sessions",
     "select_session_hint": "Please select a chat",
     "send_to_separately": "Send separately to",
+    "merge_forward_preview": "Merge into one chat record and send to",
     "single_forward": "Forward individually",
     "merge_forward": "Forward as summary",
     "save_to_pc": "Save to PC",
@@ -271,6 +274,7 @@
   "multi_select": {
     "copy": "Copy",
     "forward": "Forward",
+    "merge_forward": "Forward as summary",
     "delete": "Delete",
     "empty_selection": "Please select messages first",
     "copy_success": "Selected messages copied",
@@ -278,6 +282,8 @@
     "delete_success": "Selected messages deleted"
   },
   "delete_success": "Deleted",
+  "burn_now_success": "Burned",
+  "burn_now_failed": "Failed to burn",
   "edit_failed": "Edit Failed",
   "edit_inline_hint": "Click to edit…",
   "edit_placeholder": "Type something…",

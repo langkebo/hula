@@ -322,6 +322,11 @@ export class MatrixClientLifecycle {
     return this.deps.connectionManager.waitForClientReady(opts)
   }
 
+  /** 等待系统唤醒触发中的重连结束（含 crypto 重新初始化）。 */
+  async waitForReconnectIdle(): Promise<void> {
+    return this.reconnectCoordinator.waitForIdle()
+  }
+
   /** 等待 SlidingSync 就绪
    */
   async waitForSlidingSyncReady(timeoutMs: number = 10000): Promise<boolean> {

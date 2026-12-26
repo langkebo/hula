@@ -51,6 +51,20 @@
         size="small"
         plain
         :disabled="selectedIds.length === 0 || processing"
+        :loading="processing && pendingAction === 'mergeForward'"
+        data-test="batch-merge-forward-btn"
+        class="mobile-batch-toolbar__action"
+        @click="handleMergeForward">
+        <template #icon>
+          <van-icon name="description" />
+        </template>
+        {{ t('message.multi_select.merge_forward') }}
+      </van-button>
+      <van-button
+        type="default"
+        size="small"
+        plain
+        :disabled="selectedIds.length === 0 || processing"
         :loading="processing && pendingAction === 'delete'"
         data-test="batch-delete-btn"
         class="mobile-batch-toolbar__action"
@@ -96,6 +110,14 @@ const emit = defineEmits<{
       eventIds: string[]
     }
   ): void
+  (
+    e: 'mergeForward',
+    payload: {
+      eventId: string
+      roomId: string
+      eventIds: string[]
+    }
+  ): void
   (e: 'exit'): void
 }>()
 
@@ -117,7 +139,7 @@ const {
 } = useMessageMultiSelect({ roomId: globalStore.currentSessionRoomId })
 
 // 跟踪当前正在执行的批量操作（用于 loading 态区分）
-const pendingAction = ref<'copy' | 'forward' | 'delete' | null>(null)
+const pendingAction = ref<'copy' | 'forward' | 'mergeForward' | 'delete' | null>(null)
 
 const handleToggleSelectAll = (): void => {
   if (isAllSelected.value) {
@@ -153,6 +175,24 @@ const handleForward = async (): Promise<void> => {
     exitMultiSelect()
     emit('exit')
     emit('forward', target)
+  } finally {
+    pendingAction.value = null
+  }
+}
+
+/** 合并转发（D-18）：与逐条转发共用目标选择弹窗，提交时打包为一条聊天记录 */
+const handleMergeForward = async (): Promise<void> => {
+  if (selectedIds.value.length === 0) {
+    showFeedback(t('message.multi_select.empty_selection'), 'warning')
+    return
+  }
+  pendingAction.value = 'mergeForward'
+  try {
+    const target = await batchForward()
+    if (!target) return
+    exitMultiSelect()
+    emit('exit')
+    emit('mergeForward', target)
   } finally {
     pendingAction.value = null
   }
@@ -228,7 +268,7 @@ if (import.meta.env.DEV) {
 
   &__actions {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 8px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
   }

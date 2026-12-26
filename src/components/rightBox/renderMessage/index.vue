@@ -18,10 +18,11 @@
   <div v-else class="flex flex-col w-full msg-row" :class="{ 'justify-end': isMe }">
     <div class="flex justify-center items-center">
       <n-checkbox
-        v-model:checked="message.isCheck"
+        :checked="isMessageChecked(message)"
         v-if="chatStore.isMsgMultiChoose && chatStore.msgMultiChooseMode !== 'forward' && !isMultiSelectDisabled"
         class="mr-3 select-none"
         :focusable="false"
+        @update:checked="(checked: boolean) => chatStore.setMsgCheckState(message, checked)"
         @click.stop />
       <div class="flex items-start flex-1" :class="isMe ? 'flex-row-reverse' : ''">
         <!-- 回复消息提示的箭头 -->
@@ -115,6 +116,7 @@
             @click="handleMsgClick(message)">
             <BurnMessage
               v-if="message.message.burnAfterRead"
+              :key="message.message.id"
               :msg-id="message.message.id"
               :burn-after-read="message.message.burnAfterRead"
               :burn-duration="message.message.burnRemainingSeconds || 60"
@@ -566,12 +568,17 @@ const editingMessageId = ref('')
 const { recordSelectionBeforeContext, handleContextMenuSelection, longPressOption, handleLongPress } =
   useMessageContextMenu({ activeBubble })
 
+const isMessageChecked = (message: MessageType): boolean => {
+  void chatStore.msgCheckRevision
+  return message.isCheck === true
+}
+
 const handleForwardAction = (item: MessageType) => {
   if (!item?.message?.id) return
   const target = chatStore.getMessage(item.message.id)
   if (!target) return
   chatStore.clearMsgCheck()
-  target.isCheck = true
+  chatStore.setMsgCheckState(target, true)
   chatStore.setMsgMultiChoose(true, 'forward')
   nextTick(() => {
     useMitt.emit(MittEnum.MSG_MULTI_CHOOSE, {

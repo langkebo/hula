@@ -20,6 +20,9 @@ export type Messages = {
     "query_failed_title": "无法确认设备验证状态",
     "query_failed_desc": "暂时读不到本房间的设备列表，因此无法判断是否存在未验证设备。",
     "retry": "重试",
+    "title_keys_lost": "交叉签名私钥丢失，本机无法验证设备",
+    "desc_keys_lost": "服务端仍有旧的交叉签名公钥，但本机与密钥存储中都没有私钥。请输入账号密码重置交叉签名；旧密钥会被轮换，既有信任需要重建。",
+    "action_reset": "重置交叉签名",
     "collapsed": "本房间有 {count} 台未验证设备，点击展开详情"
   }
 }
@@ -47,4 +50,7 @@ export type KeyPaths =
   | "e2ee.unverified.query_failed_title"
   | "e2ee.unverified.query_failed_desc"
   | "e2ee.unverified.retry"
+  | "e2ee.unverified.title_keys_lost"
+  | "e2ee.unverified.desc_keys_lost"
+  | "e2ee.unverified.action_reset"
   | "e2ee.unverified.collapsed"

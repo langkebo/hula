@@ -113,10 +113,29 @@
         <!-- Unverified Devices in Room Tab -->
         <n-tab-pane name="unverified" :tab="t('encryption.device_trust.unverified_tab')">
           <!--
+            O-6：服务端还保留旧交叉签名公钥、但本机与 4S 都没有私钥时，
+            `publicKeysOnDevice` 仍为 true，却无法验证任何设备。必须明确告知私钥丢失，
+            并在重置前说明会轮换旧密钥、既有信任需要重建。
+          -->
+          <n-alert v-if="crossSigningKeysLost" type="error" :show-icon="true" class="mb-3">
+            <template #header>
+              {{ t('encryption.device_trust.cross_signing_keys_lost_title') }}
+            </template>
+            <p class="mb-2">{{ t('encryption.device_trust.cross_signing_keys_lost_desc') }}</p>
+            <p class="mb-2">{{ t('encryption.device_trust.cross_signing_reset_impact_warning') }}</p>
+            <n-button
+              size="tiny"
+              type="warning"
+              data-test="cross-signing-reset-entry"
+              @click="emit('setup-cross-signing')">
+              {{ t('encryption.device_trust.cross_signing_reset_action') }}
+            </n-button>
+          </n-alert>
+          <!--
             没有交叉签名时，**所有**设备都会落进未验证清单（crossSigningVerified 恒 false）。
             不解释原因的话，用户只会看到满屏红标，以为这些设备真有问题。
           -->
-          <n-alert v-if="crossSigningEstablished === false" type="warning" :show-icon="true" class="mb-3">
+          <n-alert v-else-if="crossSigningEstablished === false" type="warning" :show-icon="true" class="mb-3">
             <template #header>
               {{ t('encryption.device_trust.no_cross_signing_title') }}
             </template>
@@ -273,6 +292,7 @@ const {
   actionLoading,
   selectedRoomId,
   crossSigningEstablished,
+  crossSigningKeysLost,
   devicesLoadError,
   unverifiedLoadError,
   showVerifyDialog,

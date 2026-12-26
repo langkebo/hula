@@ -235,4 +235,35 @@ describe('renderMessage/Video', () => {
     expect(onVideoClick).toHaveBeenCalledWith('mxc://server/video123')
     expect(openVideoViewerMock).not.toHaveBeenCalled()
   })
+
+  it('加密视频本机消息仅有 encryptedFile.url 时点击播放可解密下载并打开', async () => {
+    const encryptedFile = {
+      url: 'mxc://server/enc123',
+      v: 'v2',
+      key: { kty: 'oct', key_ops: ['encrypt', 'decrypt'], alg: 'A256CTR', k: 'key', ext: true },
+      iv: 'iv',
+      hashes: { sha256: 'hash' }
+    }
+    getFileStatusMock.mockReturnValue({ isDownloaded: false })
+    downloadEncryptedFileMock.mockResolvedValue('/tmp/enc.mp4')
+    safeExistsPathMock.mockResolvedValue(true)
+    checkVideoDownloadedMock.mockResolvedValue(false)
+
+    const wrapper = mount(VideoMessage, {
+      props: {
+        body: {
+          encryptedFile,
+          filename: 'enc.mp4',
+          size: 100
+        },
+        message: { id: 'm-enc', roomId: '!room:server' }
+      } as never
+    })
+    await flushPromises()
+    await wrapper.find('.play-button').trigger('click')
+    await flushPromises()
+
+    expect(downloadEncryptedFileMock).toHaveBeenCalledWith('mxc://server/enc123', 'enc.mp4', encryptedFile)
+    expect(openVideoViewerMock).toHaveBeenCalledWith('mxc://server/enc123', expect.any(Array))
+  })
 })

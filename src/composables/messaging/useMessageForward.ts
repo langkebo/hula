@@ -106,6 +106,13 @@ export function useMessageForward(options: UseMessageForwardOptions) {
     error.value = null
   }
 
+  /** 提取可展示的失败原因：优先使用服务层抛出的具体错误（如加密边界拦截），否则回退通用文案 */
+  const resolveFailMessage = (fallbackKey: string, err?: unknown): string => {
+    if (err instanceof Error && err.message) return err.message
+    if (typeof err === 'string' && err) return err
+    return t(fallbackKey)
+  }
+
   /**
    * 执行转发
    * - 单房间调用 forwardEvent
@@ -133,6 +140,7 @@ export function useMessageForward(options: UseMessageForwardOptions) {
 
     try {
       let successCount = 0
+      let failureReason: string | undefined
 
       if (roomIds.length === 1) {
         // 单房间转发,直接调用 forwardEvent
@@ -142,25 +150,29 @@ export function useMessageForward(options: UseMessageForwardOptions) {
           successCount = 1
           logger.info(`[forward] 转发成功: ${event.getId()} -> ${targetRoomId}`)
         } catch (err) {
+          failureReason = resolveFailMessage('message.forward.failed', err)
           logger.error(`[forward] 转发失败: ${event.getId()} -> ${targetRoomId}`, err)
         }
       } else {
         // 多房间转发,调用 forwardEventToMultipleRooms
         const results = await matrixForwardService.forwardEventToMultipleRooms(event, roomIds)
         successCount = results.filter((r) => r.success).length
+        if (successCount === 0) {
+          failureReason = results.find((r) => !r.success && r.error)?.error
+        }
       }
 
       if (successCount > 0) {
         showFeedback(t('message.forward.success', { count: successCount }), 'success')
       } else {
-        const message = t('message.forward.failed')
+        const message = resolveFailMessage('message.forward.failed', failureReason)
         error.value = message
         showFeedback(message, 'error')
       }
 
       return successCount
     } catch (err) {
-      const message = t('message.forward.failed')
+      const message = resolveFailMessage('message.forward.failed', err)
       error.value = message
       logger.error('[forward] 转发流程异常:', err)
       showFeedback(message, 'error')
@@ -208,7 +220,7 @@ export function useMessageForward(options: UseMessageForwardOptions) {
       if (successCount > 0) {
         showFeedback(t('message.forward.success', { count: successCount }), 'success')
       } else {
-        const message = t('message.forward.failed')
+        const message = resolveFailMessage('message.forward.failed', results.find((r) => !r.success && r.error)?.error)
         error.value = message
         showFeedback(message, 'error')
       }
@@ -216,11 +228,51 @@ export function useMessageForward(options: UseMessageForwardOptions) {
       logger.info(`[forwardMultiple] 批量转发 ${totalCount} 条消息到 ${roomIds.length} 个房间,成功 ${successCount}`)
       return { total: totalCount, success: successCount }
     } catch (err) {
-      const message = t('message.forward.failed')
+      const message = resolveFailMessage('message.forward.failed', err)
       error.value = message
       logger.error('[forwardMultiple] 批量转发异常:', err)
       showFeedback(message, 'error')
       return { total: eventIds.length, success: 0 }
+    } finally {
+      forwarding.value = false
+    }
+  }
+
+  /**
+   * 合并转发多条消息到选中的目标房间（D-18）
+   * 将选中消息打包为一条合并聊天记录事件，每个目标房间仅产生一条消息。
+   *
+   * @returns 成功转发的目标房间数量
+   */
+  const forwardMerged = async (sourceRoomId: string, eventIds: string[]): Promise<number> => {
+    if (forwarding.value) return 0
+    const roomIds = [...targetRoomIds.value]
+    if (roomIds.length === 0) return 0
+    if (eventIds.length === 0) return 0
+
+    forwarding.value = true
+    error.value = null
+
+    try {
+      const results = await matrixForwardService.forwardMergedMessages(sourceRoomId, eventIds, roomIds)
+      const successCount = results.filter((r) => r.success).length
+
+      if (successCount > 0) {
+        showFeedback(t('message.forward.success', { count: successCount }), 'success')
+      } else {
+        const message = resolveFailMessage('message.forward.failed', results.find((r) => !r.success && r.error)?.error)
+        error.value = message
+        showFeedback(message, 'error')
+      }
+
+      logger.info(`[forwardMerged] 合并转发 ${eventIds.length} 条消息到 ${roomIds.length} 个房间,成功 ${successCount}`)
+      return successCount
+    } catch (err) {
+      const message = resolveFailMessage('message.forward.failed', err)
+      error.value = message
+      logger.error('[forwardMerged] 合并转发异常:', err)
+      showFeedback(message, 'error')
+      return 0
     } finally {
       forwarding.value = false
     }
@@ -238,6 +290,7 @@ export function useMessageForward(options: UseMessageForwardOptions) {
     isRoomSelected,
     setSourceEvent,
     forward,
+    forwardMerged,
     forwardMultiple,
     reset
   }

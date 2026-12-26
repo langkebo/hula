@@ -70,7 +70,14 @@
             <!-- 未验证设备 Tab -->
             <van-tab :title="t('encryption.device_trust.unverified_tab')" name="unverified">
               <!-- 没建立交叉签名时，所有设备都会显示未验证：不解释就等于把用户困在满屏红标里 -->
-              <MobileCrossSigningNotice v-if="crossSigningEstablished === false" @setup="emit('setup-cross-signing')" />
+              <!-- O-6：公钥存在但本机/4S 无私钥时不能当「已建立」，需明确提示私钥丢失并引导密码重置 -->
+              <MobileCrossSigningNotice
+                v-if="crossSigningKeysLost"
+                mode="keys-lost"
+                @setup="emit('setup-cross-signing')" />
+              <MobileCrossSigningNotice
+                v-else-if="crossSigningEstablished === false"
+                @setup="emit('setup-cross-signing')" />
 
               <MobileAsyncState
                 v-if="unverifiedDevices.length === 0"
@@ -178,6 +185,12 @@ import MobileCrossSigningNotice from '@/mobile/components/encryption/MobileCross
 import MobileDeviceTrustDetailSheet from '@/mobile/components/encryption/MobileDeviceTrustDetailSheet.vue'
 import MobileDeviceVerifyDialog from '@/mobile/components/encryption/MobileDeviceVerifyDialog.vue'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
+import {
+  type CrossSigningState,
+  classifyCrossSigningState,
+  isCrossSigningEstablished,
+  isCrossSigningKeysLost
+} from '@/services/matrix/crypto/crossSigningState'
 import type { DeviceInfo } from '@/services/matrix/crypto/cryptoAdapterTypes'
 import { matrixEncryptionService } from '@/services/matrix/crypto/MatrixEncryptionService'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
@@ -213,19 +226,24 @@ const roomStore = useRoomStore()
 const unverifiedDevices = ref<DeviceInfo[]>([])
 
 /**
- * 交叉签名是否已在本机建立。
+ * 交叉签名健康状态（O-6）。
  *
- * 没建立时**所有**设备都会落进未验证清单（`crossSigningVerified` 恒 false），
- * 必须解释原因，否则用户只会看到满屏「未验证」而无从下手。
+ * - 没建立时**所有**设备都会落进未验证清单（`crossSigningVerified` 恒 false），
+ *   必须解释原因，否则用户只会看到满屏「未验证」而无从下手。
+ * - 只看 `publicKeysOnDevice` 会把「服务端有旧公钥、本机与 4S 私钥丢失」
+ *   误判为已建立，因此统一用 `classifyCrossSigningState` 分类。
  */
-const crossSigningEstablished = ref<boolean | null>(null)
+const crossSigningState = ref<CrossSigningState | null>(null)
+const crossSigningEstablished = computed<boolean | null>(() =>
+  crossSigningState.value === null ? null : isCrossSigningEstablished(crossSigningState.value)
+)
+const crossSigningKeysLost = computed(() => isCrossSigningKeysLost(crossSigningState.value ?? 'unknown'))
 
-async function loadCrossSigningEstablished(): Promise<void> {
+async function loadCrossSigningStatus(): Promise<void> {
   try {
-    const status = await cryptoSDKAdapter.getCrossSigningStatus()
-    crossSigningEstablished.value = status.publicKeysOnDevice
+    crossSigningState.value = classifyCrossSigningState(await cryptoSDKAdapter.getCrossSigningStatus())
   } catch {
-    crossSigningEstablished.value = null
+    crossSigningState.value = null
   }
 }
 
@@ -284,7 +302,7 @@ watch(
     await loadCurrentUserDevices()
     // 未验证 Tab 也必须有数据，否则空列表会被读成「全部设备都已验证」
     void loadAllUnverifiedDevices()
-    void loadCrossSigningEstablished()
+    void loadCrossSigningStatus()
   },
   { immediate: true }
 )

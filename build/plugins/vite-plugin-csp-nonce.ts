@@ -74,12 +74,18 @@ export function cspNoncePlugin(): Plugin {
             })
 
             updated = updated.replace(/img-src\s+([^;]+)/, (_directive: string, values: string) => {
-              const imgSrc = values.replace(/http:/g, '').replace(/\s+/g, ' ').trim()
+              const imgSrc = values
+                .replace(/http:(?!\/\/asset\.localhost)/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
               return `img-src ${imgSrc}`
             })
 
             updated = updated.replace(/media-src\s+([^;]+)/, (_directive: string, values: string) => {
-              const mediaSrc = values.replace(/http:/g, '').replace(/\s+/g, ' ').trim()
+              const mediaSrc = values
+                .replace(/http:(?!\/\/asset\.localhost)/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
               return `media-src ${mediaSrc}`
             })
 

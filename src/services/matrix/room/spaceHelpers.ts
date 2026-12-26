@@ -33,18 +33,25 @@ export function toSdkVisibility(visibility?: SpaceOptions['visibility']): 'publi
   return undefined
 }
 
+/** 空间计数（来自 SDK SpaceManager.query.getSpaceStats 的 vendor 成员/子房间统计） */
+export interface SpaceStatsLike {
+  memberCount?: number
+  childCount?: number
+}
+
 /** 将 SDK 空间对象转换为空间信息
- * @param room - 可选的已加载房间对象，用于获取准确的成员和子房间计数
+ * @param room - 可选的已加载房间对象，用于回退读取成员/子房间计数与加入规则
+ * @param stats - 可选的 vendor 统计，优先使用（目录加入只写 vendor 成员表，房间成员数会偏少）
  */
-export function sdkSpaceToSpaceInfo(space: SdkSpace, room?: Room): SpaceInfo {
+export function sdkSpaceToSpaceInfo(space: SdkSpace, room?: Room, stats?: SpaceStatsLike): SpaceInfo {
   return {
     spaceId: space.space_id,
     name: space.name || '',
     topic: space.topic || undefined,
     avatarUrl: space.avatar_url || undefined,
-    memberCount: room ? room.getJoinedMembers().length : 0,
-    childCount: room ? getSpaceChildIds(room).length : 0,
-    joinRule: toSpaceJoinRule(room)
+    memberCount: stats?.memberCount ?? (room ? room.getJoinedMembers().length : 0),
+    childCount: stats?.childCount ?? (room ? getSpaceChildIds(room).length : 0),
+    joinRule: toSpaceJoinRule(room) ?? normalizeSpaceJoinRule(space.join_rule)
   }
 }
 
@@ -62,13 +69,17 @@ export function roomToSpaceInfo(room: Room, getSpaceChildIds: (room: Room) => st
   }
 }
 
-/** 读取房间加入规则（非已知取值一律视为未知） */
-function toSpaceJoinRule(room?: Room): SpaceInfo['joinRule'] {
-  const rule = (room as { getJoinRule?: () => string } | undefined)?.getJoinRule?.()
+/** 规范化加入规则字符串（非已知取值一律视为未知） */
+export function normalizeSpaceJoinRule(rule?: string | null): SpaceInfo['joinRule'] {
   if (rule === 'public' || rule === 'invite' || rule === 'knock' || rule === 'restricted') {
     return rule
   }
   return undefined
+}
+
+/** 读取房间加入规则（非已知取值一律视为未知） */
+function toSpaceJoinRule(room?: Room): SpaceInfo['joinRule'] {
+  return normalizeSpaceJoinRule((room as { getJoinRule?: () => string } | undefined)?.getJoinRule?.())
 }
 
 /** 获取空间的子房间 ID 列表

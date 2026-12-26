@@ -163,6 +163,11 @@ class MatrixClientService {
     return this.lifecycle.waitForSlidingSyncReady(timeoutMs)
   }
 
+  /** 等待系统唤醒重连结束，避免重连窗口内 crypto 尚未恢复就执行加密操作。 */
+  async waitForReconnectIdle(): Promise<void> {
+    return this.lifecycle.waitForReconnectIdle()
+  }
+
   /** 用 access token 通过 whoami 解析身份（userId/deviceId），失败返回空对象。 */
   async resolveIdentityByWhoami(token: string, homeserverUrl: string): Promise<{ userId?: string; deviceId?: string }> {
     return this.lifecycle.resolveIdentityByWhoami(token, homeserverUrl)

@@ -101,10 +101,18 @@ export class FileMessageStrategyImpl extends AbstractMessageStrategy {
     // `Cannot read properties of undefined (reading 'isFile')`，用户只看到
     // 「文件上传失败，请重试」。这里显式返回空 path，让上传侧改走 blob 直传
     // （见 useMsgInputFileUpload.processGenericFile 的 `!localPath` 分支）。
+    // 带 ReadableStream 的 writeFile 走 plugin-fs 的 open 通道，Android 能力文件未授予
+    // fs:allow-open 且临时路径不在 $APPDATA/tjg/** 作用域内会抛 forbidden path；
+    // 落盘失败同样退回空 path 走 blob 直传，不能让选完文件直接发送失败。
     let path = tempPath
     if (hasTauriRuntime()) {
       const baseDir = getCacheBaseDir()
-      await writeFile(tempPath, validatedFile.stream(), { baseDir })
+      try {
+        await writeFile(tempPath, validatedFile.stream(), { baseDir })
+      } catch (error) {
+        logger.warn('临时文件落盘失败，退回 blob 直传:', error)
+        path = ''
+      }
     } else {
       path = ''
     }

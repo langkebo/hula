@@ -168,6 +168,17 @@ class MatrixSlidingSyncService {
     }
 
     this.hasCompletedInitialSync = true
+
+    // required_state 会在同步中把本地合成的成员资料覆盖回服务端原始事件，
+    // 同步完成后重放本地已知的最新资料，避免昵称/头像被回写为旧值。
+    void import('../user/MatrixProfileService')
+      .then(({ profileService }) => {
+        const reapplied = profileService.reapplyProfileOverrides()
+        if (reapplied > 0) {
+          logger.info(`同步后补写被回写的成员资料: ${reapplied} 处`)
+        }
+      })
+      .catch((err) => logger.warn('同步后重放成员资料失败', err))
   }
 
   private onRoomData(roomId: string, roomData: MSC3575RoomData) {

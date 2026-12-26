@@ -216,4 +216,34 @@ describe('Logger', () => {
       }
     })
   })
+
+  describe('长字符串与对象截断（避免 iOS JSC rope 崩溃）', () => {
+    function getCtor() {
+      return Object.getPrototypeOf(createLogger('Truncate')).constructor
+    }
+
+    it('truncates long string console args', () => {
+      const ctor = getCtor()
+      const safe = ctor.toConsoleSafeValue as (value: unknown) => unknown
+      expect(safe('x'.repeat(5000))).toBe('[omitted long string: 5000 chars]')
+      expect(safe('short')).toBe('short')
+    })
+
+    it('serializes and truncates long object console args', () => {
+      const ctor = getCtor()
+      const safe = ctor.toConsoleSafeValue as (value: unknown) => unknown
+      const result = safe({ payload: 'y'.repeat(5000) })
+      expect(typeof result).toBe('string')
+      expect(result).toMatch(/^\[omitted long value: \d+ chars\]$/)
+    })
+
+    it('bounds formatted message length', () => {
+      const logger = createLogger('Truncate')
+      const formatted = (
+        logger as unknown as { formatMessage: (level: LogLevel, message: string, ...args: unknown[]) => string }
+      ).formatMessage('info', `head-${'m'.repeat(10000)}-tail`)
+      expect(formatted.length).toBeLessThanOrEqual(12000 + 200)
+      expect(formatted).toContain('[truncated')
+    })
+  })
 })

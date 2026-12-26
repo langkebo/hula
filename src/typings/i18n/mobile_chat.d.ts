@@ -30,8 +30,10 @@ export type Messages = {
     "file": "文件",
     "voice": "语音",
     "video": "视频",
+    "video_message": "视频消息",
     "link_preview": "链接预览",
-    "only_image": "只能选择图片哦~"
+    "only_image": "只能选择图片哦~",
+    "only_video": "只能选择视频哦~"
   },
   "preview": {
     "forward_no_id": "无法转发：消息ID缺失",
@@ -114,8 +116,10 @@ export type KeyPaths =
   | "mobile_chat.input_panel.file"
   | "mobile_chat.input_panel.voice"
   | "mobile_chat.input_panel.video"
+  | "mobile_chat.input_panel.video_message"
   | "mobile_chat.input_panel.link_preview"
   | "mobile_chat.input_panel.only_image"
+  | "mobile_chat.input_panel.only_video"
   | "mobile_chat.preview.forward_no_id"
   | "mobile_chat.preview.forward_not_found"
   | "mobile_chat.preview.save_no_url"

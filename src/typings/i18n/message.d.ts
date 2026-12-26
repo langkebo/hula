@@ -193,7 +193,9 @@ export type Messages = {
     "ignore_all": "忽略全部",
     "folded": "内容已隐藏",
     "new_message": "发来一条新消息",
-    "keyword_hit": "关键词命中：{body}"
+    "keyword_hit": "关键词命中：{body}",
+    "in_app_mention": "@我",
+    "in_app_view": "查看"
   },
   "tray": {
     "online_status_window_title": "在线状态",
@@ -235,6 +237,7 @@ export type Messages = {
     "search_placeholder": "搜索会话",
     "select_session_hint": "请选择会话",
     "send_to_separately": "分别发送给",
+    "merge_forward_preview": "合并为聊天记录发送给",
     "single_forward": "逐条转发",
     "merge_forward": "合并转发",
     "save_to_pc": "保存至电脑",
@@ -276,6 +279,7 @@ export type Messages = {
   "multi_select": {
     "copy": "复制",
     "forward": "转发",
+    "merge_forward": "合并转发",
     "delete": "删除",
     "empty_selection": "请先选择消息",
     "copy_success": "已复制选中消息",
@@ -283,6 +287,8 @@ export type Messages = {
     "delete_success": "已删除选中消息"
   },
   "delete_success": "删除成功",
+  "burn_now_success": "已焚毁",
+  "burn_now_failed": "焚毁失败",
   "edit_failed": "编辑失败",
   "edit_inline_hint": "点击编辑…",
   "edit_placeholder": "输入内容…",
@@ -524,6 +530,8 @@ export type KeyPaths =
   | "message.notify.folded"
   | "message.notify.new_message"
   | "message.notify.keyword_hit"
+  | "message.notify.in_app_mention"
+  | "message.notify.in_app_view"
   | "message.tray.online_status_window_title"
   | "message.tray.more_status"
   | "message.tray.mute_all"
@@ -553,6 +561,7 @@ export type KeyPaths =
   | "message.multi_choose.search_placeholder"
   | "message.multi_choose.select_session_hint"
   | "message.multi_choose.send_to_separately"
+  | "message.multi_choose.merge_forward_preview"
   | "message.multi_choose.single_forward"
   | "message.multi_choose.merge_forward"
   | "message.multi_choose.save_to_pc"
@@ -590,12 +599,15 @@ export type KeyPaths =
   | "message.forward.failed"
   | "message.multi_select.copy"
   | "message.multi_select.forward"
+  | "message.multi_select.merge_forward"
   | "message.multi_select.delete"
   | "message.multi_select.empty_selection"
   | "message.multi_select.copy_success"
   | "message.multi_select.copy_failed"
   | "message.multi_select.delete_success"
   | "message.delete_success"
+  | "message.burn_now_success"
+  | "message.burn_now_failed"
   | "message.edit_failed"
   | "message.edit_inline_hint"
   | "message.edit_placeholder"

@@ -119,6 +119,38 @@ describe('MatrixRoomMembershipService', () => {
       await expect(service.kickUser('!r', '@u:e')).rejects.toThrow('客户端未初始化')
     })
 
+    it('kickUser 成功后主动轮换该房间 outbound 会话', async () => {
+      const kick = vi.fn().mockResolvedValue(undefined)
+      const forceDiscardSession = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce({
+        kick,
+        getCrypto: () => ({ forceDiscardSession })
+      } as never)
+      await service.kickUser('!r', '@u:e', 'spam')
+      expect(forceDiscardSession).toHaveBeenCalledWith('!r')
+    })
+
+    it('banUser 成功后主动轮换该房间 outbound 会话', async () => {
+      const ban = vi.fn().mockResolvedValue(undefined)
+      const forceDiscardSession = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce({
+        ban,
+        getCrypto: () => ({ forceDiscardSession })
+      } as never)
+      await service.banUser('!r', '@u:e', 'abuse')
+      expect(forceDiscardSession).toHaveBeenCalledWith('!r')
+    })
+
+    it('kickUser 服务端失败时不轮换 outbound 会话', async () => {
+      const forceDiscardSession = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce({
+        kick: vi.fn().mockRejectedValue(new Error('403')),
+        getCrypto: () => ({ forceDiscardSession })
+      } as never)
+      await expect(service.kickUser('!r', '@u:e')).rejects.toThrow('403')
+      expect(forceDiscardSession).not.toHaveBeenCalled()
+    })
+
     it('banUser forwards reason argument', async () => {
       const ban = vi.fn().mockResolvedValue(undefined)
       vi.mocked(matrixClientService.getClient).mockReturnValueOnce({ ban } as never)
@@ -368,6 +400,86 @@ describe('MatrixRoomMembershipService', () => {
     it('classifies an uninitialized client as error', async () => {
       vi.mocked(matrixClientService.getClient).mockReturnValueOnce(null)
       expect(await service.getRecentMemberChanges('!r:e')).toEqual({ status: 'error' })
+    })
+  })
+
+  describe('dissolveRoom', () => {
+    const buildRoom = (joinIds: string[], inviteIds: string[] = []) => ({
+      getMembersWithMembership: vi.fn((membership: string) =>
+        (membership === 'join' ? joinIds : inviteIds).map((userId) => ({ userId }))
+      )
+    })
+
+    const buildClient = (overrides: Record<string, unknown> = {}) => {
+      const forceDiscardSession = vi.fn().mockResolvedValue(undefined)
+      const client = {
+        getUserId: vi.fn().mockReturnValue('@owner:e'),
+        getRoom: vi.fn().mockReturnValue(buildRoom(['@owner:e', '@a:e'], ['@inv:e'])),
+        kick: vi.fn().mockResolvedValue(undefined),
+        sendStateEvent: vi.fn().mockResolvedValue({ event_id: '$tombstone' }),
+        getCrypto: () => ({ forceDiscardSession }),
+        ...overrides
+      }
+      return { client, forceDiscardSession }
+    }
+
+    it('removes other members, writes m.room.tombstone, leaves room and rotates session', async () => {
+      const { client, forceDiscardSession } = buildClient()
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce(client as never)
+      vi.mocked(matrixClientService.leaveRoom).mockResolvedValueOnce(undefined as never)
+
+      await service.dissolveRoom('!r:e', 'group dissolved')
+
+      expect(client.kick).toHaveBeenCalledTimes(2)
+      expect(client.kick).toHaveBeenCalledWith('!r:e', '@a:e', 'group dissolved')
+      expect(client.kick).toHaveBeenCalledWith('!r:e', '@inv:e', 'group dissolved')
+      expect(client.kick).not.toHaveBeenCalledWith('!r:e', '@owner:e', 'group dissolved')
+      expect(client.sendStateEvent).toHaveBeenCalledWith(
+        '!r:e',
+        'm.room.tombstone',
+        { body: 'group dissolved', replacement_room: '' },
+        ''
+      )
+      expect(matrixClientService.leaveRoom).toHaveBeenCalledWith('!r:e')
+      expect(forceDiscardSession).toHaveBeenCalledWith('!r:e')
+    })
+
+    it('continues dissolving when one member kick fails', async () => {
+      const { client } = buildClient({
+        kick: vi.fn().mockImplementation(async (_roomId: string, userId: string) => {
+          if (userId === '@a:e') throw new Error('403')
+        })
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce(client as never)
+      vi.mocked(matrixClientService.leaveRoom).mockResolvedValueOnce(undefined as never)
+
+      await service.dissolveRoom('!r:e')
+
+      expect(client.kick).toHaveBeenCalledWith('!r:e', '@a:e', undefined)
+      expect(client.kick).toHaveBeenCalledWith('!r:e', '@inv:e', undefined)
+      expect(client.sendStateEvent).toHaveBeenCalled()
+      expect(matrixClientService.leaveRoom).toHaveBeenCalledWith('!r:e')
+    })
+
+    it('does not leave when tombstone write fails', async () => {
+      const { client, forceDiscardSession } = buildClient({
+        sendStateEvent: vi.fn().mockRejectedValue(new Error('403'))
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValueOnce(client as never)
+
+      await expect(service.dissolveRoom('!r:e')).rejects.toThrow('403')
+      expect(matrixClientService.leaveRoom).not.toHaveBeenCalled()
+      expect(forceDiscardSession).not.toHaveBeenCalled()
+    })
+
+    it('rejects while offline', async () => {
+      const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      try {
+        await expect(service.dissolveRoom('!r:e')).rejects.toThrow('离线')
+      } finally {
+        onlineSpy.mockRestore()
+      }
+      expect(matrixClientService.getClient).not.toHaveBeenCalled()
     })
   })
 })

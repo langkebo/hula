@@ -76,7 +76,15 @@
           </div>
           <!-- 已选择会话 -->
           <div class="flex-1 min-w-0 h-64vh px-12px pt-4px flex flex-col">
-            <p class="text-(12px --tjg-text-tertiary) pb-10px">{{ t('message.multi_choose.send_to_separately') }}</p>
+            <p class="text-(12px --tjg-text-tertiary) pb-10px">
+              {{
+                t(
+                  forwardMode === 'merge'
+                    ? 'message.multi_choose.merge_forward_preview'
+                    : 'message.multi_choose.send_to_separately'
+                )
+              }}
+            </p>
             <n-scrollbar class="flex-1">
               <template v-for="session in selectedSessions" :key="session.roomId">
                 <n-flex align="center" class="p-8px">
@@ -198,9 +206,12 @@ const searchText = ref('')
 const isDeleting = ref(false)
 const isForwarding = ref(false)
 const selectedSessions = computed(() => chatStore.sessionList.filter((session) => session.isCheck === true))
-const selectedMsgs = computed(() =>
-  chatStore.chatMessageList.filter((msg) => msg.isCheck === true && isMessageMultiSelectEnabled(msg.message.type))
-)
+const selectedMsgs = computed(() => {
+  void chatStore.msgCheckRevision
+  return chatStore.chatMessageList.filter(
+    (msg) => msg.isCheck === true && isMessageMultiSelectEnabled(msg.message.type)
+  )
+})
 
 const getMessagePreview = (msg: MessageType) => {
   const senderUid = msg.fromUser?.uid ?? ''
@@ -380,11 +391,19 @@ const isCustomImageTask = computed(
   () => customForwardTask.value?.type === MsgEnum.IMAGE && Boolean(customForwardTask.value?.previewUrl)
 )
 
+/** 多选转发模式：逐条转发（single）或合并为一条聊天记录（merge） */
+const forwardMode = ref<'single' | 'merge'>('single')
+
 const forwardMessages = async (roomIds: string[], sourceRoomId: string, messageIds: string[]) => {
-  const results = await matrixForwardService.forwardRoomMessages(sourceRoomId, messageIds, roomIds)
+  const results =
+    forwardMode.value === 'merge'
+      ? await matrixForwardService.forwardMergedMessages(sourceRoomId, messageIds, roomIds)
+      : await matrixForwardService.forwardRoomMessages(sourceRoomId, messageIds, roomIds)
   const hasSuccess = results.some((result) => result.success)
   if (!hasSuccess) {
-    throw new Error('All message forwards failed')
+    // D-21：透出服务层具体失败原因（如加密消息禁止转发到未加密房间）
+    const reason = results.find((result) => !result.success && result.error)?.error
+    throw new Error(reason || t('message.multi_choose.forward_failed'))
   }
 }
 
@@ -394,6 +413,7 @@ const toolOptions = computed(() => [
     icon: '#share-three',
     disabled: selectedMsgs.value.length === 0,
     click: () => {
+      forwardMode.value = 'single'
       chatStore.resetSessionSelection()
       showModal.value = true
     }
@@ -403,6 +423,7 @@ const toolOptions = computed(() => [
     icon: '#share',
     disabled: selectedMsgs.value.length === 0,
     click: () => {
+      forwardMode.value = 'merge'
       chatStore.resetSessionSelection()
       showModal.value = true
     }
@@ -510,7 +531,8 @@ const sendMsg = async () => {
     showFeedback(t('message.multi_choose.forward_success'), 'success')
   } catch (error) {
     logger.error('Failed to forward messages', error)
-    showFeedback(t('message.multi_choose.forward_failed'), 'error')
+    const reason = error instanceof Error && error.message ? error.message : ''
+    showFeedback(reason || t('message.multi_choose.forward_failed'), 'error')
   } finally {
     isForwarding.value = false
     cleanupSelectionState()

@@ -52,6 +52,16 @@ export class MatrixReconnectCoordinator {
   }
 
   /**
+   * 等待进行中的系统唤醒重连结束；没有重连时立即返回。
+   *
+   * 移动端从系统选择器返回后 `system-resumed` 会先停止 crypto 再重建 sync，
+   * 紧邻的加密上传若不等重连完成会直接命中「加密未启用」。
+   */
+  waitForIdle(): Promise<void> {
+    return this.reconnectInFlight ?? Promise.resolve()
+  }
+
+  /**
    * 本地解锁后 crypto 延迟初始化就绪时重建 sync（K-45）。
    *
    * 锁定态冷启动时 startClient 早于 crypto 初始化，SlidingSyncSdk / SyncApi 捕获的

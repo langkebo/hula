@@ -59,6 +59,15 @@ const internalIsBurning = ref(props.isBurning || false)
 const internalIsBurned = ref(props.isBurned || false)
 const internalRemainingSeconds = ref(props.remainingSeconds || props.burnDuration || 60)
 
+// 虚拟列表（DynamicScroller）会回收复用组件实例，msgId/eventId 变化时 props 已指向新消息，
+// 必须先把旧消息的清理上下文快照下来，才能在不误伤新消息的前提下完成旧消息收尾。
+let boundTarget = {
+  msgId: props.msgId,
+  eventId: props.eventId || props.msgId,
+  roomId: props.roomId || '',
+  mediaUrls: props.mediaUrls ?? []
+}
+
 let countdownTimer: ReturnType<typeof setInterval> | null = null
 let burnedFinalizeTimer: ReturnType<typeof setTimeout> | null = null
 const hasMarkedRead = ref(false)
@@ -104,6 +113,39 @@ async function handleMessageVisible() {
     chatStore.updateMsg({ msgId: props.msgId, isBurning: true })
   }
 }
+
+watch(
+  () => [props.msgId, props.eventId] as const,
+  ([msgId, eventId]) => {
+    const nextEventId = eventId || msgId
+    if (msgId === boundTarget.msgId && nextEventId === boundTarget.eventId) return
+    // 旧消息仍处于「已焚毁」遮罩停留窗口：先按旧消息上下文收尾，避免复用实例丢失清理
+    if (burnedFinalizeTimer) finalizeBurn()
+    clearCountdown()
+    boundTarget = {
+      msgId,
+      eventId: nextEventId,
+      roomId: props.roomId || '',
+      mediaUrls: props.mediaUrls ?? []
+    }
+    internalIsBurning.value = props.isBurning || false
+    internalIsBurned.value = props.isBurned || false
+    internalRemainingSeconds.value = props.remainingSeconds || props.burnDuration || 60
+    hasMarkedRead.value = false
+    const pendingReadAt = readPendingReadBaseline()
+    if (internalIsBurned.value) {
+      internalIsBurning.value = false
+      scheduleBurnedFinalize()
+    } else if (internalIsBurning.value) {
+      startCountdown(pendingReadAt ?? Date.now())
+    }
+    // 复用同一 DOM 节点时 IntersectionObserver 不会重新派发 entry，重新 observe 触发首检
+    if (rootEl.value) {
+      intersectionObserver?.unobserve(rootEl.value)
+      intersectionObserver?.observe(rootEl.value)
+    }
+  }
+)
 
 watch(
   () => props.isBurning,
@@ -218,16 +260,15 @@ function finalizeBurn() {
   }
   // 倒计时到点与服务端 redaction 都走统一清理管线：内存、SQLite、搜索索引、
   // 媒体缓存、通知与账本一次收口。只删内存会留下可检索的持久层残留。
-  const eventId = props.eventId || props.msgId
+  const { msgId, eventId, roomId, mediaUrls } = boundTarget
   markEventBurned(eventId)
   clearPendingBurnRead(eventId)
   const userId = userStore.userInfo?.uid
-  const roomId = props.roomId || ''
   if (userId && roomId) {
-    void purgeLocalDeadline(userId, eventId, roomId, props.mediaUrls ?? [])
+    void purgeLocalDeadline(userId, eventId, roomId, mediaUrls)
   } else {
     // 缺少用户或房间上下文时无法定位持久层数据，退化为仅移除内存视图。
-    chatStore.deleteMsg(props.msgId)
+    chatStore.deleteMsg(msgId)
   }
 }
 

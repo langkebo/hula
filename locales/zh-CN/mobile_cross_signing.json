@@ -13,5 +13,10 @@
   "retry": "重试",
   "finish_recovery": "完成恢复设置",
   "store_keys_success": "交叉签名私钥已存入安全密钥",
-  "store_keys_failed": "私钥存入安全密钥失败"
+  "store_keys_failed": "私钥存入安全密钥失败",
+  "reset_title": "重置交叉签名",
+  "reset_intro_desc": "检测到交叉签名私钥已丢失：服务端保留了旧的交叉签名公钥，但本机和密钥存储里都没有对应私钥。需要输入账号密码重置交叉签名。",
+  "reset_warning": "重置会轮换旧的交叉签名密钥，既有设备信任需要重新建立；不会自动生成新的恢复密钥。",
+  "reset_submit": "重置交叉签名",
+  "reset_success_desc": "交叉签名已重置，旧密钥已轮换。请重新验证你的设备。"
 }

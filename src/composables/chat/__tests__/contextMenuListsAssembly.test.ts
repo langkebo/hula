@@ -246,11 +246,18 @@ describe('右键菜单列表装配', () => {
     const lists = makeLists()
     const icons = lists.specialMenuList.value(MsgEnum.TEXT).map((menu) => menu.icon)
 
-    expect(icons).toEqual(['delete', 'info', 'check', 'lock', 'link', 'download'])
+    expect(icons).toEqual(['delete', 'delete', 'delete', 'info', 'check', 'lock', 'link', 'download'])
 
-    const deleteMenu = lists.specialMenuList.value(MsgEnum.TEXT).find((menu) => menu.icon === 'delete') as {
+    const deleteMenus = lists.specialMenuList
+      .value(MsgEnum.TEXT)
+      .filter((menu) => menu.icon === 'delete') as unknown as Array<{
+      label?: () => string
       visible?: (item: never) => boolean
-    }
+      mobile?: boolean
+      click?: (item: never) => void
+    }>
+    const deleteMenu = deleteMenus.find((menu) => menu.label?.() === 'menu.del')
+    const deleteLocalMenu = deleteMenus.find((menu) => menu.label?.() === 'menu.delete_local')
     const sentMessage = {
       message: { id: '$event', roomId: '!room:hs', type: MsgEnum.TEXT, body: {}, status: MessageStatusEnum.SUCCESS }
     }
@@ -258,8 +265,39 @@ describe('右键菜单列表装配', () => {
       message: { id: '$event', roomId: '!room:hs', type: MsgEnum.TEXT, body: {}, status: MessageStatusEnum.FAILED }
     }
 
-    expect(deleteMenu.visible?.(sentMessage as never)).toBe(false)
-    expect(deleteMenu.visible?.(failedMessage as never)).toBe(true)
+    expect(deleteMenu?.visible?.(sentMessage as never)).toBe(false)
+    expect(deleteMenu?.visible?.(failedMessage as never)).toBe(true)
+    // D-24：已发送消息补「仅本地删除」入口（移动端长按可见），失败/本地消息仍走原删除项
+    expect(deleteLocalMenu?.mobile).toBe(true)
+    expect(deleteLocalMenu?.visible?.(sentMessage as never)).toBe(true)
+    expect(deleteLocalMenu?.visible?.(failedMessage as never)).toBe(false)
+
+    // F4：仅带 m.burn_after_read 标记的已发送消息显示「立即焚毁」，移动端长按可见
+    const burnNowMenu = deleteMenus.find((menu) => menu.label?.() === 'menu.burn_now')
+    const burnedMessage = {
+      message: {
+        id: '$burn',
+        roomId: '!room:hs',
+        type: MsgEnum.TEXT,
+        body: {},
+        status: MessageStatusEnum.SUCCESS,
+        burnAfterRead: true
+      }
+    }
+    const burnedFailed = {
+      message: {
+        id: '$burn-failed',
+        roomId: '!room:hs',
+        type: MsgEnum.TEXT,
+        body: {},
+        status: MessageStatusEnum.FAILED,
+        burnAfterRead: true
+      }
+    }
+    expect(burnNowMenu?.mobile).toBe(true)
+    expect(burnNowMenu?.visible?.(burnedMessage as never)).toBe(true)
+    expect(burnNowMenu?.visible?.(sentMessage as never)).toBe(false)
+    expect(burnNowMenu?.visible?.(burnedFailed as never)).toBe(false)
   })
 
   it('加密信息菜单项仅对已发送消息可见，点击广播事件', () => {

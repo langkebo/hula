@@ -661,4 +661,45 @@ describe('MatrixMessageService', () => {
       await expect(matrixMessageService.getRawMessageJson('!room:id', '$raw')).resolves.toBeNull()
     })
   })
+
+  describe('cancelPendingLocalEvent', () => {
+    it('匹配 tx-<msgId> 的待发事件并取消', () => {
+      const event = createMockMatrixEvent(
+        { body: 'failed' },
+        { getId: vi.fn(() => '~!room:id:tx-T1'), getTxnId: vi.fn(() => 'tx-T1') }
+      )
+      const cancelPendingEvent = vi.fn()
+      const room = createMockRoom('!room:id', { getPendingEvents: vi.fn(() => [event]) })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createMockMatrixClient({ getRoom: vi.fn(() => room), cancelPendingEvent })
+      )
+
+      expect(matrixMessageService.cancelPendingLocalEvent('!room:id', 'T1')).toBe(true)
+      expect(cancelPendingEvent).toHaveBeenCalledWith(event)
+    })
+
+    it('无匹配待发事件时返回 false', () => {
+      const cancelPendingEvent = vi.fn()
+      const room = createMockRoom('!room:id', { getPendingEvents: vi.fn(() => []) })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createMockMatrixClient({ getRoom: vi.fn(() => room), cancelPendingEvent })
+      )
+
+      expect(matrixMessageService.cancelPendingLocalEvent('!room:id', 'T1')).toBe(false)
+      expect(cancelPendingEvent).not.toHaveBeenCalled()
+    })
+
+    it('读取待发队列抛错时返回 false', () => {
+      const room = createMockRoom('!room:id', {
+        getPendingEvents: vi.fn(() => {
+          throw new Error('pending unsupported')
+        })
+      })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        createMockMatrixClient({ getRoom: vi.fn(() => room), cancelPendingEvent: vi.fn() })
+      )
+
+      expect(matrixMessageService.cancelPendingLocalEvent('!room:id', 'T1')).toBe(false)
+    })
+  })
 })

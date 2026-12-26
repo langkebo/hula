@@ -57,5 +57,7 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Tjg needs local network access to reach your development server</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Tjg needs your location to share your live location with contacts</string>
 </dict>
 </plist>

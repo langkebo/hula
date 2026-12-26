@@ -28,6 +28,7 @@ class MessageSyncForegroundService : Service() {
         const val ACTION_STOP = "com.plugin.hula.action.STOP_MESSAGE_SYNC"
 
         private const val CHANNEL_ID = "hula_message_sync"
+        private const val FALLBACK_CHANNEL_ID = "hula_message_sync_fallback"
         private const val NOTIFICATION_ID = 10087
     }
 
@@ -46,20 +47,19 @@ class MessageSyncForegroundService : Service() {
         // D-01：startForeground 必须紧跟命令入口执行。系统对 startForegroundService 有
         // 5~10 秒超时约束，channel 创建或通知构建若抛异常/耗时，服务会在进入前台前被销毁并
         // 以 ForegroundServiceDidNotStartInTimeException 崩溃。通知构建整体降级兜底，绝不阻塞 startForeground。
-        runCatching { ensureNotificationChannel() }
-        val notification = buildNotificationSafely()
+        runCatching { ensureNotificationChannel(CHANNEL_ID, "消息同步", "登录期间在后台保持消息同步") }
+        var foregroundStarted = startForegroundSafely(buildNotificationSafely(CHANNEL_ID))
 
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+        if (!foregroundStarted) {
+            // OEM（部分 MIUI/Android 定制系统）可能对首个渠道或常驻通知样式校验失败；
+            // 建立独立兜底渠道并用最小通知重试一次，避免首次 startForeground 失败导致进程被系统销毁。
+            runCatching {
+                ensureNotificationChannel(FALLBACK_CHANNEL_ID, "后台运行", "保持后台任务运行")
             }
-        } catch (e: Exception) {
+            foregroundStarted = startForegroundSafely(buildMinimalNotification(FALLBACK_CHANNEL_ID))
+        }
+
+        if (!foregroundStarted) {
             // 应用不在前台等系统限制下 startForeground 会抛异常
             //（如 ForegroundServiceStartNotAllowedException）；无法进入前台时停止服务释放唤醒锁，
             // 由前端在回到前台后重新启动。
@@ -106,24 +106,38 @@ class MessageSyncForegroundService : Service() {
         }
     }
 
-    private fun ensureNotificationChannel() {
+    private fun startForegroundSafely(notification: android.app.Notification): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.isSuccess
+    }
+
+    private fun ensureNotificationChannel(channelId: String, name: String, description: String) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        if (manager.getNotificationChannel(channelId) != null) return
         val channel = NotificationChannel(
-            CHANNEL_ID,
-            "消息同步",
+            channelId,
+            name,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "登录期间在后台保持消息同步"
+            this.description = description
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
     }
 
     /** 构建常驻通知；任何异常降级到最小可用通知，保证 startForeground 能拿到合法 Notification。 */
-    private fun buildNotificationSafely(): android.app.Notification {
+    private fun buildNotificationSafely(channelId: String): android.app.Notification {
         return runCatching {
-            NotificationCompat.Builder(this, CHANNEL_ID)
+            NotificationCompat.Builder(this, channelId)
                 .setContentTitle("天机阁正在运行")
                 .setContentText("保持后台消息同步，及时接收新消息")
                 .setSmallIcon(android.R.drawable.ic_dialog_email)
@@ -133,12 +147,16 @@ class MessageSyncForegroundService : Service() {
                 .setContentIntent(buildLaunchIntent())
                 .build()
         }.getOrElse {
-            NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("天机阁正在运行")
-                .setSmallIcon(android.R.drawable.ic_dialog_email)
-                .setOngoing(true)
-                .build()
+            buildMinimalNotification(channelId)
         }
+    }
+
+    private fun buildMinimalNotification(channelId: String): android.app.Notification {
+        return NotificationCompat.Builder(this, channelId)
+            .setContentTitle("天机阁正在运行")
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setOngoing(true)
+            .build()
     }
 
     private fun buildLaunchIntent(): PendingIntent? {

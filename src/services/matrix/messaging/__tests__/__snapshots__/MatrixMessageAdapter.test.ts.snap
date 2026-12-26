@@ -61,6 +61,7 @@ exports[`MatrixMessageAdapter > snapshot contracts > convertMatrixContent snapsh
   "mimetype": "video/mp4",
   "size": 2048,
   "thumbHeight": 240,
+  "thumbSize": 0,
   "thumbUrl": "mxc://server/thumb",
   "thumbWidth": 320,
   "thumbnailEncryptedFile": undefined,

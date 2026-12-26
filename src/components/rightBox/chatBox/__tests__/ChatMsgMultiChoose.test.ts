@@ -440,7 +440,21 @@ describe('ChatMsgMultiChoose', () => {
     await flushPromises()
 
     expect(loggerErrorMock).toHaveBeenCalled()
-    expect(showFeedbackMock).toHaveBeenCalledWith('message.multi_choose.forward_failed', 'error')
+    expect(showFeedbackMock).toHaveBeenCalledWith('forward failed', 'error')
+  })
+
+  it('shows specific reason when all forwards fail with service error (D-21)', async () => {
+    chatStore.sessionList[0].isCheck = true
+    const reason = '无法转发加密消息到未加密房间：这会泄露明文内容。请先为目标房间开启加密。'
+    forwardRoomMessagesMock.mockResolvedValueOnce([{ roomId: '!target:example.com', success: false, error: reason }])
+    const wrapper = mountComponent()
+
+    await getToolbarButtons(wrapper)[0]!.trigger('click')
+    await flushPromises()
+    await getButtonByText(wrapper, 'message.multi_choose.send_button').trigger('click')
+    await flushPromises()
+
+    expect(showFeedbackMock).toHaveBeenCalledWith(reason, 'error')
   })
 
   it('copies selected message text to clipboard and exits multi-select', async () => {

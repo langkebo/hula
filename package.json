@@ -141,7 +141,10 @@
     "check:sdk-lib": "node scripts/check-installed-sdk-lib.mjs",
     "live:status": "node scripts/live/gen-live-status.mjs",
     "check:fixture-literals": "node scripts/check-fixture-literals.mjs",
-    "check:service-record-types": "node scripts/check-service-record-types.mjs"
+    "check:service-record-types": "node scripts/check-service-record-types.mjs",
+    "task15:seed": "node scripts/task15-stage0-seed.mjs",
+    "task15:cleanup": "node scripts/task15-cleanup.mjs",
+    "task15:evidence": "node scripts/task15-evidence.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

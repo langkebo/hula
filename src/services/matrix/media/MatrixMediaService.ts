@@ -147,6 +147,7 @@ class MatrixMediaServiceClass extends MatrixMediaConfigMethods {
   ): Promise<EncryptedUploadResult> {
     this.assertClientReady()
     try {
+      await matrixClientService.waitForReconnectIdle()
       const crypto = this.getClient().getCrypto()
       if (!crypto) {
         throw new Error(this.t('matrix_error.crypto.not_enabled'))

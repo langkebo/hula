@@ -2,6 +2,11 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { StoresEnum } from '@/enums'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
+import {
+  type CrossSigningState,
+  classifyCrossSigningState,
+  isCrossSigningKeysLost
+} from '@/services/matrix/crypto/crossSigningState'
 import type { StoreCrossSigningKeysResult } from '@/services/matrix/crypto/cryptoAdapterTypes'
 import type { KeyBackupTrustStatus } from '@/services/matrix/crypto/keyBackupTypes'
 import { matrixCryptoService } from '@/services/matrix/crypto/MatrixCryptoService'
@@ -33,6 +38,11 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
    * 查询失败一律置 false（宁可漏提示，也不要在查不到时报警吓人）。
    */
   const crossSigningKeysLocalOnly = ref(false)
+  /**
+   * 交叉签名健康状态（O-6）：区分「从未建立」「私钥仅本机」「可从 4S 恢复」
+   * 与「服务端有公钥但私钥丢失」；后者必须引导输入账号密码重置交叉签名。
+   */
+  const crossSigningState = ref<CrossSigningState>('unknown')
   const backupEnabled = ref(false)
   const backupVersion = ref('')
   /** 服务端是否存在密钥备份版本（与当前会话是否已接入独立，供新设备展示恢复入口） */
@@ -92,6 +102,8 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
    * 统一加密页与安全与隐私页的展示口径，避免同一账号跨页出现相反状态（D-17）。
    */
   const securityKeyEstablished = computed(() => securityKeyConfigured.value || crossSigningSetup.value)
+  /** 服务端保留旧交叉签名公钥但本机/4S 无私钥（O-6），需密码重置交叉签名 */
+  const crossSigningKeysLost = computed(() => isCrossSigningKeysLost(crossSigningState.value))
 
   let cryptoStateSubscribed = false
 
@@ -167,10 +179,12 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
       crossSigningKeysInSecretStorage.value = crossSigningInfo.privateKeysInSecretStorage
       crossSigningKeysLocalOnly.value =
         crossSigningInfo.privateKeysCachedLocally && !crossSigningInfo.privateKeysInSecretStorage
+      crossSigningState.value = classifyCrossSigningState(crossSigningInfo)
     } catch {
       crossSigningSetup.value = false
       crossSigningKeysInSecretStorage.value = false
       crossSigningKeysLocalOnly.value = false
+      crossSigningState.value = 'unknown'
     }
   }
 
@@ -328,6 +342,7 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     crossSigningSetup,
     crossSigningKeysInSecretStorage,
     crossSigningKeysLocalOnly,
+    crossSigningState,
     backupEnabled,
     backupVersion,
     serverBackupExists,
@@ -348,6 +363,7 @@ export const useEncryptionStore = defineStore(StoresEnum.ENCRYPTION, () => {
     e2eeFullySetup,
     setupProgress,
     securityKeyEstablished,
+    crossSigningKeysLost,
     // Actions
     loadEncryptionStatus,
     loadSecurityKeyStatus,

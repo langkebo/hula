@@ -173,7 +173,11 @@ async function handleArchive() {
 
 async function handleLeave() {
   try {
-    await matrixRoomActionFacade.leaveRoom(props.roomId)
+    if (isOwner.value) {
+      await matrixRoomActionFacade.dissolveRoom(props.roomId)
+    } else {
+      await matrixRoomActionFacade.leaveRoom(props.roomId)
+    }
     showFeedback(
       t(isOwner.value ? 'room.settings_drawer.dissolved_success' : 'room.settings_drawer.saved_success'),
       'success'

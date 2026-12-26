@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { writeFile } from '@tauri-apps/plugin-fs'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MsgEnum } from '@/enums'
 import type { MessageType } from '@/stores/domains/chat/chat/message'
+import { hasTauriRuntime } from '@/utils/AppHarness'
 import { FileMessageStrategyImpl } from '../file'
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
@@ -32,7 +34,7 @@ vi.mock('@/utils/Formatting', () => ({
 }))
 
 vi.mock('@/utils/AppHarness', () => ({
-  hasTauriRuntime: () => false
+  hasTauriRuntime: vi.fn(() => false)
 }))
 
 vi.mock('@/utils/PlatformConstants', () => ({
@@ -111,6 +113,29 @@ describe('FileMessageStrategyImpl', () => {
   })
 
   describe('getMsg', () => {
+    beforeEach(() => {
+      vi.mocked(hasTauriRuntime).mockReturnValue(false)
+      vi.mocked(writeFile).mockReset()
+    })
+
+    it('Tauri 环境落盘成功时返回临时文件路径供 path 版上传使用', async () => {
+      vi.mocked(hasTauriRuntime).mockReturnValue(true)
+      vi.mocked(writeFile).mockResolvedValue(undefined)
+      const file = new File(['x'], 'doc.pdf', { type: 'application/pdf' })
+      const msg = await strategy.getMsg('', null, [file])
+      expect(writeFile).toHaveBeenCalledTimes(1)
+      expect(msg.path).toMatch(/^temp-file-\d+-doc\.pdf$/)
+    })
+
+    it('落盘被 plugin-fs 作用域拒绝时退回空 path 走 blob 直传而不是抛错', async () => {
+      vi.mocked(hasTauriRuntime).mockReturnValue(true)
+      vi.mocked(writeFile).mockRejectedValue(new Error('forbidden path: /data/user/0/com.tjg.app/temp-file-1-doc.pdf'))
+      const file = new File(['x'], 'doc.pdf', { type: 'application/pdf' })
+      const msg = await strategy.getMsg('', null, [file])
+      expect(msg.path).toBe('')
+      expect(msg.fileName).toBe('doc.pdf')
+    })
+
     it('keeps the explicit File.type when present', async () => {
       const file = new File(['x'], 'doc.pdf', { type: 'application/x-custom' })
       const msg = await strategy.getMsg('', null, [file])

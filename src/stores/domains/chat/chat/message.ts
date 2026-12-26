@@ -11,6 +11,8 @@ import type { CustomForwardTask, MessageBody, MessageType, RecalledMessage } fro
 export type { MessageBody, MessageType }
 
 import { isEventBurned } from '@/utils/burnedMessages'
+import { isMessageClearedByHistory, markRoomHistoryCleared } from '@/utils/clearedRoomHistory'
+import { isEventLocallyDeleted } from '@/utils/localDeletedMessages'
 import type { MessageLoadFailure } from './messageLoadFailure'
 import { createMessageLoading } from './messageLoading'
 import { createMessageMutations } from './messageMutations'
@@ -68,6 +70,8 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
   const isMsgMultiChoose = ref<boolean>(false)
   const msgMultiChooseMode = ref<'normal' | 'forward'>('normal')
   const customForwardTask = ref<CustomForwardTask | null>(null)
+  // messageMap 为 shallowReactive，消息对象本身的 isCheck 变更不会触发计算属性；用版本号显式通知多选消费方
+  const msgCheckRevision = ref(0)
 
   const roomIndexHelpers = createMessageRoomIndex(messageRoomIndexes, messageMap)
   const { setMessageRoomIndex, deleteMessageRoomIndex, rebuildMessageRoomIndex, findRoomIdByMsgId } = roomIndexHelpers
@@ -173,31 +177,51 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     rebuildReplyMapping(roomId)
   }
 
+  /**
+   * 消息在本端是否仍然可见：
+   * - 已焚毁（burnedMessages 黑名单）；
+   * - 已「仅本地删除」（localDeletedMessages 黑名单）；
+   * - 早于房间「清空聊天记录」水位（clearedRoomHistory）。
+   * 三类过滤都只在本地生效，服务端事件保持不变。
+   */
+  const isMessageVisibleInRoom = (roomId: string, m?: MessageType): m is MessageType => {
+    if (!m) return false
+    return (
+      !isEventBurned(m.message.id) &&
+      !isEventLocallyDeleted(m.message.id) &&
+      !isMessageClearedByHistory(roomId, m.message.sendTime)
+    )
+  }
+
   const chatMessageList = computed(() => {
     const roomId = globalStore.currentSessionRoomId
     if (!roomId || !sortedMessageKeys[roomId]) return []
-    // 已焚毁的条目从排序键里过滤掉：服务端不 redact、本地也没有持久化记忆时，
-    // 重进会话/重新 sync 会让到期消息复活；黑名单就是那份记忆。
+    // 已焚毁/仅本地删除/清空历史水位之前的条目从排序键里过滤掉：
+    // 服务端不 redact、本地也没有持久化记忆时，重进会话/重新 sync 会让旧消息复活；
+    // 黑名单与水位就是那份记忆。
     return sortedMessageKeys[roomId]
       .map((id) => messageMap[roomId][id])
-      .filter((m) => Boolean(m) && !isEventBurned(m.message.id))
+      .filter((m) => isMessageVisibleInRoom(roomId, m))
   })
 
   const chatMessageListByRoomId = computed(() => (roomId: string) => {
     if (!sortedMessageKeys[roomId]) return []
-    // 已焚毁的条目从排序键里过滤掉：服务端不 redact、本地也没有持久化记忆时，
-    // 重进会话/重新 sync 会让到期消息复活；黑名单就是那份记忆。
+    // 已焚毁 / 已「仅本地删除」/ 早于清空水位的条目从排序键里过滤掉。
     return sortedMessageKeys[roomId]
       .map((id) => messageMap[roomId][id])
-      .filter((m) => Boolean(m) && !isEventBurned(m.message.id))
+      .filter((m) => isMessageVisibleInRoom(roomId, m))
   })
 
   // O(1) 末条消息：取排序键最后一项 + messageMap 对应项，不再重建整条数组（供会话列表预览细粒度订阅）
   const getLastMessageByRoomId = (roomId: string): MessageType | undefined => {
     const keys = sortedMessageKeys[roomId]
     if (!keys || keys.length === 0) return undefined
-    const lastId = keys[keys.length - 1]
-    return messageMap[roomId]?.[lastId]
+    // 末尾可能是仅本地删除或清空水位之前的消息，向前找第一条仍可见的
+    for (let i = keys.length - 1; i >= 0; i -= 1) {
+      const msg = messageMap[roomId]?.[keys[i]]
+      if (isMessageVisibleInRoom(roomId, msg)) return msg
+    }
+    return undefined
   }
 
   const mutations = createMessageMutations({
@@ -244,6 +268,22 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     updateRecallMsg
   } = mutations
 
+  /**
+   * 用户主动「清空聊天记录」：记录本端清空水位后再清内存消息。
+   * 水位取「当前时间」与「本房间已加载消息最大 sendTime」的较大值，
+   * 避免服务端时钟领先设备时钟时旧历史重新回灌。
+   */
+  const clearRoomHistory = (roomId: string) => {
+    if (!roomId) return
+    let maxSendTime = 0
+    for (const msg of Object.values(messageMap[roomId] ?? {})) {
+      const sendTime = Number(msg?.message?.sendTime ?? 0)
+      if (Number.isFinite(sendTime) && sendTime > maxSendTime) maxSendTime = sendTime
+    }
+    markRoomHistoryCleared(roomId, Math.max(Date.now(), maxSendTime))
+    clearRoomMessages(roomId)
+  }
+
   const loading = createMessageLoading({
     globalStore,
     sessionStore,
@@ -278,8 +318,15 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     return current && msgId in current
   }
 
+  const setMsgCheckState = (msg: MessageType | undefined, checked: boolean) => {
+    if (!msg) return
+    msg.isCheck = checked
+    msgCheckRevision.value++
+  }
+
   const clearMsgCheck = () => {
     chatMessageList.value.forEach((msg) => (msg.isCheck = false))
+    msgCheckRevision.value++
   }
 
   const clearNewMsgCount = () => {
@@ -364,6 +411,7 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     notifyMessage,
     deleteMsg,
     clearRoomMessages,
+    clearRoomHistory,
     clearNewMsgCount,
     settleNewMsgCount,
     updateMarkCount,
@@ -415,6 +463,8 @@ export const useChatStore = defineStore(StoresEnum.CHAT, () => {
     shouldShowNoMoreMessage,
     isMsgMultiChoose,
     currentMsgReply,
+    msgCheckRevision,
+    setMsgCheckState,
     clearMsgCheck,
     setMsgMultiChoose,
     msgMultiChooseMode,

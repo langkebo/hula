@@ -11,6 +11,9 @@ import type { RoomInfo } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSessionStore } from '@/stores/domains/chat/chat/session'
 import type { MessageType } from '@/stores/domains/chat/chat/types'
+import { useGroupStore } from '@/stores/domains/chat/group'
+import { useGlobalStore } from '@/stores/domains/widget/global'
+import { getBurnEntry } from '@/utils/burnLedger'
 import { createLogger } from '@/utils/Logger'
 import { applyTimelinePreview, BEACON_INFO_EVENT_TYPES, type TimelineEvent } from './roomSyncBeacon'
 
@@ -153,6 +156,35 @@ export function createRoomSync(ctx: RoomSyncContext) {
     logger.info(`[RoomStore] 处理增量更新: ${roomId}`)
   }
 
+  /**
+   * 当前用户被踢/被封禁/主动退出后清理本地态：
+   * 修正 SDK 被 Sliding Sync 强制写回的 MyMembership、移除 SDK 房间对象与本地会话，
+   * 若清理的是当前会话则切换会话并广播 DELETE_SESSION（移动端据此退出聊天路由）。
+   */
+  function handleSelfMembershipRemoved(
+    roomId: string,
+    membership: 'leave' | 'ban',
+    room: { updateMyMembership?: (membership: string) => void } | null | undefined
+  ): void {
+    room?.updateMyMembership?.(membership)
+    matrixClientService.getClient()?.store?.removeRoom?.(roomId)
+    rooms.value.delete(roomId)
+    triggerRef(rooms)
+
+    const chatStore = useChatStore()
+    chatStore.clearRoomMessages?.(roomId)
+    const sessionStore = useSessionStore()
+    const globalStore = useGlobalStore()
+    const wasCurrent = globalStore.currentSessionRoomId === roomId
+    sessionStore.removeSession(roomId)
+    if (wasCurrent) {
+      const nextSession = sessionStore.sessionList?.[0]
+      globalStore.updateCurrentSessionRoomId(nextSession?.roomId ?? '')
+      useMitt.emit(MittEnum.DELETE_SESSION, roomId)
+    }
+    logger.info(`[RoomStore] 当前用户已离开房间 (${membership}): ${roomId}`)
+  }
+
   async function setupEventListeners(): Promise<void> {
     if (listenersInitialized) {
       return
@@ -267,7 +299,25 @@ export function createRoomSync(ctx: RoomSyncContext) {
         // 撤回先于解密到达时，SDK 已清空 content；这里不要用空正文覆盖撤回文案，
         // 只补齐撤回态，避免加密房里撤回后只剩一个空气泡。
         if (event.isRedacted()) {
-          void chatStore.updateRecallMsg({ msgId: message.message.id, roomId, recallUid: event.getSender() ?? '' })
+          const existingMessage =
+            chatStore.getMessage?.(message.message.id) ?? chatStore.messageMap?.[roomId]?.[message.message.id]
+          const selfId = matrixClientService.getClient()?.getUserId?.()
+          const burnEntry = selfId ? getBurnEntry(selfId, message.message.id) : undefined
+          if (existingMessage?.message.burnAfterRead === true || burnEntry) {
+            // 阅后即焚到期由服务端 redaction 驱动，语义是焚毁而非普通撤回：
+            // 保留原消息类型并切到焚毁遮罩，避免覆盖成「撤回了一条消息」占位。
+            if (existingMessage) {
+              chatStore.updateMsg?.({
+                msgId: message.message.id,
+                roomId,
+                isBurning: false,
+                isBurned: true,
+                burnRemainingSeconds: 0
+              })
+            }
+          } else {
+            void chatStore.updateRecallMsg({ msgId: message.message.id, roomId, recallUid: event.getSender() ?? '' })
+          }
           rooms.value.set(roomId, matrixRoomCreationService.convertRoomToRoomInfo(room))
           triggerRef(rooms)
           chatStore.clearLiveFailure(roomId)
@@ -319,14 +369,30 @@ export function createRoomSync(ctx: RoomSyncContext) {
       updateRoom(roomId, { name })
       // 冷启动时会话列表先于房间 state 建好，名称会退化成 roomId（会话标题显示原始房间 ID）。
       // state 到达后同步回会话，列表与聊天页标题才能解析成房间名。
-      if (name) useSessionStore().updateSession(roomId, { name })
+      if (name) {
+        useSessionStore().updateSession(roomId, { name })
+        useGroupStore().updateGroupDetail(roomId, { name, groupName: name })
+      }
     })
 
     matrixRoomRealtimeService.onRoomAvatarChange((roomId, avatarUrl) => {
       updateRoom(roomId, { avatarUrl })
+      useGroupStore().updateGroupDetail(roomId, { avatar: avatarUrl ?? '', avatarUrl: avatarUrl ?? null })
+    })
+
+    matrixRoomRealtimeService.onRoomTopicChange((roomId, topic) => {
+      useGroupStore().updateGroupDetail(roomId, { topic })
     })
 
     matrixRoomRealtimeService.onRoomMemberChange((roomId, roomInfo) => {
+      const client = matrixClientService.getClient()
+      const selfId = client?.getUserId?.()
+      const room = client?.getRoom?.(roomId)
+      const selfMembership = selfId && room ? room.getMember?.(selfId)?.membership : undefined
+      if (selfMembership === 'leave' || selfMembership === 'ban') {
+        handleSelfMembershipRemoved(roomId, selfMembership, room)
+        return
+      }
       rooms.value.set(roomId, roomInfo)
       triggerRef(rooms)
     })

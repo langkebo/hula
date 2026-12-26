@@ -57,6 +57,10 @@ vi.mock('@/mobile/composables/useMobileErrorText', () => ({
   useMobileErrorText: () => ({ resolve: (error: unknown) => String(error) })
 }))
 
+vi.mock('@/composables/common/useWindowSessionReady', () => ({
+  useWindowSessionReady: () => ({ ensureSessionReady: vi.fn().mockResolvedValue('ready') })
+}))
+
 vi.mock('@/services/matrix/MatrixSearchService', () => ({
   matrixSearchService: { searchPublicRooms: vi.fn().mockResolvedValue([]) }
 }))

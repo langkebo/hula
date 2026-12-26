@@ -1,5 +1,10 @@
 <template>
-  <ChatMultiMsg :content-list="body.content" :msg-ids="msgIds" :msg-id="message.id" />
+  <ChatMultiMsg
+    :content-list="body.content"
+    :msg-ids="msgIds"
+    :msg-id="message.id"
+    :title="body.title"
+    :snapshot="body.body" />
 </template>
 
 <script setup lang="ts">

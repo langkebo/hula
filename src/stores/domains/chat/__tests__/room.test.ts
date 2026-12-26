@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MsgEnum } from '@/enums'
 import { makeRoomInfo, makeRoomSummary, makeRoomTags } from '@/services/matrix/room/__tests__/fixtures/roomInfo'
 import { matrixRoomActionFacade, matrixRoomReadFacade } from '@/services/matrix/room/RoomFacade'
+import { useGroupStore } from '@/stores/domains/chat/group'
 import { useRoomStore } from '@/stores/domains/chat/room'
 
 const {
@@ -66,6 +67,7 @@ const {
     onTimelineEvent: vi.fn(),
     onRoomNameChange: vi.fn(),
     onRoomAvatarChange: vi.fn(),
+    onRoomTopicChange: vi.fn(),
     onRoomMemberChange: vi.fn()
   },
   mockMatrixClientService: {
@@ -980,6 +982,55 @@ describe('RoomStore', () => {
         // 阅后即焚元数据随解密回填一并透传（P-29）
         burnAfterRead: false,
         burnRemainingSeconds: undefined
+      })
+    })
+
+    it('should sync room metadata changes into group info cache', () => {
+      const callbacks: Record<string, (...args: any[]) => void> = {}
+      ;(mockRealtimeService.onRoomNameChange as any).mockImplementation((cb: (...args: any[]) => void) => {
+        callbacks.name = cb
+      })
+      ;(mockRealtimeService.onRoomAvatarChange as any).mockImplementation((cb: (...args: any[]) => void) => {
+        callbacks.avatar = cb
+      })
+      ;(mockRealtimeService.onRoomTopicChange as any).mockImplementation((cb: (...args: any[]) => void) => {
+        callbacks.topic = cb
+      })
+
+      const store = useRoomStore()
+      const groupStore = useGroupStore()
+      store.rooms.set('!room:id', makeRoomInfo({ roomId: '!room:id', name: 'Before' }))
+      groupStore.groupInfoMap['!room:id'] = {
+        roomId: '!room:id',
+        name: 'Before',
+        groupName: 'Before',
+        avatarUrl: null,
+        avatar: '',
+        topic: '旧话题',
+        memberCount: 1,
+        memberNum: 1,
+        isEncrypted: false,
+        isPublic: false,
+        creator: null,
+        roleId: 0,
+        account: '',
+        myName: '',
+        allowScanEnter: false
+      }
+
+      store.setupEventListeners()
+
+      callbacks.name?.('!room:id', 'After')
+      callbacks.avatar?.('!room:id', 'mxc://new/avatar')
+      callbacks.topic?.('!room:id', '新话题')
+
+      expect(store.rooms.get('!room:id')?.name).toBe('After')
+      expect(groupStore.groupInfoMap['!room:id']).toMatchObject({
+        name: 'After',
+        groupName: 'After',
+        avatar: 'mxc://new/avatar',
+        avatarUrl: 'mxc://new/avatar',
+        topic: '新话题'
       })
     })
 

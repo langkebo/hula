@@ -78,7 +78,7 @@
           @click="
             () => {
               if (chatStore.isMsgMultiChoose && isMessageMultiSelectEnabled(item.message.type)) {
-                item.isCheck = !item.isCheck
+                chatStore.setMsgCheckState(item, !item.isCheck)
               }
             }
           ">

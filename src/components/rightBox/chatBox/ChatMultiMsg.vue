@@ -35,10 +35,20 @@ const { t } = useI18n()
 const logger = createLogger('ChatMultiMsg')
 const { showFeedback } = useActionFeedback()
 
-const { contentList, msgIds, msgId } = defineProps<{
+const { contentList, msgIds, msgId, title, snapshot } = defineProps<{
   contentList: string[]
   msgIds: MsgId[]
   msgId?: string
+  /** 合并转发标题（跨房间转发时以快照标题为准） */
+  title?: string | undefined
+  /** 合并转发快照：接收方无源房间历史时用于聊天记录窗口展示 */
+  snapshot?: Array<{
+    messageId?: string
+    uid?: string
+    senderName?: string
+    content?: string
+    timestamp?: number
+  }>
 }>()
 
 const { createWebviewWindow, sendWindowPayload } = useWindow()
@@ -54,6 +64,7 @@ const getMsgBodyContent = (message: { message: { body: unknown } }): string => {
 
 // 计算聊天记录标题
 const chatRecordTitle = computed(() => {
+  if (title) return title
   if (globalStore.currentSession?.type === RoomTypeEnum.GROUP) {
     return t('chat.multi_msg.group_title')
   } else {
@@ -123,8 +134,8 @@ const openMultiMsgWindow = async () => {
       }
     )
 
-    // 向窗口发送消息数据
-    await sendWindowPayload(label, { msgIds })
+    // 向窗口发送消息数据（合并转发附带快照，目标房间无源消息历史时仍可展示）
+    await sendWindowPayload(label, { msgIds, snapshot: snapshot ?? [] })
   } catch (e) {
     logger.error('Failed to create chat history window:', e)
     showFeedback(t('chat.multi_msg.open_failed'), 'error')

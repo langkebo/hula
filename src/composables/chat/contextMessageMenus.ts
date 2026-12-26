@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { getSelectedText } from '@/composables/chat/selectionUtils'
 import { useClipboard } from '@/composables/common/useClipboard'
 import { useMitt } from '@/composables/common/useMitt'
+import { useBurnAfterRead } from '@/composables/useBurnAfterRead'
 import { MittEnum, MsgEnum } from '@/enums'
 import { matrixRoomReadFacade } from '@/services/matrix/room/RoomFacade'
 import type { RightMouseMessageItem } from '@/services/types.ts'
@@ -9,6 +10,7 @@ import type { MessageType } from '@/stores/domains/chat/chat'
 import { saveFileAttachmentAs, saveTextFileAs, saveVideoAttachmentAs } from '@/utils/AttachmentSaver'
 import { extractFileName } from '@/utils/Formatting'
 import { createLogger } from '@/utils/Logger'
+import { markEventLocallyDeleted } from '@/utils/localDeletedMessages'
 import { buildExportFileName, buildMessageHtml } from '@/utils/messageHtmlExport'
 import { isMac } from '@/utils/PlatformConstants'
 import { deleteLocalMessage, isLocalOrFailedMessage } from './contextMessageLocalActions'
@@ -274,6 +276,33 @@ export const createMessageMenus = (deps: MessageMenuDeps) => {
             click: (item: MessageType) => {
               deleteLocalMessage(item, (msgId) => chatStore.deleteMsg(msgId))
               showFeedback(t('message.delete_success'), 'success')
+            }
+          },
+          {
+            label: () => t('menu.delete_local'),
+            icon: 'delete',
+            /** 移动端长按菜单也展示「仅本地删除」（仅清本端记录，对端/服务端不变） */
+            mobile: true,
+            visible: (item: MessageType) => !isLocalOrFailedMessage(item) && !isNoticeMessage(item),
+            click: (item: MessageType) => {
+              // 先落盘黑名单，保证重启/重新同步后该事件不会复活（D-34）
+              markEventLocallyDeleted(item.message.id)
+              deleteLocalMessage(item, (msgId) => chatStore.deleteMsg(msgId))
+              showFeedback(t('message.delete_success'), 'success')
+            }
+          },
+          {
+            label: () => t('menu.burn_now'),
+            icon: 'delete',
+            /** 移动端长按菜单也提供「立即焚毁」（F4） */
+            mobile: true,
+            /** 仅带阅后即焚标记的已发送消息可立即焚毁 */
+            visible: (item: MessageType) => Boolean(item.message.burnAfterRead) && !isLocalOrFailedMessage(item),
+            click: async (item: MessageType) => {
+              const roomId = item.message.roomId || globalStore.currentSessionRoomId
+              if (!roomId || !item.message.id) return
+              const ok = await useBurnAfterRead().burnNow(roomId, item.message.id)
+              showFeedback(ok ? t('message.burn_now_success') : t('message.burn_now_failed'), ok ? 'success' : 'error')
             }
           },
           {

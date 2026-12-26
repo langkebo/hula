@@ -141,6 +141,21 @@ const onRefresh = async () => {
 
 const handleDiscoverJoined = async () => {
   await loadSpaces()
+  await refreshSelectedSpace(selectedSpaceId.value)
+}
+
+/** 重新拉取单个空间信息并同步详情/列表（成员/子房间计数在邀请、加入、添加房间后立即更新） */
+const refreshSelectedSpace = async (spaceId: string) => {
+  if (!spaceId) return
+  try {
+    const info = await matrixSpaceService.getSpace(spaceId)
+    if (!info) return
+    if (selectedSpaceId.value === spaceId) selectedSpace.value = info
+    const index = spaces.value.findIndex((item) => item.spaceId === spaceId)
+    if (index >= 0) spaces.value[index] = { ...spaces.value[index], ...info }
+  } catch {
+    /* 保留当前展示 */
+  }
 }
 
 const handleChildCount = (count: number) => {
@@ -158,6 +173,7 @@ const handleSpaceClick = (space: SpaceInfo) => {
   showDetailSheet.value = true
   void refreshManagePermission(space.spaceId)
   void loadBreadcrumb(space.spaceId)
+  void refreshSelectedSpace(space.spaceId)
 }
 
 /** 读取当前用户在空间的 PL，决定是否展示头像编辑与成员管理入口 */
@@ -233,6 +249,8 @@ const handleInvite = async (userId: string) => {
   if (ok) {
     showToast(t('space.invite_success'))
     showInviteSheet.value = false
+    await loadSpaces()
+    await refreshSelectedSpace(selectedSpaceId.value)
   } else {
     showToast(t('space.invite_failed'))
   }

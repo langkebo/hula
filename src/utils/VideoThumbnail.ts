@@ -3,6 +3,7 @@ import { writeFile } from '@tauri-apps/plugin-fs'
 import { AppException } from '@/common/exception'
 import { createLogger } from '@/utils/Logger'
 import { getCacheBaseDir } from '@/utils/PathUtil'
+import { isDesktop } from '@/utils/PlatformConstants'
 import { invokeWithResult } from '@/utils/TauriInvokeHandler'
 import { removeTempFile } from '@/utils/TempFileManager'
 
@@ -104,8 +105,16 @@ const getLocalVideoThumbnail = async (file: File) => {
   }
 }
 
+/** 缩略图生成超时（毫秒）：部分 WebView 的 canvas.toBlob/视频事件可能永不回调，超时后按无缩略图发送 */
+const VIDEO_THUMBNAIL_TIMEOUT_MS = 3000
+
 // 生成视频缩略图：优先调用 Rust 获取首帧，失败或移动端则回退前端截帧
-export const generateVideoThumbnail = async (file: File): Promise<File> => {
+const generateVideoThumbnailInner = async (file: File): Promise<File> => {
+  // `get_video_thumbnail` 仅注册在桌面端；移动端直接前端截帧，避免大文件临时落盘与路径基准不一致
+  if (!isDesktop()) {
+    return await getLocalVideoThumbnail(file)
+  }
+
   const tempPath = `temp-video-${Date.now()}-${file.name}`
   const arrayBuffer = await file.arrayBuffer()
   const uint8Array = new Uint8Array(arrayBuffer)
@@ -147,4 +156,18 @@ export const generateVideoThumbnail = async (file: File): Promise<File> => {
   await removeTempFile(tempPath, { baseDir })
 
   return await compressThumbnail(thumbnailFile)
+}
+
+export const generateVideoThumbnail = async (file: File): Promise<File> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      generateVideoThumbnailInner(file),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new AppException('生成视频缩略图超时')), VIDEO_THUMBNAIL_TIMEOUT_MS)
+      })
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }

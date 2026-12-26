@@ -10,7 +10,7 @@ import {
 import { type DmRoomInfo, matrixDirectMessageService } from '@/services/matrix/room/MatrixDirectMessageService'
 import { matrixPresenceService } from '@/services/matrix/user/MatrixPresenceService'
 import { createLogger } from '@/utils/Logger'
-import { mergeContactListPreservingPresence, mergeContactPreservingPresence } from './presenceMerge'
+import * as pm from './presenceMerge'
 import type { FriendListErrorState, MatrixContact } from './types'
 
 const logger = createLogger('ContactStore.List')
@@ -74,7 +74,7 @@ export function createContactsList(ctx: ContactsListContext) {
     const contact = friendToContact(friend)
 
     if (existingIndex >= 0) {
-      contactsList.value[existingIndex] = mergeContactPreservingPresence(contactsList.value[existingIndex], contact)
+      contactsList.value[existingIndex] = pm.mergeContactPreservingPresence(contactsList.value[existingIndex], contact)
       triggerRef(contactsList)
     } else {
       contactsList.value.push(contact)
@@ -90,7 +90,7 @@ export function createContactsList(ctx: ContactsListContext) {
     const index = contactsList.value.findIndex((c) => c.userId === friend.user_id)
     if (index >= 0) {
       const contact = friendToContact(friend)
-      contactsList.value[index] = mergeContactPreservingPresence(contactsList.value[index], contact)
+      contactsList.value[index] = pm.mergeContactPreservingPresence(contactsList.value[index], contact)
       triggerRef(contactsList)
     }
   }
@@ -124,6 +124,7 @@ export function createContactsList(ctx: ContactsListContext) {
       hideMyPosts: false,
       hideTheirPosts: false,
       friendStatus: normalizeFriendStatus(friend.status as FriendStatus | undefined),
+      isDmOnly: false,
       since: lastOptTime,
       note: friend.note,
       directRoomId: friend.dm_room_id
@@ -159,7 +160,8 @@ export function createContactsList(ctx: ContactsListContext) {
       hideMyPosts: false,
       hideTheirPosts: false,
       directRoomId: dmRoom.roomId,
-      friendStatus: isSpecial ? ('favorite' as FriendStatus) : undefined
+      friendStatus: isSpecial ? ('favorite' as FriendStatus) : undefined,
+      isDmOnly: true
     }
   }
 
@@ -197,8 +199,8 @@ export function createContactsList(ctx: ContactsListContext) {
         const pageContacts = await filterGhostContacts(friendsToContacts(page.friends, dmRoomInfos, specialFriends))
         serverFriends.push(...pageContacts)
         // 用服务端分页结果重建（保留在线态），不能把旧列表并回 next，否则已移除好友会永久残留（D-11）
-        const dmEntries = contactsList.value.filter((c) => c.friendStatus === undefined)
-        contactsList.value = mergeContactListPreservingPresence(contactsList.value, [...dmEntries, ...serverFriends])
+        const dmEntries = contactsList.value.filter(pm.isDmOnlyContact)
+        contactsList.value = pm.mergeContactListPreservingPresence(contactsList.value, [...dmEntries, ...serverFriends])
 
         if (firstPage) {
           firstPage = false
@@ -214,7 +216,7 @@ export function createContactsList(ctx: ContactsListContext) {
         .filter(({ partnerId }) => partnerId && !friendIds.has(partnerId))
         .map(({ dmRoom, partnerId }) => dmRoomToContact(dmRoom, partnerId, specialFriends))
       const keptDmOnly = dmOnly.length > 0 ? await filterGhostContacts(dmOnly) : []
-      contactsList.value = mergeContactListPreservingPresence(contactsList.value, [...keptDmOnly, ...serverFriends])
+      contactsList.value = pm.mergeContactListPreservingPresence(contactsList.value, [...keptDmOnly, ...serverFriends])
 
       logger.info(`[ContactStore] 加载联系人成功: ${contactsList.value.length} 个`)
     } catch (err) {
@@ -353,15 +355,14 @@ export function createContactsList(ctx: ContactsListContext) {
     const seenIds = new Set<string>()
 
     for (const friend of friends) {
-      const contact = friendToContact(friend)
       const existing = existingMap.get(friend.user_id)
-      updated.push(existing ? mergeContactPreservingPresence(existing, contact) : contact)
+      updated.push(pm.mergeSyncedFriendContact(existing, friendToContact(friend)))
       seenIds.add(friend.user_id)
     }
 
     // 只保留本地「非好友」联系人（DM-only 会话）；服务端已不存在的好友必须移除（D-11）
     for (const [userId, contact] of existingMap) {
-      if (!seenIds.has(userId) && contact.friendStatus === undefined) {
+      if (!seenIds.has(userId) && pm.isDmOnlyContact(contact)) {
         updated.push(contact)
       }
     }

@@ -83,7 +83,16 @@ export type Messages = {
   },
   "three_pid": "邮箱 / 手机号",
   "three_pid_hint": "绑定后可用于账号找回与身份验证",
-  "title": "安全设置"
+  "title": "安全设置",
+  "privacy_show_online_status": "显示在线状态",
+  "privacy_show_online_status_hint": "关闭后不向他人展示你的在线/离线状态",
+  "privacy_show_typing_status": "发送输入中状态",
+  "privacy_show_typing_status_hint": "关闭后对方看不到你正在输入",
+  "privacy_send_read_receipts": "发送已读回执",
+  "privacy_send_read_receipts_hint": "关闭后对方看不到你的已读状态",
+  "privacy_trust_gate_strict": "严格信任门禁",
+  "privacy_trust_gate_strict_hint": "未验证设备的消息在点击后才解密显示",
+  "privacy_saved": "隐私设置已保存"
 }
 
 /**
@@ -170,3 +179,12 @@ export type KeyPaths =
   | "mobile_security.three_pid"
   | "mobile_security.three_pid_hint"
   | "mobile_security.title"
+  | "mobile_security.privacy_show_online_status"
+  | "mobile_security.privacy_show_online_status_hint"
+  | "mobile_security.privacy_show_typing_status"
+  | "mobile_security.privacy_show_typing_status_hint"
+  | "mobile_security.privacy_send_read_receipts"
+  | "mobile_security.privacy_send_read_receipts_hint"
+  | "mobile_security.privacy_trust_gate_strict"
+  | "mobile_security.privacy_trust_gate_strict_hint"
+  | "mobile_security.privacy_saved"

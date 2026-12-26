@@ -11,6 +11,8 @@
       <AsyncRight v-if="showRightPane" />
     </div>
     <div v-if="isFullWindowRoute" class="flex flex-1 min-w-0 min-h-0"><router-view /></div>
+    <!-- G4 / D-08：前台非当前会话新消息的应用内提示条 -->
+    <InAppMessageNoticeBar v-if="!isFullWindowRoute" />
     <div
       v-if="overlayVisible && !isFullWindowRoute"
       class="absolute inset-0 z-10 flex items-center justify-center bg-[--tjg-surface-subtle]">
@@ -44,6 +46,8 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import LoadingSpinner from '@/components/atomic/LoadingSpinner.vue'
 import SkipLink from '@/components/common/SkipLink.vue'
+import InAppMessageNoticeBar from '@/components/notifications/InAppMessageNoticeBar.vue'
+import { useAppShortcuts } from '@/composables/common/useAppShortcuts'
 import { useMessageSound } from '@/composables/common/useMessageSound'
 import { useMitt } from '@/composables/common/useMitt'
 import { useNativeFileDrop } from '@/composables/common/useNativeFileDrop'
@@ -93,6 +97,7 @@ const { logout, init } = useLoginFlow()
 const { ensureNotifyWindow } = useWindow()
 // 阶段 3：注册全局搜索快捷键（Ctrl+F 聚焦中间栏搜索框，Ctrl+Shift+F 全局搜索）
 useSearchShortcut()
+useAppShortcuts()
 const { overlayVisible, markAsyncLoaded } = useOverlayController({
   isInitialSync: shouldBlockInitialRender,
   progress: loadingPercentage,

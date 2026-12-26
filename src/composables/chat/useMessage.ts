@@ -343,7 +343,11 @@ export const useMessage = () => {
         }
 
         // 群聊：解散或退出
-        await matrixRoomActionFacade.leaveRoom(item.roomId)
+        if (item.operate === SessionOperateEnum.DISSOLUTION_GROUP) {
+          await matrixRoomActionFacade.dissolveRoom(item.roomId)
+        } else {
+          await matrixRoomActionFacade.leaveRoom(item.roomId)
+        }
         await handleMsgDelete(item.roomId)
         showFeedback(
           item.operate === SessionOperateEnum.DISSOLUTION_GROUP

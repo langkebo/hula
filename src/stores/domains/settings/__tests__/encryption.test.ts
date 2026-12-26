@@ -457,6 +457,40 @@ describe('useEncryptionStore · 子加载器', () => {
     expect(store.crossSigningKeysLocalOnly).toBe(false)
   })
 
+  it('O-6：公钥存在但本机与 4S 无私钥 ⇒ crossSigningKeysLost=true', async () => {
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: false,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: false,
+      privateKeysCachedLocally: false
+    })
+    const store = useEncryptionStore()
+    await store.loadCrossSigningStatus()
+    expect(store.crossSigningState).toBe('keys-lost')
+    expect(store.crossSigningKeysLost).toBe(true)
+  })
+
+  it('O-6：私钥本地可用 ⇒ crossSigningKeysLost=false', async () => {
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: true,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: true
+    })
+    const store = useEncryptionStore()
+    await store.loadCrossSigningStatus()
+    expect(store.crossSigningState).toBe('ready')
+    expect(store.crossSigningKeysLost).toBe(false)
+  })
+
+  it('O-6：查询失败 ⇒ crossSigningState=unknown 且不误报私钥丢失', async () => {
+    getCrossSigningStatusMock.mockRejectedValue(new Error('x'))
+    const store = useEncryptionStore()
+    await store.loadCrossSigningStatus()
+    expect(store.crossSigningState).toBe('unknown')
+    expect(store.crossSigningKeysLost).toBe(false)
+  })
+
   it('loadBackupStatus 服务端有备份且会话活跃时写入 version / count', async () => {
     checkKeyBackupMock.mockResolvedValue({ version: 'v9', count: 100 })
     getActiveSessionBackupVersionMock.mockResolvedValue('v9')

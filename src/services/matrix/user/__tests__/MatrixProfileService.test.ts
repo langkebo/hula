@@ -1,6 +1,15 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeProfileInfo, makeUploadResponse } from '@/services/matrix/user/__tests__/fixtures/profile'
+
+const { safeGetMock } = vi.hoisted(() => ({
+  safeGetMock: vi.fn()
+}))
+
+vi.mock('../../MatrixRequestHelper', () => ({
+  safeGet: safeGetMock
+}))
+
 import { ExtendedProfileUnsupportedError, profileService, useProfile } from '../MatrixProfileService'
 
 vi.mock('@tauri-apps/plugin-log', () => ({
@@ -242,6 +251,36 @@ describe('ProfileService', () => {
       const result = await profileService.getExtendedProfile('@user:matrix.org')
       expect(result).toEqual({ resume: 'Hello world', sex: 2, region: 'Shanghai' })
       expect(mockProfileManager.getExtendedProfile).toHaveBeenCalledWith('@user:matrix.org')
+      expect(safeGetMock).not.toHaveBeenCalled()
+    })
+
+    it('should fall back to MSC4133 document endpoint with unstable prefix when profile only has standard fields', async () => {
+      mockProfileManager.getExtendedProfile.mockResolvedValue({
+        user_id: '@user:matrix.org',
+        displayname: 'User'
+      })
+      safeGetMock.mockResolvedValue({ resume: '跨端简介', sex: 1 })
+      profileService.initialize(mockClient as unknown as MatrixClient)
+
+      await expect(profileService.getExtendedProfile('@user:matrix.org')).resolves.toEqual({
+        user_id: '@user:matrix.org',
+        displayname: 'User',
+        resume: '跨端简介',
+        sex: 1
+      })
+      expect(safeGetMock).toHaveBeenCalledWith('/uk.tcpip.msc4133/profile/%40user%3Amatrix.org', undefined, {
+        prefix: '/_matrix/client/unstable'
+      })
+    })
+
+    it('should keep base profile response when MSC4133 document endpoint is unavailable', async () => {
+      mockProfileManager.getExtendedProfile.mockResolvedValue({ user_id: '@user:matrix.org' })
+      safeGetMock.mockRejectedValue(new Error('M_UNRECOGNIZED'))
+      profileService.initialize(mockClient as unknown as MatrixClient)
+
+      await expect(profileService.getExtendedProfile('@user:matrix.org')).resolves.toEqual({
+        user_id: '@user:matrix.org'
+      })
     })
 
     it('should update own extended profile fields', async () => {
@@ -504,6 +543,69 @@ describe('applyProfileUpdates (MSC4204 profile_updates)', () => {
     ).toEqual([])
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
+  })
+
+  it('SDK 成员状态被下一次 sync 覆盖回旧值后，仍能识别同一推送并支持昵称反转', () => {
+    const joined = makeMember('@peer:matrix.org', '旧昵称', 'mxc://matrix.org/old')
+    mockRoom.getMember.mockReturnValue(joined)
+    const listener = vi.fn()
+    const unsubscribe = profileService.onProfileUpdates(listener)
+
+    // 1) 首次扩展推送新昵称
+    expect(
+      profileService.applyProfileUpdates({
+        '@peer:matrix.org': { displayname: '新昵称', avatar_url: 'mxc://matrix.org/old' }
+      })
+    ).toEqual(['!room:matrix.org'])
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(mockSetStateEvents).toHaveBeenCalledTimes(1)
+    mockSetStateEvents.mockClear()
+
+    // 2) 模拟后续 sync 的 required_state 把 SDK 成员状态覆盖回旧值（joined 保持旧昵称）
+    //    再次收到相同新昵称推送：不重复通知 UI，但补写本地状态事件
+    expect(
+      profileService.applyProfileUpdates({
+        '@peer:matrix.org': { displayname: '新昵称', avatar_url: 'mxc://matrix.org/old' }
+      })
+    ).toEqual([])
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(mockSetStateEvents).toHaveBeenCalledTimes(1)
+    expect(mockSetStateEvents.mock.calls[0][0][0].getContent().displayname).toBe('新昵称')
+    mockSetStateEvents.mockClear()
+
+    // 3) 服务端恢复旧昵称：即使 SDK raw 已是旧昵称，也必须识别为变化并通知 UI 反转
+    expect(
+      profileService.applyProfileUpdates({
+        '@peer:matrix.org': { displayname: '旧昵称', avatar_url: 'mxc://matrix.org/old' }
+      })
+    ).toEqual(['!room:matrix.org'])
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(mockSetStateEvents.mock.calls[0][0][0].getContent().displayname).toBe('旧昵称')
+    unsubscribe()
+  })
+
+  it('同步完成后 reapplyProfileOverrides 补写被 required_state 覆盖的成员资料', () => {
+    const joined = makeMember('@peer:matrix.org', '旧昵称', 'mxc://matrix.org/old')
+    mockRoom.getMember.mockReturnValue(joined)
+    mockClient.getRooms.mockReturnValue([mockRoom])
+
+    profileService.applyProfileUpdates({
+      '@peer:matrix.org': { displayname: '新昵称', avatar_url: 'mxc://matrix.org/new' }
+    })
+    mockSetStateEvents.mockClear()
+
+    // SDK 成员状态仍为旧值（被 sync 覆盖），reapply 应补写一次
+    expect(profileService.reapplyProfileOverrides()).toBe(1)
+    expect(mockSetStateEvents).toHaveBeenCalledTimes(1)
+    expect(mockSetStateEvents.mock.calls[0][0][0].getContent()).toMatchObject({
+      displayname: '新昵称',
+      avatar_url: 'mxc://matrix.org/new'
+    })
+
+    // 成员状态已同步为最新资料时无需再写
+    joined.rawDisplayName = '新昵称'
+    joined.getMxcAvatarUrl = () => 'mxc://matrix.org/new'
+    expect(profileService.reapplyProfileOverrides()).toBe(0)
   })
 })
 

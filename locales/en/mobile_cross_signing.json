@@ -13,5 +13,10 @@
   "retry": "Retry",
   "finish_recovery": "Finish recovery setup",
   "store_keys_success": "Cross-signing keys stored in your security key",
-  "store_keys_failed": "Failed to store keys in your security key"
+  "store_keys_failed": "Failed to store keys in your security key",
+  "reset_title": "Reset cross-signing",
+  "reset_intro_desc": "Cross-signing private keys are missing: the server still has old cross-signing public keys, but the matching private keys are in neither this device nor secret storage. Enter your account password to reset cross-signing.",
+  "reset_warning": "Resetting rotates the old cross-signing keys and existing device trust must be rebuilt; no new recovery key is generated automatically.",
+  "reset_submit": "Reset cross-signing",
+  "reset_success_desc": "Cross-signing has been reset and the old keys rotated. Please verify your devices again."
 }

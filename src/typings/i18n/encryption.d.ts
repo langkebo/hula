@@ -276,6 +276,12 @@ export type Messages = {
     "copy_public_keys_desc": "复制交叉签名公钥到剪贴板，用于验证其他用户。",
     "exists": "已配置",
     "keys": "密钥",
+    "keys_lost": "交叉签名私钥丢失",
+    "keys_lost_desc": "服务端已有交叉签名公钥，但本机与密钥存储中都没有对应私钥，需要输入账号密码重置交叉签名。",
+    "keys_lost_action": "重置交叉签名",
+    "keys_lost_action_desc": "输入账号密码重置交叉签名；旧公钥会被轮换，既有设备信任需要重新建立。",
+    "keys_lost_warning": "重置将轮换旧的交叉签名密钥，旧公钥作废；所有既有设备信任需要重新建立，且不会自动生成新的恢复密钥。",
+    "keys_lost_success": "交叉签名已重置，请重新验证你的设备",
     "master_key": "主密钥",
     "missing": "未配置",
     "not_setup": "未设置交叉签名",
@@ -353,6 +359,10 @@ export type Messages = {
     "no_cross_signing_action": "完成安全检查",
     "no_cross_signing_mobile_desc": "未完成安全检查时，所有设备都会显示为「未验证」。完成检查后，受信任的设备之间才能互相认可。",
     "no_cross_signing_mobile_action": "完成安全检查",
+    "cross_signing_keys_lost_title": "交叉签名私钥丢失",
+    "cross_signing_keys_lost_desc": "服务端仍保留旧的交叉签名公钥，但本机与密钥存储中都没有对应私钥，因此无法确认任何设备的验证状态。请输入账号密码重置交叉签名。",
+    "cross_signing_reset_action": "重置交叉签名",
+    "cross_signing_reset_impact_warning": "重置会轮换旧的交叉签名密钥，既有设备信任需要重新建立；不会自动生成新的恢复密钥。",
     "trust_local_only_confirm": "此操作只在本机标记可信，不做任何身份验证，也不会让它获得交叉签名。若要真正验证，请点「验证」。",
     "no_devices": "暂无设备",
     "no_unverified_devices": "所有设备已验证",
@@ -680,6 +690,12 @@ export type KeyPaths =
   | "encryption.cross_signing.copy_public_keys_desc"
   | "encryption.cross_signing.exists"
   | "encryption.cross_signing.keys"
+  | "encryption.cross_signing.keys_lost"
+  | "encryption.cross_signing.keys_lost_desc"
+  | "encryption.cross_signing.keys_lost_action"
+  | "encryption.cross_signing.keys_lost_action_desc"
+  | "encryption.cross_signing.keys_lost_warning"
+  | "encryption.cross_signing.keys_lost_success"
   | "encryption.cross_signing.master_key"
   | "encryption.cross_signing.missing"
   | "encryption.cross_signing.not_setup"
@@ -753,6 +769,10 @@ export type KeyPaths =
   | "encryption.device_trust.no_cross_signing_action"
   | "encryption.device_trust.no_cross_signing_mobile_desc"
   | "encryption.device_trust.no_cross_signing_mobile_action"
+  | "encryption.device_trust.cross_signing_keys_lost_title"
+  | "encryption.device_trust.cross_signing_keys_lost_desc"
+  | "encryption.device_trust.cross_signing_reset_action"
+  | "encryption.device_trust.cross_signing_reset_impact_warning"
   | "encryption.device_trust.trust_local_only_confirm"
   | "encryption.device_trust.no_devices"
   | "encryption.device_trust.no_unverified_devices"

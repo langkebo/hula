@@ -1,6 +1,7 @@
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MsgEnum } from '@/enums'
+import { resetBurnLedgerCache, upsertBurnEntry } from '@/utils/burnLedger'
 import { matrixEventService } from '../MatrixEventService'
 import { matrixRoomQueryService } from '../room/QueryService'
 
@@ -22,12 +23,16 @@ import { matrixClientService } from '../MatrixClientService'
 describe('MatrixEventService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetBurnLedgerCache()
+    localStorage.clear()
     vi.spyOn(matrixClientService, 'getClient').mockReturnValue(null)
     vi.spyOn(matrixRoomQueryService, 'getRoom').mockResolvedValue(null)
   })
 
   afterEach(() => {
     vi.resetAllMocks()
+    resetBurnLedgerCache()
+    localStorage.clear()
   })
 
   describe('sendTextMessage', () => {
@@ -444,14 +449,14 @@ describe('MatrixEventService', () => {
   })
 
   describe('getPagedRoomMessages', () => {
-    const makeMessageEvent = (id: string): MatrixEvent =>
+    const makeMessageEvent = (id: string, opts: { redacted?: boolean } = {}): MatrixEvent =>
       ({
         getId: () => id,
         getSender: () => '@alice:e',
         getType: () => 'm.room.message',
-        getContent: () => ({ msgtype: 'm.text', body: `body-${id}` }),
+        getContent: () => (opts.redacted ? {} : { msgtype: 'm.text', body: `body-${id}` }),
         getTs: () => 1700000000000,
-        isRedacted: () => false
+        isRedacted: () => opts.redacted === true
       }) as unknown as MatrixEvent
 
     const makeRoom = (
@@ -562,6 +567,50 @@ describe('MatrixEventService', () => {
       expect(first.messages.length).toBe(30)
       expect(first.messages[0].message.id).toBe('server-1')
       expect(first.isLast).toBe(false)
+    })
+
+    it('历史加载过滤已焚毁的 redacted 事件，不生成撤回占位（D-38）', async () => {
+      const events = Array.from({ length: 50 }, (_, i) => makeMessageEvent(`event-${i + 1}`))
+      events[10] = makeMessageEvent('event-burned', { redacted: true })
+      upsertBurnEntry('@alice:e', {
+        eventId: 'event-burned',
+        roomId: '!room:e',
+        senderId: '@alice:e',
+        ttlMs: 30000,
+        deleteAt: 1700000000000,
+        state: 'purged',
+        mediaUrls: [],
+        updatedAt: 1700000000000
+      })
+      const room = makeRoom(events)
+      vi.mocked(matrixRoomQueryService.getRoom).mockResolvedValue(room)
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getUserId: () => '@alice:e',
+        supportsThreads: () => false,
+        paginateEventTimeline: vi.fn()
+      } as unknown as MatrixClient)
+
+      const result = await matrixEventService.getPagedRoomMessages('!room:e', 20, '')
+
+      expect(result.messages).toHaveLength(49)
+      expect(result.messages.find((m) => m.message.id === 'event-burned')).toBeUndefined()
+      expect(result.messages.every((m) => m.message.type !== MsgEnum.RECALL)).toBe(true)
+    })
+
+    it('非焚毁的普通 redacted 事件仍保留撤回占位（不误伤常规撤回）', async () => {
+      const events = [makeMessageEvent('event-recalled', { redacted: true }), makeMessageEvent('event-2')]
+      const room = makeRoom(events)
+      vi.mocked(matrixRoomQueryService.getRoom).mockResolvedValue(room)
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getUserId: () => '@alice:e',
+        supportsThreads: () => false,
+        paginateEventTimeline: vi.fn()
+      } as unknown as MatrixClient)
+
+      const result = await matrixEventService.getPagedRoomMessages('!room:e', 2, '')
+
+      expect(result.messages).toHaveLength(2)
+      expect(result.messages[0].message.type).toBe(MsgEnum.RECALL)
     })
 
     it('初始加载且开启 threadSupport 时拉起历史讨论串（D14）', async () => {

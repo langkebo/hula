@@ -78,5 +78,14 @@
   },
   "three_pid": "Email / Phone",
   "three_pid_hint": "Bind for account recovery and identity verification",
-  "title": "Security Settings"
+  "title": "Security Settings",
+  "privacy_show_online_status": "Show online status",
+  "privacy_show_online_status_hint": "When off, others cannot see your online or offline status",
+  "privacy_show_typing_status": "Send typing status",
+  "privacy_show_typing_status_hint": "When off, others cannot see that you are typing",
+  "privacy_send_read_receipts": "Send read receipts",
+  "privacy_send_read_receipts_hint": "When off, others cannot see your read status",
+  "privacy_trust_gate_strict": "Strict trust gate",
+  "privacy_trust_gate_strict_hint": "Messages from unverified devices are decrypted only after you tap to reveal them",
+  "privacy_saved": "Privacy settings saved"
 }

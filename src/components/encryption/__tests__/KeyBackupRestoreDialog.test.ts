@@ -335,6 +335,32 @@ describe('KeyBackupRestoreDialog', () => {
     expect(wrapper.find('[data-test="backup-info-error"]').exists()).toBe(false)
   })
 
+  it('开启备份后重新打开弹窗时刷新版本信息，不沿用挂载时的无备份状态', async () => {
+    getKeyBackupInfoMock.mockResolvedValueOnce(null)
+    const wrapper = mount(KeyBackupRestoreDialog, {
+      props: {
+        show: false
+      }
+    })
+    await flushPromises()
+
+    expect(getKeyBackupInfoMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-test="modal"]').exists()).toBe(false)
+
+    getKeyBackupInfoMock.mockResolvedValueOnce(
+      makeKeyBackupInfo({
+        version: '1798245735',
+        algorithm: 'm.megolm_backup.v1.curve25519-aes-sha2'
+      })
+    )
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+
+    expect(getKeyBackupInfoMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-test="backup-missing-guide"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="modal"]').exists()).toBe(true)
+  })
+
   it('取消时重置表单和恢复状态', async () => {
     const wrapper = mountComponent()
     const vm = getVm(wrapper)

@@ -682,6 +682,10 @@
     "cross_signing_not_setup": "Cross-signing not set up",
     "cross_signing_not_setup_desc": "Your device has not configured cross-signing. Messages cannot be verified by other users. Set it up now.",
     "cross_signing_configured": "Configured",
+    "cross_signing_keys_lost_tag": "Keys lost",
+    "cross_signing_keys_lost_desc": "Cross-signing public keys still exist, but the matching private keys are in neither this device nor secret storage. Enter your account password to reset cross-signing.",
+    "cross_signing_reset_action": "Reset cross-signing",
+    "cross_signing_reset_impact_hint": "Resetting rotates the old cross-signing keys and existing device trust must be rebuilt. No new recovery key is generated automatically.",
     "trust_section": "Device trust"
   },
   "friends": {

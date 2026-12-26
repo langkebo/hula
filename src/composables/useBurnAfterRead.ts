@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { purgeLocalDeadline } from '@/services/matrix/messaging/burnPurge'
 import { burnScheduler } from '@/services/matrix/messaging/burnTrackRetry'
 import {
   type BurnPendingEvent,
@@ -11,8 +12,10 @@ import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+import { markEventBurned } from '@/utils/burnedMessages'
 import { upsertBurnEntry } from '@/utils/burnLedger'
 import { collectMediaUrls } from '@/utils/burnMedia'
+import { clearPendingBurnRead } from '@/utils/pendingBurnReads'
 
 // Fix 1: 模块级单例缓存，确保所有 useBurnAfterRead() 调用者共享同一份状态。
 // 原实现将缓存放在函数体内，每次调用创建新实例，导致开关状态无法跨组件传递。
@@ -228,6 +231,34 @@ export function useBurnAfterRead() {
     }
   }
 
+  /**
+   * 立即焚毁一条带 `m.burn_after_read` 的消息（F4）。
+   *
+   * 服务端只登记 per-user 销毁时间、不做 redact，因此本端必须立刻完成：
+   * 落 burned 黑名单（防止重同步复活）→ 统一清理管线（内存/SQLite/搜索索引/
+   * 媒体缓存/账本）→ 清掉待读回执登记。任一步失败由管线自身记录，不阻断 UI。
+   */
+  const burnNow = async (roomId: string, msgId: string, throwOnError = false): Promise<boolean> => {
+    if (!roomId || !msgId) return false
+    try {
+      const ok = await matrixBurnAfterReadService.burnMessage(msgId, throwOnError)
+      if (!ok) return false
+      markEventBurned(msgId)
+      clearPendingBurnRead(msgId)
+      const userId = useUserStore().userInfo?.uid
+      const body = useChatStore().getMessage(msgId)?.message.body
+      if (userId) {
+        await purgeLocalDeadline(userId, msgId, roomId, collectMediaUrls(body), undefined, 'manual')
+      } else {
+        useChatStore().deleteMsg(msgId)
+      }
+      return true
+    } catch (error) {
+      if (throwOnError) throw error
+      return false
+    }
+  }
+
   const getBurnStats = async (): Promise<BurnStats> => {
     try {
       return await matrixBurnAfterReadService.getBurnStats()
@@ -316,6 +347,7 @@ export function useBurnAfterRead() {
     refreshBurnSettings,
     toggleRoomBurn,
     markMessageRead,
+    burnNow,
     getBurnStats,
     enableBurn,
     disableBurn,

@@ -173,7 +173,7 @@ const handleForward = () => {
     return
   }
   chatStore.clearMsgCheck()
-  target.isCheck = true
+  chatStore.setMsgCheckState(target, true)
   chatStore.setMsgMultiChoose(false)
   useMitt.emit(MittEnum.MSG_MULTI_CHOOSE, { action: 'open-forward', mergeType: MergeMessageType.SINGLE })
 

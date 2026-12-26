@@ -53,10 +53,17 @@ export function useEncryption(): UseEncryptionResult {
     const status = await cryptoSDKAdapter.getCrossSigningStatus()
     return {
       isSetup: status.isSetup,
+      publicKeysOnDevice: status.publicKeysOnDevice,
+      privateKeysInSecretStorage: status.privateKeysInSecretStorage,
+      privateKeysCachedLocally: status.privateKeysCachedLocally,
       ...(status.masterPublicKey === undefined ? {} : { masterPublicKey: status.masterPublicKey }),
       ...(status.selfSigningPublicKey === undefined ? {} : { selfSigningPublicKey: status.selfSigningPublicKey }),
       ...(status.userSigningPublicKey === undefined ? {} : { userSigningPublicKey: status.userSigningPublicKey })
     } satisfies CrossSigningInfo
+  }
+
+  async function getCrossSigningStatus() {
+    return cryptoSDKAdapter.getCrossSigningStatus()
   }
 
   async function setupCrossSigning(authParams?: { password?: string; authData?: MatrixAuthData }) {
@@ -260,6 +267,7 @@ export function useEncryption(): UseEncryptionResult {
     enableRoomEncryption,
     getEncryptionSettings,
     getCrossSigningInfo,
+    getCrossSigningStatus,
     setupCrossSigning,
     resetCrossSigning,
     checkCrossSigningReady,

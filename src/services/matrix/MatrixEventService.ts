@@ -3,6 +3,7 @@ import { MessageStatusEnum, MsgEnum } from '@/enums'
 import type { IContent, MatrixClient, MatrixEvent, Room } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import type { MessageType } from '@/types/message'
+import { getBurnEntry } from '@/utils/burnLedger'
 import { createLogger } from '@/utils/Logger'
 import { BaseMatrixService } from './BaseMatrixService'
 import matrixMessageAdapter from './messaging/MatrixMessageAdapter'
@@ -353,8 +354,8 @@ class MatrixEventService extends BaseMatrixService {
     const burnRemainingSeconds = burnAfterRead ? Math.round(burnExpiresIn / 1000) : undefined
 
     // 所有消息类型统一经 MatrixMessageAdapter.convertMatrixContent 映射为客户端 body 结构：
-    // TEXT→{content}、IMAGE/VIDEO/VOICE/FILE→媒体结构、LOCATION/BEACON→位置/信标结构。
-    // 仅 LINK_PREVIEW 保留 content 透传（其渲染组件读取 msc2788 原始结构，适配器未覆盖）。
+    // TEXT→{content}、IMAGE/VIDEO/VOICE/FILE→媒体结构、LOCATION/BEACON→位置/信标结构、
+    // LINK_PREVIEW→{url,title,description,imageUrl,siteName}（由 msc2788 扩展字段映射）。
     // 历史根因（2026-08-25）：此前非 LOCATION/BEACON 类型直接透传 Matrix 原始 content（{msgtype,body}），
     // 而 Text.vue 读取 body.content，导致 TEXT 消息渲染为空气泡。
     let body: MessageType['message']['body']
@@ -364,8 +365,6 @@ class MatrixEventService extends BaseMatrixService {
       // 统一本地化占位文案：SDK 的 m.bad.encrypted 只带英文错误串，且原始密文事件
       // 没有 body，走适配器会得到空字符串造成空气泡。
       body = { content: '[无法解密的消息]' }
-    } else if (msgType === MsgEnum.LINK_PREVIEW) {
-      body = content
     } else {
       body = matrixMessageAdapter.convertMatrixContent(content, msgType) as MessageType['message']['body']
     }
@@ -527,8 +526,16 @@ class MatrixEventService extends BaseMatrixService {
     }
 
     const messages: MessageType[] = []
+    const selfId = client.getUserId?.() ?? ''
     for (const event of pageEvents) {
       if (isMessageEventType(event.getType())) {
+        const eventId = event.getId() ?? ''
+        // D-38：焚毁消息的 redaction 在冷重启重拉历史时仍会被 SDK 视为已撤回事件，
+        // 若本地 burnLedger 有记录应直接过滤，避免重新渲染成「撤回了一条消息」占位；
+        // 普通撤回没有 ledger 记录，保持原有撤回占位行为。
+        if (event.isRedacted() && selfId && eventId && getBurnEntry(selfId, eventId)) {
+          continue
+        }
         const msg = this.convertEventToMessage(event, room)
         if (msg) {
           messages.push(msg)

@@ -117,4 +117,12 @@ describe('check-tauri-permission-usage: 真实仓库自洽', () => {
     const found = files.filter((rel) => /\bonCloseRequested\s*\(/.test(readFileSync(join(projectRoot, rel), 'utf8')))
     expect(found.length).toBe(files.length)
   })
+
+  it('移动端 capability 授予头像文件选择所需的 dialog 打开权限', () => {
+    const mobile = JSON.parse(readFileSync(join(capabilitiesDir, 'mobile.json'), 'utf8')) as {
+      permissions: unknown[]
+    }
+    const granted = collectGrantedPermissions({ 'mobile.json': mobile })
+    expect(granted.has('dialog:allow-open') || granted.has('dialog:default')).toBe(true)
+  })
 })

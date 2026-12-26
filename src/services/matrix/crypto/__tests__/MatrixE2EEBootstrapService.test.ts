@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MatrixClient } from '@/services/matrix/sdk'
-import { RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
+import { ClientEvent, RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
 import type { VerificationRequest } from '@/types/matrix-extensions'
 import { matrixClientService } from '../../MatrixClientService'
 import { CryptoHealthMonitor } from '../CryptoHealthMonitor'
@@ -617,6 +617,9 @@ describe('MatrixE2EEBootstrapService', () => {
       expect(hoisted.verification.reset).toHaveBeenCalled()
       expect(off).toHaveBeenCalledWith(RoomMemberEvent.Membership, membershipRegistrations[0][1])
       expect(off).toHaveBeenCalledWith(RoomStateEvent.Members, membershipRegistrations[0][1])
+      const rawRegistrations = (on.mock.calls as unknown[][]).filter((call) => call[0] === ClientEvent.Event)
+      expect(rawRegistrations).toHaveLength(1)
+      expect(off).toHaveBeenCalledWith(ClientEvent.Event, rawRegistrations[0][1])
     })
 
     it('K-43 SlidingSync 走 RoomStateEvent.Members 时也能触发轮换，同一事件不重复触发', async () => {
@@ -650,6 +653,49 @@ describe('MatrixE2EEBootstrapService', () => {
       })
       memberHandler({
         getId: () => '$join-event',
+        getContent: () => ({ membership: 'join' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      expect(forceDiscardSession).not.toHaveBeenCalled()
+    })
+
+    it('原始事件通道兜底：仅收到 ClientEvent.Event 的成员 leave 也触发轮换且与状态通道去重', async () => {
+      const { forceDiscardSession, on } = createRotationClient()
+
+      await matrixE2EEBootstrapService.bootstrapE2EE()
+
+      const rawEntry = (on.mock.calls as unknown[][]).find((call) => call[0] === ClientEvent.Event)
+      expect(rawEntry).toBeTruthy()
+      const rawHandler = rawEntry?.[1] as (event: unknown) => void
+
+      const leaveEvent = {
+        getType: () => 'm.room.member',
+        getId: () => '$raw-leave',
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      }
+      rawHandler(leaveEvent)
+      expect(forceDiscardSession).toHaveBeenCalledTimes(1)
+      expect(forceDiscardSession).toHaveBeenCalledWith('!room:matrix.org')
+
+      const memberEntry = (on.mock.calls as unknown[][]).find((call) => call[0] === RoomStateEvent.Members)
+      const memberHandler = memberEntry?.[1] as (event: unknown) => void
+      memberHandler(leaveEvent)
+      expect(forceDiscardSession).toHaveBeenCalledTimes(1)
+
+      forceDiscardSession.mockClear()
+      rawHandler({
+        getType: () => 'm.room.message',
+        getId: () => '$message',
+        getContent: () => ({ membership: 'leave' }),
+        getStateKey: () => '@bob:matrix.org',
+        getRoomId: () => '!room:matrix.org'
+      })
+      rawHandler({
+        getType: () => 'm.room.member',
+        getId: () => '$raw-join',
         getContent: () => ({ membership: 'join' }),
         getStateKey: () => '@bob:matrix.org',
         getRoomId: () => '!room:matrix.org'

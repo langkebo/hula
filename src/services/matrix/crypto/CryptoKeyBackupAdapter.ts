@@ -192,13 +192,14 @@ export class CryptoKeyBackupAdapter {
 
       // ── 阶段 A：直接 REST 上传 SSSS 密钥（不依赖 sync echo）──
       // 不再「失败后兜底继续」：密钥没落到服务端就不能把恢复密钥交给用户。
-      await uploadSsssKeyDirectly(client, generatedKey)
+      // 只创建这一次 key 描述；后续阶段复用同一 keyId，不再让 SDK 新建描述。
+      const uploadedKey = await uploadSsssKeyDirectly(client, generatedKey)
       log(`分支 3A 完成: SSSS 密钥已通过 REST 直接上传 (${Date.now() - t3}ms)`)
 
       // ── 阶段 B：bootstrapSecretStorage 完成 SDK 内部状态注册 ──
       // 超时后仍会二次验证 default_key 是否在服务端；验证不到就抛错。
       await ensureSyncRunning(client)
-      await bootstrapSecretStorageVerified(crypto, client, generatedKey, log)
+      await bootstrapSecretStorageVerified(crypto, client, uploadedKey, log)
       log(`分支 3B 完成 (${Date.now() - t3}ms)`)
 
       // ── 阶段 C：resetKeyBackup —— 备份版本必须真的建起来才允许报成功 ──
@@ -210,12 +211,14 @@ export class CryptoKeyBackupAdapter {
       // 阶段 B 完成后再静默等待 61s（45s 超时 + 回查），期间界面只剩 loading，
       // 用户侧表现为「应用无响应」。现在改为：20s 上限 + 超时后回查服务端，
       // 只有确认出现新的备份版本才算成功，否则立刻抛带原因的错误。
+      const tC = Date.now()
       await resetKeyBackupWithEchoGuard(crypto, authData, log, '阶段 C')
-      log(`分支 3C 完成: 备份版本已建立 (${Date.now() - t3}ms)`)
+      log(`分支 3C 完成: 备份版本已建立 (${Date.now() - tC}ms，累计 ${Date.now() - t3}ms)`)
 
       // ── 阶段 D：确保备份解密密钥写入 SSSS，否则恢复密钥无法恢复备份 ──
+      const tD = Date.now()
       await ensureBackupKeyStoredInSecretStorage(crypto, client, log)
-      log(`分支 3D 完成: 备份解密密钥已确认落盘 (${Date.now() - t3}ms)`)
+      log(`分支 3D 完成: 备份解密密钥已确认落盘 (${Date.now() - tD}ms，累计 ${Date.now() - t3}ms)`)
 
       if (!generatedKey.encodedPrivateKey) {
         throw new Error('无法展示恢复密钥：SDK 未返回 encodedPrivateKey')

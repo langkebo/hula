@@ -10,7 +10,8 @@ const {
   removeOperationMock,
   isLocalEventIdMock,
   getRemoteEventIdMock,
-  recallMessageMock
+  recallMessageMock,
+  cancelPendingLocalEventMock
 } = vi.hoisted(() => ({
   queueOperations: [
     {
@@ -28,7 +29,8 @@ const {
   removeOperationMock: vi.fn(),
   isLocalEventIdMock: vi.fn(),
   getRemoteEventIdMock: vi.fn(),
-  recallMessageMock: vi.fn()
+  recallMessageMock: vi.fn(),
+  cancelPendingLocalEventMock: vi.fn()
 }))
 
 vi.mock('@/services/offline/OfflineQueueService', () => ({
@@ -42,7 +44,8 @@ vi.mock('@/services/matrix/messaging/MatrixMessageService', () => ({
   matrixMessageService: {
     isLocalEventId: isLocalEventIdMock,
     getRemoteEventId: getRemoteEventIdMock,
-    recallMessage: recallMessageMock
+    recallMessage: recallMessageMock,
+    cancelPendingLocalEvent: cancelPendingLocalEventMock
   }
 }))
 
@@ -69,6 +72,7 @@ describe('本地/失败消息删除', () => {
     recallMessageMock.mockReset()
     isLocalEventIdMock.mockReset()
     getRemoteEventIdMock.mockReset()
+    cancelPendingLocalEventMock.mockReset()
   })
 
   it('FAILED 消息判定为本地消息', () => {
@@ -84,13 +88,14 @@ describe('本地/失败消息删除', () => {
 
   it('删除本地/失败消息只做本地移除，清理离线队列且不触发 recallMessage', () => {
     const deleteMsg = vi.fn()
-    const item = { message: { id: 'T1720000000000', status: MessageStatusEnum.FAILED } } as unknown as Parameters<
-      typeof deleteLocalMessage
-    >[0]
+    const item = {
+      message: { id: 'T1720000000000', roomId: '!room:server', status: MessageStatusEnum.FAILED }
+    } as unknown as Parameters<typeof deleteLocalMessage>[0]
 
     deleteLocalMessage(item, deleteMsg)
 
     expect(removeOperationMock).toHaveBeenCalledWith('op-1')
+    expect(cancelPendingLocalEventMock).toHaveBeenCalledWith('!room:server', 'T1720000000000')
     expect(deleteMsg).toHaveBeenCalledWith('T1720000000000')
     expect(recallMessageMock).not.toHaveBeenCalled()
   })

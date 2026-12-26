@@ -46,11 +46,19 @@ export type VoiceBody = {
 export type MergeBodyBody = {
   messageId: string
   uid: string
+  /** 合并转发快照：发送者昵称（接收方无源房间历史时仍可展示） */
+  senderName?: string
+  /** 合并转发快照：正文预览 */
+  content?: string
+  /** 合并转发快照：消息时间戳 */
+  timestamp?: number
 }
 
 export type MergeBody = {
   body: MergeBodyBody[]
   content: string[]
+  /** 合并转发标题（如「聊天记录」） */
+  title?: string | undefined
 }
 /** 视频 */
 export type VideoBody = {
@@ -161,6 +169,7 @@ export type MessageBody =
   | LocationBody
   | BeaconBody
   | LinkPreviewBody
+  | MergeBody
   | (Record<string, unknown> & {
       content?: string
       url?: string

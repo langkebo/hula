@@ -63,7 +63,11 @@ class MatrixSessionService extends BaseMatrixService {
       // 既收不到新消息（服务端不再向该用户投递），也无法发送。
       const isLeftRoom = (room: Room): boolean => {
         const membership = room.getMyMembership?.()
-        return membership === 'leave' || membership === 'ban'
+        if (membership === 'leave' || membership === 'ban') return true
+        const selfId = client.getUserId?.()
+        if (!selfId) return false
+        const ownMembership = room.getMember?.(selfId)?.membership
+        return ownMembership === 'leave' || ownMembership === 'ban'
       }
 
       const sessions = client

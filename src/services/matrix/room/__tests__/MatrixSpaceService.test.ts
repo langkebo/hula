@@ -126,6 +126,36 @@ describe('MatrixSpaceService', () => {
     expect(waitForRoomMock).toHaveBeenCalledWith('!space:server')
   })
 
+  it('should register public space with public join_rule to keep vendor record aligned with room state', async () => {
+    const mockCreateRoom = vi.fn().mockResolvedValue({ room_id: '!pubspace:server' })
+    const createSpaceMock = vi.fn().mockResolvedValue({})
+    vi.spyOn(matrixClientService, 'subscribeRoomForSync').mockReturnValue(true)
+    vi.spyOn(matrixClientService, 'waitForRoomAvailable').mockResolvedValue(null)
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        createRoom: mockCreateRoom,
+        getUserId: vi.fn().mockReturnValue('@admin:matrix.test'),
+        getSpaceManager: () => ({
+          query: { getUserSpaces: vi.fn().mockResolvedValue([]) },
+          lifecycle: { createSpace: createSpaceMock }
+        })
+      })
+    )
+
+    await matrixSpaceService.createSpace({
+      name: 'Public Space',
+      visibility: Visibility.Public
+    })
+
+    expect(createSpaceMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        room_id: '!pubspace:server',
+        join_rule: 'public',
+        visibility: 'public'
+      })
+    )
+  })
+
   it('should return null when target space room does not exist', async () => {
     vi.mocked(matrixClientService.getClient).mockReturnValue(asMatrixClient({ getRoom: vi.fn().mockReturnValue(null) }))
 
@@ -289,6 +319,78 @@ describe('MatrixSpaceService', () => {
     expect(clearCache).toHaveBeenCalledTimes(1)
   })
 
+  it('joinSpace 成功后优先调用顶层 clearCache（同时清理层级缓存）', async () => {
+    const joinSpace = vi.fn().mockResolvedValue({})
+    const clearCache = vi.fn()
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        getSpaceManager: () => ({ member: { joinSpace }, clearCache })
+      })
+    )
+
+    await matrixSpaceService.joinSpace('!space:hs', ['hs'])
+
+    expect(clearCache).toHaveBeenCalledTimes(1)
+  })
+
+  it('joinSpace manager 失败后回退 joinRoom 成功也清理查询缓存', async () => {
+    vi.useFakeTimers()
+    try {
+      const joinSpace = vi.fn().mockRejectedValue(new Error('server error'))
+      const clearCache = vi.fn()
+      const joinRoom = vi.fn().mockResolvedValue({ room_id: '!space:hs' })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ member: { joinSpace }, query: { clearCache } }),
+          joinRoom
+        })
+      )
+
+      const pending = matrixSpaceService.joinSpace('!space:hs', ['hs'])
+      await vi.advanceTimersByTimeAsync(3000)
+      await pending
+
+      expect(joinRoom).toHaveBeenCalledWith('!space:hs', { viaServers: ['hs'] })
+      expect(clearCache).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaveSpace 回退客户端 leave 成功后清理查询缓存', async () => {
+    const leaveSpace = vi.fn().mockRejectedValue(new Error('vendor 404'))
+    const clearCache = vi.fn()
+    const leave = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        getSpaceManager: () => ({ member: { leaveSpace }, query: { clearCache } }),
+        leave
+      })
+    )
+
+    await matrixSpaceService.leaveSpace('!space:hs')
+
+    expect(leave).toHaveBeenCalledWith('!space:hs')
+    expect(clearCache).toHaveBeenCalledTimes(1)
+  })
+
+  it('deleteSpace 回退客户端 leave 成功后清理查询缓存', async () => {
+    const deleteSpace = vi.fn().mockRejectedValue(new Error('vendor 500'))
+    const clearCache = vi.fn()
+    const leave = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(matrixClientService.getClient).mockReturnValue(
+      asMatrixClient({
+        getSpaceManager: () => ({ lifecycle: { deleteSpace }, query: { clearCache } }),
+        leave
+      })
+    )
+
+    await matrixSpaceService.deleteSpace('!space:hs')
+
+    expect(leave).toHaveBeenCalledWith('!space:hs')
+    expect(clearCache).toHaveBeenCalledTimes(1)
+  })
+
   describe('addChildToSpace', () => {
     it('manager 调用成功且服务端存在子房间状态时不再回退写入', async () => {
       const addChild = vi.fn().mockResolvedValue(undefined)
@@ -383,6 +485,23 @@ describe('MatrixSpaceService', () => {
         { via: ['matrix.test'], suggested: false },
         '!room:matrix.test'
       )
+    })
+
+    it('回退写入成功后清理 SpaceManager 查询缓存', async () => {
+      const addChild = vi.fn().mockRejectedValue(new Error('vendor endpoint 404'))
+      const clearCache = vi.fn()
+      const sendStateEvent = vi.fn().mockResolvedValue({ event_id: '$evt' })
+      vi.mocked(matrixClientService.getClient).mockReturnValue(
+        asMatrixClient({
+          getSpaceManager: () => ({ child: { addChild }, clearCache }),
+          sendStateEvent
+        })
+      )
+
+      await matrixSpaceService.addChildToSpace('!space:matrix.test', '!room:matrix.test')
+
+      expect(sendStateEvent).toHaveBeenCalled()
+      expect(clearCache).toHaveBeenCalledTimes(1)
     })
 
     it('回退写入也失败时向上抛出错误', async () => {

@@ -41,6 +41,7 @@ const storeState = vi.hoisted(() => ({
   crossSigningSetup: false,
   crossSigningKeysInSecretStorage: false,
   crossSigningKeysLocalOnly: false,
+  crossSigningKeysLost: false,
   storeCrossSigningKeysInSecretStorage: vi.fn()
 }))
 
@@ -54,6 +55,7 @@ const setStore = (overrides: Partial<typeof storeState>) => {
   storeState.crossSigningSetup = false
   storeState.crossSigningKeysInSecretStorage = false
   storeState.crossSigningKeysLocalOnly = false
+  storeState.crossSigningKeysLost = false
   Object.assign(storeState, overrides)
 }
 
@@ -108,6 +110,28 @@ describe('CrossSigningSection', () => {
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0]?.text()).toBe(t('setting.encryption.manage'))
+
+    await buttons[0]?.trigger('click')
+    expect(wrapper.emitted('manage')).toHaveLength(1)
+  })
+
+  it('O-6：公钥存在但私钥丢失时展示私钥丢失说明与重置入口', async () => {
+    setStore({ crossSigningSetup: false, crossSigningKeysLost: true })
+    const wrapper = mount(CrossSigningSection)
+
+    const descs = wrapper.findAll('.setting-desc').map((node) => node.text())
+    expect(descs).toEqual([
+      t('setting.encryption.cross_signing_keys_lost_desc'),
+      t('setting.encryption.cross_signing_storage_missing'),
+      t('setting.encryption.trust_cross_signed_devices_desc')
+    ])
+
+    const buttons = wrapper.findAll('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]?.text()).toBe(t('setting.encryption.cross_signing_reset_action'))
+    expect(wrapper.find('[data-test="cross-signing-keys-lost-hint"]').text()).toBe(
+      t('setting.encryption.cross_signing_reset_impact_hint')
+    )
 
     await buttons[0]?.trigger('click')
     expect(wrapper.emitted('manage')).toHaveLength(1)

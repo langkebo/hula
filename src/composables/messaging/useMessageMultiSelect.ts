@@ -72,15 +72,19 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
   })
 
   // 已选消息对象列表 — 以消息自身 isCheck 字段为单一事实源
-  const selectedMessages = computed<MessageType[]>(() =>
-    messages.value.filter((m) => m.isCheck === true && isMessageMultiSelectEnabled(m.message.type))
-  )
+  const selectedMessages = computed<MessageType[]>(() => {
+    void chatStore.msgCheckRevision
+    return messages.value.filter((m) => m.isCheck === true && isMessageMultiSelectEnabled(m.message.type))
+  })
 
   // 已选消息 ID 列表(派生自 selectedMessages,顺序与列表顺序一致)
   const selectedIds = computed<string[]>(() => selectedMessages.value.map((m) => m.message.id))
 
   // 是否已全选
-  const isAllSelected = computed(() => messages.value.length > 0 && messages.value.every((m) => m.isCheck === true))
+  const isAllSelected = computed(() => {
+    void chatStore.msgCheckRevision
+    return messages.value.length > 0 && messages.value.every((m) => m.isCheck === true)
+  })
 
   /** 查找指定 id 的消息对象(不存在返回 undefined) */
   const findMessage = (msgId: string): MessageType | undefined => {
@@ -103,7 +107,7 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
   const toggleSelect = (msgId: string): void => {
     const msg = findMessage(msgId)
     if (!msg) return
-    msg.isCheck = !msg.isCheck
+    chatStore.setMsgCheckState(msg, !msg.isCheck)
   }
 
   /** 判断消息是否已选中 */
@@ -116,7 +120,7 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
   const selectAll = (): void => {
     messages.value.forEach((m) => {
       if (isMessageMultiSelectEnabled(m.message.type)) {
-        m.isCheck = true
+        chatStore.setMsgCheckState(m, true)
       }
     })
   }
@@ -124,7 +128,7 @@ export function useMessageMultiSelect(options: UseMessageMultiSelectOptions) {
   /** 清空选择(不退出多选模式) */
   const clearSelection = (): void => {
     messages.value.forEach((m) => {
-      m.isCheck = false
+      chatStore.setMsgCheckState(m, false)
     })
   }
 

@@ -8,7 +8,7 @@ vi.mock('@/components/rightBox/chatBox/ChatMultiMsg.vue', async () => {
   return {
     default: defineComponent({
       name: 'ChatMultiMsg',
-      props: ['contentList', 'msgIds', 'msgId'],
+      props: ['contentList', 'msgIds', 'msgId', 'title', 'snapshot'],
       setup(props) {
         captured.props = props as Record<string, unknown>
         return () => h('div', { 'data-test': 'ChatMultiMsg' })
@@ -54,5 +54,16 @@ describe('renderMessage/MergeMessage', () => {
       { msgId: 'a1', fromUid: 'u1' },
       { msgId: 'b2', fromUid: 'u2' }
     ])
+  })
+
+  it('将合并转发标题与快照透传给 ChatMultiMsg（D-18）', () => {
+    const body = {
+      title: '聊天记录',
+      content: ['Alice: hello'],
+      body: [{ messageId: '$m1', uid: '@alice:example.com', senderName: 'Alice', content: 'hello', timestamp: 1000 }]
+    }
+    mountComponent({ body, message: baseMessage })
+    expect(captured.props?.title).toBe('聊天记录')
+    expect(captured.props?.snapshot).toEqual(body.body)
   })
 })

@@ -47,7 +47,7 @@ vi.mock('@/services/i18n', () => ({
 import { FriendEvent } from '@/services/matrix/sdk'
 import { synapseFriendExtensionService } from '../../extensions/SynapseFriendExtensionService'
 import { matrixClientService } from '../../MatrixClientService'
-import { getFriendsGeneration } from '../friendEvents'
+import { bumpFriendsGeneration, getFriendsGeneration } from '../friendEvents'
 import { MatrixFriendSync } from '../MatrixFriendSync'
 
 type Handler = (...args: unknown[]) => void
@@ -311,6 +311,44 @@ describe('updateSyncState', () => {
     expect(sync.getSyncStateValue()).toEqual(before)
     expect(sync.getSyncStateValue().friends).toEqual([])
   })
+
+  it('并发调用合并为同一轮刷新，并在结束后补拉最新状态', async () => {
+    setClientWithManager()
+    await sync.ensureFriendManager(true)
+
+    let resolveFirst: (friends: Friend[]) => void = () => {}
+    const firstPage = new Promise<Friend[]>((resolve) => {
+      resolveFirst = resolve
+    })
+    mockManager.getFriends.mockReturnValueOnce(firstPage)
+    mockManager.getFriends.mockResolvedValueOnce([{ user_id: '@second:example.org' } as Friend])
+
+    const first = sync.updateSyncState()
+    const second = sync.updateSyncState()
+    resolveFirst([{ user_id: '@first:example.org' } as Friend])
+    await Promise.all([first, second])
+
+    expect(sync.getSyncStateValue().friends.map((f) => f.user_id)).toEqual(['@second:example.org'])
+  })
+
+  it('拉取期间好友代际变化（写操作落地）时丢弃旧响应并补拉最新状态', async () => {
+    setClientWithManager()
+    await sync.ensureFriendManager(true)
+
+    let resolveStale: (friends: Friend[]) => void = () => {}
+    const stalePage = new Promise<Friend[]>((resolve) => {
+      resolveStale = resolve
+    })
+    mockManager.getFriends.mockReturnValueOnce(stalePage)
+    mockManager.getFriends.mockResolvedValueOnce([{ user_id: '@fresh:example.org' } as Friend])
+
+    const pending = sync.updateSyncState()
+    bumpFriendsGeneration()
+    resolveStale([{ user_id: '@stale:example.org' } as Friend])
+    await pending
+
+    expect(sync.getSyncStateValue().friends.map((f) => f.user_id)).toEqual(['@fresh:example.org'])
+  })
 })
 
 describe('getSyncStateValue', () => {
@@ -358,27 +396,38 @@ describe('stop', () => {
 })
 
 describe('event listeners', () => {
-  it('ListUpdated 触发 emit sync', async () => {
+  it('ListUpdated 等待同步状态刷新完成后 emit 最新 sync', async () => {
     setClientWithManager()
     const emit = vi.fn()
     const s = new MatrixFriendSync(emit)
     await s.ensureFriendManager(true)
+    mockManager.getFriends.mockResolvedValue([{ user_id: '@fresh:example.org' } as Friend])
 
     triggerEvent(FriendEvent.ListUpdated)
 
-    expect(emit).toHaveBeenCalledWith('sync', expect.any(Object))
+    await vi.waitFor(() =>
+      expect(emit).toHaveBeenCalledWith(
+        'sync',
+        expect.objectContaining({
+          friends: [expect.objectContaining({ user_id: '@fresh:example.org' })]
+        })
+      )
+    )
+    expect(s.getSyncStateValue().friends.map((f) => f.user_id)).toEqual(['@fresh:example.org'])
     s.stop()
   })
 
-  it('Removed 触发 emit friendRemoved', async () => {
+  it('Removed 触发 emit friendRemoved 并失效好友读取缓存', async () => {
     setClientWithManager()
     const emit = vi.fn()
     const s = new MatrixFriendSync(emit)
     await s.ensureFriendManager(true)
+    const beforeGeneration = getFriendsGeneration()
 
     triggerEvent(FriendEvent.Removed, '@alice:example.org')
 
-    expect(emit).toHaveBeenCalledWith('friendRemoved', '@alice:example.org')
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('friendRemoved', '@alice:example.org'))
+    expect(getFriendsGeneration()).toBeGreaterThan(beforeGeneration)
     s.stop()
   })
 
@@ -391,7 +440,7 @@ describe('event listeners', () => {
 
     triggerEvent(FriendEvent.RequestReceived, request)
 
-    expect(emit).toHaveBeenCalledWith('requestReceived', request)
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('requestReceived', request))
     s.stop()
   })
 
@@ -404,7 +453,7 @@ describe('event listeners', () => {
 
     triggerEvent(FriendEvent.Invited, '@bob:example.org', request)
 
-    expect(emit).toHaveBeenCalledWith('requestSent', request)
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('requestSent', request))
     s.stop()
   })
 
@@ -416,7 +465,7 @@ describe('event listeners', () => {
 
     triggerEvent(FriendEvent.Accepted, '@alice:example.org')
 
-    expect(emit).toHaveBeenCalledWith('requestAccepted', '@alice:example.org')
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('requestAccepted', '@alice:example.org'))
     s.stop()
   })
 
@@ -428,7 +477,7 @@ describe('event listeners', () => {
 
     triggerEvent(FriendEvent.Rejected, '@alice:example.org')
 
-    expect(emit).toHaveBeenCalledWith('requestRejected', '@alice:example.org')
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('requestRejected', '@alice:example.org'))
     s.stop()
   })
 
@@ -440,7 +489,7 @@ describe('event listeners', () => {
 
     triggerEvent(FriendEvent.Cancelled, '@alice:example.org')
 
-    expect(emit).toHaveBeenCalledWith('requestCancelled', '@alice:example.org')
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('requestCancelled', '@alice:example.org'))
     s.stop()
   })
 })
@@ -481,17 +530,19 @@ describe('pollFriendRequests', () => {
     s.stop()
   })
 
-  it('K-72 对端通过好友请求后轮询检测到新增好友并触发 sync', async () => {
+  it('K-72 对端通过好友请求后轮询检测到新增好友并触发 sync（含缓存失效）', async () => {
     vi.useFakeTimers()
     setClientWithManager()
     const emit = vi.fn()
     const s = new MatrixFriendSync(emit)
     await s.ensureFriendManager(true)
+    const beforeGeneration = getFriendsGeneration()
 
     mockManager.getFriends.mockResolvedValue([{ user_id: '@newfriend:example.org' } as Friend])
     await vi.advanceTimersByTimeAsync(30_000)
 
     expect(emit).toHaveBeenCalledWith('sync', expect.any(Object))
+    expect(getFriendsGeneration()).toBeGreaterThan(beforeGeneration)
     s.stop()
   })
 })

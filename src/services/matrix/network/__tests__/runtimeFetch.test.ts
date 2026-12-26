@@ -2,8 +2,10 @@ import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   __resetRuntimeFetchWarningForTests,
+  classifyFetchEndpoint,
   getRuntimeAwareFetch,
   getRuntimeAwareFetchFn,
+  getRuntimeFetchMetrics,
   isExpectedNonSuccess
 } from '../runtimeFetch'
 
@@ -269,8 +271,8 @@ describe('runtimeFetch', () => {
     await runtimeFetch('https://matrix.test/_matrix/client/v3/login')
     await runtimeFetch('https://hs.example.com/_matrix/client/v3/login')
 
-    // 2 个不同 host 各 warn 1 次原生异常 + 1 次全局回退 warn = 3 条 WARN，0 条 debug
-    expect(warnMock).toHaveBeenCalledTimes(3)
+    // 2 个不同 host 各 warn 1 次原生异常 + 各 1 次 host 级浏览器回退 warn = 4 条 WARN，0 条 debug
+    expect(warnMock).toHaveBeenCalledTimes(4)
     expect(debugMock).not.toHaveBeenCalled()
   })
 
@@ -498,6 +500,135 @@ describe('isExpectedNonSuccess', () => {
     expect(isExpectedNonSuccess('https://matrix.test/_matrix/client/v3/rooms/x/send', 400)).toBe(false)
     expect(isExpectedNonSuccess('https://matrix.test/_synapse/admin/v1/users', 403)).toBe(false)
     expect(isExpectedNonSuccess('https://matrix.test/_matrix/client/v3/sync', 500)).toBe(false)
+  })
+})
+
+describe('runtimeFetch 观测指标与 fallback 语义（O-3）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+    __resetRuntimeFetchWarningForTests()
+  })
+
+  it('记录 nativeFetch 重试恢复指标并输出可追踪告警', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+      vi.stubGlobal('fetch', browserFetch)
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new Error('error sending request for url (https://matrix.test/_matrix/client/versions)'))
+        .mockResolvedValueOnce({ ok: true, status: 200 })
+
+      const runtimeFetch = getRuntimeAwareFetch()
+      const promise = runtimeFetch('https://matrix.test/_matrix/client/versions')
+      await vi.advanceTimersByTimeAsync(200)
+      const response = await promise
+
+      expect(response.ok).toBe(true)
+      expect(browserFetch).not.toHaveBeenCalled()
+      const snapshot = getRuntimeFetchMetrics()
+      expect(snapshot.totals).toMatchObject({
+        nativeAttempts: 2,
+        nativeFailures: 1,
+        nativeRetries: 1,
+        nativeRetryRecoveries: 1,
+        nativeExhausted: 0,
+        browserFallbacks: 0
+      })
+      expect(snapshot.hosts['matrix.test']).toMatchObject({
+        nativeAttempts: 2,
+        nativeRetryRecoveries: 1
+      })
+      expect(warnMock.mock.calls.some(([msg]) => String(msg).includes('nativeFetch 瞬时失败后重试恢复'))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('记录浏览器 fallback 成功指标与端点分类，并在告警中携带汇总计数', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+    const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    vi.stubGlobal('fetch', browserFetch)
+    ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('scope denied'))
+
+    const runtimeFetch = getRuntimeAwareFetch()
+    const response = await runtimeFetch('https://matrix.test/_matrix/client/v3/login')
+
+    expect(response.ok).toBe(true)
+    const snapshot = getRuntimeFetchMetrics()
+    expect(snapshot.totals).toMatchObject({
+      nativeAttempts: 1,
+      nativeFailures: 1,
+      nativeExhausted: 1,
+      browserFallbacks: 1,
+      browserFallbackSuccesses: 1,
+      browserFallbackFailures: 0
+    })
+    expect(snapshot.hosts['matrix.test']).toMatchObject({
+      browserFallbacks: 1,
+      browserFallbackSuccesses: 1
+    })
+    expect(snapshot.hosts['matrix.test'].lastNativeError).toContain('scope denied')
+    expect(warnMock.mock.calls.some(([msg]) => String(msg).includes('endpoint=matrix'))).toBe(true)
+    expect(warnMock.mock.calls.some(([msg]) => String(msg).includes('fallbacks=1'))).toBe(true)
+
+    expect(classifyFetchEndpoint('https://matrix.test/_matrix/vendor/v1/friends')).toBe('vendor')
+    expect(classifyFetchEndpoint('https://matrix.test/_matrix/client/v3/sync')).toBe('matrix')
+    expect(classifyFetchEndpoint('https://api.example.com/translate')).toBe('other')
+  })
+
+  it('浏览器 fallback 失败后按 host 冷却 60s，冷却期内跳过且不重复告警', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+      const browserFetch = vi.fn().mockRejectedValue(new Error('CORS blocked'))
+      vi.stubGlobal('fetch', browserFetch)
+      ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('scope denied'))
+
+      const runtimeFetch = getRuntimeAwareFetch()
+      await expect(runtimeFetch('https://matrix.test/_matrix/client/v3/sync')).rejects.toThrow('CORS blocked')
+      expect(browserFetch).toHaveBeenCalledTimes(1)
+
+      let snapshot = getRuntimeFetchMetrics()
+      expect(snapshot.totals).toMatchObject({
+        browserFallbacks: 1,
+        browserFallbackFailures: 1,
+        browserFallbackSkipped: 0
+      })
+      expect(snapshot.hosts['matrix.test'].lastFallbackError).toContain('CORS blocked')
+
+      // 冷却期内再次请求：浏览器 fallback 直接跳过，仍返回原生错误
+      await expect(runtimeFetch('https://matrix.test/_matrix/client/v3/sync')).rejects.toThrow('scope denied')
+      expect(browserFetch).toHaveBeenCalledTimes(1)
+      expect(getRuntimeFetchMetrics().totals.browserFallbackSkipped).toBe(1)
+
+      // 冷却结束后恢复尝试
+      await vi.advanceTimersByTimeAsync(60_000)
+      await expect(runtimeFetch('https://matrix.test/_matrix/client/v3/sync')).rejects.toThrow('CORS blocked')
+      expect(browserFetch).toHaveBeenCalledTimes(2)
+      snapshot = getRuntimeFetchMetrics()
+      expect(snapshot.totals.browserFallbacks).toBe(2)
+      expect(warnMock.mock.calls.filter(([msg]) => String(msg).includes('浏览器 fallback 失败')).length).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('观测错误摘要脱敏 access_token 且不包含请求 URL 查询串', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} } as Window & { __TAURI_INTERNALS__: unknown })
+    const browserFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    vi.stubGlobal('fetch', browserFetch)
+    ;(nativeFetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('scope denied for https://matrix.test/_matrix/client/v3/sync?access_token=SECRET')
+    )
+
+    const runtimeFetch = getRuntimeAwareFetch()
+    await runtimeFetch('https://matrix.test/_matrix/client/v3/sync?access_token=SECRET')
+
+    const lastError = getRuntimeFetchMetrics().hosts['matrix.test'].lastNativeError ?? ''
+    expect(lastError).not.toContain('SECRET')
+    expect(lastError).toContain('access_token=***')
   })
 })
 

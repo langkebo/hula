@@ -738,3 +738,107 @@ describe('contacts store 申请列表失败态（FE-4）', () => {
     expect(list.requestLoadError.value).toBeNull()
   })
 })
+
+/**
+ * O-4：好友数据一致性。
+ * 单一数据源 = 服务端好友/请求状态；sync 重建不能把收藏态、DM 映射或刚写入的屏蔽/删除结果覆盖回旧值。
+ */
+describe('O-4 好友数据一致性（sync 重建不回写旧值）', () => {
+  const createList = () => createContactsList({ ensureFriendServicesReady: async () => {} })
+
+  const baseContact = {
+    userId: '@a:hs',
+    displayName: 'A',
+    avatarUrl: null,
+    account: 'a',
+    activeStatus: OnlineEnum.OFFLINE,
+    remark: '',
+    lastOptTime: 1,
+    hideMyPosts: false,
+    hideTheirPosts: false
+  }
+
+  it('sync 重建保留收藏态与 DM 房间映射，不被服务端 normal 覆盖', () => {
+    const list = createList()
+    list.contactsList.value = [
+      { ...baseContact, userId: '@fav:hs', friendStatus: 'favorite', directRoomId: '!dm-fav:hs' }
+    ]
+
+    list.updateContactsFromFriends([{ user_id: '@fav:hs', display_name: 'Fav', status: 'normal', since: 2 } as never])
+
+    expect(list.contactsList.value[0]).toMatchObject({
+      friendStatus: 'favorite',
+      directRoomId: '!dm-fav:hs'
+    })
+  })
+
+  it('sync 重建以服务端 blocked 为准，屏蔽态不被本地收藏态覆盖', () => {
+    const list = createList()
+    list.contactsList.value = [{ ...baseContact, userId: '@bob:hs', friendStatus: 'favorite' }]
+
+    list.updateContactsFromFriends([{ user_id: '@bob:hs', status: 'blocked', since: 2 } as never])
+
+    expect(list.contactsList.value[0]?.friendStatus).toBe('blocked')
+  })
+
+  it('收藏的 DM-only 联系人在 sync 重建后不被误删，已删除好友仍被清理', () => {
+    const list = createList()
+    list.contactsList.value = [
+      { ...baseContact, userId: '@dmfav:hs', friendStatus: 'favorite', isDmOnly: true },
+      { ...baseContact, userId: '@ghost:hs', friendStatus: 'normal' }
+    ]
+
+    list.updateContactsFromFriends([{ user_id: '@friend:hs', since: 2 } as never])
+
+    expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@friend:hs', '@dmfav:hs'])
+  })
+
+  it('删除好友后 sync 重建不会让已删除好友反弹', async () => {
+    vi.mocked(matrixFriendService.isFriend).mockResolvedValueOnce(true)
+    vi.mocked(matrixFriendOperations.removeFriend).mockResolvedValueOnce(undefined)
+    const list = createList()
+    list.contactsList.value = [
+      { ...baseContact, userId: '@gone:hs', friendStatus: 'normal' },
+      { ...baseContact, userId: '@dm:hs', isDmOnly: true }
+    ]
+
+    await expect(list.removeFromContacts('@gone:hs')).resolves.toBe(true)
+    expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@dm:hs'])
+
+    list.updateContactsFromFriends([])
+    expect(list.contactsList.value.map((c) => c.userId)).toEqual(['@dm:hs'])
+  })
+
+  it('屏蔽好友后本地状态与 sync 重建均保持 blocked', async () => {
+    vi.mocked(matrixFriendOperations.setFriendStatus).mockResolvedValueOnce(undefined)
+    const list = createList()
+    list.contactsList.value = [{ ...baseContact, userId: '@bob:hs', friendStatus: 'normal' }]
+
+    await expect(list.setFriendStatus('@bob:hs', 'blocked')).resolves.toBe(true)
+    expect(list.contactsList.value[0]?.friendStatus).toBe('blocked')
+
+    list.updateContactsFromFriends([{ user_id: '@bob:hs', status: 'blocked', since: 2 } as never])
+    expect(list.contactsList.value[0]?.friendStatus).toBe('blocked')
+  })
+
+  it('接受好友请求后，同步状态刷新不会让已接受的申请反弹', async () => {
+    vi.mocked(matrixFriendOperations.acceptFriendRequest).mockResolvedValueOnce(undefined)
+    const requests = createFriendRequests({
+      ensureFriendServicesReady: async () => {},
+      loadContacts: async () => {},
+      startDirectRoom: async () => null,
+      loadPendingInvites: async () => {},
+      pendingInvites: shallowRef([])
+    })
+    requests.requestFriendsList.value = [
+      { userId: '@carol:hs', direction: 'incoming' as const, applyId: '@carol:hs', type: 2 }
+    ]
+
+    await expect(requests.acceptFriendRequest('@carol:hs')).resolves.toBe(true)
+    expect(requests.requestFriendsList.value.some((r) => r.userId === '@carol:hs')).toBe(false)
+
+    // 服务端已接受：下一次 sync 重建（无入站申请）不会把该申请加回来
+    requests.updateFromSyncState([], [])
+    expect(requests.requestFriendsList.value.some((r) => r.userId === '@carol:hs')).toBe(false)
+  })
+})

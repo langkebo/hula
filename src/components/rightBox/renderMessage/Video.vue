@@ -113,7 +113,7 @@
 
       <!-- 视频信息 -->
       <div class="video-info">
-        <div class="video-filename">{{ body?.filename || fallbackVideoName }}</div>
+        <div class="video-filename">{{ resolvedVideoFileName || fallbackVideoName }}</div>
         <div class="video-filesize">{{ formatBytes(body?.size) }}</div>
       </div>
 
@@ -159,7 +159,7 @@ import { useVideoViewer as useVideoViewerStore } from '@/stores/domains/widget/v
 import type { MatrixEncryptedAttachmentLike } from '@/types/matrix-services'
 import { extractFileName, formatBytes } from '@/utils/Formatting.ts'
 import { createLogger } from '@/utils/Logger'
-import { getDownloadBaseDir, getDownloadBaseDirPath, safeExistsPath } from '@/utils/PathUtil'
+import { safeExistsPath } from '@/utils/PathUtil'
 import { invokeSilently } from '@/utils/TauriInvokeHandler'
 
 const logger = createLogger('Video')
@@ -168,7 +168,7 @@ const VideoPreview = mobileOnlyAsyncComponent(() => import('@/mobile/components/
 const videoViewerStore = useVideoViewerStore()
 const chatStore = useChatStore()
 const fileDownloadStore = useFileDownloadStore()
-const { downloadFile, isDownloading, process } = useDownload()
+const { isDownloading, process } = useDownload()
 const { t } = useI18n()
 const { reportFailure } = useOperationFeedback()
 const props = defineProps<{
@@ -201,13 +201,15 @@ const currentUploadProgress = computed(() => {
   return props.uploadProgress || 0
 })
 const fallbackVideoName = computed(() => t('message.video.unknown_video'))
+// 统一媒体地址：加密视频本机发送方的本地消息可能只带 encryptedFile.url，没有顶层 url
+const mediaUrl = computed(() => props.body?.url || props.body?.encryptedFile?.url || '')
 const resolvedVideoFileName = computed(() => {
   const explicitName = props.body?.filename || (props.body as Record<string, unknown>)?.fileName
   if (typeof explicitName === 'string' && explicitName) {
     return explicitName
   }
 
-  const extracted = extractFileName(props.body?.url || '')
+  const extracted = extractFileName(mediaUrl.value)
   return extracted || 'video.mp4'
 })
 const resolvedThumbnailFileName = computed(() => {
@@ -226,6 +228,10 @@ const { observe: observeVideoVisibility, disconnect: disconnectVideoVisibility }
 })
 const showVideoPreviewRef = ref(false)
 const mobileVideoUrl = ref('')
+// 本次会话下载得到的本地路径（不依赖父组件 props 回填时机，避免 iOS 上刚下载完却判定未下载）
+const downloadedLocalPath = ref('')
+
+const resolveLocalVideoPath = () => props.body?.localPath || downloadedLocalPath.value
 
 /** 移动端专用：把本地/可播放路径同步给内嵌预览组件（桌面端由 openVideoViewer 处理） */
 const applyMobileVideoUrl = (path: string) => {
@@ -413,6 +419,7 @@ watch(
   () => props.body?.localPath,
   async (path) => {
     if (!path) return
+    downloadedLocalPath.value = path
     try {
       const existsFlag = await safeExistsPath(path)
       if (existsFlag) {
@@ -437,12 +444,13 @@ watch(
 
 // 检查视频下载状态（延迟加载）
 const checkDownloadStatusLazy = async () => {
-  if (!props.body?.url || hasCheckedDownloadStatus.value) return
+  if (!mediaUrl.value || hasCheckedDownloadStatus.value) return
   hasCheckedDownloadStatus.value = true
   if (hasEncryptedFile.value) {
-    if (props.body.localPath) {
+    const localPath = resolveLocalVideoPath()
+    if (localPath) {
       try {
-        const existsFlag = await safeExistsPath(props.body.localPath)
+        const existsFlag = await safeExistsPath(localPath)
         isVideoDownloaded.value = existsFlag
         return
       } catch (error) {
@@ -450,12 +458,12 @@ const checkDownloadStatusLazy = async () => {
       }
     }
 
-    const status = fileDownloadStore.getFileStatus(props.body.url)
+    const status = fileDownloadStore.getFileStatus(mediaUrl.value)
     isVideoDownloaded.value = !!status.isDownloaded
     return
   }
 
-  isVideoDownloaded.value = await checkVideoDownloaded(props.body.url)
+  isVideoDownloaded.value = await checkVideoDownloaded(mediaUrl.value)
 }
 
 // 使用 IntersectionObserver 在视频进入视口时检查下载状态
@@ -472,59 +480,58 @@ const handleImageError = () => {
   isError.value = true
 }
 
-// 下载视频
-const downloadVideo = async () => {
-  if (!props.body?.url || isDownloading.value) return
+// 下载视频，返回本地绝对路径（失败返回空串）
+const downloadVideo = async (): Promise<string> => {
+  if (!mediaUrl.value || isDownloading.value) return ''
 
   try {
     if (hasEncryptedFile.value) {
       const absolutePath = await fileDownloadStore.downloadEncryptedFile(
-        props.body.url,
+        mediaUrl.value,
         resolvedVideoFileName.value,
         props.body.encryptedFile as MatrixEncryptedAttachmentLike
       )
       isVideoDownloaded.value = !!absolutePath
 
       if (absolutePath) {
-        videoViewerStore.updateVideoPath(props.body.url, absolutePath)
+        downloadedLocalPath.value = absolutePath
+        videoViewerStore.updateVideoPath(mediaUrl.value, absolutePath)
         await persistVideoLocalPath(absolutePath)
         applyMobileVideoUrl(absolutePath)
       }
-      return
+      return absolutePath || ''
     }
 
-    const localPath = await getLocalVideoPath(props.body?.url)
-    if (localPath) {
-      const baseDir = getDownloadBaseDir()
-      await downloadFile(props.body.url, localPath, baseDir)
-      isVideoDownloaded.value = await checkVideoDownloaded(props.body.url)
-
-      // 下载完成后，更新videoViewer store中的视频路径
-      if (isVideoDownloaded.value) {
-        const baseDirPath = await getDownloadBaseDirPath()
-        const path = await join(baseDirPath, localPath)
-        videoViewerStore.updateVideoPath(props.body.url, path)
-        void persistVideoLocalPath(path)
-      }
+    const absolutePath = await fileDownloadStore.downloadFile(mediaUrl.value, resolvedVideoFileName.value)
+    if (absolutePath) {
+      isVideoDownloaded.value = true
+      downloadedLocalPath.value = absolutePath
+      videoViewerStore.updateVideoPath(mediaUrl.value, absolutePath)
+      await persistVideoLocalPath(absolutePath)
+      applyMobileVideoUrl(absolutePath)
+      return absolutePath
     }
+    return ''
   } catch (error) {
     logger.error('Failed to download video:', error)
+    return ''
   }
 }
 
 const resolveMobilePlayableUrl = async () => {
-  if (!props.body?.url) return ''
-  const url = props.body.localPath || ''
+  if (!mediaUrl.value) return ''
+  const url = resolveLocalVideoPath()
   if (url) {
     return convertFileSrc(url)
   }
   if (hasEncryptedFile.value) {
-    await downloadVideo()
-    return props.body.localPath ? convertFileSrc(props.body.localPath) : mobileVideoUrl.value
+    const downloadedPath = await downloadVideo()
+    const localPath = downloadedPath || downloadedLocalPath.value
+    return localPath ? convertFileSrc(localPath) : mobileVideoUrl.value
   }
-  const downloaded = await checkVideoDownloaded(props.body.url)
+  const downloaded = await checkVideoDownloaded(mediaUrl.value)
   if (!downloaded) return ''
-  const relative = await getLocalVideoPath(props.body.url)
+  const relative = await getLocalVideoPath(mediaUrl.value)
   const baseDirPath = await appDataDir()
   const absolute = await join(baseDirPath, relative)
   return convertFileSrc(absolute)
@@ -532,7 +539,7 @@ const resolveMobilePlayableUrl = async () => {
 
 // 处理播放按钮点击
 const handlePlayButtonClick = async () => {
-  if (!props.body?.url) return
+  if (!mediaUrl.value) return
 
   // 如果正在上传，不允许点击
   if (isUploading.value) return
@@ -544,8 +551,12 @@ const handlePlayButtonClick = async () => {
 
   // 如果视频未下载，先下载
   if (!isVideoDownloaded.value) {
-    await downloadVideo()
-    isVideoDownloaded.value = await checkVideoDownloaded(props.body.url)
+    const downloadedPath = await downloadVideo()
+    if (downloadedPath) {
+      isVideoDownloaded.value = true
+    } else {
+      isVideoDownloaded.value = await checkVideoDownloaded(mediaUrl.value)
+    }
     if (!isVideoDownloaded.value) return
   }
 
@@ -555,10 +566,10 @@ const handlePlayButtonClick = async () => {
 
 // 处理打开视频查看器
 const handleOpenVideoViewer = async () => {
-  if (props.body?.url && !isOpening.value) {
+  if (mediaUrl.value && !isOpening.value) {
     // 如果有自定义视频点击处理函数，使用它
     if (props.onVideoClick) {
-      props.onVideoClick(props.body.url)
+      props.onVideoClick(mediaUrl.value)
       return
     }
 
@@ -566,11 +577,16 @@ const handleOpenVideoViewer = async () => {
       isOpening.value = true
 
       if (hasEncryptedFile.value) {
-        if (!props.body.localPath) {
-          await downloadVideo()
+        let localPath = resolveLocalVideoPath()
+        if (!localPath) {
+          const downloadedPath = await downloadVideo()
+          if (downloadedPath) {
+            downloadedLocalPath.value = downloadedPath
+            localPath = downloadedPath
+          }
         }
 
-        const localExists = props.body.localPath ? await safeExistsPath(props.body.localPath) : false
+        const localExists = localPath ? await safeExistsPath(localPath) : false
         isVideoDownloaded.value = localExists
         if (!localExists) {
           logger.error('Encrypted video download failed, cannot open')
@@ -579,14 +595,14 @@ const handleOpenVideoViewer = async () => {
       }
 
       // 检查视频是否已下载
-      const isDownloaded = hasEncryptedFile.value ? true : await checkVideoDownloaded(props.body.url)
+      const isDownloaded = hasEncryptedFile.value ? true : await checkVideoDownloaded(mediaUrl.value)
       isVideoDownloaded.value = isDownloaded
 
       // 如果视频未下载，先下载
       if (!isDownloaded) {
         await downloadVideo()
         // 下载完成后重新检查状态
-        isVideoDownloaded.value = await checkVideoDownloaded(props.body.url)
+        isVideoDownloaded.value = await checkVideoDownloaded(mediaUrl.value)
 
         // 如果下载失败，不继续打开视频
         if (!isVideoDownloaded.value) {
@@ -606,7 +622,7 @@ const handleOpenVideoViewer = async () => {
         return
       }
 
-      await openVideoViewer(props.body.url, [MsgEnum.VIDEO])
+      await openVideoViewer(mediaUrl.value, [MsgEnum.VIDEO])
     } catch (error) {
       logger.error('Failed to open video:', error)
       reportFailure(error)
@@ -618,7 +634,7 @@ const handleOpenVideoViewer = async () => {
 
 // 监听视频下载状态更新事件
 const handleVideoDownloadStatusUpdate = (data: { url: string; downloaded: boolean }) => {
-  if (data.url === props.body?.url) {
+  if (data.url === mediaUrl.value) {
     isVideoDownloaded.value = data.downloaded
   }
 }

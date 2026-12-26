@@ -25,8 +25,10 @@
     "file": "文件",
     "voice": "语音",
     "video": "视频",
+    "video_message": "视频消息",
     "link_preview": "链接预览",
-    "only_image": "只能选择图片哦~"
+    "only_image": "只能选择图片哦~",
+    "only_video": "只能选择视频哦~"
   },
   "preview": {
     "forward_no_id": "无法转发：消息ID缺失",

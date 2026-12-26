@@ -37,6 +37,12 @@ export interface KeyRotationRecord {
 /** 交叉签名信息（由 useEncryption 聚合返回） */
 export interface CrossSigningInfo {
   isSetup: boolean
+  /** 服务端交叉签名公钥是否已在本机可用 */
+  publicKeysOnDevice?: boolean
+  /** 交叉签名私钥是否已存入 4S */
+  privateKeysInSecretStorage?: boolean
+  /** 交叉签名私钥是否已缓存在本机 */
+  privateKeysCachedLocally?: boolean
   masterPublicKey?: string | null
   selfSigningPublicKey?: string | null
   userSigningPublicKey?: string | null

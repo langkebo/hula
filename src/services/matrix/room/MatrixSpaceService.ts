@@ -43,6 +43,20 @@ class SpaceService extends BaseMatrixService {
     return this.getClient().getSpaceManager()
   }
 
+  /** 清理 SpaceManager 查询/层级缓存，确保写操作后再次读取不会命中旧列表；manager 不可用时静默跳过。 */
+  private clearSpaceQueryCache(): void {
+    try {
+      const manager = this.getSpaceManager()
+      if (typeof manager.clearCache === 'function') {
+        manager.clearCache()
+        return
+      }
+      manager.query?.clearCache?.()
+    } catch {
+      /* manager 不可用：无缓存可清 */
+    }
+  }
+
   private queries = createSpaceQueries(
     () => this.getClient(),
     () => this.getSpaceManager()
@@ -88,6 +102,11 @@ class SpaceService extends BaseMatrixService {
             name: options.name,
             ...(options.topic !== undefined ? { topic: options.topic } : {}),
             ...(options.avatarUrl !== undefined ? { avatar_url: options.avatarUrl } : {}),
+            ...(options.joinRule !== undefined
+              ? { join_rule: options.joinRule }
+              : {
+                  join_rule: options.visibility === 'public' ? 'public' : 'invite'
+                }),
             visibility: options.visibility === 'public' ? 'public' : 'private'
           })
           logger.info(`[Space] Space 已注册到后端: ${room_id}`)
@@ -95,6 +114,8 @@ class SpaceService extends BaseMatrixService {
       } catch (mgrErr) {
         logger.info(`[Space] SpaceManager 注册失败（非致命）: ${mgrErr}`)
       }
+      // 新空间已创建/登记：清理查询与层级缓存，后续列表/详情读取直接看到新空间
+      this.clearSpaceQueryCache()
       return {
         spaceId,
         name: options.name,
@@ -114,16 +135,15 @@ class SpaceService extends BaseMatrixService {
     try {
       const space = await this.getSpaceManager().lifecycle.getSpace(spaceId)
       const client = this.getClient()
-      const room = client.getRoom(spaceId) ?? undefined
+      const room = client.getRoom(spaceId) ?? client.getRoom(space.room_id) ?? undefined
       const info = sdkSpaceToSpaceInfo(space, room)
-      if (!room) {
-        try {
-          const stats = await this.getSpaceManager().query.getSpaceStats(spaceId)
-          info.memberCount = stats.memberCount
-          info.childCount = stats.childCount
-        } catch {
-          /* Stats unavailable */
-        }
+      // 成员/子房间计数以 vendor 空间成员表统计为准（目录加入只写 vendor 成员表，房间 joined 成员会偏少）
+      try {
+        const stats = await this.getSpaceManager().query.getSpaceStats(spaceId)
+        info.memberCount = stats.memberCount
+        info.childCount = stats.childCount
+      } catch {
+        /* Stats unavailable */
       }
       return info
     } catch (err) {
@@ -167,6 +187,7 @@ class SpaceService extends BaseMatrixService {
           logger.warn(`[Space] Space 已更新但同步房间状态失败: ${spaceId}: ${stateErr}`)
         }
       }
+      this.clearSpaceQueryCache()
       logger.info(`[Space] Space 已更新: ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 更新失败，回退到客户端调用: ${err}`)
@@ -177,6 +198,7 @@ class SpaceService extends BaseMatrixService {
         // SDK 真实归属是 `getRoomSettingsManager().setRoomAvatar(roomId, mxcUrl)`
         // （SDK 的 JSDoc 原文即此用法）；MatrixClient 本体没有 setRoomAvatar。
         if (options.avatarUrl) await client.getRoomSettingsManager().setRoomAvatar(spaceId, options.avatarUrl)
+        this.clearSpaceQueryCache()
         logger.info(`[Space] Space 已更新（回退）: ${spaceId}`)
       } catch (fallbackErr) {
         logger.error(`[Space] 更新 Space 失败: ${fallbackErr}`)
@@ -189,11 +211,13 @@ class SpaceService extends BaseMatrixService {
   async deleteSpace(spaceId: string): Promise<void> {
     try {
       await this.getSpaceManager().lifecycle.deleteSpace(spaceId)
+      this.clearSpaceQueryCache()
       logger.info(`[Space] Space 已删除: ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 删除失败，回退到离开房间: ${err}`)
       try {
         await this.getClient().leave(spaceId)
+        this.clearSpaceQueryCache()
         logger.info(`[Space] Space 已删除（回退）: ${spaceId}`)
       } catch (fallbackErr) {
         logger.error(`[Space] 删除 Space 失败: ${fallbackErr}`)
@@ -303,7 +327,7 @@ class SpaceService extends BaseMatrixService {
         await this.getSpaceManager().member.joinSpace(spaceId)
         // SDK joinSpace 只清理成员缓存，不清理 query 的用户空间列表缓存；
         // 不清缓存会导致目录加入成功后空间列表仍看不到新空间。
-        this.getSpaceManager().query?.clearCache?.()
+        this.clearSpaceQueryCache()
         logger.info(`[Space] 加入 Space 成功: ${spaceId} (尝试 ${attempt + 1})`)
         return
       } catch (err) {
@@ -327,6 +351,8 @@ class SpaceService extends BaseMatrixService {
     logger.info(`[Space] SpaceManager 加入失败，回退到客户端调用: ${lastError}`)
     try {
       await this.getClient().joinRoom(spaceId, { viaServers })
+      // 回退路径绕过了 SpaceManager，不会自动清缓存：手动清理，避免空间列表看不到新加入的空间
+      this.clearSpaceQueryCache()
       logger.info(`[Space] 加入 Space 成功（回退）: ${spaceId}`)
     } catch (fallbackErr) {
       const fallbackErrMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
@@ -352,11 +378,13 @@ class SpaceService extends BaseMatrixService {
   async leaveSpace(spaceId: string): Promise<void> {
     try {
       await this.getSpaceManager().member.leaveSpace(spaceId)
+      this.clearSpaceQueryCache()
       logger.info(`[Space] 离开 Space 成功: ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 离开失败，回退到客户端调用: ${err}`)
       try {
         await this.getClient().leave(spaceId)
+        this.clearSpaceQueryCache()
         logger.info(`[Space] 离开 Space 成功（回退）: ${spaceId}`)
       } catch (fallbackErr) {
         logger.error(`[Space] 离开 Space 失败: ${fallbackErr}`)
@@ -386,11 +414,13 @@ class SpaceService extends BaseMatrixService {
   async removeChild(spaceId: string, roomId: string): Promise<void> {
     try {
       await this.getSpaceManager().child.removeChild(spaceId, roomId)
+      this.clearSpaceQueryCache()
       logger.info(`[Space] 子房间已移除: ${roomId} 从 ${spaceId}`)
     } catch (err) {
       logger.info(`[Space] SpaceManager 移除子房间失败，回退到状态事件: ${err}`)
       try {
         await this.getClient().sendStateEvent(spaceId, 'm.space.child', {}, roomId)
+        this.clearSpaceQueryCache()
         logger.info(`[Space] 子房间已移除（回退）: ${roomId} 从 ${spaceId}`)
       } catch (fallbackErr) {
         logger.error(`[Space] 移除子房间失败: ${fallbackErr}`)
@@ -419,6 +449,7 @@ class SpaceService extends BaseMatrixService {
       // manager 走 vendor 端点，后端可能返回 200 却未写入 m.space.child，
       // 因此以服务端 state 校验为准，缺失时回退到标准状态写入。
       if (await this.hasSpaceChildState(spaceId, roomId)) {
+        this.clearSpaceQueryCache()
         logger.info(`[Space] 子房间已添加: ${roomId} 到 ${spaceId}`)
         return
       }
@@ -428,6 +459,7 @@ class SpaceService extends BaseMatrixService {
     }
     try {
       await client.sendStateEvent(spaceId, 'm.space.child', content, roomId)
+      this.clearSpaceQueryCache()
       logger.info(`[Space] 子房间已添加（回退）: ${roomId} 到 ${spaceId}`)
     } catch (fallbackErr) {
       logger.error(`[Space] 添加子房间失败: ${fallbackErr}`)

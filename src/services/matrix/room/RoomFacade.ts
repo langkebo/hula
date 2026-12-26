@@ -94,6 +94,7 @@ export interface MatrixRoomActionFacade {
   // --- Delegated to MembershipService (deep) ---
   joinRoom(roomId: string): Promise<Room>
   leaveRoom(roomId: string): Promise<void>
+  dissolveRoom(roomId: string, reason?: string): Promise<void>
   inviteUser(roomId: string, userId: string): Promise<void>
   kickUser(roomId: string, userId: string, reason?: string): Promise<void>
   banUser(roomId: string, userId: string, reason?: string): Promise<void>
@@ -151,6 +152,7 @@ export const matrixRoomActionFacade: MatrixRoomActionFacade = {
   // Membership (deep)
   joinRoom: (roomId) => matrixRoomMembershipService.joinRoom(roomId),
   leaveRoom: (roomId) => matrixRoomMembershipService.leaveRoom(roomId),
+  dissolveRoom: (roomId, reason?) => matrixRoomMembershipService.dissolveRoom(roomId, reason),
   inviteUser: (roomId, userId) => matrixRoomMembershipService.inviteUser(roomId, userId),
   kickUser: (roomId, userId, reason?) => matrixRoomMembershipService.kickUser(roomId, userId, reason),
   banUser: (roomId, userId, reason?) => matrixRoomMembershipService.banUser(roomId, userId, reason),

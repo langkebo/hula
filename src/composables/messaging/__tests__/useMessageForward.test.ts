@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockForwardEvent, mockForwardEventToMultipleRooms, mockShowFeedback, mockLoggerError, mockLoggerInfo } =
-  vi.hoisted(() => ({
-    mockForwardEvent: vi.fn(),
-    mockForwardEventToMultipleRooms: vi.fn(),
-    mockShowFeedback: vi.fn(),
-    mockLoggerError: vi.fn(),
-    mockLoggerInfo: vi.fn()
-  }))
+const {
+  mockForwardEvent,
+  mockForwardEventToMultipleRooms,
+  mockForwardMergedMessages,
+  mockShowFeedback,
+  mockLoggerError,
+  mockLoggerInfo
+} = vi.hoisted(() => ({
+  mockForwardEvent: vi.fn(),
+  mockForwardEventToMultipleRooms: vi.fn(),
+  mockForwardMergedMessages: vi.fn(),
+  mockShowFeedback: vi.fn(),
+  mockLoggerError: vi.fn(),
+  mockLoggerInfo: vi.fn()
+}))
 
 // 模拟的会话列表(供 chat store 使用)
 const mockSessionList = vi.hoisted(() => vi.fn(() => [] as any[]))
@@ -18,7 +25,8 @@ const mockCurrentSessionRoomId = vi.hoisted(() => vi.fn(() => ''))
 vi.mock('@/services/matrix/messaging/MatrixForwardService', () => ({
   matrixForwardService: {
     forwardEvent: mockForwardEvent,
-    forwardEventToMultipleRooms: mockForwardEventToMultipleRooms
+    forwardEventToMultipleRooms: mockForwardEventToMultipleRooms,
+    forwardMergedMessages: mockForwardMergedMessages
   }
 }))
 
@@ -224,7 +232,7 @@ describe('useMessageForward', () => {
       expect(mockShowFeedback).toHaveBeenCalledWith('已转发到 2 个房间', 'success')
     })
 
-    it('单房间转发失败时显示错误反馈', async () => {
+    it('单房间转发失败时展示服务层具体原因（D-21）', async () => {
       mockForwardEvent.mockRejectedValueOnce(new Error('network error'))
       const event = createMockEvent()
       const flow = useMessageForward({ sourceEvent: event })
@@ -232,8 +240,21 @@ describe('useMessageForward', () => {
       const result = await flow.forward()
 
       expect(result).toBe(0)
-      expect(mockShowFeedback).toHaveBeenCalledWith('message.forward.failed', 'error')
-      expect(flow.error.value).toBe('message.forward.failed')
+      expect(mockShowFeedback).toHaveBeenCalledWith('network error', 'error')
+      expect(flow.error.value).toBe('network error')
+    })
+
+    it('加密消息转发到未加密房间时展示明确拦截原因', async () => {
+      const reason = '无法转发加密消息到未加密房间：这会泄露明文内容。请先为目标房间开启加密。'
+      mockForwardEvent.mockRejectedValueOnce(new Error(reason))
+      const event = createMockEvent()
+      const flow = useMessageForward({ sourceEvent: event })
+      flow.toggleRoom('!plain:server')
+      const result = await flow.forward()
+
+      expect(result).toBe(0)
+      expect(mockShowFeedback).toHaveBeenCalledWith(reason, 'error')
+      expect(flow.error.value).toBe(reason)
     })
 
     it('多房间部分失败时仅统计成功数量', async () => {
@@ -251,7 +272,7 @@ describe('useMessageForward', () => {
       expect(mockShowFeedback).toHaveBeenCalledWith('已转发到 1 个房间', 'success')
     })
 
-    it('多房间全部失败时显示错误反馈', async () => {
+    it('多房间全部失败时展示失败结果中的具体原因', async () => {
       mockForwardEventToMultipleRooms.mockResolvedValueOnce([
         { roomId: '!a:server', success: false, error: 'denied' },
         { roomId: '!b:server', success: false, error: 'denied' }
@@ -263,8 +284,8 @@ describe('useMessageForward', () => {
       const result = await flow.forward()
 
       expect(result).toBe(0)
-      expect(mockShowFeedback).toHaveBeenCalledWith('message.forward.failed', 'error')
-      expect(flow.error.value).toBe('message.forward.failed')
+      expect(mockShowFeedback).toHaveBeenCalledWith('denied', 'error')
+      expect(flow.error.value).toBe('denied')
     })
 
     it('forwarding 状态在转发过程中正确切换', async () => {
@@ -285,6 +306,42 @@ describe('useMessageForward', () => {
       resolveForward!('ok')
       await promise
       expect(flow.forwarding.value).toBe(false)
+    })
+  })
+
+  describe('forwardMerged (D-18)', () => {
+    it('无选中房间或消息列表为空时返回 0 且不调用服务', async () => {
+      const flow = useMessageForward({ sourceEvent: null })
+      expect(await flow.forwardMerged('!source:server', ['$a'])).toBe(0)
+      flow.toggleRoom('!target:server')
+      expect(await flow.forwardMerged('!source:server', [])).toBe(0)
+      expect(mockForwardMergedMessages).not.toHaveBeenCalled()
+    })
+
+    it('合并转发成功时按成功房间数反馈', async () => {
+      mockForwardMergedMessages.mockResolvedValueOnce([
+        { roomId: '!a:server', success: true, eventId: '$merged:1' },
+        { roomId: '!b:server', success: true, eventId: '$merged:2' }
+      ])
+      const flow = useMessageForward({ sourceEvent: null })
+      flow.toggleRoom('!a:server')
+      flow.toggleRoom('!b:server')
+      const result = await flow.forwardMerged('!source:server', ['$a', '$b'])
+
+      expect(result).toBe(2)
+      expect(mockForwardMergedMessages).toHaveBeenCalledWith('!source:server', ['$a', '$b'], ['!a:server', '!b:server'])
+      expect(mockShowFeedback).toHaveBeenCalledWith('已转发到 2 个房间', 'success')
+    })
+
+    it('合并转发全部失败时展示服务层具体原因', async () => {
+      mockForwardMergedMessages.mockResolvedValueOnce([{ roomId: '!a:server', success: false, error: 'denied' }])
+      const flow = useMessageForward({ sourceEvent: null })
+      flow.toggleRoom('!a:server')
+      const result = await flow.forwardMerged('!source:server', ['$a'])
+
+      expect(result).toBe(0)
+      expect(mockShowFeedback).toHaveBeenCalledWith('denied', 'error')
+      expect(flow.error.value).toBe('denied')
     })
   })
 

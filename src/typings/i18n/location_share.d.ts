@@ -15,7 +15,7 @@ export type Messages = {
   "duration_1hour": "1 小时",
   "duration_8hour": "8 小时",
   "my_location": "我的位置",
-  "lat_lng": "经度 {lat}, 纬度 {lng}",
+  "lat_lng": "纬度 {lat}, 经度 {lng}",
   "start_success": "位置共享已开启",
   "stop_success": "位置共享已停止",
   "start_failed": "开启位置共享失败",

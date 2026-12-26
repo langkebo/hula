@@ -44,7 +44,7 @@ export const createContextMenuHelpers = (deps: ContextMenuHelperDeps) => {
       return
     }
     chatStore.clearMsgCheck()
-    target.isCheck = true
+    chatStore.setMsgCheckState(target, true)
     chatStore.setMsgMultiChoose(true, 'forward')
     await nextTick()
     useMitt.emit(MittEnum.MSG_MULTI_CHOOSE, {

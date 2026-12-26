@@ -48,7 +48,8 @@
     v-if="currentRoomId"
     :key="currentRoomId"
     :room-id="currentRoomId"
-    @manage-devices="handleManageDevices" />
+    @manage-devices="handleManageDevices"
+    @reset-cross-signing="handleSetupCrossSigning" />
 
   <DeviceTrustManager
     v-if="showDeviceManager"

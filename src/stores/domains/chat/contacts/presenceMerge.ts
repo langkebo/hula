@@ -22,6 +22,30 @@ export function mergeContactPreservingPresence(existing: MatrixContact, next: Ma
 }
 
 /**
+ * 好友快照（syncState.friends）合并：保留本地在线态、收藏态与 DM 房间映射。
+ *
+ * 收藏态来自 account data（`m.special_friends`），好友列表接口不携带；
+ * 若不保留，一次 sync 重建就会把收藏好友刷回 normal（刷新/冷启动后反弹）。
+ * 服务端明确 blocked 时以 blocked 为准。
+ */
+export function mergeSyncedFriendContact(existing: MatrixContact | undefined, next: MatrixContact): MatrixContact {
+  if (!existing) return next
+  const merged = mergeContactPreservingPresence(existing, next)
+  if (next.friendStatus !== 'blocked' && existing.friendStatus === 'favorite') {
+    merged.friendStatus = 'favorite'
+  }
+  if (!next.directRoomId && existing.directRoomId) {
+    merged.directRoomId = existing.directRoomId
+  }
+  return merged
+}
+
+/** DM-only 联系人（仅有会话、不是好友）；收藏标记不会让它被 sync 重建误删。 */
+export function isDmOnlyContact(contact: MatrixContact): boolean {
+  return contact.isDmOnly === true || contact.friendStatus === undefined
+}
+
+/**
  * 全量列表合并：按 userId 匹配上一次的本地联系人，保留其在线状态。
  *
  * 新出现的联系人直接用快照；消失的（已被删除）自然不进入结果。

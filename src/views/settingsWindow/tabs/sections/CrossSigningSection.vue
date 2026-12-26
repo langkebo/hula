@@ -5,13 +5,28 @@
       <div class="setting-info">
         <span class="setting-label">{{ t('setting.encryption.cross_signing_status_label') }}</span>
         <span class="setting-desc">
-          {{ established ? t('setting.encryption.setup_complete') : t('setting.encryption.setup_incomplete') }}
+          {{
+            keysLost
+              ? t('setting.encryption.cross_signing_keys_lost_desc')
+              : established
+                ? t('setting.encryption.setup_complete')
+                : t('setting.encryption.setup_incomplete')
+          }}
         </span>
       </div>
       <n-button size="small" @click="emit('manage')">
-        {{ established ? t('setting.encryption.manage') : t('setting.encryption.setup_action') }}
+        {{
+          keysLost
+            ? t('setting.encryption.cross_signing_reset_action')
+            : established
+              ? t('setting.encryption.manage')
+              : t('setting.encryption.setup_action')
+        }}
       </n-button>
     </div>
+    <p v-if="keysLost" class="cross-signing-hint" data-test="cross-signing-keys-lost-hint">
+      {{ t('setting.encryption.cross_signing_reset_impact_hint') }}
+    </p>
 
     <!-- R-2（2026-10-12）：「私钥是否已入 4S」与上面「交叉签名状态」是**两件事**。
          此前适配层只取 `privateKeysInSecretStorage` 并把它当成「私钥已缓存」，
@@ -78,6 +93,8 @@ const encryptionStore = useEncryptionStore()
 const { trustCrossSignedDevices, setTrustCrossSignedDevices } = useCryptoUserPreferences()
 
 const established = computed(() => encryptionStore.crossSigningSetup)
+/** 服务端保留旧公钥但本机/4S 无私钥（O-6）：需密码重置交叉签名，不能显示成「未设置」 */
+const keysLost = computed(() => encryptionStore.crossSigningKeysLost === true)
 const keysInSecretStorage = computed(() => encryptionStore.crossSigningKeysInSecretStorage)
 const keysLocalOnly = computed(() => encryptionStore.crossSigningKeysLocalOnly)
 const storing = ref(false)

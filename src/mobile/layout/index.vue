@@ -3,6 +3,8 @@
     <div class="h-full flex flex-col">
       <!-- 全局连接状态横幅：断线/重连/同步中，统一在本布局覆盖所有 Tab 子屏 -->
       <MobileConnectionBanner />
+      <!-- G4 / D-08：前台非当前会话新消息的应用内提示条 -->
+      <InAppMessageNoticeBar />
 
       <div class="flex-1 min-h-0" :class="showSidebar ? 'flex flex-row' : 'flex flex-col'">
         <!-- 横屏或展开态：TabBar 作为左侧垂直导航栏 -->
@@ -30,6 +32,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
+import InAppMessageNoticeBar from '#/components/common/InAppMessageNoticeBar.vue'
 import { useMobileBreakpoint } from '#/composables/useMobileBreakpoint'
 import TabBar from '#/layout/tabBar/index.vue'
 import { startMessageKeepAlive, stopMessageKeepAlive } from '#/platform/messageKeepAlive'

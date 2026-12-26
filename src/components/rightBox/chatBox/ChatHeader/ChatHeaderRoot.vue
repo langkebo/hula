@@ -105,7 +105,7 @@ import { openExternalUrl } from '@/composables/common/useLinkSegments'
 import { useMitt } from '@/composables/common/useMitt'
 import { useOperationFeedback } from '@/composables/common/useOperationFeedback'
 import { useWindow } from '@/composables/common/useWindow'
-import { CallTypeEnum, MittEnum, RoomActEnum, RoomTypeEnum } from '@/enums'
+import { CallTypeEnum, MittEnum, RoomActEnum, RoomTypeEnum, TauriCommand } from '@/enums'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
 import { matrixClientService } from '@/services/matrix/MatrixClientService'
 import { matrixPushService } from '@/services/matrix/notifications/MatrixPushService'
@@ -121,6 +121,7 @@ import { useRoomStore } from '@/stores/domains/chat/room'
 import { useUserStore } from '@/stores/domains/user/user'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 import { createLogger } from '@/utils/Logger'
+import { invokeWithErrorHandler } from '@/utils/TauriInvokeHandler'
 import { extractServerName } from '@/utils/userIdentity'
 import ChatHeaderInfo from './ChatHeaderInfo.vue'
 import ChatHeaderSidebar from './ChatHeaderSidebar.vue'
@@ -327,9 +328,15 @@ const handleClearMessages = () => {
     content: t('home.chat_header.clear_messages_confirm_message'),
     positiveText: t('common.confirm'),
     negativeText: t('common.cancel'),
-    onPositiveClick: () => {
+    onPositiveClick: async () => {
+      const roomId = currentSessionRoomId.value!
       try {
-        chatStore.clearRoomMessages(currentSessionRoomId.value!)
+        await invokeWithErrorHandler<number>(TauriCommand.DELETE_ROOM_MESSAGES, { roomId })
+      } catch (error) {
+        logger.warn('Failed to delete room messages from database:', error)
+      }
+      try {
+        chatStore.clearRoomHistory(roomId)
       } catch (error) {
         logger.error('Failed to clear messages:', error)
       }

@@ -37,12 +37,14 @@ export type Messages = {
   "show_in_folder": "在文件夹中显示",
   "translate": "翻译",
   "del": "删除",
+  "delete_local": "仅本地删除",
   "preview": "预览",
   "send_message": "发送消息",
   "get_user_info": "查看信息",
   "modify_group_nickname": "修改群昵称",
   "add_friend": "添加好友",
   "report": "举报",
+  "burn_now": "立即焚毁",
   "event_perspective": "消息视角",
   "event_encryption_info": "加密信息",
   "ctx_menu_more": "更多",
@@ -191,12 +193,14 @@ export type KeyPaths =
   | "menu.show_in_folder"
   | "menu.translate"
   | "menu.del"
+  | "menu.delete_local"
   | "menu.preview"
   | "menu.send_message"
   | "menu.get_user_info"
   | "menu.modify_group_nickname"
   | "menu.add_friend"
   | "menu.report"
+  | "menu.burn_now"
   | "menu.event_perspective"
   | "menu.event_encryption_info"
   | "menu.ctx_menu_more"

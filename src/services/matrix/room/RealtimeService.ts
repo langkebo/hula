@@ -22,6 +22,19 @@ const logger = createLogger('MatrixRoomRealtimeService')
  */
 const BEACON_EVENT_TYPES = new Set<string>(['m.beacon_info', 'org.matrix.msc3672.beacon_info'])
 
+/**
+ * 判断房间是否已不再是当前用户的有效会话。
+ * Sliding Sync 处理房间数据后会无条件把 MyMembership 置为 join，
+ * 因此同时参考当前用户 member 的 state membership（leave/ban）。
+ */
+function isDepartedRoom(room: Room, selfId: string | null): boolean {
+  const membership = room.getMyMembership?.()
+  if (membership === 'leave' || membership === 'ban') return true
+  if (!selfId) return false
+  const ownMembership = room.getMember?.(selfId)?.membership
+  return ownMembership === 'leave' || ownMembership === 'ban'
+}
+
 interface RoomSession {
   roomId: string
   name: string
@@ -322,6 +335,19 @@ export class MatrixRoomRealtimeService {
     })
   }
 
+  onRoomTopicChange(callback: (roomId: string, topic: string | null) => void): void {
+    this.bindClientListener('topic', (client) => {
+      // SDK 无 `Room.topic` 事件；主题变更以 `m.room.topic` 状态事件经 RoomState.events 上抛。
+      const handler = (event: MatrixEvent, state: RoomState): void => {
+        if (event.getType() !== 'm.room.topic') return
+        const content = event.getContent() as { topic?: unknown } | undefined
+        callback(state.roomId, typeof content?.topic === 'string' ? content.topic : null)
+      }
+      client.on(RoomStateEvent.Events, handler)
+      return () => client.off(RoomStateEvent.Events, handler)
+    })
+  }
+
   onRoomMemberChange(callback: (roomId: string, roomInfo: RoomInfo) => void): void {
     this.bindClientListener('member', (client) => {
       // SDK 无 `Room.member` 事件；成员变更经 RoomState.members 上抛（三参签名）。
@@ -374,12 +400,16 @@ export class MatrixRoomRealtimeService {
     })
   }
 
-  /** 获取全部房间信息并应用未读计数 */
+  /** 获取全部房间信息并应用未读计数（过滤当前用户已退出/被封禁的房间） */
   getAllRoomInfos(): RoomInfo[] {
     const client = matrixClientService.getClient()
     if (!client) return []
 
-    const roomInfos = client.getRooms().map((room) => matrixRoomCreationService.convertRoomToRoomInfo(room))
+    const selfId = client.getUserId?.() ?? null
+    const roomInfos = client
+      .getRooms()
+      .filter((room) => !isDepartedRoom(room, selfId))
+      .map((room) => matrixRoomCreationService.convertRoomToRoomInfo(room))
     matrixSlidingSyncService.applySlidingSyncUnreadCounts(roomInfos)
     return roomInfos
   }

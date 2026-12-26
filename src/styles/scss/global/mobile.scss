@@ -1,21 +1,20 @@
 @use '@/styles/scss/mixins/liquid-glass' as *;
 
 /* 只有当安全区域不为0时才应用 */
-@supports (top: env(safe-area-inset-top)) {
-  :root {
-    --safe-area-inset-top: env(safe-area-inset-top);
-    --safe-area-inset-bottom: env(safe-area-inset-bottom);
-    --safe-area-inset-left: env(safe-area-inset-left);
-    --safe-area-inset-right: env(safe-area-inset-right);
-  }
+:root {
+  --safe-area-inset-top: 0px;
+  --safe-area-inset-bottom: 0px;
+  --safe-area-inset-left: 0px;
+  --safe-area-inset-right: 0px;
 }
 
-@supports (top: constant(safe-area-inset-top)) {
+/* 仅保留标准 env()；旧的 constant() 在部分 WebKit 版本仍会命中并覆盖为 0，导致 iOS 顶部安全区失效 */
+@supports (top: env(safe-area-inset-top)) {
   :root {
-    --safe-area-inset-top: constant(safe-area-inset-top);
-    --safe-area-inset-bottom: constant(safe-area-inset-bottom);
-    --safe-area-inset-left: constant(safe-area-inset-left);
-    --safe-area-inset-right: constant(safe-area-inset-right);
+    --safe-area-inset-top: env(safe-area-inset-top, 0px);
+    --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-inset-left: env(safe-area-inset-left, 0px);
+    --safe-area-inset-right: env(safe-area-inset-right, 0px);
   }
 }
 

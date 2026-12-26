@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use tracing::{debug, error, info, warn};
 
+use crate::utils::keychain_policy::keychain_access_allowed;
+
 const SERVICE_NAME: &str = "hula-messenger";
 const KEY_NAME: &str = "token-encryption-key";
 
@@ -287,6 +289,94 @@ fn remove_key_file() {
     }
 }
 
+/// 标记：ad-hoc 构建已把主密钥落盘到 `~/.tjg/master-key`，之后不再访问钥匙串。
+const ADHOC_KEYCHAIN_MIGRATION_MARKER: &str = "adhoc-keychain-migrated";
+
+fn adhoc_migration_marker_path() -> PathBuf {
+    storage_root()
+        .join(".tjg")
+        .join(ADHOC_KEYCHAIN_MIGRATION_MARKER)
+}
+
+fn write_adhoc_migration_marker() {
+    let path = adhoc_migration_marker_path();
+    if let Some(parent) = path.parent()
+        && let Err(e) = fs::create_dir_all(parent)
+    {
+        warn!(
+            "Failed to create directory for ad-hoc keychain migration marker: {:?}",
+            e
+        );
+        return;
+    }
+    if let Err(e) = fs::write(
+        &path,
+        "ad-hoc build: master key migrated to file fallback\n",
+    ) {
+        warn!("Failed to write ad-hoc keychain migration marker: {:?}", e);
+    }
+}
+
+/// ad-hoc 签名构建的主密钥解析：优先文件，不反复访问钥匙串。
+///
+/// 首次（无标记）读取一次钥匙串以迁移既有主密钥，成功后落盘 `~/.tjg/master-key`
+/// 并写标记；此后即使重建导致 CDHash 变化也不再访问钥匙串。
+fn load_master_key_adhoc() -> [u8; 32] {
+    if adhoc_migration_marker_path().exists()
+        && let Some(key) = load_key_from_file()
+    {
+        info!("Using master key from file fallback (ad-hoc build skips keychain)");
+        let _ = MASTER_KEY_ORIGIN.set(MasterKeyOrigin::LegacyFile);
+        return key;
+    }
+
+    let keychain = load_key_from_keychain();
+
+    if let KeychainLoad::Found(key) = keychain {
+        save_key_to_file(&key);
+        if load_key_from_file().is_some() {
+            write_adhoc_migration_marker();
+        }
+        info!(
+            "Migrated master key from keychain into file fallback for ad-hoc build; \
+             keychain will not be accessed on subsequent starts"
+        );
+        let _ = MASTER_KEY_ORIGIN.set(MasterKeyOrigin::Keychain);
+        return key;
+    }
+
+    if let Some(key) = load_key_from_file() {
+        if matches!(keychain, KeychainLoad::NoEntry) {
+            write_adhoc_migration_marker();
+        }
+        info!("Successfully retrieved encryption key from file fallback");
+        let _ = MASTER_KEY_ORIGIN.set(MasterKeyOrigin::LegacyFile);
+        return key;
+    }
+
+    warn!("No encryption key found in keyring or file, generating new key");
+    let mut key = [0u8; MASTER_KEY_LEN];
+    OsRng.fill_bytes(&mut key);
+    save_key_to_file(&key);
+    match keychain {
+        KeychainLoad::Inaccessible => {
+            warn!(
+                "Keyring entry is inaccessible but exists: generated an independent master key \
+                 saved to the 0600 file and will NOT overwrite the keyring entry; \
+                 existing ciphertexts stay undecryptable until the keyring recovers"
+            );
+            let _ = MASTER_KEY_ORIGIN.set(MasterKeyOrigin::GeneratedKeychainInaccessible);
+        }
+        KeychainLoad::NoEntry | KeychainLoad::Found(_) => {
+            if load_key_from_file().is_some() {
+                write_adhoc_migration_marker();
+            }
+            let _ = MASTER_KEY_ORIGIN.set(MasterKeyOrigin::GeneratedFirstRun);
+        }
+    }
+    key
+}
+
 /// 获取或生成主加密密钥
 ///
 /// 优先级：系统钥匙串 > 旧版文件 fallback（读取后迁移进钥匙串）> 新生成随机密钥。
@@ -296,8 +386,15 @@ fn remove_key_file() {
 ///   生成 256 位均匀随机主密钥；
 /// - 主密钥首选钥匙串托管，旧版 `~/.tjg/master-key` 明文文件在迁移成功后删除；
 /// - 只有钥匙串写入且读回验证失败时，才保留 0600 文件作为降级（否则会丢密钥）。
+///
+/// macOS ad-hoc 签名构建（`signingIdentity: "-"`）每次重建 CDHash 都会变化，
+/// 钥匙串 ACL 失效会导致反复授权弹窗，因此这类构建改走 `load_master_key_adhoc`。
 fn get_master_key() -> &'static [u8; 32] {
     MASTER_KEY.get_or_init(|| {
+        if !keychain_access_allowed() {
+            return load_master_key_adhoc();
+        }
+
         let keychain = load_key_from_keychain();
 
         // 1. 系统钥匙串优先

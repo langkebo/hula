@@ -15,7 +15,15 @@
     </div>
     <div class="e2ee-notice__actions">
       <button
-        v-if="status === 'failed'"
+        v-if="crossSigningKeysLost"
+        type="button"
+        class="e2ee-notice__action e2ee-notice__action--primary"
+        data-testid="e2ee-notice-reset-cross-signing"
+        @click="emit('resetCrossSigning')">
+        {{ t('e2ee.unverified.action_reset') }}
+      </button>
+      <button
+        v-else-if="status === 'failed'"
         type="button"
         class="e2ee-notice__action e2ee-notice__action--primary"
         data-testid="e2ee-notice-retry"
@@ -103,6 +111,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEncryption } from '@/composables/encryption/useEncryption'
 import { useRoomStrictness } from '@/composables/encryption/useRoomStrictness'
+import {
+  type CrossSigningState,
+  classifyCrossSigningState,
+  isCrossSigningKeysLost
+} from '@/services/matrix/crypto/crossSigningState'
 
 const { t } = useI18n()
 
@@ -112,13 +125,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   manageDevices: []
+  resetCrossSigning: []
 }>()
 
-const { isRoomEncrypted } = useEncryption()
+const { isRoomEncrypted, getCrossSigningStatus } = useEncryption()
 const { unverifiedCount, unverifiedBreakdown, status, strictActive, roomOverride, setRoomStrict, refresh } =
   useRoomStrictness(() => props.roomId || null)
 
 const isEncrypted = ref(false)
+/** 交叉签名健康状态（O-6）：公钥存在但私钥丢失时提示重置，而不是笼统说「未验证」 */
+const crossSigningState = ref<CrossSigningState>('unknown')
+const crossSigningKeysLost = computed(() => isCrossSigningKeysLost(crossSigningState.value))
 const dismissed = ref(false)
 /**
  * 未验证设备提示折叠状态按房间持久化：折叠后仍保留紧凑的安全提示，
@@ -130,19 +147,23 @@ const COLLAPSED_PREFIX = 'tjg-e2ee-unverified-collapsed-'
 const STORAGE_KEY = computed(() => `tjg-e2ee-banner-dismissed-${props.roomId}`)
 
 const hasUnverified = computed(() => status.value === 'ready' && (unverifiedCount.value ?? 0) > 0)
-const noticeVisible = computed(() => !noticeCollapsed.value && (hasUnverified.value || status.value === 'failed'))
+const noticeVisible = computed(
+  () => !noticeCollapsed.value && (hasUnverified.value || status.value === 'failed' || crossSigningKeysLost.value)
+)
 const collapsedNoticeVisible = computed(
-  () => noticeCollapsed.value && (hasUnverified.value || status.value === 'failed')
+  () => noticeCollapsed.value && (hasUnverified.value || status.value === 'failed' || crossSigningKeysLost.value)
 )
 const showBanner = computed(() => !dismissed.value)
 
 const noticeTitle = computed(() => {
+  if (crossSigningKeysLost.value) return t('e2ee.unverified.title_keys_lost')
   if (status.value === 'failed') return t('e2ee.unverified.query_failed_title')
   if ((unverifiedBreakdown.value?.currentDeviceCount ?? 0) > 0) return t('e2ee.unverified.title_self')
   return t('e2ee.unverified.title', { count: unverifiedCount.value ?? 0 })
 })
 
 const breakdownText = computed(() => {
+  if (crossSigningKeysLost.value) return ''
   if (status.value !== 'ready' || !unverifiedBreakdown.value) return ''
   const breakdown = unverifiedBreakdown.value
   return t('e2ee.unverified.breakdown', {
@@ -153,6 +174,7 @@ const breakdownText = computed(() => {
 })
 
 const noticeDesc = computed(() => {
+  if (crossSigningKeysLost.value) return t('e2ee.unverified.desc_keys_lost')
   if (status.value === 'failed') return t('e2ee.unverified.query_failed_desc')
   if (strictActive.value) {
     return t('e2ee.unverified.strict_on_desc', { count: unverifiedCount.value ?? 0 })
@@ -161,9 +183,19 @@ const noticeDesc = computed(() => {
 })
 
 const collapsedLabel = computed(() => {
+  if (crossSigningKeysLost.value) return t('e2ee.unverified.title_keys_lost')
   if (status.value === 'failed') return t('e2ee.unverified.query_failed_title')
   return t('e2ee.unverified.collapsed', { count: unverifiedCount.value ?? 0 })
 })
+
+async function loadCrossSigningState() {
+  if (typeof getCrossSigningStatus !== 'function') return
+  try {
+    crossSigningState.value = classifyCrossSigningState(await getCrossSigningStatus())
+  } catch {
+    crossSigningState.value = 'unknown'
+  }
+}
 
 function dismiss() {
   dismissed.value = true
@@ -203,6 +235,7 @@ function readCollapsed(roomId: string) {
 onMounted(async () => {
   dismissed.value = readDismissed(props.roomId)
   noticeCollapsed.value = readCollapsed(props.roomId)
+  void loadCrossSigningState()
   if (props.roomId) {
     isEncrypted.value = await isRoomEncrypted(props.roomId)
   }

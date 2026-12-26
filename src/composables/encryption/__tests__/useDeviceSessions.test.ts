@@ -205,6 +205,28 @@ describe('useDeviceSessions', () => {
     expect(otherDevices.value.map((device) => device.deviceId)).toEqual(['OTHER'])
   })
 
+  it('等待 DeviceManager 就绪后再读取会话用户，避免冷启动 userId 为空阻断设备验证', async () => {
+    let ready = false
+    getCurrentSessionContextMock.mockImplementation(() =>
+      ready ? { userId: '@alice:example.com', deviceId: 'CURRENT' } : { userId: null, deviceId: null }
+    )
+    getCurrentDeviceIdMock.mockImplementation(() => (ready ? 'CURRENT' : null))
+    waitForDeviceManagerMock.mockImplementation(async () => {
+      ready = true
+      return true
+    })
+    const { devices, userId, currentDeviceId, loadDevices, startVerification } = useDeviceSessions()
+
+    await expect(loadDevices()).resolves.toBe(true)
+
+    expect(userId.value).toBe('@alice:example.com')
+    expect(currentDeviceId.value).toBe('CURRENT')
+    expect(getUserDeviceIdsWithKeysMock).toHaveBeenCalledWith('@alice:example.com')
+    expect(devices.value).toHaveLength(2)
+    startSasVerificationMock.mockResolvedValue('tx-1')
+    await expect(startVerification('OTHER')).resolves.toBe('tx-1')
+  })
+
   it('批量删除时过滤当前设备，避免 SDK 整批拒绝（K-76）', async () => {
     const { loadDevices, deleteDevices } = useDeviceSessions()
     await loadDevices()

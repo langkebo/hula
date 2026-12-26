@@ -51,7 +51,9 @@ class MatrixRoomQueryService extends BaseMatrixService {
   /** 获取客户端缓存的全部房间 */
   async getRooms(): Promise<Room[]> {
     try {
-      return this.getClient().getRooms()
+      const client =
+        this.getProvider().getClient() ?? (await this.getProvider().waitForClientReady({ timeoutMs: 10000 }))
+      return client.getRooms()
     } catch (err) {
       logger.error(`[MatrixRoom] 获取房间列表失败: ${err}`)
       throw err

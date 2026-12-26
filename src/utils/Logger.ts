@@ -270,9 +270,20 @@ class Logger {
   private formatMessage(level: LogLevel, message: string, ...args: unknown[]): string {
     const timestamp = new Date().toISOString()
     const redactedArgs = args.map((a) => Logger.redactObject(a))
-    const formattedArgs = redactedArgs.length > 0 ? ` ${redactedArgs.map(serializeLogArg).join(' ')}` : ''
-    const raw = `[${timestamp}] [${level.toUpperCase()}] [${this.context}] ${message}${formattedArgs}`
-    return Logger.sanitize(raw)
+    const formattedArgList = redactedArgs.map((arg) => {
+      const serialized = serializeLogArg(arg)
+      return serialized.length > Logger.MAX_ARG_CHARS ? `[omitted long value: ${serialized.length} chars]` : serialized
+    })
+    const formattedArgs = formattedArgList.length > 0 ? ` ${formattedArgList.join(' ')}` : ''
+    const safeMessage =
+      message.length > Logger.MAX_MESSAGE_CHARS
+        ? `${message.slice(0, Logger.MAX_MESSAGE_CHARS)}...[truncated ${message.length} chars]`
+        : message
+    const raw = `[${timestamp}] [${level.toUpperCase()}] [${this.context}] ${safeMessage}${formattedArgs}`
+    const sanitized = Logger.sanitize(raw)
+    return sanitized.length > Logger.MAX_FORMATTED_CHARS
+      ? `${sanitized.slice(0, Logger.MAX_FORMATTED_CHARS)}...[truncated]`
+      : sanitized
   }
 
   private writeConsole(level: LogLevel, message: string, ...args: unknown[]): void {
@@ -282,7 +293,11 @@ class Logger {
     const style = CONSOLE_STYLES[level] || ''
     const prefix = `[${timestamp}] [${level.toUpperCase()}] [${this.context}]`
 
-    const consoleArgs: unknown[] = [`%c${prefix}`, style, message, ...args]
+    // iOS WebKit/JSC 在 console 输出超长 rope 字符串时会触发 SIGBUS 崩溃，
+    // 统一转换为有界字符串后再交给控制台，避免把大对象/长字符串原样传入。
+    const safeMessage = Logger.toConsoleSafeValue(message)
+    const safeArgs = args.map((arg) => Logger.toConsoleSafeValue(arg))
+    const consoleArgs: unknown[] = [`%c${prefix}`, style, safeMessage, ...safeArgs]
 
     switch (level) {
       case 'trace':
@@ -306,6 +321,25 @@ class Logger {
         console.error(...consoleArgs)
         break
     }
+  }
+
+  private static readonly CONSOLE_MAX_CHARS = 2000
+  private static readonly MAX_ARG_CHARS = 6000
+  private static readonly MAX_MESSAGE_CHARS = 8000
+  private static readonly MAX_FORMATTED_CHARS = 12000
+
+  private static toConsoleSafeValue(value: unknown): unknown {
+    if (value === null || value === undefined) return value
+    const valueType = typeof value
+    if (valueType === 'number' || valueType === 'boolean' || valueType === 'bigint') return value
+    if (valueType === 'string') {
+      const text = value as string
+      return text.length > Logger.CONSOLE_MAX_CHARS ? `[omitted long string: ${text.length} chars]` : text
+    }
+    const serialized = serializeLogArg(Logger.redactObject(value))
+    return serialized.length > Logger.CONSOLE_MAX_CHARS
+      ? `[omitted long value: ${serialized.length} chars]`
+      : serialized
   }
 
   private async logToTauriPlugin(level: LogLevel, formattedMessage: string): Promise<void> {

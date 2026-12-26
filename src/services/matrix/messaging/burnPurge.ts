@@ -204,7 +204,8 @@ export async function purgeLocalDeadline(
   eventId: string,
   roomId: string,
   mediaUrls: string[] = [],
-  service: BurnPurgeService = burnPurgeService
+  service: BurnPurgeService = burnPurgeService,
+  reason: BurnPurgeReason = 'local-deadline'
 ): Promise<void> {
   if (!userId || !eventId || !roomId) return
   const entry = getBurnEntry(userId, eventId)
@@ -224,6 +225,6 @@ export async function purgeLocalDeadline(
             updatedAt: Date.now()
           }
     ],
-    'local-deadline'
+    reason
   )
 }

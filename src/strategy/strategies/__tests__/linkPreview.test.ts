@@ -45,7 +45,7 @@ describe('LinkPreviewMessageStrategyImpl', () => {
     )
   })
 
-  it('buildMessageBody renders HTML anchor and MSC2788 metadata', () => {
+  it('buildMessageBody returns client link preview body for optimistic rendering', () => {
     const body = strategy.buildMessageBody(
       {
         type: MsgEnum.LINK_PREVIEW,
@@ -57,14 +57,11 @@ describe('LinkPreviewMessageStrategyImpl', () => {
       },
       null
     )
-    expect(body.msgtype).toBe('m.text')
-    expect(body.body).toBe('https://x.com')
-    expect(body.formatted_body).toBe('<a href="https://x.com">Hi</a>')
-    const ext = body['org.matrix.msc2788.room.message'] as Record<string, unknown>
-    expect(ext.url).toBe('https://x.com')
-    expect(ext.title).toBe('Hi')
-    expect(ext.description).toBe('d')
-    expect(ext.image_url).toBe('i')
-    expect(ext.site_name).toBe('s')
+    expect(body.url).toBe('https://x.com')
+    expect(body.title).toBe('Hi')
+    expect(body.description).toBe('d')
+    expect(body.imageUrl).toBe('i')
+    expect(body.siteName).toBe('s')
+    expect(body.msgtype).toBeUndefined()
   })
 })

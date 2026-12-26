@@ -2,6 +2,7 @@ import type { Room, RoomMember } from '@/services/matrix/sdk'
 import { offlineQueueService } from '@/services/offline/OfflineQueueService'
 import { createLogger } from '@/utils/Logger'
 import { unknownToObject } from '@/utils/typeGuard'
+import { forceDiscardRoomSession } from '../crypto/forceDiscardRoomSession'
 import { matrixClientService } from '../MatrixClientService'
 
 const logger = createLogger('MembershipService')
@@ -161,6 +162,56 @@ export class MatrixRoomMembershipService {
     }
   }
 
+  /**
+   * 解散群聊：写 `m.room.tombstone`、移除其他成员并由群主退出房间。
+   *
+   * Matrix 客户端协议没有独立的删除房间接口，群主解散需由客户端完成三步：
+   * 1. 逐个踢出 join/invite 成员（单个失败仅告警，不阻断解散）；
+   * 2. 写入 `m.room.tombstone` 标记房间已解散；
+   * 3. 群主退出房间并轮换 outbound Megolm 会话。
+   *
+   * 离线时不入队（多步操作无法可靠重放），直接拒绝。
+   */
+  async dissolveRoom(roomId: string, reason?: string): Promise<void> {
+    if (!navigator.onLine) {
+      logger.warn(`[MatrixRoom] 离线状态，无法解散房间: ${roomId}`)
+      throw new Error('离线状态下无法解散房间')
+    }
+
+    const client = this.getClient(false)
+    try {
+      const room = client.getRoom(roomId)
+      if (!room) throw new Error('房间不存在')
+      const selfId = client.getUserId()
+      if (!selfId) throw new Error('当前用户未初始化')
+
+      const targets = [...room.getMembersWithMembership('join'), ...room.getMembersWithMembership('invite')].filter(
+        (member) => member.userId !== selfId
+      )
+
+      for (const target of targets) {
+        try {
+          await client.kick(roomId, target.userId, reason)
+        } catch (err) {
+          logger.warn(`[MatrixRoom] 解散群聊时移除成员失败，继续执行: ${target.userId} <- ${roomId}: ${err}`)
+        }
+      }
+
+      await client.sendStateEvent(
+        roomId,
+        'm.room.tombstone',
+        { body: reason ?? 'This room has been dissolved', replacement_room: '' },
+        ''
+      )
+      await matrixClientService.leaveRoom(roomId)
+      await forceDiscardRoomSession(client, roomId)
+      logger.info(`[MatrixRoom] 解散房间成功: ${roomId}`)
+    } catch (err) {
+      logger.error(`[MatrixRoom] 解散房间失败: ${err}`)
+      throw err
+    }
+  }
+
   /** 邀请用户加入房间，离线时入队 */
   async inviteUser(roomId: string, userId: string): Promise<void> {
     if (!navigator.onLine) {
@@ -190,6 +241,7 @@ export class MatrixRoomMembershipService {
     const client = this.getClient(false)
     try {
       await client.kick(roomId, userId, reason)
+      await forceDiscardRoomSession(client, roomId)
       logger.info(`[MatrixRoom] 踢出用户成功: ${userId} <- ${roomId}`)
     } catch (err) {
       logger.error(`[MatrixRoom] 踢出用户失败: ${err}`)
@@ -208,6 +260,7 @@ export class MatrixRoomMembershipService {
     const client = this.getClient(false)
     try {
       await client.ban(roomId, userId, reason)
+      await forceDiscardRoomSession(client, roomId)
       logger.info(`[MatrixRoom] 封禁用户成功: ${userId} <- ${roomId}`)
     } catch (err) {
       logger.error(`[MatrixRoom] 封禁用户失败: ${err}`)

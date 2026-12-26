@@ -25,8 +25,10 @@
     "file": "File",
     "voice": "Voice",
     "video": "Video",
+    "video_message": "Video Message",
     "link_preview": "Link Preview",
-    "only_image": "Only images can be selected"
+    "only_image": "Only images can be selected",
+    "only_video": "Only videos can be selected"
   },
   "preview": {
     "forward_no_id": "Cannot forward: message ID is missing",

@@ -34,6 +34,7 @@ vi.mock('@/services/i18n', () => ({
 
 import { synapseFriendExtensionService } from '../../extensions/SynapseFriendExtensionService'
 import { matrixRoomActionFacade } from '../../room/RoomFacade'
+import { getFriendsGeneration } from '../friendEvents'
 import { matrixSpecialFriendService } from '../MatrixSpecialFriendService'
 
 const mockManager = {
@@ -50,10 +51,12 @@ const mockManager = {
 
 const mockSync = {
   ensureFriendManager: vi.fn(),
-  requireFriendManager: vi.fn()
+  requireFriendManager: vi.fn(),
+  updateSyncState: vi.fn()
 } as unknown as MatrixFriendSync & {
   ensureFriendManager: ReturnType<typeof vi.fn>
   requireFriendManager: ReturnType<typeof vi.fn>
+  updateSyncState: ReturnType<typeof vi.fn>
 }
 
 let operations: MatrixFriendOperations
@@ -65,6 +68,22 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks()
+})
+
+describe('写操作一致性收口', () => {
+  it('发送/取消好友请求成功后失效好友缓存并刷新同步状态', async () => {
+    mockSync.ensureFriendManager.mockResolvedValue(mockManager)
+    mockManager.sendFriendRequest.mockResolvedValue(undefined)
+    mockManager.cancelFriendRequest.mockResolvedValue(undefined)
+    const before = getFriendsGeneration()
+
+    await operations.sendFriendRequest('@a:example.org')
+    expect(getFriendsGeneration()).toBeGreaterThan(before)
+    expect(mockSync.updateSyncState).toHaveBeenCalledTimes(1)
+
+    await operations.cancelFriendRequest('@a:example.org')
+    expect(mockSync.updateSyncState).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('sendFriendRequest', () => {

@@ -18,6 +18,8 @@ export interface MatrixContact {
   hideMyPosts: boolean
   hideTheirPosts: boolean
   friendStatus?: FriendStatus | undefined
+  /** 仅有 DM 会话、不是好友（loadContacts/sync 重建时显式保留，避免被误删） */
+  isDmOnly?: boolean | undefined
   since?: number | undefined
   note?: string | undefined
 }

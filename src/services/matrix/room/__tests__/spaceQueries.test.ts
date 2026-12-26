@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MatrixClient, Room } from '../../sdk'
 import type { Space as SdkSpace, SpaceManager as SdkSpaceManager } from '../../sdk-compat'
-import { createSpaceQueries } from '../spaceQueries'
+import { createSpaceQueries, SpaceClientNotReadyError, SpaceQueryTimeoutError } from '../spaceQueries'
 
 vi.mock('../../MatrixClientService', () => ({
   matrixClientService: {
-    getClient: vi.fn()
+    getClient: vi.fn(),
+    waitForClientReady: vi.fn()
   }
 }))
 
@@ -44,6 +45,7 @@ interface MockedSpaceQueryManager {
   searchSpaces: ReturnType<typeof vi.fn>
   getUserSpaces: ReturnType<typeof vi.fn>
   getPublicSpaces: ReturnType<typeof vi.fn>
+  getSpaceStats: ReturnType<typeof vi.fn>
 }
 
 interface MockedManager {
@@ -56,7 +58,8 @@ function makeManager(): MockedManager {
       getRoomParentSpaces: vi.fn(),
       searchSpaces: vi.fn(),
       getUserSpaces: vi.fn(),
-      getPublicSpaces: vi.fn()
+      getPublicSpaces: vi.fn(),
+      getSpaceStats: vi.fn()
     }
   }
 }
@@ -126,11 +129,51 @@ describe('spaceQueries', () => {
       expect(result).toEqual([{ spaceId: '!u1:server', name: 'My Space', memberCount: 0, childCount: 0 }])
     })
 
-    it('returns [] when manager fails and no fallback client exists', async () => {
+    it('rejects when manager fails and no fallback rooms exist', async () => {
       manager.query.getUserSpaces.mockRejectedValue(new Error('manager down'))
       vi.mocked(matrixClientService.getClient).mockReturnValue(null)
       const queries = createSpaceQueries(getClient, getSpaceManager)
-      await expect(queries.getUserSpaces()).resolves.toEqual([])
+      await expect(queries.getUserSpaces()).rejects.toThrow('manager down')
+    })
+
+    it('uses vendor getSpaceStats counts and vendor join_rule fallback', async () => {
+      manager.query.getUserSpaces.mockResolvedValue([
+        { ...makeSdkSpace('!u1:server', 'My Space'), join_rule: 'public' } as unknown as SdkSpace
+      ])
+      manager.query.getSpaceStats.mockResolvedValue({ memberCount: 2, childCount: 1 })
+      const queries = createSpaceQueries(getClient, getSpaceManager)
+      const result = await queries.getUserSpaces()
+      expect(result).toEqual([
+        {
+          spaceId: '!u1:server',
+          name: 'My Space',
+          memberCount: 2,
+          childCount: 1,
+          joinRule: 'public'
+        }
+      ])
+    })
+
+    it('waits for client readiness before querying on cold start', async () => {
+      const coldClient = makeClientClient()
+      ;(getClient as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw new Error('客户端未初始化')
+      })
+      vi.mocked(matrixClientService.waitForClientReady).mockResolvedValue(coldClient)
+      manager.query.getUserSpaces.mockResolvedValue([makeSdkSpace('!cold:server', 'Cold Space')])
+      const queries = createSpaceQueries(getClient, getSpaceManager)
+      const result = await queries.getUserSpaces()
+      expect(matrixClientService.waitForClientReady).toHaveBeenCalledWith({ timeoutMs: 3000 })
+      expect(result[0].spaceId).toBe('!cold:server')
+    })
+
+    it('rejects with SpaceClientNotReadyError when client never becomes ready', async () => {
+      ;(getClient as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw new Error('客户端未初始化')
+      })
+      vi.mocked(matrixClientService.waitForClientReady).mockRejectedValue(new Error('timeout'))
+      const queries = createSpaceQueries(getClient, getSpaceManager)
+      await expect(queries.getUserSpaces()).rejects.toBeInstanceOf(SpaceClientNotReadyError)
     })
 
     it('falls back to local rooms when manager fails and a client exists', async () => {
@@ -145,14 +188,14 @@ describe('spaceQueries', () => {
       expect(result[0].spaceId).toBe('!uA:server')
     })
 
-    it('returns [] when manager times out and no fallback client exists', async () => {
+    it('rejects with SpaceQueryTimeoutError when manager times out and no fallback rooms exist', async () => {
       vi.useFakeTimers()
       manager.query.getUserSpaces.mockReturnValue(new Promise<never>(() => {}))
       vi.mocked(matrixClientService.getClient).mockReturnValue(null)
       const queries = createSpaceQueries(getClient, getSpaceManager)
-      const promise = queries.getUserSpaces()
+      const assertion = expect(queries.getUserSpaces()).rejects.toBeInstanceOf(SpaceQueryTimeoutError)
       await vi.advanceTimersByTimeAsync(3000)
-      await expect(promise).resolves.toEqual([])
+      await assertion
       vi.useRealTimers()
     })
   })
@@ -164,6 +207,15 @@ describe('spaceQueries', () => {
       const result = await queries.getPublicSpaces()
       expect(result).toEqual([{ spaceId: '!pub1:server', name: 'Public 1', memberCount: 0, childCount: 0 }])
       expect(manager.query.getPublicSpaces).toHaveBeenCalledWith({ limit: 50 })
+    })
+
+    it('enriches public spaces with vendor member/child counts', async () => {
+      manager.query.getPublicSpaces.mockResolvedValue({ spaces: [makeSdkSpace('!pub1:server', 'Public 1')] })
+      manager.query.getSpaceStats.mockResolvedValue({ memberCount: 2, childCount: 1 })
+      const queries = createSpaceQueries(getClient, getSpaceManager)
+      const result = await queries.getPublicSpaces()
+      expect(result).toEqual([{ spaceId: '!pub1:server', name: 'Public 1', memberCount: 2, childCount: 1 }])
+      expect(manager.query.getSpaceStats).toHaveBeenCalledWith('!pub1:server')
     })
 
     it('returns public spaces from manager response.chunk', async () => {

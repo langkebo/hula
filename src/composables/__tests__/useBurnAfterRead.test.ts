@@ -25,8 +25,9 @@ vi.mock('@/stores/domains/settings/setting', () => ({
 
 // markMessageRead 成功后会用当前用户写本地焚毁账本；测试环境没有 Pinia，
 // 这里提供最小实现，避免 useUserStore() 抛错被 catch 成 false。
+const userStoreMock: { userInfo: { uid: string } | undefined } = { userInfo: undefined }
 vi.mock('@/stores/domains/user/user', () => ({
-  useUserStore: () => ({ userInfo: undefined })
+  useUserStore: () => userStoreMock
 }))
 
 const { chatMessages } = vi.hoisted(() => ({
@@ -36,8 +37,9 @@ const { chatMessages } = vi.hoisted(() => ({
   >
 }))
 
+const deleteMsgMock = vi.fn()
 vi.mock('@/stores/domains/chat/chat', () => ({
-  useChatStore: () => ({ getMessage: (id: string) => chatMessages[id] })
+  useChatStore: () => ({ getMessage: (id: string) => chatMessages[id], deleteMsg: deleteMsgMock })
 }))
 
 const getBurnSettingsMock = vi.fn()
@@ -49,6 +51,8 @@ const cancelBurnMock = vi.fn()
 const getPendingBurnsMock = vi.fn()
 const setBurnConfigMock = vi.fn()
 const notifyBurnReadToSenderMock = vi.fn()
+const burnMessageMock = vi.fn()
+const purgeLocalDeadlineMock = vi.fn()
 const sendReadReceiptByEventIdMock = vi.fn()
 const sendBurnReadReceiptMock = vi.fn()
 const isSendReadReceiptsEnabledMock = vi.fn(() => true)
@@ -63,8 +67,14 @@ vi.mock('@/services/matrix/messaging/MatrixBurnAfterReadService', () => ({
     cancelBurn: (...args: unknown[]) => cancelBurnMock(...args),
     getPendingBurns: (...args: unknown[]) => getPendingBurnsMock(...args),
     setBurnConfig: (...args: unknown[]) => setBurnConfigMock(...args),
-    notifyBurnReadToSender: (...args: unknown[]) => notifyBurnReadToSenderMock(...args)
+    notifyBurnReadToSender: (...args: unknown[]) => notifyBurnReadToSenderMock(...args),
+    burnMessage: (...args: unknown[]) => burnMessageMock(...args)
   }
+}))
+
+vi.mock('@/services/matrix/messaging/burnPurge', () => ({
+  BURNED_NOTICE_MS: 2500,
+  purgeLocalDeadline: (...args: unknown[]) => purgeLocalDeadlineMock(...args)
 }))
 
 // 回执开关：开启时走 m.read（房间广播），关闭时走 to-device 定向信号。
@@ -99,6 +109,10 @@ describe('useBurnAfterRead', () => {
     setBurnConfigMock.mockReset()
     notifyBurnReadToSenderMock.mockReset()
     notifyBurnReadToSenderMock.mockResolvedValue(true)
+    burnMessageMock.mockReset()
+    deleteMsgMock.mockReset()
+    purgeLocalDeadlineMock.mockReset()
+    purgeLocalDeadlineMock.mockResolvedValue(undefined)
     sendReadReceiptByEventIdMock.mockReset()
     sendReadReceiptByEventIdMock.mockResolvedValue(undefined)
     sendBurnReadReceiptMock.mockReset()
@@ -110,6 +124,44 @@ describe('useBurnAfterRead', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('burnNow', () => {
+    it('调用服务层立即焚毁并走 manual 清理管线', async () => {
+      burnMessageMock.mockResolvedValue(true)
+      const { burnNow } = useBurnAfterRead()
+      const result = await burnNow('!room:test', '$event1')
+      expect(result).toBe(true)
+      expect(burnMessageMock).toHaveBeenCalledWith('$event1', false)
+      // 无用户上下文时直接本地删除内存消息，不抛错
+      expect(purgeLocalDeadlineMock).not.toHaveBeenCalled()
+    })
+
+    it('服务层返回成功时带用户上下文走 manual 清理', async () => {
+      userStoreMock.userInfo = { uid: '@me:test' }
+      burnMessageMock.mockResolvedValue(true)
+      const { burnNow } = useBurnAfterRead()
+      const result = await burnNow('!room:test', '$event2')
+      expect(result).toBe(true)
+      expect(burnMessageMock).toHaveBeenCalledWith('$event2', false)
+      expect(purgeLocalDeadlineMock).toHaveBeenCalledWith('@me:test', '$event2', '!room:test', [], undefined, 'manual')
+      userStoreMock.userInfo = undefined
+    })
+
+    it('服务层失败返回 false 且不触发清理', async () => {
+      burnMessageMock.mockResolvedValue(false)
+      const { burnNow } = useBurnAfterRead()
+      const result = await burnNow('!room:test', '$event3')
+      expect(result).toBe(false)
+      expect(purgeLocalDeadlineMock).not.toHaveBeenCalled()
+    })
+
+    it('缺少房间或事件 ID 直接返回 false，不调用服务层', async () => {
+      const { burnNow } = useBurnAfterRead()
+      expect(await burnNow('', '$event4')).toBe(false)
+      expect(await burnNow('!room:test', '')).toBe(false)
+      expect(burnMessageMock).not.toHaveBeenCalled()
+    })
   })
 
   describe('isRoomBurnEnabled', () => {

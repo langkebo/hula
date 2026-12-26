@@ -11,6 +11,7 @@ import { createLogger } from '@/utils/Logger'
 import { getCacheBaseDir, getImageCache } from '@/utils/PathUtil.ts'
 import { removeTempFile } from '@/utils/TempFileManager'
 import { useUpload } from '../common/useUpload'
+import { isWebVoiceRecordingSupported, startWebVoiceRecording, type WebVoiceRecordingHandle } from './webVoiceRecorder'
 
 const logger = createLogger('VoiceRecordRust')
 
@@ -46,6 +47,13 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
   /** 录音时长上限（秒），来自服务端语音配置，默认 60 秒（VEN-01） */
   const maxDuration = ref(60)
   let voiceConfigLoaded = false
+  let webRecording: WebVoiceRecordingHandle | null = null
+
+  /**
+   * Android 走 Web MediaRecorder：Rust 插件 cpal/Oboe 依赖 ndk-context，而 Tauri v2 Android
+   * 运行时未初始化该上下文（D-37）；WebView 的 AUDIO_CAPTURE 权限请求已由 RustWebChromeClient 处理。
+   */
+  const useWebRecorder = () => import.meta.env.TAURI_ENV_PLATFORM === 'android' && isWebVoiceRecordingSupported()
 
   /** 最短可发送录音时长（秒），低于该值视为误触 */
   const MIN_VOICE_DURATION_SECONDS = 1
@@ -72,9 +80,13 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
         await stopRecordingAudio()
       }
 
-      // 同步服务端语音配置（仅首次），随后调用Rust后端开始录音
+      // 同步服务端语音配置（仅首次），随后开始录音
       await syncVoiceConfig()
-      await startRecording()
+      if (useWebRecorder()) {
+        webRecording = await startWebVoiceRecording()
+      } else {
+        await startRecording()
+      }
       isRecording.value = true
       startTime.value = Date.now()
       recordingTime.value = 0
@@ -120,6 +132,10 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
 
       options.onStart?.()
     } catch (error) {
+      if (webRecording) {
+        await webRecording.cancel().catch(() => {})
+        webRecording = null
+      }
       logger.error('开始录音失败:', error)
       const kind: VoiceRecordErrorKind = isPermissionDenied(error) ? 'permission' : 'unknown'
       showFeedback(kind === 'permission' ? '麦克风权限被拒绝，请在系统设置中开启' : '录音失败', 'error')
@@ -132,8 +148,22 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
     try {
       if (!isRecording.value) return
 
-      // 调用Rust后端停止录音
-      const audioPath = await stopRecording()
+      let audioPath: string | null = null
+      let audioData: ArrayBuffer | null = null
+
+      if (webRecording) {
+        const recording = webRecording
+        webRecording = null
+        const recordedBlob = await recording.stop()
+        audioData = await recordedBlob.arrayBuffer()
+      } else {
+        // 调用Rust后端停止录音
+        audioPath = await stopRecording()
+        if (audioPath) {
+          const bytes = await readFile(audioPath)
+          audioData = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+        }
+      }
 
       isRecording.value = false
       const duration = (Date.now() - startTime.value) / 1000
@@ -151,13 +181,10 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
         audioMonitor.value = null
       }
 
-      // 如果有音频文件路径，处理并显示录音结果
-      if (audioPath) {
-        // 读取录音文件
-        const audioData = await readFile(audioPath)
-
+      // 如果有音频数据或临时文件路径，处理并显示录音结果
+      if (audioData) {
         // 获取原始音频信息
-        const originalInfo = await getAudioInfo(audioData.buffer as ArrayBuffer)
+        const originalInfo = await getAudioInfo(audioData)
         logger.debug('原始音频信息:', {
           duration: `${originalInfo.duration.toFixed(2)}秒`,
           sampleRate: `${originalInfo.sampleRate}Hz`,
@@ -166,7 +193,7 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
         })
 
         // 压缩音频为MP3格式
-        const compressedBlob = await compressAudioToMp3(audioData.buffer as ArrayBuffer, {
+        const compressedBlob = await compressAudioToMp3(audioData, {
           channels: 1, // 单声道
           sampleRate: 22050, // 降低采样率
           bitRate: 64 // 较低比特率
@@ -183,7 +210,9 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
         // 过短或空文件不发送：避免产生 0 字节 / 无意义的语音消息
         if (duration < MIN_VOICE_DURATION_SECONDS || compressedBlob.size === 0) {
           logger.warn('录音过短或为空，已丢弃:', { duration, size: compressedBlob.size })
-          await removeTempFile(audioPath, { reason: '删除过短录音文件失败' })
+          if (audioPath) {
+            await removeTempFile(audioPath, { reason: '删除过短录音文件失败' })
+          }
           options.onError?.('unknown', '录音时间过短')
           return
         }
@@ -192,14 +221,23 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
         const cachedPath = await saveAudioToCache(compressedBlob)
         if (cachedPath) {
           options.onStop?.(compressedBlob, duration, cachedPath)
-          await removeTempFile(audioPath, { reason: '删除原始录音文件失败' })
-        } else {
+          if (audioPath) {
+            await removeTempFile(audioPath, { reason: '删除原始录音文件失败' })
+          }
+        } else if (audioPath) {
           // 缓存失败：回退到临时文件，仍允许本次发送
           options.onStop?.(compressedBlob, duration, audioPath)
+        } else {
+          logger.error('保存录音缓存失败，且无临时文件可回退')
+          options.onError?.('unknown', '保存录音失败')
         }
       }
     } catch (error) {
       logger.error('停止录音或压缩失败:', error)
+      if (webRecording) {
+        await webRecording.cancel().catch(() => {})
+        webRecording = null
+      }
 
       // 确保录音状态被正确重置
       isRecording.value = false
@@ -225,8 +263,14 @@ export const useVoiceRecordRust = (options: VoiceRecordRustOptions = {}) => {
     try {
       if (!isRecording.value) return
 
-      // 调用Rust后端停止录音，但不处理返回的音频文件
-      await stopRecording()
+      // 停止录音但不处理音频数据
+      if (webRecording) {
+        const recording = webRecording
+        webRecording = null
+        await recording.cancel()
+      } else {
+        await stopRecording()
+      }
       logger.debug('取消录音')
 
       isRecording.value = false

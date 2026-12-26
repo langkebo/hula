@@ -15,6 +15,7 @@ vi.mock('@/services/matrix/room/RoomFacade', () => ({
     kickUser: vi.fn(),
     banUser: vi.fn(),
     leaveRoom: vi.fn(),
+    dissolveRoom: vi.fn(),
     forgetRoom: vi.fn()
   }
 }))
@@ -67,5 +68,18 @@ describe('GroupLifecycle.clearAllData', () => {
     expect(matrixRoomActionFacade.kickUser).toHaveBeenCalledWith('!a:hs', '@v:hs', undefined)
     expect(ctx.membersMap['!a:hs']).toHaveLength(1)
     expect(ctx.groupInfoMap['!a:hs']).toMatchObject({ memberNum: 1, memberCount: 1 })
+  })
+
+  it('解散群调用 dissolveRoom 并清理本地群缓存', async () => {
+    const ctx = makeCtx()
+    vi.mocked(matrixRoomActionFacade.dissolveRoom).mockResolvedValueOnce(undefined)
+    const lifecycle = createGroupLifecycle(ctx as never)
+
+    const ok = await lifecycle.dissolveGroup('!a:hs')
+
+    expect(ok).toBe(true)
+    expect(matrixRoomActionFacade.dissolveRoom).toHaveBeenCalledWith('!a:hs')
+    expect(ctx.membersMap['!a:hs']).toBeUndefined()
+    expect(ctx.groupInfoMap['!a:hs']).toBeUndefined()
   })
 })

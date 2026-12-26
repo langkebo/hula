@@ -100,7 +100,7 @@
           <div
             v-resize="handleSize"
             v-if="(visibleMenu && visibleMenu.length > 0) || (visibleSpecialMenu && visibleSpecialMenu.length > 0)"
-            class="max-w-70vw grid grid-cols-5 gap-5px h-auto!">
+            class="max-w-[calc(100vw-16px)] grid grid-cols-5 gap-4px h-auto!">
             <div
               role="button"
               tabindex="0"
@@ -111,13 +111,13 @@
               v-for="item in visibleMenu"
               :key="getMenuItemProp(item, 'label')"
               :aria-disabled="isMenuItemDisabled(item)"
-              class="w-45px h-45px flex justify-center items-center"
+              class="w-56px h-45px flex justify-center items-center"
               :class="{ 'opacity-50': isMenuItemDisabled(item) }">
-              <div class="flex w-45px flex-col active:bg-[--tjg-menu-hover] justify-center items-center max-h-45px">
+              <div class="flex w-56px flex-col active:bg-[--tjg-menu-hover] justify-center items-center max-h-45px">
                 <svg class="w-18px w-18px" aria-hidden="true">
                   <use :href="`#${getMenuItemProp(item, 'icon')}`"></use>
                 </svg>
-                <p class="h-24px text-12px">{{ getMenuItemProp(item, 'label') }}</p>
+                <p class="h-24px leading-24px text-11px whitespace-nowrap">{{ getMenuItemProp(item, 'label') }}</p>
                 <svg v-if="shouldShowArrow(item)" class="arrow-icon w-18px w-18px" aria-hidden="true">
                   <use href="#right"></use>
                 </svg>
@@ -133,11 +133,11 @@
               @keydown.space.prevent="handleClick(item)"
               v-for="item in mobileSpecialMenu"
               :key="`special-${getMenuItemProp(item, 'label')}`"
-              class="w-45px h-45px flex justify-center items-center"
+              class="w-56px h-45px flex justify-center items-center"
               :class="getMenuItemProp(item, 'icon') === 'delete' ? 'text-[--tjg-color-danger-500]' : ''">
-              <div class="flex w-45px flex-col active:bg-[--tjg-menu-hover] justify-center items-center max-h-45px">
+              <div class="flex w-56px flex-col active:bg-[--tjg-menu-hover] justify-center items-center max-h-45px">
                 <svg class="w-18px" aria-hidden="true"><use :href="`#${getMenuItemProp(item, 'icon')}`"></use></svg>
-                <p class="h-24px text-12px">{{ getMenuItemProp(item, 'label') }}</p>
+                <p class="h-24px leading-24px text-11px whitespace-nowrap">{{ getMenuItemProp(item, 'label') }}</p>
               </div>
             </div>
           </div>

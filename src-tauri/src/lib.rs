@@ -527,8 +527,30 @@ fn setup_mobile() {
     //     // Create the cache.
     //     .build();
 
-    let app = match tauri::Builder::default()
-        .init_plugin()
+    let builder = tauri::Builder::default().init_plugin();
+    // D-36：iOS WebContent 被 JSC/WebKit 终止（如 PAC_EXCEPTION）时显式记录并重载，
+    // 避免仅依赖 Wry 默认处理而丢失诊断信息；根因在 WebKit 引擎层，此处为应用侧恢复兜底。
+    #[cfg(target_os = "ios")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
+        static TERMINATION_COUNT: AtomicU32 = AtomicU32::new(0);
+        let count = TERMINATION_COUNT
+            .fetch_add(1, AtomicOrdering::SeqCst)
+            .saturating_add(1);
+        tracing::error!(
+            "[D-36] iOS WebContent process terminated (count={}), reloading webview={}",
+            count,
+            webview.label()
+        );
+        if let Err(e) = webview.reload() {
+            tracing::error!(
+                "[D-36] Failed to reload after WebContent termination: {}",
+                e
+            );
+        }
+    });
+
+    let app = match builder
         .setup(move |app| {
             let app_handle = app.handle().clone();
             // Android 上为 no-op（见上方说明），iOS 调用原生 C 函数，桌面无操作
@@ -555,7 +577,12 @@ fn setup_mobile() {
         }
     };
 
-    app.run(|app_handle, event| {
+    // 移动端冷启动阶段（Activity 初始切换）tao 会误发一次 WindowEvent::Suspended，
+    // 之后既没有 Resumed 也没有真正的后台停留；若直接转发 system-backgrounded，
+    // 前端会把整个前台会话误判为后台（应用内提示条 G4 永不出现、L-01 前台抑制失效）。
+    // 启动 5 秒内的 Suspended 视为冷启动噪声忽略；真实退后台发生在启动完成之后。
+    let mobile_started_at = std::time::Instant::now();
+    app.run(move |app_handle, event| {
         // 移动端（Android/iOS）tao 的 Resume 在 tauri-runtime-wry 中映射为
         // RunEvent::WindowEvent(WindowEvent::Resumed)，而不是桌面端的 RunEvent::Resumed；
         // 两者都接住并转发 system-resumed，否则前端（权限状态刷新、Matrix 重连等）
@@ -586,6 +613,10 @@ fn setup_mobile() {
             }
         );
         if backgrounded {
+            if mobile_started_at.elapsed() < std::time::Duration::from_secs(5) {
+                tracing::info!("[LIFECYCLE] Ignore Suspended during cold start");
+                return;
+            }
             tracing::info!("[LIFECYCLE] System backgrounded, notifying frontend");
             if let Err(e) = app_handle.emit("system-backgrounded", ()) {
                 tracing::warn!("Failed to emit system-backgrounded event: {}", e);

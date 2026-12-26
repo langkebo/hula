@@ -49,6 +49,15 @@ function isFriendRequestConflict(err: unknown): boolean {
 export class MatrixFriendOperations {
   constructor(private readonly sync: MatrixFriendSync) {}
 
+  /**
+   * 写操作落地后的统一收口：失效好友读取缓存，并主动刷新同步状态。
+   * 刷新期间的旧代际响应会被 MatrixFriendSync 丢弃并补拉，避免 UI 被旧列表回写覆盖。
+   */
+  private notifyFriendStateChanged(): void {
+    bumpFriendsGeneration()
+    void this.sync.updateSyncState()
+  }
+
   /** 发送好友请求
    *
    * 降级策略（审计 §7 批次 B-4 / §8 B-4）：仅当**确证请求未到达服务端**（连接类错误）
@@ -66,10 +75,12 @@ export class MatrixFriendOperations {
         await synapseFriendExtensionService.sendFriendRequest(userId, reason, { idempotencyKey })
       }
       logger.info(`[MatrixFriend] 发送好友请求成功: ${userId}`)
+      this.notifyFriendStateChanged()
     } catch (err) {
       // 业务冲突（已存在待处理请求）属于幂等成功：不重发、不报错
       if (isFriendRequestConflict(err)) {
         logger.info(`[MatrixFriend] 好友请求已存在: ${userId}`)
+        this.notifyFriendStateChanged()
         return
       }
 
@@ -78,10 +89,12 @@ export class MatrixFriendOperations {
         try {
           await synapseFriendExtensionService.sendFriendRequest(userId, reason, { idempotencyKey })
           logger.info(`[MatrixFriend] 发送好友请求成功(REST降级): ${userId}`)
+          this.notifyFriendStateChanged()
           return
         } catch (restErr) {
           if (isFriendRequestConflict(restErr)) {
             logger.info(`[MatrixFriend] 好友请求已存在(REST): ${userId}`)
+            this.notifyFriendStateChanged()
             return
           }
           logger.error(`[MatrixFriend] REST API 发送好友请求也失败: ${restErr}`)
@@ -133,7 +146,7 @@ export class MatrixFriendOperations {
       logger.info(`[MatrixFriend] 接受好友请求成功(REST降级): ${userId}`)
     }
     // 接受后会新增好友房间与好友项 ⇒ 让好友列表缓存立即失效
-    bumpFriendsGeneration()
+    this.notifyFriendStateChanged()
   }
 
   /** 取消好友请求
@@ -145,6 +158,7 @@ export class MatrixFriendOperations {
       if (manager) {
         await manager.cancelFriendRequest(userId)
         logger.info(`[MatrixFriend] 取消好友请求成功: ${userId}`)
+        this.notifyFriendStateChanged()
         return
       }
     } catch (err) {
@@ -155,6 +169,7 @@ export class MatrixFriendOperations {
     try {
       await synapseFriendExtensionService.cancelFriendRequest(userId)
       logger.info(`[MatrixFriend] 取消好友请求成功(REST降级): ${userId}`)
+      this.notifyFriendStateChanged()
     } catch (restErr) {
       logger.error(`[MatrixFriend] REST API 取消好友请求也失败: ${restErr}`)
       throw restErr
@@ -185,7 +200,7 @@ export class MatrixFriendOperations {
       await synapseFriendExtensionService.declineFriendRequest(userId)
       logger.info(`[MatrixFriend] 拒绝好友请求成功(REST降级): ${userId}`)
     }
-    bumpFriendsGeneration()
+    this.notifyFriendStateChanged()
   }
 
   /** 删除好友
@@ -212,7 +227,7 @@ export class MatrixFriendOperations {
       await synapseFriendExtensionService.removeFriend(userId)
       logger.info(`[MatrixFriend] 删除好友成功(REST降级): ${userId}`)
     }
-    bumpFriendsGeneration()
+    this.notifyFriendStateChanged()
   }
 
   /** 设置好友显示名称
@@ -222,7 +237,7 @@ export class MatrixFriendOperations {
       const manager = await this.sync.requireFriendManager()
       await manager.setFriendDisplayName(userId, displayName)
       logger.info(`[MatrixFriend] 设置好友备注成功: ${userId}`)
-      bumpFriendsGeneration()
+      this.notifyFriendStateChanged()
     } catch (err) {
       logger.error(`[MatrixFriend] 设置好友备注失败: ${err}`)
       throw err
@@ -243,14 +258,14 @@ export class MatrixFriendOperations {
       }
 
       logger.info(`[MatrixFriend] 设置好友笔记成功: ${userId}`)
-      bumpFriendsGeneration()
+      this.notifyFriendStateChanged()
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err)
       // manager 未初始化或不支持备注功能时 fallback REST
       if (errMsg.includes('not initialized') || errMsg.includes('不可用') || errMsg.includes('unsupported')) {
         await synapseFriendExtensionService.setFriendNote(userId, note)
         logger.info(`[MatrixFriend] 设置好友笔记成功(REST降级): ${userId}`)
-        bumpFriendsGeneration()
+        this.notifyFriendStateChanged()
       } else {
         logger.error(`[MatrixFriend] 设置好友笔记失败: ${err}`)
         throw err
@@ -264,7 +279,7 @@ export class MatrixFriendOperations {
       if (status === 'favorite') {
         await matrixSpecialFriendService.addSpecialFriend(userId)
         logger.info(`[MatrixFriend] 设置好友状态成功: ${userId} -> ${status}`)
-        bumpFriendsGeneration()
+        this.notifyFriendStateChanged()
         return
       }
 
@@ -281,7 +296,7 @@ export class MatrixFriendOperations {
       const serverStatus = status === 'accepted' ? 'normal' : status
       await updateStatus.call(manager, userId, serverStatus)
       logger.info(`[MatrixFriend] 设置好友状态成功: ${userId} -> ${serverStatus}`)
-      bumpFriendsGeneration()
+      this.notifyFriendStateChanged()
     } catch (err) {
       logger.error(`[MatrixFriend] 设置好友状态失败: ${err}`)
       throw err

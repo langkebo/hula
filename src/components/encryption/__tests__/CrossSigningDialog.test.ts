@@ -5,6 +5,7 @@ import CrossSigningDialog from '../CrossSigningDialog.vue'
 
 type CrossSigningDialogVm = {
   isSetup: boolean
+  keysLost: boolean
   masterKeyDisplay: string
   selfSigningKeyDisplay: string
   userSigningKeyDisplay: string
@@ -196,6 +197,40 @@ describe('CrossSigningDialog', () => {
     expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.setup_success', 'success')
     expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.reset_success', 'success')
     expect(getCrossSigningInfoMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('O-6：公钥存在但私钥丢失时提示重置并展示轮换与信任重建警告', async () => {
+    getCrossSigningInfoMock.mockResolvedValue(
+      makeCrossSigningInfo({
+        isSetup: false,
+        publicKeysOnDevice: true,
+        privateKeysInSecretStorage: false,
+        privateKeysCachedLocally: false
+      })
+    )
+
+    const wrapper = mountComponent(true)
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as CrossSigningDialogVm
+    expect(vm.keysLost).toBe(true)
+    expect(vm.isSetup).toBe(false)
+    expect(wrapper.find('[data-test="cross-signing-status-title"]').text()).toBe('encryption.cross_signing.keys_lost')
+    expect(wrapper.find('[data-test="cross-signing-status-desc"]').text()).toBe(
+      'encryption.cross_signing.keys_lost_desc'
+    )
+    expect(wrapper.find('[data-test="cross-signing-reset-warning"]').text()).toContain(
+      'encryption.cross_signing.keys_lost_warning'
+    )
+    expect(wrapper.find('[data-test="cross-signing-submit"]').text()).toBe('encryption.cross_signing.keys_lost_action')
+
+    ;(wrapper.vm as unknown as { setupPassword: string }).setupPassword = 'pass'
+    await vm.handleSetup()
+    await flushPromises()
+
+    expect(setupCrossSigningMock).toHaveBeenCalledWith({ password: 'pass' })
+    expect(resetCrossSigningMock).not.toHaveBeenCalled()
+    expect(showFeedbackMock).toHaveBeenCalledWith('encryption.cross_signing.keys_lost_success', 'success')
   })
 
   it('设置交叉签名必须携带 UIA 密码（否则适配层抛「需要认证参数」）', async () => {

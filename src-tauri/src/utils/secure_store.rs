@@ -12,6 +12,8 @@ use tracing::{debug, error, info, warn};
 
 // 复用 crypto.rs 的 master-key 加密能力
 use crate::utils::crypto;
+#[cfg(not(target_os = "android"))]
+use crate::utils::keychain_policy::{keychain_access_allowed, log_keychain_skipped};
 
 #[cfg(not(target_os = "android"))]
 static SERVICE_NAME: OnceLock<String> = OnceLock::new();
@@ -272,6 +274,11 @@ static KEYCHAIN_PROBE_DEGRADED_WARNED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(not(target_os = "android"))]
 fn test_keychain_writable() -> NativeProbe {
+    if !keychain_access_allowed() {
+        log_keychain_skipped();
+        return NativeProbe::default();
+    }
+
     let probe_key = "__hula_probe_keychain_writable__";
     let probe_value = "probe";
     let service = get_service_name();
@@ -316,6 +323,11 @@ fn test_keychain_writable() -> NativeProbe {
 
 #[cfg(not(target_os = "android"))]
 fn native_get(key: &str) -> Option<String> {
+    if !keychain_access_allowed() {
+        log_keychain_skipped();
+        return None;
+    }
+
     let entry = match Entry::new(get_service_name(), key) {
         Ok(entry) => entry,
         Err(e) => {
@@ -355,6 +367,11 @@ fn native_get(key: &str) -> Option<String> {
 
 #[cfg(not(target_os = "android"))]
 fn native_set(key: &str, value: &str) -> bool {
+    if !keychain_access_allowed() {
+        log_keychain_skipped();
+        return false;
+    }
+
     let entry = match Entry::new(get_service_name(), key) {
         Ok(entry) => entry,
         Err(e) => {
@@ -393,6 +410,11 @@ fn native_set(key: &str, value: &str) -> bool {
 
 #[cfg(not(target_os = "android"))]
 fn native_delete(key: &str) {
+    if !keychain_access_allowed() {
+        log_keychain_skipped();
+        return;
+    }
+
     match Entry::new(get_service_name(), key) {
         Ok(entry) => match entry.delete_credential() {
             Ok(()) => debug!("[SECURE_STORE] Deleted keychain entry for key '{}'", key),

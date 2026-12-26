@@ -41,6 +41,23 @@ describe('MatrixMessageAdapter', () => {
       ).toBe(MsgEnum.LOCATION)
     })
 
+    it('should map com.hula.merge messages to merge messages (D-18)', () => {
+      expect(
+        matrixMessageAdapter.getMsgTypeFromEventLike('m.room.message', {
+          msgtype: 'com.hula.merge',
+          body: '[聊天记录] 2 条消息',
+          'com.hula.merge': { version: 1, title: '聊天记录', messages: [] }
+        })
+      ).toBe(MsgEnum.MERGE)
+      // 即使 msgtype 缺失，只要带合并内容键也识别为合并消息
+      expect(
+        matrixMessageAdapter.getMsgTypeFromEventLike('m.room.message', {
+          body: '[聊天记录] 1 条消息',
+          'com.hula.merge': { messages: [] }
+        })
+      ).toBe(MsgEnum.MERGE)
+    })
+
     it('should map beacon_info events to beacon messages, but not m.beacon position updates', () => {
       expect(matrixMessageAdapter.getMsgTypeFromEventLike('m.beacon_info', { timeout: 1000, live: true })).toBe(
         MsgEnum.BEACON
@@ -60,6 +77,45 @@ describe('MatrixMessageAdapter', () => {
   })
 
   describe('convertMatrixContent', () => {
+    it('should convert com.hula.merge snapshot into MergeBody (D-18)', () => {
+      const result = matrixMessageAdapter.convertMatrixContent(
+        {
+          msgtype: 'com.hula.merge',
+          body: '[聊天记录] 2 条消息',
+          'com.hula.merge': {
+            version: 1,
+            title: '聊天记录',
+            messages: [
+              { event_id: '$m1', sender: '@alice:example.com', sender_name: 'Alice', body: 'hello', timestamp: 1000 },
+              { event_id: '$m2', sender: '@bob:example.com', sender_name: 'Bob', body: '[图片]', timestamp: 2000 }
+            ]
+          }
+        },
+        MsgEnum.MERGE
+      )
+
+      expect(result).toEqual({
+        title: '聊天记录',
+        body: [
+          {
+            messageId: '$m1',
+            uid: '@alice:example.com',
+            senderName: 'Alice',
+            content: 'hello',
+            timestamp: 1000
+          },
+          {
+            messageId: '$m2',
+            uid: '@bob:example.com',
+            senderName: 'Bob',
+            content: '[图片]',
+            timestamp: 2000
+          }
+        ],
+        content: ['Alice: hello', 'Bob: [图片]']
+      })
+    })
+
     it('should keep matrix voice metadata in the unified voice body model', () => {
       const result = matrixMessageAdapter.convertMatrixContent(
         {
@@ -234,6 +290,46 @@ describe('MatrixMessageAdapter', () => {
       const result = matrixMessageAdapter.convertMatrixContent({ msgtype: 'm.text', body: 'plain' }, MsgEnum.TEXT)
 
       expect(result).toEqual({ content: 'plain' })
+    })
+
+    it('should convert msc2788 link preview content into camelCase LinkPreviewBody', () => {
+      const result = matrixMessageAdapter.convertMatrixContent(
+        {
+          msgtype: 'm.text',
+          body: 'https://example.com/article',
+          'org.matrix.msc2788.room.message': {
+            url: 'https://example.com/article',
+            title: 'Example Title',
+            description: 'Example description',
+            image_url: 'mxc://server/og',
+            site_name: 'Example'
+          }
+        },
+        MsgEnum.LINK_PREVIEW
+      )
+
+      expect(result).toEqual({
+        url: 'https://example.com/article',
+        title: 'Example Title',
+        description: 'Example description',
+        imageUrl: 'mxc://server/og',
+        siteName: 'Example'
+      })
+    })
+
+    it('should fall back to body/title when msc2788 metadata is incomplete', () => {
+      const result = matrixMessageAdapter.convertMatrixContent(
+        { msgtype: 'm.text', body: 'https://example.com' },
+        MsgEnum.LINK_PREVIEW
+      )
+
+      expect(result).toEqual({
+        url: 'https://example.com',
+        title: 'https://example.com',
+        description: '',
+        imageUrl: '',
+        siteName: ''
+      })
     })
   })
 

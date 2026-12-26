@@ -27,12 +27,12 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useViewportInset } from '#/composables/useViewportInset'
 import { resolveAlbumMimeType } from '#/services/localAlbumScanner'
 import { useMessageSound } from '@/composables/common/useMessageSound'
 import { useMitt } from '@/composables/common/useMitt'
-import { MsgEnum, NotificationTypeEnum, TauriCommand, ThemeEnum, WsResponseMessageType } from '@/enums'
+import { MittEnum, MsgEnum, NotificationTypeEnum, TauriCommand, ThemeEnum, WsResponseMessageType } from '@/enums'
 import type { MessageType } from '@/stores/domains/chat/chat'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useSettingStore } from '@/stores/domains/settings/setting'
@@ -55,6 +55,7 @@ interface MobileLayoutProps {
 }
 
 const route = useRoute()
+const router = useRouter()
 const chatStore = useChatStore()
 const fileStore = useFileStore()
 const userStore = useUserStore()
@@ -198,13 +199,24 @@ useMitt.on(WsResponseMessageType.RECEIVE_MESSAGE, async (data: MessageType) => {
 
   await globalStore.updateGlobalUnreadCount()
 })
+
+// 当前会话被解散/退出/被踢出后，移动端聊天子路由统一退回消息列表
+useMitt.on(MittEnum.DELETE_SESSION, () => {
+  if (route.path.startsWith('/mobile/chatRoom')) {
+    void router.replace('/mobile/message')
+  }
+})
 </script>
 
 <style scoped lang="scss">
 .safe-area-top {
-  padding-top: var(--safe-area-inset-top);
+  flex-shrink: 0;
+  padding-top: var(--safe-area-inset-top, 0px);
+  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
 }
 .safe-area-bottom {
-  padding-bottom: var(--safe-area-inset-bottom);
+  flex-shrink: 0;
+  padding-bottom: var(--safe-area-inset-bottom, 0px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 </style>

@@ -9,17 +9,22 @@
     class="cross-signing-dialog w-[500px] max-w-[90vw]">
     <n-spin :show="loading">
       <div class="cross-signing-status">
-        <div class="status-icon" :class="isSetup ? 'status-active' : 'status-inactive'">
-          <Icon :icon="isSetup ? 'mdi:shield-check' : 'mdi:shield-outline'" :width="48" />
+        <div class="status-icon" :class="isSetup && !keysLost ? 'status-active' : 'status-inactive'">
+          <Icon :icon="statusIcon" :width="48" />
         </div>
         <div class="status-info">
-          <span class="status-title">
-            {{ isSetup ? t('encryption.cross_signing.setup') : t('encryption.cross_signing.not_setup') }}
+          <span class="status-title" data-test="cross-signing-status-title">
+            {{ statusTitle }}
           </span>
-          <span class="status-desc">
-            {{ isSetup ? t('encryption.cross_signing.setup_desc') : t('encryption.cross_signing.not_setup_desc') }}
+          <span class="status-desc" data-test="cross-signing-status-desc">
+            {{ statusDesc }}
           </span>
         </div>
+      </div>
+
+      <div v-if="keysLost" class="reset-warning" role="alert" data-test="cross-signing-reset-warning">
+        <Icon icon="mdi:alert-outline" :width="18" />
+        <span>{{ t('encryption.cross_signing.keys_lost_warning') }}</span>
       </div>
 
       <n-divider />
@@ -74,10 +79,22 @@
 
         <div class="action-item" v-if="!isSetup">
           <div class="action-info">
-            <Icon icon="mdi:shield-plus" :width="24" />
+            <Icon :icon="keysLost ? 'mdi:shield-refresh' : 'mdi:shield-plus'" :width="24" />
             <div class="action-text">
-              <span class="action-label">{{ t('encryption.cross_signing.setup_cross_signing') }}</span>
-              <span class="action-desc">{{ t('encryption.cross_signing.setup_cross_signing_desc') }}</span>
+              <span class="action-label">
+                {{
+                  keysLost
+                    ? t('encryption.cross_signing.keys_lost_action')
+                    : t('encryption.cross_signing.setup_cross_signing')
+                }}
+              </span>
+              <span class="action-desc">
+                {{
+                  keysLost
+                    ? t('encryption.cross_signing.keys_lost_action_desc')
+                    : t('encryption.cross_signing.setup_cross_signing_desc')
+                }}
+              </span>
             </div>
           </div>
           <n-input
@@ -86,9 +103,15 @@
             show-password-on="click"
             :placeholder="t('encryption.cross_signing.password_placeholder')"
             :aria-label="t('encryption.cross_signing.password_placeholder')"
+            data-test="cross-signing-password-input"
             @keyup.enter="handleSetup" />
-          <n-button type="primary" :loading="settingUp" :disabled="!setupPassword" @click="handleSetup">
-            {{ t('encryption.cross_signing.setup') }}
+          <n-button
+            :type="keysLost ? 'warning' : 'primary'"
+            :loading="settingUp"
+            :disabled="!setupPassword"
+            data-test="cross-signing-submit"
+            @click="handleSetup">
+            {{ keysLost ? t('encryption.cross_signing.keys_lost_action') : t('encryption.cross_signing.setup') }}
           </n-button>
         </div>
 
@@ -142,6 +165,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { useEncryption } from '@/composables/encryption'
+import {
+  type CrossSigningState,
+  classifyCrossSigningState,
+  isCrossSigningKeysLost
+} from '@/services/matrix/crypto/crossSigningState'
 import { createLogger } from '@/utils/Logger'
 
 const logger = createLogger('CrossSigning')
@@ -160,9 +188,25 @@ const setupPassword = ref('')
 /** 重置加密同样受 UIA 保护，必须输入密码 */
 const resetPassword = ref('')
 const isSetup = ref(false)
+const crossSigningState = ref<CrossSigningState>('unknown')
 const masterKey = ref<string | null>(null)
 const selfSigningKey = ref<string | null>(null)
 const userSigningKey = ref<string | null>(null)
+
+/** 服务端有公钥但本机与 4S 无私钥：按「重置交叉签名」引导，而不是当作首次设置 */
+const keysLost = computed(() => isCrossSigningKeysLost(crossSigningState.value))
+const statusIcon = computed(() => {
+  if (keysLost.value) return 'mdi:shield-alert'
+  return isSetup.value ? 'mdi:shield-check' : 'mdi:shield-outline'
+})
+const statusTitle = computed(() => {
+  if (keysLost.value) return t('encryption.cross_signing.keys_lost')
+  return isSetup.value ? t('encryption.cross_signing.setup') : t('encryption.cross_signing.not_setup')
+})
+const statusDesc = computed(() => {
+  if (keysLost.value) return t('encryption.cross_signing.keys_lost_desc')
+  return isSetup.value ? t('encryption.cross_signing.setup_desc') : t('encryption.cross_signing.not_setup_desc')
+})
 
 const masterKeyDisplay = computed(() => formatKey(masterKey.value))
 const selfSigningKeyDisplay = computed(() => formatKey(selfSigningKey.value))
@@ -180,6 +224,7 @@ const loadCrossSigningInfo = async () => {
   try {
     const info = await encryption.getCrossSigningInfo()
     isSetup.value = info.isSetup
+    crossSigningState.value = classifyCrossSigningState(info)
     masterKey.value = info.masterPublicKey ?? null
     selfSigningKey.value = info.selfSigningPublicKey ?? null
     userSigningKey.value = info.userSigningPublicKey ?? null
@@ -201,7 +246,10 @@ const handleSetup = async () => {
   try {
     await encryption.setupCrossSigning({ password: setupPassword.value })
     setupPassword.value = ''
-    showFeedback(t('encryption.cross_signing.setup_success'), 'success')
+    showFeedback(
+      keysLost.value ? t('encryption.cross_signing.keys_lost_success') : t('encryption.cross_signing.setup_success'),
+      'success'
+    )
     await loadCrossSigningInfo()
   } catch (err) {
     logger.error('Failed to set up cross-signing:', err)
@@ -315,6 +363,20 @@ watch(
   font-size: 12px;
   color: var(--tjg-text-secondary);
   margin-top: 4px;
+}
+
+.reset-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--tjg-color-warning-600, var(--tjg-color-warning-500));
+  background: var(--tjg-color-warning-100, var(--tjg-surface-panel-muted));
+  border: 1px solid var(--tjg-color-warning-300, var(--tjg-border-default));
 }
 
 .section-title {

@@ -5,7 +5,10 @@ import type {
   BeaconBody,
   FileBody,
   ImageBody,
+  LinkPreviewBody,
   LocationBody,
+  MergeBody,
+  MergeBodyBody,
   MessageBody,
   TextBody,
   VideoBody,
@@ -97,6 +100,11 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
         return MsgEnum.LINK_PREVIEW
       }
 
+      // 合并转发（D-18）：本项目自定义 msgtype，快照随事件下发
+      if (msgtype === 'com.hula.merge' || content['com.hula.merge']) {
+        return MsgEnum.MERGE
+      }
+
       switch (msgtype) {
         case 'm.text':
         case 'm.notice':
@@ -128,7 +136,7 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
       h?: number
       mimetype?: string
       duration?: number
-      thumbnail_info?: { w?: number; h?: number }
+      thumbnail_info?: { w?: number; h?: number; size?: number }
       thumbnail_url?: string
       thumbnail_file?: EncryptedAttachmentFile
       [key: string]: unknown
@@ -163,6 +171,7 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
           duration: info.duration || 0,
           thumbWidth: info.thumbnail_info?.w || 0,
           thumbHeight: info.thumbnail_info?.h || 0,
+          thumbSize: info.thumbnail_info?.size || 0,
           mimetype: info.mimetype || '',
           url: mediaUrl,
           thumbUrl:
@@ -190,6 +199,35 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
           url: mediaUrl,
           encryptedFile
         } as FileBody
+      case MsgEnum.LINK_PREVIEW: {
+        const ext =
+          (content['org.matrix.msc2788.room.message'] as
+            | {
+                url?: unknown
+                title?: unknown
+                description?: unknown
+                image_url?: unknown
+                imageUrl?: unknown
+                site_name?: unknown
+                siteName?: unknown
+              }
+            | undefined) ?? {}
+        const url = (typeof ext.url === 'string' && ext.url) || (typeof content.body === 'string' ? content.body : '')
+        const title = (typeof ext.title === 'string' && ext.title) || url
+        return {
+          url,
+          title,
+          description: (typeof ext.description === 'string' && ext.description) || '',
+          imageUrl:
+            (typeof ext.image_url === 'string' && ext.image_url) ||
+            (typeof ext.imageUrl === 'string' && ext.imageUrl) ||
+            '',
+          siteName:
+            (typeof ext.site_name === 'string' && ext.site_name) ||
+            (typeof ext.siteName === 'string' && ext.siteName) ||
+            ''
+        } as LinkPreviewBody
+      }
       case MsgEnum.LOCATION: {
         const location = (content['m.location'] ?? content['org.matrix.msc3488.location']) as
           | { description?: unknown }
@@ -216,6 +254,33 @@ const matrixMessageAdapter: MatrixMessageAdapter = {
           uri: locationEventGeoUri(content),
           lastUpdateTs: (info['m.ts'] ?? info['org.matrix.msc3488.ts']) as number | undefined
         } as BeaconBody
+      }
+      case MsgEnum.MERGE: {
+        const mergeData = (content['com.hula.merge'] ?? {}) as {
+          title?: unknown
+          messages?: unknown
+        }
+        const rawMessages = Array.isArray(mergeData.messages) ? mergeData.messages : []
+        const body: MergeBodyBody[] = rawMessages.map((raw) => {
+          const item = (raw ?? {}) as Record<string, unknown>
+          const timestampValue = item.timestamp ?? item.ts
+          const entry: MergeBodyBody = {
+            messageId: String(item.event_id ?? item.messageId ?? ''),
+            uid: String(item.sender ?? item.uid ?? ''),
+            senderName:
+              typeof (item.sender_name ?? item.senderName) === 'string'
+                ? String(item.sender_name ?? item.senderName)
+                : String(item.sender ?? item.uid ?? ''),
+            content: String(item.body ?? item.content ?? '')
+          }
+          if (typeof timestampValue === 'number') entry.timestamp = timestampValue
+          return entry
+        })
+        return {
+          body,
+          content: body.map((item) => `${item.senderName || item.uid}: ${item.content || ''}`),
+          title: typeof mergeData.title === 'string' ? mergeData.title : undefined
+        } as MergeBody
       }
       default:
         return {

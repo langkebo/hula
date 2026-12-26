@@ -163,6 +163,42 @@ describe('MatrixMediaService', () => {
       const file = new File(['secret-content'], 'secret.txt', { type: 'text/plain' })
       await expect(matrixMediaService.uploadEncryptedFile(file)).rejects.toThrow('加密未启用')
     })
+
+    it('should wait for in-flight system-resume reconnect before encrypting', async () => {
+      const uploadContent = vi.fn().mockResolvedValue({ content_uri: 'mxc://matrix.org/reconnected123' })
+      let cryptoReady = false
+      let finishWaiting!: () => void
+      const waitForReconnectIdle = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishWaiting = () => {
+              cryptoReady = true
+              resolve()
+            }
+          })
+      )
+      vi.spyOn(matrixClientService, 'waitForReconnectIdle').mockImplementation(waitForReconnectIdle)
+      vi.mocked(matrixClientService.getClient).mockReturnValue({
+        getCrypto: () => (cryptoReady ? cryptoStub : undefined),
+        getMediaManager: () => ({ uploadContent }),
+        getProfileManager: () => ({ mxcUrlToHttp: vi.fn() })
+      } as unknown as MatrixClient)
+
+      const file = new File(['secret-content'], 'secret.txt', { type: 'text/plain' })
+      let settled = false
+      const uploadPromise = matrixMediaService.uploadEncryptedFile(file).finally(() => {
+        settled = true
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(waitForReconnectIdle).toHaveBeenCalledTimes(1)
+      expect(settled).toBe(false)
+
+      finishWaiting()
+      const result = await uploadPromise
+      expect(result.contentUri).toBe('mxc://matrix.org/reconnected123')
+      expect(uploadContent).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('downloadEncryptedFileBytes', () => {

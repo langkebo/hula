@@ -34,7 +34,11 @@
         {{ typingText }}
       </div>
       <RoomEncryptionBanner :warnings="roomEncryptionWarnings" />
-      <MobileBatchToolbar v-if="chatStore.isMsgMultiChoose" @forward="handleBatchForward" @exit="handleBatchExit" />
+      <MobileBatchToolbar
+        v-if="chatStore.isMsgMultiChoose"
+        @forward="handleBatchForward"
+        @merge-forward="handleBatchMergeForward"
+        @exit="handleBatchExit" />
       <FooterBar v-else :burn-eligible="burnEligible" @location="handleLocationClick" />
     </template>
 
@@ -56,7 +60,8 @@
       v-model:visible="showForwardDialog"
       :event-id="reactionEventId"
       :room-id="reactionRoomId"
-      :event-ids="forwardEventIds" />
+      :event-ids="forwardEventIds"
+      :merge="forwardMergeMode" />
 
     <!-- 移动端私密模式确认对话框（van-dialog） -->
     <PrivateModeConfirmDialog
@@ -249,6 +254,8 @@ const showLocationShare = ref(false)
 const showForwardDialog = ref(false)
 /** 批量转发的 eventId 列表(单条转发时为空数组) */
 const forwardEventIds = ref<string[]>([])
+/** 是否合并转发（D-18）：为 true 时提交会打包为一条合并聊天记录 */
+const forwardMergeMode = ref(false)
 
 /**
  * 重置聊天页的临时 UI 状态。
@@ -263,6 +270,7 @@ function resetTransientState() {
   showLocationShare.value = false
   showForwardDialog.value = false
   forwardEventIds.value = []
+  forwardMergeMode.value = false
   showPrivateConfirm.value = false
   chatStore.setMsgMultiChoose(false)
   chatStore.clearMsgCheck()
@@ -291,6 +299,16 @@ const handleLocationClick = () => {
  * payload.eventIds 长度为多选条数;为兼容单条链路,保持 reactionEventId 作为首条 eventId
  */
 const handleBatchForward = (payload: { eventId: string; roomId: string; eventIds: string[] }): void => {
+  forwardMergeMode.value = false
+  reactionEventId.value = payload.eventId
+  reactionRoomId.value = payload.roomId
+  forwardEventIds.value = payload.eventIds
+  showForwardDialog.value = true
+}
+
+/** 多选模式下的合并转发处理（D-18） */
+const handleBatchMergeForward = (payload: { eventId: string; roomId: string; eventIds: string[] }): void => {
+  forwardMergeMode.value = true
   reactionEventId.value = payload.eventId
   reactionRoomId.value = payload.roomId
   forwardEventIds.value = payload.eventIds

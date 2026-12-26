@@ -22,6 +22,11 @@ vi.mock('../MatrixWorkerHost', () => ({
   }
 }))
 
+const { privateRoomIds } = vi.hoisted(() => ({ privateRoomIds: new Set<string>() }))
+vi.mock('../privateChat/privateRoomRegistry', () => ({
+  isPrivateRoom: (roomId: string | undefined | null) => typeof roomId === 'string' && privateRoomIds.has(roomId)
+}))
+
 vi.mock('@/services/i18n', () => ({
   useI18nGlobal: () => ({ t: (key: string) => key })
 }))
@@ -64,9 +69,50 @@ describe('MatrixSearchService', () => {
     vi.mocked(matrixWorkerHost.querySearchIndex).mockReset()
     vi.mocked(matrixWorkerHost.querySearchIndex).mockResolvedValue({ messages: [] })
     vi.mocked(matrixWorkerHost, true).isStarted = false
+    privateRoomIds.clear()
   })
 
   describe('searchMessages via SearchManager', () => {
+    it('F6: 全局消息搜索排除私密房间，指定 roomId 的房间内搜索不过滤', () => {
+      privateRoomIds.add('!private:example.com')
+      searchMgr.searchMessageText.mockResolvedValue({
+        search_categories: {
+          room_events: {
+            results: [
+              {
+                result: {
+                  room_id: '!private:example.com',
+                  event_id: '$secret',
+                  sender: '@user:example.com',
+                  content: { body: 'secret', msgtype: 'm.text' },
+                  origin_server_ts: 1
+                }
+              },
+              {
+                result: {
+                  room_id: '!public:example.com',
+                  event_id: '$public',
+                  sender: '@user:example.com',
+                  content: { body: 'public', msgtype: 'm.text' },
+                  origin_server_ts: 2
+                }
+              }
+            ],
+            count: 2
+          }
+        }
+      })
+
+      return Promise.all([
+        matrixSearchService.searchMessages('secret').then((results) => {
+          expect(results.map((item) => item.roomId)).toEqual(['!public:example.com'])
+        }),
+        matrixSearchService.searchMessages('secret', { roomId: '!private:example.com' }).then((results) => {
+          expect(results.map((item) => item.roomId)).toEqual(['!private:example.com', '!public:example.com'])
+        })
+      ])
+    })
+
     it('should search messages via getSearchManager().searchMessageText', async () => {
       searchMgr.searchMessageText.mockResolvedValue({
         search_categories: {
@@ -352,6 +398,41 @@ describe('MatrixSearchService', () => {
       expect(res.results.length).toBe(1)
       expect(res.count).toBe(1)
       expect(res.highlights).toEqual([])
+    })
+  })
+
+  describe('F6 私密房间搜索隐藏', () => {
+    it('searchRooms 服务端与本地回退路径都排除私密房间', async () => {
+      privateRoomIds.add('!private:example.com')
+      const publicRoom = {
+        roomId: '!public:example.com',
+        name: 'Public Room',
+        getMxcAvatarUrl: () => null,
+        getJoinedMemberCount: () => 2,
+        getJoinedMembers: () => [],
+        getMember: () => null,
+        isSpaceRoom: () => false
+      }
+      const privateRoom = {
+        ...publicRoom,
+        roomId: '!private:example.com',
+        name: 'Private Room'
+      }
+      mockClient.getRoom = vi.fn((id: string) => (id === '!private:example.com' ? privateRoom : publicRoom)) as never
+      roomMgr.searchRooms.mockResolvedValue({
+        results: [
+          { room_id: '!private:example.com', name: 'Private Room', num_joined_members: 2 },
+          { room_id: '!public:example.com', name: 'Public Room', num_joined_members: 2 }
+        ]
+      })
+
+      const serverResults = await matrixSearchService.searchRooms('room')
+      expect(serverResults.map((item) => item.roomId)).toEqual(['!public:example.com'])
+
+      roomMgr.searchRooms.mockRejectedValue(new Error('boom'))
+      mockClient.getRooms = vi.fn(() => [privateRoom, publicRoom]) as never
+      const localResults = await matrixSearchService.searchRooms('room')
+      expect(localResults.map((item) => item.roomId)).toEqual(['!public:example.com'])
     })
   })
 

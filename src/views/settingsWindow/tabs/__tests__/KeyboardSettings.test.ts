@@ -222,7 +222,11 @@ describe('KeyboardSettings', () => {
     expect(search?.keys).toEqual(['Cmd', 'F'])
     expect(settings?.keys).toEqual(['Cmd', ','])
     expect(quit?.keys).toEqual(['Cmd', 'Q'])
-    expect(wrapper.text()).not.toContain('Ctrl')
+    // 全屏在 macOS 原生菜单里就是 Ctrl+Cmd+F，与界面展示保持一致
+    const fullscreen = vm.shortcuts.find((item) => item.action === '全屏')
+    expect(fullscreen?.keys).toEqual(['Ctrl', 'Cmd', 'F'])
+    const nonFullscreenKeys = vm.shortcuts.filter((item) => item.action !== '全屏').flatMap((item) => item.keys)
+    expect(nonFullscreenKeys).not.toContain('Ctrl')
   })
 
   it('macOS 下录制 Command 组合键并归一化落库（D-09）', () => {

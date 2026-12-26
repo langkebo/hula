@@ -6,6 +6,7 @@ import { createLogger } from '@/utils/Logger'
 import type { SearchMessageHit } from '@/workers/matrixWorkerTypes'
 import { matrixClientService } from './MatrixClientService'
 import { matrixWorkerHost } from './MatrixWorkerHost'
+import { isPrivateRoom } from './privateChat/privateRoomRegistry'
 import {
   fetchPublicRoomsPage,
   type PublicRoomsPage,
@@ -210,34 +211,47 @@ class MatrixSearchService {
     }))
   }
 
+  /**
+   * 全局/跨房间搜索必须排除私密房间（F6）：私密房内容只能在解锁后的房间内可见，
+   * 不能被全局搜索、消息搜索或房间搜索旁路暴露。
+   */
+  private excludePrivateRooms<T extends { roomId: string }>(results: T[]): T[] {
+    return results.filter((item) => !isPrivateRoom(item.roomId))
+  }
+
   /** 搜索消息，按 `options.source` 选择数据来源： `local` 仅本地索引；`hybrid` 先本地、不足 limit 时回退远程；默认 `remote` 走服务端搜索。失败时记录日志并抛出异常。 */
   async searchMessages(query: string, options?: SearchMessagesOptions): Promise<SearchResult[]> {
     const source = options?.source || 'remote'
+    // 指定 roomId 属于房间内搜索：调用方已在房间内（且私密房需先解锁），不做全局隐藏。
+    const isScopedRoomSearch = Boolean(options?.roomId)
 
     try {
       if (source === 'local') {
         const localResults = await this.searchMessagesLocal(query, options)
         logger.info(`[MatrixSearch] 本地搜索完成: "${query}" 找到 ${localResults.length} 条结果`)
-        return localResults
+        return isScopedRoomSearch ? localResults : this.excludePrivateRooms(localResults)
       }
 
       if (source === 'hybrid') {
         const localResults = await this.searchMessagesLocal(query, options)
+        const visibleLocal = isScopedRoomSearch ? localResults : this.excludePrivateRooms(localResults)
         const limit = options?.limit || 20
-        if (localResults.length >= limit) {
-          logger.info(`[MatrixSearch] 混合搜索命中本地索引: "${query}" 找到 ${localResults.length} 条结果`)
-          return localResults
+        if (visibleLocal.length >= limit) {
+          logger.info(`[MatrixSearch] 混合搜索命中本地索引: "${query}" 找到 ${visibleLocal.length} 条结果`)
+          return visibleLocal
         }
 
         const remoteResults = await this.searchMessagesRemote(query, options)
-        logger.info(`[MatrixSearch] 混合搜索回退远程: "${query}" 找到 ${remoteResults.length} 条结果`)
-        return remoteResults
+        const visibleRemote = isScopedRoomSearch ? remoteResults : this.excludePrivateRooms(remoteResults)
+        logger.info(`[MatrixSearch] 混合搜索回退远程: "${query}" 找到 ${visibleRemote.length} 条结果`)
+        return visibleRemote
       }
 
       const results = await this.searchMessagesRemote(query, options)
+      const visible = isScopedRoomSearch ? results : this.excludePrivateRooms(results)
 
-      logger.info(`[MatrixSearch] 远程搜索完成: "${query}" 找到 ${results.length} 条结果`)
-      return results
+      logger.info(`[MatrixSearch] 远程搜索完成: "${query}" 找到 ${visible.length} 条结果`)
+      return visible
     } catch (err) {
       logger.error(`[MatrixSearch] 搜索失败: ${err}`)
       throw err
@@ -396,12 +410,14 @@ class MatrixSearchService {
     try {
       // 服务端 search_rooms：与 Element 一致走 roomManager，避免本地 includes 漏搜未加载房间
       const response = await client.getRoomManager().searchRooms(term, 20)
-      const results = this.toServerRoomSearchResults(client, (response.results || []) as ServerRoomSearchResult[])
+      const results = this.excludePrivateRooms(
+        this.toServerRoomSearchResults(client, (response.results || []) as ServerRoomSearchResult[])
+      )
       logger.info(`[MatrixSearch] 搜索房间成功: "${term}" 找到 ${results.length} 个房间`)
       return results
     } catch (error) {
       logger.warn(`[MatrixSearch] 服务端房间搜索失败，回退本地过滤: ${error}`)
-      return this.searchRoomsLocally(client, term)
+      return this.excludePrivateRooms(this.searchRoomsLocally(client, term))
     }
   }
 

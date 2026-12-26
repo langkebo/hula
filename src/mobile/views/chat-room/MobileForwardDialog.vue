@@ -23,9 +23,11 @@
         <template v-else-if="sourcePreview">
           <span class="mobile-forward-dialog__preview-label">
             {{
-              isBatch
-                ? t('message.multi_choose.batch_forward_preview', { count: eventIds?.length ?? 0 })
-                : t('message_container.long_press.forward')
+              merge
+                ? t('message.multi_choose.merge_forward_preview')
+                : isBatch
+                  ? t('message.multi_choose.batch_forward_preview', { count: eventIds?.length ?? 0 })
+                  : t('message_container.long_press.forward')
             }}:
           </span>
           <span class="mobile-forward-dialog__preview-text">{{ sourcePreview }}</span>
@@ -41,10 +43,10 @@
           v-if="isEmptyRooms"
           state="empty"
           :empty-text="t('message.forward.no_rooms')"
-          min-height="160px" />
+          min-height="0" />
         <SmartVirtualList
           v-else
-          class="h-full overflow-y-auto"
+          class="flex-1 min-h-0"
           :items="filteredRooms"
           :item-height="56"
           :buffer="6"
@@ -117,6 +119,8 @@ const props = defineProps<{
    * - 不提供或长度 = 1 时回退到单条 forward 行为
    */
   eventIds?: string[]
+  /** 合并转发（D-18）：将选中消息打包为一条合并聊天记录发送 */
+  merge?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -222,7 +226,10 @@ const handleSubmit = async (): Promise<void> => {
   if (selectedRoomIds.length === 0) return
 
   let successCount = 0
-  if (isBatch.value && props.eventIds && props.roomId) {
+  if (props.merge && props.roomId) {
+    const mergeIds = props.eventIds?.length ? props.eventIds : [props.eventId]
+    successCount = await flow.forwardMerged(props.roomId, mergeIds)
+  } else if (isBatch.value && props.eventIds && props.roomId) {
     const result = await flow.forwardMultiple(props.roomId, props.eventIds)
     successCount = result.success
   } else {
@@ -237,7 +244,8 @@ const handleSubmit = async (): Promise<void> => {
 
   // 逐条转发结果无法精确到房间，但能给出成功/总数，避免失败时弹窗静默不动
   if (successCount === 0) {
-    showFeedback(t('message.forward.failed'), 'error')
+    // D-21：flow 已把服务层具体原因写入 error 并弹出反馈，这里仅在缺失时兜底
+    if (!flow.error.value) showFeedback(t('message.forward.failed'), 'error')
     return
   }
   showFeedback(t('message.forward.partial_result', { success: successCount, total: selectedRoomIds.length }), 'warning')
@@ -277,6 +285,8 @@ watch(
 .mobile-forward-dialog {
   display: flex;
   flex-direction: column;
+  /* iOS WebKit 下仅 max-height 时 flex 子项高度不确定，虚拟列表百分比高度塌成 0 导致列表空白，需显式高度 */
+  height: 75vh;
   max-height: 75vh;
   background: var(--tjg-surface-panel);
 
@@ -327,7 +337,10 @@ watch(
 
   &__list {
     flex: 1;
-    min-height: 200px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
 
   &__checkbox {

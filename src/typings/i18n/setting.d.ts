@@ -764,6 +764,10 @@ export type Messages = {
     "cross_signing_not_setup": "未设置交叉签名",
     "cross_signing_not_setup_desc": "你的设备尚未配置交叉签名，消息无法被其他用户验证。建议立即设置。",
     "cross_signing_configured": "已配置",
+    "cross_signing_keys_lost_tag": "私钥丢失",
+    "cross_signing_keys_lost_desc": "交叉签名公钥仍在，但本机与密钥存储中都没有对应私钥。请输入账号密码重置交叉签名。",
+    "cross_signing_reset_action": "重置交叉签名",
+    "cross_signing_reset_impact_hint": "重置会轮换旧的交叉签名密钥，既有设备信任需要重新建立；不会自动生成新的恢复密钥。",
     "trust_section": "设备信任"
   },
   "friends": {
@@ -1929,6 +1933,10 @@ export type KeyPaths =
   | "setting.encryption.cross_signing_not_setup"
   | "setting.encryption.cross_signing_not_setup_desc"
   | "setting.encryption.cross_signing_configured"
+  | "setting.encryption.cross_signing_keys_lost_tag"
+  | "setting.encryption.cross_signing_keys_lost_desc"
+  | "setting.encryption.cross_signing_reset_action"
+  | "setting.encryption.cross_signing_reset_impact_hint"
   | "setting.encryption.trust_section"
   | "setting.friends.common.edit"
   | "setting.friends.common.delete"

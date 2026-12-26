@@ -90,6 +90,19 @@ export function createGroupLifecycle(ctx: GroupLifecycleContext) {
     }
   }
 
+  async function dissolveGroup(roomId: string): Promise<boolean> {
+    try {
+      await matrixRoomActionFacade.dissolveRoom(roomId)
+      delete membersMap[roomId]
+      delete groupInfoMap[roomId]
+      logger.info(`[GroupStore] 解散房间成功: ${roomId}`)
+      return true
+    } catch (err) {
+      logger.error(`[GroupStore] 解散房间失败: ${err}`)
+      return false
+    }
+  }
+
   async function forgetRoom(roomId: string): Promise<boolean> {
     try {
       await matrixRoomActionFacade.forgetRoom(roomId)
@@ -141,6 +154,7 @@ export function createGroupLifecycle(ctx: GroupLifecycleContext) {
     banUser,
     unbanUser,
     leaveRoom,
+    dissolveGroup,
     forgetRoom,
     exitGroup,
     removeGroupMembers,

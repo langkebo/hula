@@ -21,8 +21,9 @@ vi.mock('vue-i18n', () => ({
   createI18n: vi.fn()
 }))
 
-const { isRoomEncryptedMock, setRoomStrictMock, refreshMock, harness } = vi.hoisted(() => ({
+const { isRoomEncryptedMock, getCrossSigningStatusMock, setRoomStrictMock, refreshMock, harness } = vi.hoisted(() => ({
   isRoomEncryptedMock: vi.fn(async () => true),
+  getCrossSigningStatusMock: vi.fn(),
   setRoomStrictMock: vi.fn(),
   refreshMock: vi.fn(),
   /** 真实 ref 句柄由 mock 工厂填充（`vi.hoisted` 里不能 import vue，故只放容器） */
@@ -30,7 +31,10 @@ const { isRoomEncryptedMock, setRoomStrictMock, refreshMock, harness } = vi.hois
 }))
 
 vi.mock('@/composables/encryption/useEncryption', () => ({
-  useEncryption: () => ({ isRoomEncrypted: isRoomEncryptedMock })
+  useEncryption: () => ({
+    isRoomEncrypted: isRoomEncryptedMock,
+    getCrossSigningStatus: getCrossSigningStatusMock
+  })
 }))
 
 vi.mock('@/composables/encryption/useRoomStrictness', async () => {
@@ -102,6 +106,12 @@ describe('E2EEBanner（R-1 未验证设备提示）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     isRoomEncryptedMock.mockResolvedValue(true)
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: true,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: true
+    })
     h.unverifiedCount.value = null
     h.unverifiedBreakdown.value = null
     h.status.value = 'idle'
@@ -207,6 +217,43 @@ describe('E2EEBanner（R-1 未验证设备提示）', () => {
     const wrapper = await mountBanner()
     await wrapper.get('[data-testid="e2ee-notice-manage-devices"]').trigger('click')
     expect(wrapper.emitted('manageDevices')).toHaveLength(1)
+  })
+
+  it('O-6：公钥存在但私钥丢失时提示重置交叉签名，并可直达重置流程', async () => {
+    h.unverifiedCount.value = 1
+    h.status.value = 'ready'
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: false,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: false,
+      privateKeysCachedLocally: false
+    })
+    const wrapper = await mountBanner()
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="e2ee-notice-reset-cross-signing"]').exists()).toBe(true))
+    const notice = wrapper.get('[data-testid="e2ee-unverified-notice"]')
+    expect(notice.text()).toContain('e2ee.unverified.title_keys_lost')
+    expect(notice.text()).toContain('e2ee.unverified.desc_keys_lost')
+    expect(notice.text()).not.toContain('e2ee.unverified.title_self')
+    expect(wrapper.find('[data-testid="e2ee-notice-enable-strict"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="e2ee-notice-reset-cross-signing"]').trigger('click')
+    expect(wrapper.emitted('resetCrossSigning')).toHaveLength(1)
+  })
+
+  it('O-6：即使未验证台数为 0，私钥丢失时仍显示重置提示', async () => {
+    h.unverifiedCount.value = 0
+    h.status.value = 'ready'
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: false,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: false,
+      privateKeysCachedLocally: false
+    })
+    const wrapper = await mountBanner()
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="e2ee-unverified-notice"]').exists()).toBe(true))
+    expect(wrapper.get('[data-testid="e2ee-unverified-notice"]').text()).toContain('e2ee.unverified.title_keys_lost')
   })
 
   it('折叠状态持久化到本地，重挂载后仍保持紧凑安全提示且可展开', async () => {

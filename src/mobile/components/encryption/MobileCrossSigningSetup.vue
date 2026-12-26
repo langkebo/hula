@@ -1,7 +1,7 @@
 <template>
   <van-dialog
     v-model:show="visible"
-    :title="t('mobile_cross_signing.title')"
+    :title="dialogTitle"
     :show-cancel-button="false"
     :show-confirm-button="false"
     :close-on-click-overlay="!loading"
@@ -9,9 +9,11 @@
     <div class="px-4 py-4">
       <!-- intro：说明 + 密码（UIA m.login.password） -->
       <div v-if="step === 'intro'" class="flex flex-col gap-3" data-test="cross-signing-intro">
-        <p class="text-14px text-[--tjg-text-secondary] m-0">
-          {{ t('mobile_cross_signing.intro_desc') }}
+        <p class="text-14px text-[--tjg-text-secondary] m-0" data-test="cross-signing-intro-desc">
+          {{ introDesc }}
         </p>
+        <!-- O-6：私钥丢失时本次「设置」实际会重置并轮换旧交叉签名密钥，必须提交前告知影响 -->
+        <van-notice-bar v-if="isReset" wrapable :scrollable="false" :text="t('mobile_cross_signing.reset_warning')" />
         <van-notice-bar wrapable :scrollable="false" :text="t('mobile_cross_signing.password_notice')" />
         <van-field
           v-model="password"
@@ -21,8 +23,13 @@
           :placeholder="t('mobile_cross_signing.password_placeholder')"
           :aria-label="t('mobile_cross_signing.password_label')"
           @keyup.enter="handleSubmit" />
-        <van-button block type="primary" :loading="loading" :disabled="loading" @click="handleSubmit">
-          {{ t('mobile_cross_signing.submit') }}
+        <van-button
+          block
+          :type="isReset ? 'warning' : 'primary'"
+          :loading="loading"
+          :disabled="loading"
+          @click="handleSubmit">
+          {{ submitLabel }}
         </van-button>
       </div>
 
@@ -32,7 +39,7 @@
         class="flex flex-col items-center gap-3 py-4"
         data-test="cross-signing-success">
         <van-icon name="success" size="48" :color="successColor" />
-        <span class="text-center">{{ t('mobile_cross_signing.success_desc') }}</span>
+        <span class="text-center">{{ successDesc }}</span>
         <!-- 私钥只在本机时不提示就等于埋雷：换机/清缓存后无法恢复 -->
         <van-notice-bar
           v-if="needsSecurityKey"
@@ -79,9 +86,31 @@ const logger = createLogger('MobileCrossSigning')
 const { t } = useI18n()
 const encryptionStore = useEncryptionStore()
 
-const props = defineProps<{
-  modelValue: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    /**
+     * `reset`：服务端已有交叉签名公钥但本机/4S 私钥丢失（O-6）。
+     * 提交会触发 SDK resetCrossSigning，轮换旧公钥并需要重建既有设备信任。
+     */
+    mode?: 'setup' | 'reset'
+  }>(),
+  { mode: 'setup' }
+)
+
+const isReset = computed(() => props.mode === 'reset')
+const dialogTitle = computed(() =>
+  isReset.value ? t('mobile_cross_signing.reset_title') : t('mobile_cross_signing.title')
+)
+const introDesc = computed(() =>
+  isReset.value ? t('mobile_cross_signing.reset_intro_desc') : t('mobile_cross_signing.intro_desc')
+)
+const submitLabel = computed(() =>
+  isReset.value ? t('mobile_cross_signing.reset_submit') : t('mobile_cross_signing.submit')
+)
+const successDesc = computed(() =>
+  isReset.value ? t('mobile_cross_signing.reset_success_desc') : t('mobile_cross_signing.success_desc')
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]

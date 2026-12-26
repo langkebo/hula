@@ -3,6 +3,12 @@ import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import { type DeviceTrustInfo, useDeviceTrust } from '@/composables/encryption/useDeviceTrust'
 import { cryptoSDKAdapter } from '@/services/matrix/crypto/CryptoSDKAdapter'
+import {
+  type CrossSigningState,
+  classifyCrossSigningState,
+  isCrossSigningEstablished,
+  isCrossSigningKeysLost
+} from '@/services/matrix/crypto/crossSigningState'
 import type { DeviceInfo } from '@/services/matrix/crypto/cryptoAdapterTypes'
 import { matrixEncryptionService } from '@/services/matrix/crypto/MatrixEncryptionService'
 import type { RoomInfo } from '@/services/types'
@@ -49,13 +55,17 @@ export function useDeviceTrustActions(options: {
   const activeTab = ref('devices')
   const actionLoading = ref<string | null>(null)
   /**
-   * 交叉签名是否已在**本机**建立（`publicKeysOnDevice`）。
+   * 交叉签名健康状态（O-6）：不能只看 `publicKeysOnDevice`。
    *
-   * 不能用 `encryptionStore.crossSigningSetup`：那个字段的语义是「私钥已入 4S」，
-   * 名字与含义不符（见 `CryptoSecurityAdapter.getCrossSigningStatus` 的注释）。
+   * 服务端仍保留旧交叉签名公钥、但本机与 4S 都没有私钥时，`publicKeysOnDevice`
+   * 同样为真，却无法验证任何设备；此时必须按「私钥丢失」提示并引导密码重置。
    * `null` = 尚未查到，UI 不应据此下结论。
    */
-  const crossSigningEstablished = ref<boolean | null>(null)
+  const crossSigningState = ref<CrossSigningState | null>(null)
+  const crossSigningEstablished = computed<boolean | null>(() =>
+    crossSigningState.value === null ? null : isCrossSigningEstablished(crossSigningState.value)
+  )
+  const crossSigningKeysLost = computed(() => isCrossSigningKeysLost(crossSigningState.value ?? 'unknown'))
   const selectedRoomId = ref<string | null>(null)
   // 读取失败态：失败不得伪装成「暂无设备」，有缓存时保留旧列表
   const devicesLoadError = ref(false)
@@ -205,10 +215,10 @@ export function useDeviceTrustActions(options: {
   async function loadCrossSigningEstablished(): Promise<void> {
     try {
       const status = await cryptoSDKAdapter.getCrossSigningStatus()
-      crossSigningEstablished.value = status.publicKeysOnDevice
+      crossSigningState.value = classifyCrossSigningState(status)
     } catch (err) {
       logger.warn('Failed to read cross-signing status:', err)
-      crossSigningEstablished.value = null
+      crossSigningState.value = null
     }
   }
 
@@ -260,7 +270,9 @@ export function useDeviceTrustActions(options: {
     activeTab,
     actionLoading,
     selectedRoomId,
+    crossSigningState,
     crossSigningEstablished,
+    crossSigningKeysLost,
     devicesLoadError,
     unverifiedLoadError,
     showVerifyDialog,

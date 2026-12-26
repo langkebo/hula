@@ -175,7 +175,7 @@ import {
   NTabs,
   NUpload
 } from 'naive-ui'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useKeyBackupRestore } from './useKeyBackupRestore'
 
@@ -226,6 +226,13 @@ const {
     visible.value = false
   },
   notifySuccess: () => emit('success')
+})
+
+// 弹窗常驻挂载在设置页内，开启备份后再次打开需重新读取服务端版本，避免沿用挂载时的无备份状态
+watch(visible, (show) => {
+  if (show) {
+    loadBackupVersions()
+  }
 })
 </script>
 

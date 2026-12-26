@@ -84,17 +84,28 @@
         <van-cell-group :title="t('setting.encryption.cross_signing_section')" inset>
           <van-cell :title="t('setting.encryption.cross_signing_status')">
             <template #right-icon>
-              <van-tag :type="crossSigningConfigured ? 'success' : 'warning'" size="medium">
+              <van-tag
+                :type="crossSigningConfigured ? 'success' : crossSigningKeysLost ? 'danger' : 'warning'"
+                size="medium">
                 {{
                   crossSigningConfigured
                     ? t('setting.encryption.cross_signing_configured')
-                    : t('setting.encryption.cross_signing_not_setup')
+                    : crossSigningKeysLost
+                      ? t('setting.encryption.cross_signing_keys_lost_tag')
+                      : t('setting.encryption.cross_signing_not_setup')
                 }}
               </van-tag>
             </template>
           </van-cell>
+          <!-- O-6：公钥存在但本机/4S 无私钥：直达密码重置交叉签名流程 -->
           <van-cell
-            v-if="!crossSigningConfigured"
+            v-if="crossSigningKeysLost"
+            :title="t('setting.encryption.cross_signing_reset_action')"
+            :label="t('setting.encryption.cross_signing_keys_lost_desc')"
+            is-link
+            @click="handleSetupCrossSigning" />
+          <van-cell
+            v-else-if="!crossSigningConfigured"
             :title="t('setting.encryption.cross_signing_setup')"
             :label="t('setting.encryption.cross_signing_not_setup_desc')"
             is-link
@@ -163,6 +174,7 @@
 
       <MobileCrossSigningSetup
         v-model="showCrossSigningSetup"
+        :mode="crossSigningKeysLost ? 'reset' : 'setup'"
         @completed="handleCrossSigningCompleted"
         @needs-security-key="handleNeedsSecurityKey" />
 
@@ -220,6 +232,7 @@ const {
   backupVersion,
   serverBackupExists,
   securityKeyEstablished: crossSigningConfigured,
+  crossSigningKeysLost,
   loadOverview,
   refreshBackup,
   devicesLoading: loading,

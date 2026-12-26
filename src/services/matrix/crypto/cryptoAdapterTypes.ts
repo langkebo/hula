@@ -93,8 +93,10 @@ export interface CrossSigningStatusResult {
   isSetup: boolean
   /**
    * 公开交叉签名密钥在本机可用（SDK `CrossSigningStatus.publicKeysOnDevice`）。
-   * 这才是「交叉签名**已建立**」的判据——它与「私钥已入 4S」是**两件独立的事**：
-   * 先做交叉签名、后配密钥存储的中断流程会让前者为真、后者为假。
+   *
+   * 注意：它**不能单独**作为「交叉签名已建立」的判据——服务端公钥仍在但本机与 4S
+   * 都没有私钥时它同样为真（O-6 私钥丢失）。请通过 `classifyCrossSigningState`
+   * 与 `privateKeysCachedLocally` / `privateKeysInSecretStorage` 一起判定。
    */
   publicKeysOnDevice: boolean
   /** 交叉签名**私钥**已存入服务端密钥存储（4S/SSSS） */

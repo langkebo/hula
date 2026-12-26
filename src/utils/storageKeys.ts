@@ -53,6 +53,25 @@ export const BURNED_MESSAGES_STORAGE_KEY = 'tjg:burned-messages'
 export const BURNED_MESSAGE_LIMIT = 1000
 
 /**
+ * 「仅本地删除」事件 ID 黑名单（JSON 数组，最多保留 {@link LOCAL_DELETED_MESSAGE_LIMIT} 条）。
+ *
+ * 仅本地删除只清本端内存记录，服务端事件仍在；重进会话/重新 sync 后会被重新拉回。
+ * 这份持久化黑名单保证重启后仍不显示被删除的消息。
+ */
+export const LOCAL_DELETED_MESSAGES_STORAGE_KEY = 'tjg:local-deleted-messages'
+/** 仅本地删除黑名单容量上限；超出时丢弃最早写入的条目（按数组顺序）。 */
+export const LOCAL_DELETED_MESSAGE_LIMIT = 1000
+
+/**
+ * 清空聊天记录的本地历史水位（JSON 对象：roomId -> 毫秒时间戳）。
+ *
+ * 清空聊天记录只清本端存储，服务端历史仍在；重新进入会话或重新 sync/backfill 时
+ * 旧消息会被重新拉回。水位记录「该房间在该时间点及之前的历史已被清空」，
+ * 消息列表按 `sendTime <= 水位` 过滤，保证重同步不回灌。
+ */
+export const CLEARED_ROOM_HISTORY_STORAGE_KEY = 'tjg:cleared-room-history'
+
+/**
  * 发送端「已收到对端已读回执」的时间登记（JSON 数组，最多保留 {@link PENDING_BURN_READ_LIMIT} 条）。
  *
  * 回执到达时对应消息可能尚未加载（该房间从未打开过），内存里找不到目标就无法启动倒计时。
@@ -80,6 +99,8 @@ export const ALL_STORAGE_KEYS: readonly string[] = [
   WEB_SESSION_FALLBACK_STORAGE_KEY,
   OFFLINE_QUEUE_STORAGE_KEY,
   BURNED_MESSAGES_STORAGE_KEY,
+  LOCAL_DELETED_MESSAGES_STORAGE_KEY,
+  CLEARED_ROOM_HISTORY_STORAGE_KEY,
   PENDING_BURN_READS_STORAGE_KEY,
   BURN_LEDGER_STORAGE_PREFIX,
   SEARCH_INDEX_DB_NAME

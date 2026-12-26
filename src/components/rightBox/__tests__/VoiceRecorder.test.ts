@@ -1,11 +1,17 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import VoiceRecorder from '../VoiceRecorder.vue'
 
-const { loggerDebugMock, loggerErrorMock } = vi.hoisted(() => ({
+const { loggerDebugMock, loggerErrorMock, recorderMocks } = vi.hoisted(() => ({
   loggerDebugMock: vi.fn(),
-  loggerErrorMock: vi.fn()
+  loggerErrorMock: vi.fn(),
+  recorderMocks: {
+    startRecording: vi.fn(),
+    stopRecording: vi.fn(),
+    cancelRecording: vi.fn(),
+    isRecording: null as ReturnType<typeof ref<boolean>> | null
+  }
 }))
 
 let capturedOptions: {
@@ -23,12 +29,14 @@ vi.mock('vue-i18n', () => ({
 vi.mock('@/composables/chat/useVoiceRecordRust', () => ({
   useVoiceRecordRust: (options: typeof capturedOptions) => {
     capturedOptions = options
+    const isRecording = ref(false)
+    recorderMocks.isRecording = isRecording
     return {
-      isRecording: ref(false),
+      isRecording,
       recordingTime: ref(0),
-      startRecording: vi.fn(),
-      stopRecording: vi.fn(),
-      cancelRecording: vi.fn(),
+      startRecording: recorderMocks.startRecording,
+      stopRecording: recorderMocks.stopRecording,
+      cancelRecording: recorderMocks.cancelRecording,
       formatTime: (value: number) => `${value}s`
     }
   }
@@ -45,6 +53,7 @@ describe('VoiceRecorder', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     capturedOptions = null
+    recorderMocks.isRecording = null
     // onStop 会创建预览音频元素；jsdom 没有该 API，测试里给最小桩
     URL.createObjectURL = vi.fn(() => 'blob:voice')
     vi.stubGlobal(
@@ -85,5 +94,27 @@ describe('VoiceRecorder', () => {
     expect(events).toHaveLength(1)
     const payload = events?.[0]?.[0] as { type: string } | undefined
     expect(payload?.type).toBe('audio/mpeg')
+  })
+
+  it('cancels recording when the hold ends while permission prompt is still pending', async () => {
+    let finishStart!: () => void
+    recorderMocks.startRecording.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStart = () => {
+            if (recorderMocks.isRecording) recorderMocks.isRecording.value = true
+            resolve()
+          }
+        })
+    )
+    const wrapper = mount(VoiceRecorder)
+    const recordButton = wrapper.find('.record-btn')
+
+    await recordButton.trigger('mousedown')
+    await recordButton.trigger('mouseup')
+    finishStart()
+    await flushPromises()
+
+    expect(recorderMocks.cancelRecording).toHaveBeenCalledTimes(1)
   })
 })

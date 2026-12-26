@@ -76,4 +76,9 @@ describe('renderMessage/index.vue - MessageLockBadge 绑定契约', () => {
   it('不应保留重复的内联加密判断（收敛到 composable）', () => {
     expect(source).not.toMatch(/shouldShowLockBadge/)
   })
+
+  it('D-39：BurnMessage 必须以消息 id 作为 key，避免虚拟列表复用残留遮罩', () => {
+    const burn = source.match(/<BurnMessage[\s\S]*?>/)?.[0] ?? ''
+    expect(burn).toMatch(/:key="message\.message\.id"/)
+  })
 })

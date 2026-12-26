@@ -199,6 +199,59 @@
                 </div>
               </template>
             </van-cell>
+
+            <!-- I5：与桌面「隐私设置」共用同一 setting store，双端口径一致 -->
+            <van-cell
+              data-testid="privacy-show-online-status"
+              center
+              :title="t('mobile_security.privacy_show_online_status')"
+              :label="t('mobile_security.privacy_show_online_status_hint')">
+              <template #right-icon>
+                <van-switch
+                  :model-value="showOnlineStatus"
+                  size="20"
+                  @update:model-value="handleShowOnlineStatusChange" />
+              </template>
+            </van-cell>
+
+            <van-cell
+              data-testid="privacy-show-typing-status"
+              center
+              :title="t('mobile_security.privacy_show_typing_status')"
+              :label="t('mobile_security.privacy_show_typing_status_hint')">
+              <template #right-icon>
+                <van-switch
+                  :model-value="showTypingStatus"
+                  size="20"
+                  @update:model-value="handleShowTypingStatusChange" />
+              </template>
+            </van-cell>
+
+            <van-cell
+              data-testid="privacy-send-read-receipts"
+              center
+              :title="t('mobile_security.privacy_send_read_receipts')"
+              :label="t('mobile_security.privacy_send_read_receipts_hint')">
+              <template #right-icon>
+                <van-switch
+                  :model-value="sendReadReceipts"
+                  size="20"
+                  @update:model-value="handleSendReadReceiptsChange" />
+              </template>
+            </van-cell>
+
+            <van-cell
+              data-testid="privacy-trust-gate-strict"
+              center
+              :title="t('mobile_security.privacy_trust_gate_strict')"
+              :label="t('mobile_security.privacy_trust_gate_strict_hint')">
+              <template #right-icon>
+                <van-switch
+                  :model-value="trustGateStrict"
+                  size="20"
+                  @update:model-value="handleTrustGateStrictChange" />
+              </template>
+            </van-cell>
           </van-cell-group>
 
           <div class="text-14px text-[var(--tjg-text-secondary)] mt-16px mb-8px">
@@ -246,6 +299,7 @@ import { useRefreshOnReactivate } from '@/mobile/composables/useRefreshOnReactiv
 import { matrixAccountService } from '@/services/matrix/user/MatrixAccountService'
 import { useLoginFlow } from '@/shared/composables/useLoginFlow'
 import { useMatrixStore } from '@/stores/domains/chat/matrix'
+import { useSettingStore } from '@/stores/domains/settings/setting'
 import { createLogger } from '@/utils/Logger'
 import {
   MOBILE_SETTINGS_DEACTIVATE_PATH,
@@ -274,6 +328,33 @@ const {
   exportRecoveryKeys,
   importRecoveryKeys
 } = useSecuritySettings()
+
+// I5：移动端隐私开关（与桌面 PrivacySettingsSection 同源 setting store）
+const settingStore = useSettingStore()
+const showOnlineStatus = computed(() => settingStore.showOnlineStatusEnabled)
+const showTypingStatus = computed(() => settingStore.sendTypingNotificationsEnabled)
+const sendReadReceipts = computed(() => settingStore.sendReadReceiptsEnabled)
+const trustGateStrict = computed(() => settingStore.trustGateStrictEnabled)
+
+function handleShowOnlineStatusChange(value: boolean) {
+  settingStore.setShowOnlineStatusEnabled(value)
+  showToast(t('mobile_security.privacy_saved'))
+}
+
+function handleShowTypingStatusChange(value: boolean) {
+  settingStore.setSendTypingNotificationsEnabled(value)
+  showToast(t('mobile_security.privacy_saved'))
+}
+
+function handleSendReadReceiptsChange(value: boolean) {
+  settingStore.setSendReadReceiptsEnabled(value)
+  showToast(t('mobile_security.privacy_saved'))
+}
+
+function handleTrustGateStrictChange(value: boolean) {
+  settingStore.setTrustGateStrict(value)
+  showToast(t('mobile_security.privacy_saved'))
+}
 
 const importInputRef = ref<HTMLInputElement | null>(null)
 

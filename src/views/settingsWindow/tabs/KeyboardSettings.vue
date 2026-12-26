@@ -149,7 +149,8 @@ const shortcuts = computed(() => {
       id: 8,
       action: t('setting.keyboard.actions.fullscreen'),
       description: t('setting.keyboard.descriptions.fullscreen'),
-      keys: ['F11']
+      // 与原生菜单加速键保持一致：macOS 为 Ctrl+Cmd+F，其余平台为 F11
+      keys: isMac() ? ['Ctrl', 'Cmd', 'F'] : ['F11']
     }
   ]
 })

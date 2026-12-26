@@ -34,7 +34,8 @@
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { checkApkFreshness, formatMtime } from './lib/apk-freshness.mjs'
 
 const ROOT = process.cwd()
 const ANDROID = join(ROOT, 'src-tauri/gen/android')
@@ -169,14 +170,18 @@ const reportApks = (entries, toolchain) => {
     }
     const size = (statSync(apkPath).size / 1024 / 1024).toFixed(1)
     log(`✅ APK：${apkPath}（${size} MB，${statSync(apkPath).mtime.toLocaleString('zh-CN')}）`)
-  }
 
-  if (!skipVerify) {
-    // 「APK 是否领先于全部原生输入」——避免拿着旧 Rust 的包去跑真机取证
-    try {
-      execFileSync('node', [join(ROOT, 'scripts/check-apk-freshness.mjs')], { stdio: 'inherit', env: process.env })
-    } catch {
-      problems.push('APK 落后于原生输入（见上方 apk-freshness 输出）')
+    if (!skipVerify) {
+      // 校验本次实际产出的 APK（prod 为 universal 包，dev 为对应 flavor 包），不能固定比对默认 arm64 dev 包，
+      // 否则 prod 构建会被历史 dev APK 陈旧误判为失败。
+      const apkRel = relative(ROOT, apkPath)
+      const freshness = checkApkFreshness({ cwd: ROOT, apkPath: apkRel })
+      if (freshness.status === 'stale') {
+        log(`❌ 新鲜度：${apkRel} 早于 ${freshness.staleInputs.length} 个原生输入（最新 ${freshness.newest?.rel ?? '—'} ${formatMtime(freshness.newest?.mtime)}）`)
+        problems.push(`${apkRel} 落后于原生输入`)
+      } else {
+        log(`✅ 新鲜度：${apkRel} 晚于全部原生输入（最新 ${freshness.newest?.rel ?? '—'} ${formatMtime(freshness.newest?.mtime)}）`)
+      }
     }
   }
 

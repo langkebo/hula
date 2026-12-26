@@ -1,10 +1,7 @@
-import { formatMatrixError } from '@/common/matrixErrorTranslator'
 import type { MatrixClient, MatrixEvent } from '@/services/matrix/sdk'
-import { RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
-import { createLogger } from '@/utils/Logger'
+import { ClientEvent, RoomMemberEvent, RoomStateEvent } from '@/services/matrix/sdk'
 import { matrixClientService } from '../MatrixClientService'
-
-const logger = createLogger('E2EEManager')
+import { forceDiscardRoomSession } from './forceDiscardRoomSession'
 
 /**
  * 成员被移除（leave/ban）时轮换 outbound Megolm 会话的监听器。
@@ -17,7 +14,9 @@ export class SessionRotationWatcher {
   private client: MatrixClient | null = null
   /** 已注册的成员事件处理器（注销时复用同一引用） */
   private handler: ((event: MatrixEvent) => void) | null = null
-  /** 按房间记录已处理的成员移除事件 ID，避免同一事件经两个事件通道重复轮换（K-43） */
+  /** 原始事件通道处理器：仅转发成员事件，兜底状态事件未上抛到 client 的场景 */
+  private rawHandler: ((event: MatrixEvent) => void) | null = null
+  /** 按房间记录已处理的成员移除事件 ID，避免同一事件经多个事件通道重复轮换（K-43） */
   private lastEventByRoom = new Map<string, string>()
 
   /**
@@ -43,11 +42,17 @@ export class SessionRotationWatcher {
       void this.rotateOutboundSession(roomId)
     }
     this.handler = handler
+    this.rawHandler = (event: MatrixEvent): void => {
+      if (event.getType?.() !== 'm.room.member') return
+      handler(event)
+    }
     this.client = client
     // SlidingSync 下成员 leave/ban 状态经 currentState.setStateEvents 更新，SDK 通过
     // RoomStateEvent.Members 上抛；保留 RoomMemberEvent.Membership 以兼容其他路径（K-43）。
+    // ClientEvent.Event 兜底：状态事件未上抛到 client 时，直接消费同步管线原始事件。
     client.on(RoomMemberEvent.Membership, handler)
     client.on(RoomStateEvent.Members, handler)
+    client.on(ClientEvent.Event, this.rawHandler)
   }
 
   /** 注销监听、清空去重表（登出 / 换账号 / 重置时调用） */
@@ -55,20 +60,18 @@ export class SessionRotationWatcher {
     if (this.client && this.handler) {
       this.client.off(RoomMemberEvent.Membership, this.handler)
       this.client.off(RoomStateEvent.Members, this.handler)
+      if (this.rawHandler) {
+        this.client.off(ClientEvent.Event, this.rawHandler)
+      }
     }
     this.client = null
     this.handler = null
+    this.rawHandler = null
     this.lastEventByRoom.clear()
   }
 
   /** 调用 SDK `forceDiscardSession` 轮换房间 outbound 会话；crypto 不可用时跳过 */
   private async rotateOutboundSession(roomId: string): Promise<void> {
-    const crypto = matrixClientService.getClient()?.getCrypto?.()
-    if (typeof crypto?.forceDiscardSession !== 'function') return
-    try {
-      await crypto.forceDiscardSession(roomId)
-    } catch (err) {
-      logger.warn(`成员移除后轮换 outbound 会话失败: ${formatMatrixError(err)}`)
-    }
+    await forceDiscardRoomSession(matrixClientService.getClient(), roomId)
   }
 }

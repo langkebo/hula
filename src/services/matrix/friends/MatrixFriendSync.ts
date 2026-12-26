@@ -5,7 +5,7 @@ import { isFriendManagerRegistered } from '../extensions/managerExtensions'
 import { synapseFriendExtensionService } from '../extensions/SynapseFriendExtensionService'
 import { matrixClientService } from '../MatrixClientService'
 import { FriendEvent } from '../sdkRuntimeConstants'
-import { bumpFriendsGeneration, friendEventBus } from './friendEvents'
+import { bumpFriendsGeneration, friendEventBus, getFriendsGeneration } from './friendEvents'
 import {
   type FriendManagerCompat,
   type FriendSyncState,
@@ -52,8 +52,10 @@ export class MatrixFriendSync {
   private connectionStateCallback: ((...args: unknown[]) => void) | null = null
   /** 防止 handleClientReady 并发重试 */
   private isRetrying = false
-  /** 防止 updateSyncState 递归调用 */
-  private isUpdatingSyncState = false
+  /** 正在进行的同步状态拉取（并发调用合并到同一 Promise） */
+  private syncStateInFlight: Promise<void> | null = null
+  /** 拉取期间又有事件/轮询/写操作要求刷新：当前拉取结束后补拉一轮 */
+  private syncStateNeedsRefresh = false
   /** 同步完成后抑制下一次轮询的 emit，避免 client 重置后重复触发 */
   private suppressNextPollEmit = false
 
@@ -221,27 +223,79 @@ export class MatrixFriendSync {
     return manager
   }
 
-  /** 更新同步状态（幂等，防止 SDK 事件回调递归） */
+  /**
+   * 更新同步状态。
+   *
+   * 单一数据源约定：任何事件/写操作/轮询都只通过这里刷新 `syncState`。
+   * - 并发调用合并到同一在飞 Promise，并在结束后补拉一轮，避免丢刷新导致 UI 停在旧状态；
+   * - 拉取期间若好友代际变化（写操作落地）或 manager 被替换，丢弃旧代际结果并补拉，
+   *   避免慢响应覆盖刚写入的新状态。
+   */
   async updateSyncState(): Promise<void> {
     if (!this.friendManager) return
-    if (this.isUpdatingSyncState) return
-    this.isUpdatingSyncState = true
-    try {
-      const results = await Promise.allSettled([
-        this.friendManager.getFriends(),
-        this.friendManager.getIncomingRequests(),
-        this.friendManager.getOutgoingRequests()
-      ])
-      this.syncState = {
-        friends: results[0].status === 'fulfilled' ? results[0].value : this.syncState.friends,
-        incomingRequests: results[1].status === 'fulfilled' ? results[1].value : this.syncState.incomingRequests,
-        outgoingRequests: results[2].status === 'fulfilled' ? results[2].value : this.syncState.outgoingRequests
+
+    while (this.friendManager) {
+      if (!this.syncStateInFlight) {
+        this.syncStateInFlight = this.runSyncStateRefresh().finally(() => {
+          this.syncStateInFlight = null
+        })
+      } else {
+        this.syncStateNeedsRefresh = true
       }
-    } catch (err) {
-      logger.error(`[MatrixFriend] 更新同步状态失败: ${err}`)
-    } finally {
-      this.isUpdatingSyncState = false
+      await this.syncStateInFlight
+      // 轮次结束窗口内新到的刷新请求：继续等待补拉完成，保证调用方拿到最新状态
+      if (!this.syncStateNeedsRefresh) return
     }
+  }
+
+  private async runSyncStateRefresh(): Promise<void> {
+    // 最多补拉 3 轮：覆盖写操作代际变化与并发刷新请求，避免事件风暴无限循环
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const manager = this.friendManager
+      if (!manager) return
+
+      const generation = getFriendsGeneration()
+      this.syncStateNeedsRefresh = false
+
+      try {
+        const results = await Promise.allSettled([
+          manager.getFriends(),
+          manager.getIncomingRequests(),
+          manager.getOutgoingRequests()
+        ])
+        if (this.friendManager !== manager) return
+
+        const generationChanged = getFriendsGeneration() !== generation
+        if (generationChanged) {
+          if (attempt === 2) {
+            logger.warn('[MatrixFriend] 同步状态在拉取期间持续变化，跳过过期结果')
+            return
+          }
+          continue
+        }
+
+        this.syncState = {
+          friends: results[0].status === 'fulfilled' ? results[0].value : this.syncState.friends,
+          incomingRequests: results[1].status === 'fulfilled' ? results[1].value : this.syncState.incomingRequests,
+          outgoingRequests: results[2].status === 'fulfilled' ? results[2].value : this.syncState.outgoingRequests
+        }
+        if (!this.syncStateNeedsRefresh) return
+      } catch (err) {
+        logger.error(`[MatrixFriend] 更新同步状态失败: ${err}`)
+        return
+      }
+    }
+  }
+
+  /** 事件回调统一入口：先等待同步状态刷新完成再派发，确保消费方读到最新的 `syncState`。 */
+  private refreshSyncStateAndEmit(event: string, data?: unknown): void {
+    void this.updateSyncState()
+      .then(() => {
+        this.emit(event, event === 'sync' ? this.syncState : data)
+      })
+      .catch((err) => {
+        logger.warn(`[MatrixFriend] 事件后刷新同步状态失败: ${err}`)
+      })
   }
 
   /** 获取同步状态值
@@ -254,9 +308,8 @@ export class MatrixFriendSync {
     if (!this.friendManager) return
 
     this.friendManager.on(FriendEvent.ListUpdated, () => {
-      this.updateSyncState()
-      this.emit('sync', this.syncState)
-      logger.info('[MatrixFriend] 同步完成')
+      logger.info('[MatrixFriend] 收到好友列表更新事件')
+      this.refreshSyncStateAndEmit('sync')
     })
 
     // Mapping legacy events to current SDK events where applicable
@@ -266,8 +319,8 @@ export class MatrixFriendSync {
     this.friendManager.on(FriendEvent.Removed, (...args: unknown[]) => {
       const userId = toUserId(args[0])
       if (!userId) return
-      this.updateSyncState()
-      this.emit('friendRemoved', userId)
+      bumpFriendsGeneration()
+      this.refreshSyncStateAndEmit('friendRemoved', userId)
       logger.info(`[MatrixFriend] 好友移除: ${userId}`)
     })
 
@@ -280,8 +333,7 @@ export class MatrixFriendSync {
       if (userId && this.syncState.friends.some((f) => f.user_id === userId)) {
         return
       }
-      this.updateSyncState()
-      this.emit('requestReceived', request)
+      this.refreshSyncStateAndEmit('requestReceived', request)
       logger.info(`[MatrixFriend] 收到好友请求: ${userId}`)
     })
 
@@ -289,32 +341,29 @@ export class MatrixFriendSync {
       const userId = toUserId(args[0])
       const request = toFriendRequest(args[1])
       if (!userId || !request) return
-      this.updateSyncState()
-      this.emit('requestSent', request)
+      this.refreshSyncStateAndEmit('requestSent', request)
       logger.info(`[MatrixFriend] 发送好友请求: ${userId}`)
     })
 
     this.friendManager.on(FriendEvent.Accepted, (...args: unknown[]) => {
       const userId = toUserId(args[0])
       if (!userId) return
-      this.updateSyncState()
-      this.emit('requestAccepted', userId)
+      bumpFriendsGeneration()
+      this.refreshSyncStateAndEmit('requestAccepted', userId)
       logger.info(`[MatrixFriend] 好友请求已接受: ${userId}`)
     })
 
     this.friendManager.on(FriendEvent.Rejected, (...args: unknown[]) => {
       const userId = toUserId(args[0])
       if (!userId) return
-      this.updateSyncState()
-      this.emit('requestRejected', userId)
+      this.refreshSyncStateAndEmit('requestRejected', userId)
       logger.info(`[MatrixFriend] 好友请求已拒绝: ${userId}`)
     })
 
     this.friendManager.on(FriendEvent.Cancelled, (...args: unknown[]) => {
       const userId = toUserId(args[0])
       if (!userId) return
-      this.updateSyncState()
-      this.emit('requestCancelled', userId)
+      this.refreshSyncStateAndEmit('requestCancelled', userId)
       logger.info(`[MatrixFriend] 好友请求已取消: ${userId}`)
     })
   }
@@ -406,11 +455,14 @@ export class MatrixFriendSync {
     const removedFriendIds = [...prevFriendIds].filter((id) => !currentFriendIds.has(id))
     const addedFriendIds = [...currentFriendIds].filter((id) => !prevFriendIds.has(id))
     for (const userId of removedFriendIds) {
-      bumpFriendsGeneration()
       this.emit('friendRemoved', userId)
       logger.info(`[MatrixFriend] 轮询同步：好友已移除 ${userId}`)
     }
     const friendsChanged = removedFriendIds.length > 0 || addedFriendIds.length > 0
+    // 新增/移除都让好友读取缓存失效：否则对端通过后 getFriends() 可能仍命中旧缓存
+    if (friendsChanged) {
+      bumpFriendsGeneration()
+    }
     if (newIncoming.length > 0 || newOutgoing.length > 0 || friendsChanged) {
       this.emit('sync', this.syncState)
     }

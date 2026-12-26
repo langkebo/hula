@@ -58,9 +58,22 @@ vi.mock('naive-ui', async () => {
       name: 'NPopconfirm',
       emits: ['positive-click'],
       template: '<div><slot name="trigger" /><slot /></div>'
+    }),
+    NAlert: defineComponent({
+      name: 'NAlert',
+      props: ['type', 'showIcon'],
+      template: '<div data-test="n-alert"><slot name="header" /><slot /></div>'
     })
   }
 })
+
+const getCrossSigningStatusMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@/services/matrix/crypto/CryptoSDKAdapter', () => ({
+  cryptoSDKAdapter: {
+    getCrossSigningStatus: getCrossSigningStatusMock
+  }
+}))
 
 vi.mock('@iconify/vue', () => ({
   Icon: { name: 'Icon', props: ['icon', 'width'], template: '<i data-test="icon" />' }
@@ -123,11 +136,35 @@ describe('DeviceTrustManager', () => {
   beforeEach(() => {
     const state = trustState()
     vi.clearAllMocks()
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: true,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: true
+    })
     state.loading.value = false
     state.devices.value = []
     state.unverifiedDevices.value = []
     state.blockedDevices.value = []
     state.error.value = null
+  })
+
+  it('O-6：公钥存在但私钥丢失时展示私钥丢失提示与重置入口，不再显示「未完成安全检查」', async () => {
+    getCrossSigningStatusMock.mockResolvedValue({
+      isSetup: false,
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: false,
+      privateKeysCachedLocally: false
+    })
+    const wrapper = mount(DeviceTrustManager, { props: { show: true } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('交叉签名私钥丢失')
+    expect(wrapper.text()).toContain('重置会轮换旧的交叉签名密钥')
+    expect(wrapper.text()).not.toContain('还没完成安全检查')
+    const resetButton = wrapper.get('[data-test="cross-signing-reset-entry"]')
+    await resetButton.trigger('click')
+    expect(wrapper.emitted('setup-cross-signing')).toHaveLength(1)
   })
 
   it('设备读取失败时显示加载失败与重试，而不是「暂无设备」', async () => {

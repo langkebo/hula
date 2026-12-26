@@ -37,7 +37,132 @@ const CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS = 8000
  */
 const nativeFetchFailureCounts = new Map<string, number>()
 const warnedNativeFetchHosts = new Set<string>()
-let hasWarnedNativeFetchFallback = false
+const warnedNativeRetryRecoveryHosts = new Set<string>()
+const warnedFallbackHosts = new Set<string>()
+const warnedFallbackFailureHosts = new Set<string>()
+/**
+ * 浏览器 fallback 失败后按 host 冷却，避免 CORS/CSP 拦截时每条请求都再走一遍
+ * 浏览器通道重试（原生通道已重试 2 次，fallback 再重试只会放大失败延迟与日志噪声）。
+ */
+const FALLBACK_FAILURE_COOLDOWN_MS = 60_000
+const fallbackCooldownUntilByHost = new Map<string, number>()
+
+type RuntimeFetchCounterKey =
+  | 'nativeAttempts'
+  | 'nativeFailures'
+  | 'nativeRetries'
+  | 'nativeRetryRecoveries'
+  | 'nativeExhausted'
+  | 'cryptoTimeouts'
+  | 'aborts'
+  | 'browserFallbacks'
+  | 'browserFallbackSuccesses'
+  | 'browserFallbackFailures'
+  | 'browserFallbackRetries'
+  | 'browserFallbackSkipped'
+
+const RUNTIME_FETCH_COUNTER_KEYS: readonly RuntimeFetchCounterKey[] = [
+  'nativeAttempts',
+  'nativeFailures',
+  'nativeRetries',
+  'nativeRetryRecoveries',
+  'nativeExhausted',
+  'cryptoTimeouts',
+  'aborts',
+  'browserFallbacks',
+  'browserFallbackSuccesses',
+  'browserFallbackFailures',
+  'browserFallbackRetries',
+  'browserFallbackSkipped'
+]
+
+export type RuntimeFetchCounters = Record<RuntimeFetchCounterKey, number>
+
+export interface RuntimeFetchHostMetrics extends RuntimeFetchCounters {
+  lastNativeError?: string
+  lastFallbackError?: string
+}
+
+export interface RuntimeFetchMetricsSnapshot {
+  totals: RuntimeFetchCounters
+  hosts: Record<string, RuntimeFetchHostMetrics>
+}
+
+const runtimeFetchMetricsByHost = new Map<string, RuntimeFetchHostMetrics>()
+
+function emptyCounters(): RuntimeFetchCounters {
+  return {
+    nativeAttempts: 0,
+    nativeFailures: 0,
+    nativeRetries: 0,
+    nativeRetryRecoveries: 0,
+    nativeExhausted: 0,
+    cryptoTimeouts: 0,
+    aborts: 0,
+    browserFallbacks: 0,
+    browserFallbackSuccesses: 0,
+    browserFallbackFailures: 0,
+    browserFallbackRetries: 0,
+    browserFallbackSkipped: 0
+  }
+}
+
+function metricsForHost(host: string): RuntimeFetchHostMetrics {
+  let metrics = runtimeFetchMetricsByHost.get(host)
+  if (!metrics) {
+    metrics = emptyCounters()
+    runtimeFetchMetricsByHost.set(host, metrics)
+  }
+  return metrics
+}
+
+function metricsForUrl(url: string): RuntimeFetchHostMetrics {
+  return metricsForHost(nativeFetchHostKey(url))
+}
+
+function sanitizeDiagnosticText(value: string): string {
+  return value
+    .replace(/access_token=[^&\s"'()]+/gi, 'access_token=***')
+    .replace(/Authorization:\s*Bearer\s+\S+/gi, 'Authorization: Bearer ***')
+    .slice(0, 240)
+}
+
+function describeFetchError(error: unknown): string {
+  return sanitizeDiagnosticText(String((error as { message?: unknown })?.message ?? error))
+}
+
+function metricsSummary(host: string, metrics: RuntimeFetchHostMetrics): string {
+  return (
+    `host=${host} nativeAttempts=${metrics.nativeAttempts} nativeFailures=${metrics.nativeFailures}` +
+    ` nativeRetries=${metrics.nativeRetries} retryRecoveries=${metrics.nativeRetryRecoveries}` +
+    ` nativeExhausted=${metrics.nativeExhausted} timeouts=${metrics.cryptoTimeouts} aborts=${metrics.aborts}` +
+    ` fallbacks=${metrics.browserFallbacks} fallbackOk=${metrics.browserFallbackSuccesses}` +
+    ` fallbackFail=${metrics.browserFallbackFailures} fallbackRetries=${metrics.browserFallbackRetries}` +
+    ` fallbackSkipped=${metrics.browserFallbackSkipped}`
+  )
+}
+
+/** 网络观测快照：汇总原生重试、超时、取消、浏览器 fallback 与冷却跳过次数（不含请求 URL/token） */
+export function getRuntimeFetchMetrics(): RuntimeFetchMetricsSnapshot {
+  const totals = emptyCounters()
+  const hosts: Record<string, RuntimeFetchHostMetrics> = {}
+  for (const [host, metrics] of runtimeFetchMetricsByHost) {
+    hosts[host] = { ...metrics }
+    for (const key of RUNTIME_FETCH_COUNTER_KEYS) {
+      totals[key] += metrics[key]
+    }
+  }
+  return { totals, hosts }
+}
+
+export type FetchEndpointKind = 'matrix' | 'vendor' | 'other'
+
+/** 端点分类：用于观测与 fallback 语义判断，不介入 SDK 请求路由 */
+export function classifyFetchEndpoint(url: string): FetchEndpointKind {
+  if (url.includes(PREFIX_VENDOR_V1)) return 'vendor'
+  if (url.includes(`${MATRIX_ROOT}/`)) return 'matrix'
+  return 'other'
+}
 
 function nativeFetchHostKey(url: string): string {
   try {
@@ -45,6 +170,44 @@ function nativeFetchHostKey(url: string): string {
   } catch {
     return url
   }
+}
+
+function logNativeRetryRecovery(url: string, attempt: number, error: unknown): void {
+  const host = nativeFetchHostKey(url)
+  const metrics = metricsForHost(host)
+  if (warnedNativeRetryRecoveryHosts.has(host)) {
+    logger.debug(
+      `nativeFetch 重试恢复 ${metricsSummary(host, metrics)} attempts=${attempt} lastError=${describeFetchError(error)}`
+    )
+    return
+  }
+  warnedNativeRetryRecoveryHosts.add(host)
+  logger.warn(
+    `[网络观测] nativeFetch 瞬时失败后重试恢复（每 host 首次告警） attempts=${attempt} ${metricsSummary(host, metrics)} lastError=${describeFetchError(error)}`
+  )
+}
+
+function logFallbackStart(url: string, error: unknown): void {
+  const host = nativeFetchHostKey(url)
+  const metrics = metricsForHost(host)
+  if (warnedFallbackHosts.has(host)) return
+  warnedFallbackHosts.add(host)
+  logger.warn(
+    `Tauri native fetch failed, falling back to browser fetch (endpoint=${classifyFetchEndpoint(url)}, ${metricsSummary(host, metrics)}): ${describeFetchError(error)}`
+  )
+}
+
+function logFallbackFailure(url: string, error: unknown): void {
+  const host = nativeFetchHostKey(url)
+  const metrics = metricsForHost(host)
+  if (warnedFallbackFailureHosts.has(host)) {
+    logger.debug(`浏览器 fallback 失败（host 已告警过，冷却期内跳过后续 fallback）: ${describeFetchError(error)}`)
+    return
+  }
+  warnedFallbackFailureHosts.add(host)
+  logger.warn(
+    `浏览器 fallback 失败（常见原因：CORS 未放通或 CSP 拦截，host=${host} 暂停浏览器 fallback ${FALLBACK_FAILURE_COOLDOWN_MS / 1000}s）: ${describeFetchError(error)}; ${metricsSummary(host, metrics)}`
+  )
 }
 
 function warnNativeFetchFailure(url: string, error: unknown): void {
@@ -98,8 +261,15 @@ function resolveRequestUrl(input: URL | RequestInfo): string {
   return typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
 }
 
-function shouldUseBrowserFallback(input: URL | RequestInfo): boolean {
-  const url = resolveRequestUrl(input)
+/**
+ * 浏览器 fallback 语义（O-3）：
+ * - Tauri 运行时主通道恒为 nativeFetch（瞬时失败先原地重试 2 次，200/400ms 退避）；
+ * - 仅当请求是 http(s) 且 WebView 提供 browser fetch 时，才允许作为最后兜底；
+ * - 跨源 Matrix API 能否走通取决于服务端 CORS（synapse-rust 已为 `http://tauri.localhost`
+ *   放通）与 WebView CSP；一旦 fallback 失败按 host 冷却 60s，直接返回原生错误，
+ *   避免 CORS/CSP 拦截时对每条请求重复尝试并产生日志噪声。
+ */
+function shouldUseBrowserFallback(url: string): boolean {
   return /^https?:\/\//i.test(url) && typeof globalThis.fetch === 'function'
 }
 
@@ -205,7 +375,8 @@ async function fetchWithRetry(
   fetchFn: typeof globalThis.fetch,
   input: URL | RequestInfo,
   init: RequestInit | undefined,
-  retries: number = FETCH_RETRY_COUNT
+  retries: number = FETCH_RETRY_COUNT,
+  onRetry?: () => void
 ): Promise<Response> {
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -222,6 +393,7 @@ async function fetchWithRetry(
         throw createAbortError(resolveRequestUrl(input))
       }
       if (attempt < retries && isRetryableNetworkError(error)) {
+        onRetry?.()
         const delay = computeBackoffDelay({ baseDelayMs: FETCH_RETRY_BASE_DELAY_MS, attempt })
         logger.warn(`fetch 失败，${delay}ms 后重试 (${attempt + 1}/${retries}): ${resolveRequestUrl(input)}`)
         await sleep(delay)
@@ -290,6 +462,7 @@ async function nativeFetchOnce(
     return await nativeFetch(input as URL | Request | string, { ...init, signal: controller.signal })
   } catch (error) {
     if (timedOut) {
+      metricsForUrl(url).cryptoTimeouts += 1
       logger.warn(`密钥类请求超时（${CRYPTO_CRITICAL_REQUEST_TIMEOUT_MS}ms），主动 abort: ${url}`)
       throw createCryptoRequestTimeoutError(url)
     }
@@ -306,26 +479,38 @@ async function nativeFetchOnce(
 async function nativeFetchWithRetry(input: URL | RequestInfo, init: RequestInit | undefined): Promise<Response> {
   let lastError: unknown
   const url = resolveRequestUrl(input)
+  const metrics = metricsForUrl(url)
   for (let attempt = 0; attempt <= FETCH_RETRY_COUNT; attempt++) {
     if (isSignalAborted(init)) {
       throw createAbortError(url)
     }
+    metrics.nativeAttempts += 1
     try {
-      return await nativeFetchOnce(input, init, url)
+      const response = await nativeFetchOnce(input, init, url)
+      if (attempt > 0) {
+        metrics.nativeRetryRecoveries += 1
+        logNativeRetryRecovery(url, attempt + 1, lastError)
+      }
+      return response
     } catch (error) {
       lastError = error
+      metrics.nativeFailures += 1
+      metrics.lastNativeError = describeFetchError(error)
       if (isSignalAborted(init) || isTauriCancelError(error) || isCryptoRequestTimeoutError(error)) {
         throw error
       }
       if (attempt < FETCH_RETRY_COUNT && isRetryableNativeFetchError(error)) {
+        metrics.nativeRetries += 1
         const delay = computeBackoffDelay({ baseDelayMs: FETCH_RETRY_BASE_DELAY_MS, attempt })
         logger.debug(`nativeFetch 失败，${delay}ms 后重试 (${attempt + 1}/${FETCH_RETRY_COUNT}): ${url}: ${error}`)
         await sleep(delay)
         continue
       }
+      metrics.nativeExhausted += 1
       throw error
     }
   }
+  metrics.nativeExhausted += 1
   throw lastError
 }
 
@@ -335,6 +520,7 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
     const normalizedInit = normalizeVoipSignalBody(url, withOmittedCredentials(init))
 
     if (isSignalAborted(init)) {
+      metricsForUrl(url).aborts += 1
       throw createAbortError(url)
     }
 
@@ -370,7 +556,9 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
       // （否则会重放 SDK 已放弃的 /sync 长轮询，产生幽灵重复请求）。
       // 注意：不能仅依赖 init.signal.aborted —— 当取消由插件资源表竞态引发、或 /sync 长轮询
       // 在自激循环里被挤掉时，JS 信号未必被置位，必须按错误内容识别。
+      const metrics = metricsForUrl(url)
       if (isSignalAborted(init) || isTauriCancelError(error)) {
+        metrics.aborts += 1
         throw createAbortError(url)
       }
       if (isCryptoRequestTimeoutError(error)) {
@@ -378,22 +566,49 @@ function createTauriFetchWithBrowserFallback(): typeof globalThis.fetch {
       }
 
       warnNativeFetchFailure(url, error)
-      if (!shouldUseBrowserFallback(input)) {
+      if (!shouldUseBrowserFallback(url)) {
         throw error
       }
-      if (!hasWarnedNativeFetchFallback) {
-        hasWarnedNativeFetchFallback = true
-        logger.warn('Tauri native fetch failed, falling back to browser fetch', error)
+      const host = nativeFetchHostKey(url)
+      const now = Date.now()
+      const cooldownUntil = fallbackCooldownUntilByHost.get(host) ?? 0
+      if (cooldownUntil > now) {
+        metrics.browserFallbackSkipped += 1
+        logger.debug(`浏览器 fallback 处于冷却期（剩余 ${cooldownUntil - now}ms），跳过并返回原生错误: ${url}`)
+        throw error
       }
+      metrics.browserFallbacks += 1
+      logFallbackStart(url, error)
 
       // 回退到浏览器 fetch 时重写 dev 域名 URL 为 Vite proxy URL，避免 CORS/SSL 问题
       const fallbackInput = import.meta.env.DEV ? rewriteToDevProxyUrl(url) : input
       const fallbackInit = normalizeVoipSignalBody(url, withOmittedCredentials(init))
 
-      // 对网络级错误（如 ERR_CONNECTION_REFUSED）进行有限重试
-      const fallbackResponse = await fetchWithRetry(globalThis.fetch, fallbackInput, fallbackInit)
-      notifySessionInvalid(url, fallbackResponse, extractAccessToken(url, fallbackInput, fallbackInit))
-      return fallbackResponse
+      try {
+        // 对网络级错误（如 ERR_CONNECTION_REFUSED）进行有限重试
+        const fallbackResponse = await fetchWithRetry(
+          globalThis.fetch,
+          fallbackInput,
+          fallbackInit,
+          FETCH_RETRY_COUNT,
+          () => {
+            metrics.browserFallbackRetries += 1
+          }
+        )
+        metrics.browserFallbackSuccesses += 1
+        notifySessionInvalid(url, fallbackResponse, extractAccessToken(url, fallbackInput, fallbackInit))
+        return fallbackResponse
+      } catch (fallbackError) {
+        if (isSignalAborted(init) || (fallbackError as { name?: unknown })?.name === 'AbortError') {
+          metrics.aborts += 1
+          throw fallbackError
+        }
+        metrics.browserFallbackFailures += 1
+        metrics.lastFallbackError = describeFetchError(fallbackError)
+        fallbackCooldownUntilByHost.set(host, Date.now() + FALLBACK_FAILURE_COOLDOWN_MS)
+        logFallbackFailure(url, fallbackError)
+        throw fallbackError
+      }
     }
   }) as typeof globalThis.fetch
 }
@@ -444,8 +659,19 @@ export function getRuntimeAwareFetchFn(): typeof globalThis.fetch | undefined {
 }
 
 export function __resetRuntimeFetchWarningForTests(): void {
-  hasWarnedNativeFetchFallback = false
   nativeFetchFailureCounts.clear()
   warnedNativeFetchHosts.clear()
+  warnedNativeRetryRecoveryHosts.clear()
+  warnedFallbackHosts.clear()
+  warnedFallbackFailureHosts.clear()
+  fallbackCooldownUntilByHost.clear()
+  runtimeFetchMetricsByHost.clear()
   __resetSessionInvalidNotifierForTests()
+}
+
+if (typeof window !== 'undefined') {
+  const metricsWindow = window as Window & {
+    __TJG_RUNTIME_FETCH_METRICS__?: typeof getRuntimeFetchMetrics
+  }
+  metricsWindow.__TJG_RUNTIME_FETCH_METRICS__ = getRuntimeFetchMetrics
 }

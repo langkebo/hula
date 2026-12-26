@@ -72,6 +72,43 @@ class MatrixMessageService extends BaseMatrixService {
     }
   }
 
+  /**
+   * 取消仍在 SDK 发送队列中的本地失败消息。
+   * SDK 对失败事件会保留 pending 队列并阻塞后续发送，本地删除时需同步取消，
+   * 按事务 ID（`tx-<msgId>`）或本地回显事件 ID 匹配。
+   */
+  cancelPendingLocalEvent(roomId: string, msgId: string): boolean {
+    const room = this.getClient().getRoom(roomId)
+    if (!room || typeof room.getPendingEvents !== 'function') return false
+
+    let pending: MatrixEvent[] = []
+    try {
+      pending = room.getPendingEvents()
+    } catch (err) {
+      logger.warn(`[MatrixMessage] 读取待发事件失败: ${roomId} ${String(err)}`)
+      return false
+    }
+
+    const txnId = `tx-${msgId}`
+    const matched = pending.filter((event) => {
+      if (event.getTxnId?.() === txnId) return true
+      const eventId = event.getId()
+      return eventId === `~${roomId}:${txnId}` || eventId?.endsWith(`:${msgId}`) === true
+    })
+
+    for (const event of matched) {
+      try {
+        this.getClient().cancelPendingEvent(event)
+      } catch (err) {
+        logger.warn(`[MatrixMessage] 取消待发事件失败: ${event.getId() ?? ''} ${String(err)}`)
+      }
+    }
+    if (matched.length > 0) {
+      logger.info(`[MatrixMessage] 已取消 ${matched.length} 条待发本地消息: ${msgId}`)
+    }
+    return matched.length > 0
+  }
+
   // ===== 消息发送 =====
   /** 发送流式（增量）消息，当前直接委托给 `sendTextMessage` 并返回发送响应。 */
   async sendMessageStream(roomId: string, content: string, txId?: string): Promise<ISendEventResponse> {

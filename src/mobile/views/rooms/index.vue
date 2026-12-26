@@ -137,6 +137,7 @@
 import { showConfirmDialog, showToast } from 'vant'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useWindowSessionReady } from '@/composables/common/useWindowSessionReady'
 import MobileAsyncState from '@/mobile/components/common/MobileAsyncState.vue'
 import SmartVirtualList from '@/mobile/components/virtual-scroll/SmartVirtualList.vue'
 import { useMobileErrorText } from '@/mobile/composables/useMobileErrorText'
@@ -175,6 +176,7 @@ const router = useRouter()
 const sessionStore = useSessionStore()
 const roomStore = useRoomStore()
 const userStore = useUserStore()
+const { ensureSessionReady } = useWindowSessionReady()
 
 const searchText = ref('')
 const activeFilter = ref<RoomFilter>('all')
@@ -268,6 +270,10 @@ function mapRoomToSource(room: Room): RoomListSource {
 
 async function fetchRooms() {
   try {
+    const sessionState = await ensureSessionReady()
+    if (sessionState !== 'ready') {
+      throw new Error(`session not ready: ${sessionState}`)
+    }
     const rooms = await matrixRoomQueryFacade.getRooms()
     roomList.value = rooms.map(mapRoomToSource)
     loadError.value = false

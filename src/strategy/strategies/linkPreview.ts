@@ -39,17 +39,11 @@ export class LinkPreviewMessageStrategyImpl extends AbstractMessageStrategy {
   buildMessageBody(msg: Record<string, unknown>, reply: ReplyInput | null): Record<string, unknown> {
     const replyTarget = resolveReplyTarget(reply)
     return {
-      msgtype: 'm.text',
-      body: msg.url as string,
-      format: 'org.matrix.custom.html',
-      formatted_body: `<a href="${msg.url}">${msg.title}</a>`,
-      'org.matrix.msc2788.room.message': {
-        url: msg.url,
-        title: msg.title,
-        description: msg.description,
-        image_url: msg.imageUrl,
-        site_name: msg.siteName
-      },
+      url: msg.url as string,
+      title: msg.title as string,
+      description: (msg.description as string) || '',
+      imageUrl: (msg.imageUrl as string) || '',
+      siteName: (msg.siteName as string) || '',
       replyMsgId: (msg.reply as ReplyRef | undefined)?.key || void 0,
       reply: replyTarget
         ? {

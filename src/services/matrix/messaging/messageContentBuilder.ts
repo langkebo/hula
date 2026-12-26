@@ -147,6 +147,40 @@ export function buildMatrixContent(msgType: MsgEnum, body: unknown): IContent {
       }
       break
     }
+    case MsgEnum.LINK_PREVIEW: {
+      const legacyExt = asRecord(bodyRecord['org.matrix.msc2788.room.message'])
+      const hasLegacyExt = Object.keys(legacyExt).length > 0
+      const url =
+        (typeof bodyRecord.url === 'string' ? bodyRecord.url : '') ||
+        (hasLegacyExt && typeof legacyExt.url === 'string' ? legacyExt.url : '') ||
+        (typeof bodyRecord.body === 'string' ? bodyRecord.body : '')
+      const title =
+        (typeof bodyRecord.title === 'string' && bodyRecord.title) ||
+        (hasLegacyExt && typeof legacyExt.title === 'string' && legacyExt.title) ||
+        url
+      const msc2788 = hasLegacyExt
+        ? legacyExt
+        : {
+            url,
+            title,
+            description: (bodyRecord.description as string | undefined) || '',
+            image_url: (bodyRecord.imageUrl as string | undefined) || '',
+            site_name: (bodyRecord.siteName as string | undefined) || ''
+          }
+      content.msgtype = MatrixMsgType.TEXT
+      content.body = url
+      content['format'] = 'org.matrix.custom.html'
+      content['formatted_body'] = `<a href="${url}">${title}</a>`
+      content['org.matrix.msc2788.room.message'] = msc2788
+      if (typeof reply.id === 'string') {
+        content[MatrixContentField.RELATES_TO] = {
+          'm.in_reply_to': {
+            event_id: reply.id
+          }
+        }
+      }
+      break
+    }
     case MsgEnum.LOCATION: {
       const info = asRecord(bodyRecord.info)
       const geoUri = (bodyRecord.geoUri as string | undefined) || (bodyRecord.geo_uri as string | undefined) || ''

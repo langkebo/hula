@@ -24,6 +24,13 @@
             </svg>
           </van-uploader>
 
+          <!-- 视频消息：原生选择器 -->
+          <van-uploader v-else-if="item.type === 'video-message'" accept="video/*" :after-read="afterReadVideo">
+            <svg class="h-24px w-24px iconpark-icon" aria-hidden="true">
+              <use :href="`#${item.icon}`"></use>
+            </svg>
+          </van-uploader>
+
           <!-- 其他入口：普通图标 -->
           <svg v-else class="h-24px w-24px iconpark-icon" aria-hidden="true">
             <use :href="`#${item.icon}`"></use>
@@ -55,11 +62,12 @@ import type { UploaderFileListItem } from 'vant'
 import { useI18n } from 'vue-i18n'
 import { useActionFeedback } from '@/composables/common/useActionFeedback'
 import type { CallTypeEnum } from '@/enums'
-import { CallTypeEnum as CallTypeEnumValue } from '@/enums'
+import { CallTypeEnum as CallTypeEnumValue, MsgEnum } from '@/enums'
 import router from '@/router'
 import { useServerCapability } from '@/services/matrix/MatrixCapabilityService'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import { useGlobalStore } from '@/stores/domains/widget/global'
+import { getMessageTypeByFile } from '@/utils/FileType'
 
 const { t } = useI18n()
 const { showFeedback } = useActionFeedback()
@@ -72,11 +80,18 @@ const canUseVoip = useServerCapability().canUseVoip
 
 const pickRtcCall = ref(false)
 
-// 对齐原型《移动端聊天输入栏》九宫格：图片 / 文件 / 语音 / 视频 / 链接预览
-// 图片 / 文件的点击由上方 van-uploader 的 after-read 接管，这里 onClick 仅占位保持配置结构一致
+// 对齐原型《移动端聊天输入栏》九宫格：图片 / 文件 / 视频消息 / 语音 / 视频 / 链接预览
+// 图片 / 文件 / 视频消息的点击由上方 van-uploader 的 after-read 接管，这里 onClick 仅占位保持配置结构一致
 const options = ref([
   { type: 'image', labelKey: 'mobile_chat.input_panel.image', icon: 'photo', onClick: () => {}, isShow: () => true },
   { type: 'file', labelKey: 'mobile_chat.input_panel.file', icon: 'file', onClick: () => {}, isShow: () => true },
+  {
+    type: 'video-message',
+    labelKey: 'mobile_chat.input_panel.video_message',
+    icon: 'video-one',
+    onClick: () => {},
+    isShow: () => true
+  },
   {
     type: 'voice',
     labelKey: 'mobile_chat.input_panel.voice',
@@ -171,6 +186,33 @@ const afterReadFile = (fileList: UploaderFileListItem | UploaderFileListItem[]) 
       url: file.url as string,
       status: 'done',
       message: 'pending-upload-non-image'
+    })
+  }
+
+  if (selectedFiles.value.length > 0) {
+    emit('sendFiles', [...selectedFiles.value])
+    selectedFiles.value = []
+    uploadFileList.value = []
+  }
+}
+
+const afterReadVideo = (fileList: UploaderFileListItem | UploaderFileListItem[]) => {
+  const files = Array.isArray(fileList) ? fileList : [fileList]
+
+  for (const file of files) {
+    const rawFile = file.file
+    if (!rawFile) continue
+    if (getMessageTypeByFile(rawFile) !== MsgEnum.VIDEO) {
+      if (!Array.isArray(fileList)) {
+        showFeedback(t('mobile_chat.input_panel.only_video'), 'warning')
+      }
+      continue
+    }
+    selectedFiles.value.push(rawFile)
+    uploadFileList.value.push({
+      url: file.url as string,
+      status: 'done',
+      message: 'pending-upload-video'
     })
   }
 

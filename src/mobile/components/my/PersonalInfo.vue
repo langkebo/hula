@@ -1,7 +1,7 @@
 <template>
   <PersonalInfoHeader
     ref="headerRef"
-    :user-detail-info="userDetailInfo"
+    :user-detail-info="displayDetailInfo"
     :friend-user-state="friendUserState"
     :current-state="currentState"
     :is-my-page="props.isMyPage"
@@ -43,9 +43,11 @@ import { useCreateDirectChat } from '@/composables/chat/useCreateDirectChat'
 import { useMessage } from '@/composables/chat/useMessage'
 import { OnlineEnum, UserType } from '@/enums'
 import { matrixSessionService } from '@/services/matrix/auth/MatrixSessionService'
+import { profileService } from '@/services/matrix/user/MatrixProfileService'
 import type { UserInfoType, UserItem } from '@/services/types'
 import { useChatStore } from '@/stores/domains/chat/chat'
 import { useContactStore } from '@/stores/domains/chat/contacts'
+import { getContactDisplayName } from '@/stores/domains/chat/contacts/contactDisplay'
 import { useGroupStore } from '@/stores/domains/chat/group'
 import { useGlobalStore } from '@/stores/domains/widget/global'
 
@@ -82,14 +84,17 @@ const chatStore = useChatStore()
 const { preloadChatRoom } = useMessage()
 const { createDirectChat } = useCreateDirectChat()
 const uid = route.params.uid as string
-const isMyFriendState = ref(props.isMyFriend)
-
-const displayResume = computed(() => {
-  const info = props.isMyPage ? userStore.userInfo : userDetailInfo.value
-  if (info && 'resume' in info) {
-    return info.resume ?? ''
-  }
-  return ''
+const contact = computed(() => (uid ? contactStore.contactsList.find((item) => item.userId === uid) || null : null))
+/** 删除好友成功后本地立即失效，不等联系人列表回流 */
+const locallyDeleted = ref(false)
+/**
+ * 好友身份随联系人列表响应式变化：冷启动好友列表晚于详情页加载时，
+ * 不能把既有好友误显示成「+ 添加好友」（D-14）。
+ */
+const isMyFriendState = computed(() => {
+  if (props.isMyPage || locallyDeleted.value) return false
+  if (props.isMyFriend) return true
+  return Boolean(contact.value && !contact.value.isDmOnly)
 })
 
 const isBotUser = (uid: string) => groupStore.getUserInfo(uid)?.account === UserType.BOT
@@ -150,7 +155,45 @@ const userDetailInfo = ref<UserItem | UserInfoType | undefined>({
   resume: ''
 })
 
-const avatarUrl = computed(() => AvatarUtils.getAvatarUrl(userDetailInfo.value?.avatar || ''))
+/** 他人页服务端资料摘要：群成员缓存未命中时补昵称/头像/简介（D-14/D-15） */
+const remoteProfile = ref<{ displayname: string; avatarUrl: string; resume: string } | null>(null)
+
+/**
+ * 头部展示用的合并资料：群成员缓存 → 联系人缓存 → 服务端 profile。
+ * 任一来源都缺失时仍可退回 uid 推导账号，避免头部出现空「ID:」。
+ */
+const displayDetailInfo = computed<UserItem | UserInfoType | undefined>(() => {
+  if (props.isMyPage || !uid) return userDetailInfo.value
+  const base = userDetailInfo.value
+  const remote = remoteProfile.value
+  const name = base?.name || getContactDisplayName(contact.value) || remote?.displayname || ''
+  const avatar = base?.avatar || contact.value?.avatarUrl || remote?.avatarUrl || ''
+  const account = base?.account || contact.value?.account || uid.split(':')[0].replace(/^@/, '')
+  if (!base) {
+    return {
+      activeStatus: contact.value?.activeStatus ?? OnlineEnum.OFFLINE,
+      avatar,
+      lastOptTime: contact.value?.lastOptTime ?? 0,
+      name,
+      uid,
+      account
+    }
+  }
+  if (base.name === name && base.avatar === avatar && base.account === account && base.uid) return base
+  return { ...base, name, avatar, account, uid: base.uid || uid } as UserItem | UserInfoType
+})
+
+const avatarUrl = computed(() => AvatarUtils.getAvatarUrl(displayDetailInfo.value?.avatar || ''))
+
+const displayResume = computed(() => {
+  if (props.isMyPage) {
+    const info = userStore.userInfo
+    return info && 'resume' in info ? (info.resume ?? '') : ''
+  }
+  const base = userDetailInfo.value
+  const baseResume = base && 'resume' in base ? (base.resume ?? '') : ''
+  return baseResume || remoteProfile.value?.resume || ''
+})
 
 const friendUserState = ref<{ title: string; url: string; id?: string } | null>({
   title: '',
@@ -181,7 +224,7 @@ const getUserState = (
  * 本人页数据来自持久化 store，通常同步可得；他人页来自群成员缓存，
  * 缓存未命中时由下方 watch 在数据到达后补渲染。
  */
-const infoResolved = computed(() => Boolean(userDetailInfo.value?.name || userDetailInfo.value?.account))
+const infoResolved = computed(() => Boolean(displayDetailInfo.value?.name || displayDetailInfo.value?.account))
 /** 兜底：3s 后仍未取到数据就撤掉骨架，避免永久占位 */
 const skeletonTimedOut = ref(false)
 const showSkeleton = computed(() => !infoResolved.value && !skeletonTimedOut.value)
@@ -198,6 +241,15 @@ function resolveUserDetail(): void {
 
   if (foundedUser) {
     userDetailInfo.value = foundedUser
+  } else if (contact.value) {
+    userDetailInfo.value = {
+      activeStatus: contact.value.activeStatus ?? OnlineEnum.OFFLINE,
+      avatar: contact.value.avatarUrl ?? '',
+      lastOptTime: contact.value.lastOptTime ?? 0,
+      name: getContactDisplayName(contact.value),
+      uid: contact.value.userId,
+      account: contact.value.account
+    }
   }
 
   if (foundedUser?.userStateId && foundedUser?.userStateId !== '0') {
@@ -207,16 +259,30 @@ function resolveUserDetail(): void {
       hasUserOnlineState.value = true
     }
   }
+}
 
-  const foundedFriend = contactStore.contactsList.find((item) => item.userId === uid)
-
-  if (foundedFriend) {
-    isMyFriendState.value = true
+/** 他人页拉取服务端资料：补简介（resume）与群缓存缺失的昵称/头像 */
+const loadRemoteProfile = async (): Promise<void> => {
+  if (props.isMyPage || !uid) return
+  try {
+    const profile = await profileService.getExtendedProfile(uid)
+    remoteProfile.value = {
+      displayname: typeof profile.displayname === 'string' ? profile.displayname : '',
+      avatarUrl: typeof profile.avatar_url === 'string' ? profile.avatar_url : '',
+      resume: typeof profile.resume === 'string' ? profile.resume : ''
+    }
+  } catch (error) {
+    logger.warn('Failed to load remote profile:', uid, error)
   }
 }
 
 onMounted(() => {
   resolveUserDetail()
+  void loadRemoteProfile()
+  // 冷启动直接进入资料页时好友列表可能尚未加载，主动补齐以正确判定好友关系（D-14）
+  if (!props.isMyPage && uid && contactStore.contactsList.length === 0) {
+    void contactStore.getContactList().catch((error) => logger.warn('Failed to load contact list:', error))
+  }
   skeletonTimer = setTimeout(() => {
     skeletonTimedOut.value = true
   }, 3000)
@@ -245,11 +311,11 @@ const handleDelete = () => {
     cancelButtonText: t('mobile_personal_info.delete_friend_dialog.cancel')
   })
     .then(async () => {
-      if (userDetailInfo.value?.uid) {
+      if (uid) {
         try {
           loading.value = true
-          await contactStore.onDeleteFriend(userDetailInfo.value.uid)
-          isMyFriendState.value = false
+          await contactStore.onDeleteFriend(uid)
+          locallyDeleted.value = true
           chatStore.getSessionList(true)
           showFeedback(t('mobile_personal_info.delete_user.success'), 'success')
           router.back()

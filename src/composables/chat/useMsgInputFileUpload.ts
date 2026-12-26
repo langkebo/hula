@@ -26,7 +26,7 @@ import { isPathUploadFile, type PathUploadFile, type UploadFile } from '@/utils/
 import { createLogger } from '@/utils/Logger'
 import { globalFileUploadQueue } from '../common/useFileUploadQueue'
 import { UploadProviderEnum } from '../common/useUpload'
-import { isImageUpload, withImageInfo } from './imageUploadBody'
+import { buildVideoUploadInfo, isImageUpload, isVideoUpload, withImageInfo, withVideoInfo } from './imageUploadBody'
 import {
   type ChatStoreLike,
   createRafProgressUpdater,
@@ -70,10 +70,11 @@ async function processGenericFile(
   if (file.size > MAX_UPLOAD_SIZE) {
     throw new Error(t('hooks.msg_input.file_size_exceeded'))
   }
-  // 上传链统一走 FILE 策略（500MB 上限、blob/path 双通道）；图片只改发送时的 msgtype 与 info 字段。
-  const msgType = isImageUpload(file) ? MsgEnum.IMAGE : MsgEnum.FILE
+  // 上传链统一走 FILE 策略（500MB 上限、blob/path 双通道）；图片/视频只改发送时的 msgtype 与 info 字段。
+  const msgType = isImageUpload(file) ? MsgEnum.IMAGE : isVideoUpload(file) ? MsgEnum.VIDEO : MsgEnum.FILE
   const msg = await messageStrategy.getMsg('', reply.value as StrategyReplyArg, [file])
   const messageBody = messageStrategy.buildMessageBody(msg, reply.value as StrategyReplyArg)
+  const videoInfo = msgType === MsgEnum.VIDEO ? await buildVideoUploadInfo(file) : null
 
   const tempMsg = await Promise.resolve(
     messageStrategy.buildMessageType(tempMsgId, { ...messageBody, url: '' }, globalStore, userUid)
@@ -116,7 +117,17 @@ async function processGenericFile(
     if (isEncrypted) {
       const result = await matrixMediaService.uploadEncryptedFile(file, progressCallback, hooks?.onServerProgress)
       messageBody.encryptedFile = result.encryptedFile
-      delete (messageBody as Record<string, unknown>).url
+      // 本地消息体同时保留密文 mxc 地址：图片/文件气泡据此下载解密并立即渲染，
+      // 构建 Matrix 事件内容时仍只写入 content.file，不会泄露成明文 url。
+      messageBody.url = result.contentUri
+      if (videoInfo?.thumbnail) {
+        try {
+          const thumbnailUpload = await matrixMediaService.uploadEncryptedFile(videoInfo.thumbnail)
+          messageBody.thumbnailEncryptedFile = thumbnailUpload.encryptedFile
+        } catch (error) {
+          logger.warn('视频缩略图加密上传失败，按无缩略图发送:', error)
+        }
+      }
     } else if (!localPath) {
       await uploadFromBlob()
     } else {
@@ -136,9 +147,24 @@ async function processGenericFile(
     }
     cleanup()
 
+    let thumbUrl = ''
+    if (videoInfo?.thumbnail && !isEncrypted) {
+      try {
+        const thumbnailResult = await matrixMediaService.uploadFile(videoInfo.thumbnail)
+        thumbUrl = thumbnailResult.contentUri
+      } catch (error) {
+        logger.warn('视频缩略图上传失败，按无缩略图发送:', error)
+      }
+    }
+
     delete (messageBody as Record<string, unknown>).path
 
-    const finalBody = msgType === MsgEnum.IMAGE ? await withImageInfo(messageBody, file) : messageBody
+    const finalBody =
+      msgType === MsgEnum.IMAGE
+        ? await withImageInfo(messageBody, file)
+        : msgType === MsgEnum.VIDEO && videoInfo
+          ? withVideoInfo(messageBody, videoInfo, thumbUrl)
+          : messageBody
 
     chatStore.updateMsg({
       msgId: tempMsgId,
@@ -174,7 +200,7 @@ async function processGenericPathFile(
     throw new Error(t('hooks.msg_input.file_size_exceeded'))
   }
 
-  const msgType = isImageUpload(file) ? MsgEnum.IMAGE : MsgEnum.FILE
+  const msgType = isImageUpload(file) ? MsgEnum.IMAGE : isVideoUpload(file) ? MsgEnum.VIDEO : MsgEnum.FILE
   const msg = {
     type: msgType,
     path: file.path,
@@ -185,6 +211,7 @@ async function processGenericPathFile(
   }
 
   const messageBody = messageStrategy.buildMessageBody(msg, reply.value as StrategyReplyArg)
+  const videoInfo = msgType === MsgEnum.VIDEO ? await buildVideoUploadInfo(file) : null
 
   const tempMsg = await Promise.resolve(
     messageStrategy.buildMessageType(tempMsgId, { ...messageBody, url: '' }, globalStore, userUid)
@@ -217,7 +244,7 @@ async function processGenericPathFile(
       const result = await matrixMediaService.uploadEncryptedFile(fileBlob, progressCallback)
       cleanup()
       messageBody.encryptedFile = result.encryptedFile
-      delete (messageBody as Record<string, unknown>).url
+      messageBody.url = result.contentUri
     } else {
       const { uploadUrl, downloadUrl, config } = await messageStrategy.uploadFile(msg.path, {
         provider: UploadProviderEnum.DEFAULT
@@ -232,7 +259,12 @@ async function processGenericPathFile(
 
     delete (messageBody as Record<string, unknown>).path
 
-    const finalBody = msgType === MsgEnum.IMAGE ? await withImageInfo(messageBody, file) : messageBody
+    const finalBody =
+      msgType === MsgEnum.IMAGE
+        ? await withImageInfo(messageBody, file)
+        : msgType === MsgEnum.VIDEO && videoInfo
+          ? withVideoInfo(messageBody, videoInfo)
+          : messageBody
 
     chatStore.updateMsg({
       msgId: tempMsgId,

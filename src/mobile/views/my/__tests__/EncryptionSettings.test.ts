@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { useEncryptionStore } from '@/stores/domains/settings/encryption'
 import { useSettingStore } from '@/stores/domains/settings/setting'
 import EncryptionSettings from '../EncryptionSettings.vue'
 import { MOBILE_SETTINGS_SECURITY_KEY_PATH } from '../settingsRoutes'
@@ -208,6 +209,7 @@ vi.mock('@/stores/domains/settings/encryption', async () => {
     serverBackupExists: false,
     serverBackupVersion: '',
     crossSigningSetup: false,
+    crossSigningKeysLost: false,
     get securityKeyEstablished() {
       return this.securityKeyConfigured || this.crossSigningSetup
     },
@@ -265,6 +267,7 @@ describe('Mobile EncryptionSettings', () => {
     // 组件通过 useGlobalStrictMode 读取 setting store，需要激活 Pinia
     setActivePinia(createPinia())
     localStorage.clear()
+    ;(useEncryptionStore() as unknown as { crossSigningKeysLost: boolean }).crossSigningKeysLost = false
 
     getCurrentSessionContextMock.mockReturnValue({
       userId: '@alice:example.com',
@@ -455,6 +458,38 @@ describe('Mobile EncryptionSettings', () => {
 
     expect((wrapper.vm as any).showCrossSigningSetup).toBe(true)
     expect(routerPushMock).not.toHaveBeenCalledWith(MOBILE_SETTINGS_SECURITY_KEY_PATH)
+  })
+
+  it('O-6：交叉签名私钥丢失时展示私钥丢失标签与重置入口，并打开重置模式流程', async () => {
+    getCurrentSessionContextMock.mockReturnValue({
+      userId: '@alice:example.com',
+      deviceId: 'CURRENT_DEVICE',
+      isCryptoEnabled: false
+    })
+    const store = useEncryptionStore()
+    store.crossSigningSetup = false
+    ;(store as unknown as { crossSigningKeysLost: boolean }).crossSigningKeysLost = true
+
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    const tags = wrapper.findAll('[data-test="van-tag"]').map((tag) => tag.text())
+    expect(tags).toContain('setting.encryption.cross_signing_keys_lost_tag')
+
+    const resetCell = wrapper
+      .findAll('[data-test="van-cell"]')
+      .find((cell) => cell.text().includes('setting.encryption.cross_signing_reset_action'))
+    expect(resetCell).toBeTruthy()
+    expect(resetCell?.text()).toContain('setting.encryption.cross_signing_keys_lost_desc')
+    expect(
+      wrapper
+        .findAll('[data-test="van-cell"]')
+        .some((cell) => cell.text().includes('setting.encryption.cross_signing_setup'))
+    ).toBe(false)
+
+    await resetCell?.trigger('click')
+    expect((wrapper.vm as any).showCrossSigningSetup).toBe(true)
+    expect((wrapper.vm as any).crossSigningKeysLost).toBe(true)
   })
 
   it('在加密不可用或设备加载失败时走降级提示', async () => {

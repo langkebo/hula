@@ -24,7 +24,7 @@ export const isLocalOrFailedMessage = (item: Pick<MessageType, 'message'>): bool
   return isQueuedLocalMessage(id)
 }
 
-/** 本地移除失败/未发送消息，并清掉对应的离线队列项（不触发服务端撤回） */
+/** 本地移除失败/未发送消息，并清掉离线队列与 SDK 待发队列（不触发服务端撤回） */
 export const deleteLocalMessage = (item: Pick<MessageType, 'message'>, deleteMsg: (msgId: string) => void): void => {
   const msgId = item.message.id
   for (const op of offlineQueueService.getQueue()) {
@@ -33,5 +33,6 @@ export const deleteLocalMessage = (item: Pick<MessageType, 'message'>, deleteMsg
       offlineQueueService.removeOperation(op.id)
     }
   }
+  matrixMessageService.cancelPendingLocalEvent(item.message.roomId, msgId)
   deleteMsg(msgId)
 }

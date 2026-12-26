@@ -214,13 +214,22 @@ const {
   }
 })
 
+// 按住录音期间权限弹窗会打断触摸序列：记录按压是否仍生效，
+// 若授权返回时手指已抬起，立即取消这条“无人按住”的录音。
+let pressActive = false
+
 // 开始录音
 const startRecording = async () => {
+  pressActive = true
   await startRecord()
+  if (!pressActive && isRecording.value) {
+    await cancelRecord()
+  }
 }
 
 // 停止录音
 const stopRecording = async () => {
+  pressActive = false
   if (isRecording.value) {
     isProcessing.value = true
   }

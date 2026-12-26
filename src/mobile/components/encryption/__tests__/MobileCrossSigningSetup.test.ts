@@ -47,9 +47,9 @@ const fieldStub = {
     '<input data-test="password" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
 }
 
-function createWrapper() {
+function createWrapper(props: Record<string, unknown> = {}) {
   return mount(MobileCrossSigningSetup, {
-    props: { modelValue: true },
+    props: { modelValue: true, ...props },
     global: {
       stubs: {
         'van-dialog': dialogStub,
@@ -201,6 +201,20 @@ describe('MobileCrossSigningSetup', () => {
 
     expect(wrapper.find('[data-test="cross-signing-error"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('mobile_cross_signing.store_keys_failed')
+  })
+
+  it('O-6：reset 模式先展示私钥丢失与轮换/信任重建警告，提交仍带密码走 setupCrossSigning', async () => {
+    const wrapper = createWrapper({ mode: 'reset' })
+
+    expect(wrapper.find('[data-test="cross-signing-intro-desc"]').text()).toBe('mobile_cross_signing.reset_intro_desc')
+    expect(wrapper.text()).toContain('mobile_cross_signing.reset_warning')
+    expect(wrapper.find('[data-test="button"]').text()).toBe('mobile_cross_signing.reset_submit')
+
+    await wrapper.find('[data-test="password"]').setValue('correct-password')
+    await clickButton(wrapper)
+
+    expect(setupCrossSigningMock).toHaveBeenCalledWith({ password: 'correct-password' })
+    expect(wrapper.text()).toContain('mobile_cross_signing.reset_success_desc')
   })
 
   it('私钥已入 4S 时不再啰嗦安全密钥', async () => {

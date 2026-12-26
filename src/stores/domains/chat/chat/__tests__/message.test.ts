@@ -163,6 +163,12 @@ import {
 import { matrixRoomQueryService } from '@/services/matrix/room/QueryService'
 import { useChatStore } from '@/stores/domains/chat/chat/message'
 import type { MessageType } from '@/stores/domains/chat/chat/types'
+import { clearRoomHistoryMarks, resetClearedRoomHistoryCache } from '@/utils/clearedRoomHistory'
+import {
+  clearLocallyDeletedEventIds,
+  markEventLocallyDeleted,
+  resetLocallyDeletedCache
+} from '@/utils/localDeletedMessages'
 
 // 真实单例：通知开关由 UI 通过 updateConfig 写入，这里复用同一条写入路径，
 // 只把「同步到服务端」的副作用打桩，避免测试触发网络等待。
@@ -290,6 +296,72 @@ describe('ChatMessageStore', () => {
     expect(store.chatMessageListByRoomId('room-1').map((item) => item.message.id)).toEqual(['10', '30'])
     expect(store.getMsgIndex('20')).toBe(-1)
     expect(store.getMsgIndex('30')).toBe(1)
+  })
+
+  it('should hide locally deleted messages after reload/resync (D-34)', async () => {
+    const store = useChatStore()
+    markEventLocallyDeleted('$local-del:1')
+    try {
+      await store.pushMsg(createMessage('200'))
+      await store.pushMsg({
+        clientKey: '$local-del:1',
+        message: {
+          id: '$local-del:1',
+          roomId: 'room-1',
+          sendTime: 300,
+          type: MsgEnum.TEXT,
+          body: { body: 'locally-deleted' }
+        },
+        fromUser: { uid: 'user-2', username: 'tester' }
+      })
+
+      expect(store.chatMessageList.map((item) => item.message.id)).toEqual(['200'])
+      expect(store.chatMessageListByRoomId('room-1').map((item) => item.message.id)).toEqual(['200'])
+      expect(store.getLastMessageByRoomId('room-1')?.message.id).toBe('200')
+    } finally {
+      clearLocallyDeletedEventIds()
+      resetLocallyDeletedCache()
+    }
+  })
+
+  it('should hide history before the local clear watermark and keep newer messages', async () => {
+    const store = useChatStore()
+    const clearedAt = Date.now()
+    const oldMessage = {
+      clientKey: '$cleared-old:1',
+      message: {
+        id: '$cleared-old:1',
+        roomId: 'room-1',
+        sendTime: clearedAt - 10_000,
+        type: MsgEnum.TEXT,
+        body: { body: 'old-before-clear' }
+      },
+      fromUser: { uid: 'user-2', username: 'tester' }
+    }
+    const newMessage = {
+      clientKey: '$cleared-new:1',
+      message: {
+        id: '$cleared-new:1',
+        roomId: 'room-1',
+        sendTime: clearedAt + 10_000,
+        type: MsgEnum.TEXT,
+        body: { body: 'new-after-clear' }
+      },
+      fromUser: { uid: 'user-2', username: 'tester' }
+    }
+
+    await store.pushMsg(oldMessage)
+    store.clearRoomHistory('room-1')
+    // 模拟重同步/backfill 把清空前的旧消息再次拉回
+    await store.pushMsg(oldMessage)
+    await store.pushMsg(newMessage)
+
+    expect(store.chatMessageList.map((item) => item.message.id)).toEqual(['$cleared-new:1'])
+    expect(store.chatMessageListByRoomId('room-1').map((item) => item.message.id)).toEqual(['$cleared-new:1'])
+    expect(store.getLastMessageByRoomId('room-1')?.message.id).toBe('$cleared-new:1')
+
+    clearRoomHistoryMarks()
+    resetClearedRoomHistoryCache()
   })
 
   it('should delete a message from another room without switching current room', async () => {
